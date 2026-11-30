@@ -112,8 +112,24 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val isSeries = m.videos.any { it.season != null } || type == "series"
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     val lastWatched = history.filter { it.metaId == m.id }.maxByOrNull { it.updatedAt }
+    val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet() }
+    // Per season: (watched, aired) episode counts, for the markers on the season chips.
+    val seasonProgress = remember(m, watchedIds) {
+        val now = System.currentTimeMillis()
+        seasons.associateWith { s ->
+            val aired = m.videos.filter { it.season == s && (it.releasedAt ?: 0) <= now }
+            aired.count { it.id in watchedIds } to aired.size
+        }
+    }
+    // Open on the season with your next unwatched episode (after the last one you watched).
     var season by rememberSaveable(m.id) {
-        mutableStateOf(m.videos.find { it.id == lastWatched?.videoId }?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1)
+        val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+        val lastIdx = ordered.indexOfLast { it.id in watchedIds }
+        val next = ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
+        mutableStateOf(
+            next?.season ?: m.videos.find { it.id == lastWatched?.videoId }?.season
+                ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1,
+        )
     }
     val inLibrary = library.any { it.id == m.id }
     val libItem = LibraryItem(m.id, type, m.name, m.poster, System.currentTimeMillis())
@@ -228,14 +244,29 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         if (isSeries) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val seasonRow = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LaunchedEffect(m.id) { seasons.indexOf(season).takeIf { it > 0 }?.let { seasonRow.scrollToItem(it) } }
                     LazyRow(
+                        state = seasonRow,
                         contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         items(seasons) { s ->
+                            val (done, total) = seasonProgress[s] ?: (0 to 0)
+                            val complete = total > 0 && done == total
                             FilterChip(
                                 selected = s == season, onClick = { season = s },
-                                label = { Text(if (s == 0) "Specials" else "Season $s") },
+                                label = {
+                                    Text(
+                                        (if (s == 0) "Specials" else "Season $s") + if (!complete && done > 0) " · $done/$total" else "",
+                                        color = if (complete && s != season) Muted else Color.Unspecified,
+                                    )
+                                },
+                                leadingIcon = when {
+                                    complete -> { { Icon(Icons.Outlined.Check, "Watched", tint = Accent, modifier = Modifier.size(18.dp)) } }
+                                    done > 0 -> { { Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent)) } }
+                                    else -> null
+                                },
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
                             )
                         }

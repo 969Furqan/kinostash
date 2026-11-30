@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Season chips show your progress: a ✓ on fully watched seasons, and a dot with "12/40" on seasons you're partway through.
+- Series open on the season with your next unwatched episode, scrolled into view.
+
 ## 0.8.0
 
 - **Auto-delete watched downloads** (Settings → Downloads → Auto-delete watched): never (default), right after watching, or 1 day / 3 days / 1 week / 1 month after. Options to include or skip movies, and to only clean up when less than 5 GB is free. Unwatched and half-watched downloads are never deleted.
