@@ -1,7 +1,6 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,24 +37,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.kinostash.android.App
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.downloads.DownloadMeta
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
-import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.player.PlayRequest
 
 private val QUALITY_ORDER = listOf("2160p", "1080p", "720p", "480p")
 
 @Composable
 fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> Unit, onOpenDownloads: () -> Unit) {
-    val ctx = LocalContext.current
     val meta = MetaCache.get(type, metaId)
     val video = meta?.videos?.find { it.id == videoId }
     val label = video?.let { v -> listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ") }
@@ -89,7 +84,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         if (best != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(
-                    onClick = { PlayerActivity.start(ctx, request(best)) },
+                    onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                     modifier = Modifier.weight(1f),
                 ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play best · ${best.quality ?: "auto"}") }
@@ -101,7 +96,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 showName = meta?.name ?: title, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
                             ),
                         )
-                        Toast.makeText(ctx, "Downloading ${best.quality ?: ""} · ${best.seeders ?: 0} seeders", Toast.LENGTH_SHORT).show()
+                        Core.platform.toast("Downloading ${best.quality ?: ""} · ${best.seeders ?: 0} seeders")
                     },
                     modifier = Modifier.weight(1f),
                 ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download best") }
@@ -122,7 +117,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 val inQueue = !downloaded && downloads.any { d -> d.infoHash == s.infoHash && d.fileIdx == s.fileIdx && s.infoHash != null && d.status != DownloadStatus.FAILED }
                 Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { PlayerActivity.start(ctx, request(s)) }.padding(12.dp),
+                        Modifier.fillMaxWidth().clickable { Core.player.play(request(s)) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Outlined.PlayArrow, null, tint = Accent)
@@ -147,7 +142,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                         episodeTitle = video?.title,
                                     ),
                                 )
-                                Toast.makeText(ctx, "Added to Downloads", Toast.LENGTH_SHORT).show()
+                                Core.platform.toast("Added to Downloads")
                             },
                         ) {
                             Icon(if (downloaded || inQueue) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download")

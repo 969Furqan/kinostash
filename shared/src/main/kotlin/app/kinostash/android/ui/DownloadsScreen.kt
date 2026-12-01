@@ -1,6 +1,6 @@
 package app.kinostash.android.ui
 
-import androidx.activity.compose.BackHandler
+import app.kinostash.android.Core
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -43,19 +43,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.formatBytes
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import app.kinostash.android.player.PlayerActivity
 
 /** Downloads of one series or movie. */
 private data class DownloadGroup(val key: String, val name: String, val poster: String?, val items: List<DownloadItem>) {
@@ -68,8 +66,7 @@ private data class DownloadGroup(val key: String, val name: String, val poster: 
  */
 @Composable
 fun DownloadsScreen() {
-    val ctx = LocalContext.current
-    val onPlay: (DownloadItem) -> Unit = { PlayerActivity.startDownload(ctx, it) }
+    val onPlay: (DownloadItem) -> Unit = { Core.player.playDownload(it) }
     val items by OfflineDownloads.store.items.collectAsState()
     val wifiOnly by OfflineDownloads.wifiOnly.collectAsState()
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,7 +80,7 @@ fun DownloadsScreen() {
     }
     val open = groups.find { it.key == openKey }
     LaunchedEffect(open == null, openKey) { if (open == null && openKey != null) openKey = null } // group emptied
-    BackHandler(enabled = open != null) { openKey = null }
+    PlatformBackHandler(enabled = open != null) { openKey = null }
 
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),

@@ -37,6 +37,10 @@ object Core {
         private set
     lateinit var watchSync: WatchSync
         private set
+    /** Set by each app: */
+    lateinit var player: app.kinostash.android.player.PlayerLauncher
+    lateinit var server: app.kinostash.android.server.StreamingServer
+    lateinit var updates: app.kinostash.android.update.AppUpdates
 
     fun init(platform: Platform) {
         this.platform = platform

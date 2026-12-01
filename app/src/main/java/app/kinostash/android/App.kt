@@ -18,7 +18,13 @@ class App : Application() {
         CrashReporter.install(this)
         Timber.plant(Timber.DebugTree())
         Core.init(AndroidPlatform(this))
+        Core.player = object : app.kinostash.android.player.PlayerLauncher {
+            override fun play(req: app.kinostash.android.player.PlayRequest) = app.kinostash.android.player.PlayerActivity.start(this@App, req)
+            override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) = app.kinostash.android.player.PlayerActivity.startDownload(this@App, d)
+        }
         server = StremioServer(this)
+        Core.server = server
+        Core.updates = app.kinostash.android.update.AndroidUpdates(this)
         OfflineDownloads.init()
         app.kinostash.android.downloads.AutoClean.run()
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }

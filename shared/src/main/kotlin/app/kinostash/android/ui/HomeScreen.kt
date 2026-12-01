@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import app.kinostash.android.App
 import app.kinostash.android.data.Addon
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.AddonRepository

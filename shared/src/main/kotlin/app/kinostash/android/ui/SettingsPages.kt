@@ -40,12 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.kinostash.android.App
 import app.kinostash.android.data.PlayerChoice
 import app.kinostash.android.downloads.OfflineDownloads
 
@@ -201,7 +199,6 @@ fun SubtitleSettings() {
 
 @Composable
 fun DownloadSettings() {
-    val ctx = LocalContext.current
     val wifi by OfflineDownloads.wifiOnly.collectAsState()
     Section("Network") {
         ToggleRow("Download on Wi-Fi only", "Downloads pause on mobile data and continue on Wi-Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
@@ -215,7 +212,6 @@ fun DownloadSettings() {
 
 @Composable
 private fun AutoDeleteSection() {
-    val ctx = LocalContext.current
     val s = Core.settings
     var delay by remember { mutableStateOf(s.autoDeleteDelay) }
     var movies by remember { mutableStateOf(s.autoDeleteMovies) }
@@ -254,7 +250,7 @@ private fun AutoDeleteSection() {
             androidx.compose.material3.TextButton(onClick = {
                 confirm = false
                 val freed = app.kinostash.android.downloads.AutoClean.delete(watched)
-                android.widget.Toast.makeText(ctx, "Deleted ${watched.size} (${app.kinostash.android.downloads.formatBytes(freed)} freed)", android.widget.Toast.LENGTH_SHORT).show()
+                Core.platform.toast("Deleted ${watched.size} (${app.kinostash.android.downloads.formatBytes(freed)} freed)")
             }) { Text("Delete") }
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } },

@@ -469,7 +469,7 @@ class PlayerActivity : ComponentActivity() {
 
         fun start(ctx: Context, req: PlayRequest) {
             pending = req
-            ctx.startActivity(Intent(ctx, PlayerActivity::class.java))
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply { if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
         }
 
         private fun isOnline(ctx: Context): Boolean {

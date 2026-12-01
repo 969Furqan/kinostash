@@ -1,8 +1,6 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,11 +23,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.kinostash.android.App
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.StreamPicker
@@ -39,7 +35,6 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadMeta
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
-import app.kinostash.android.player.PlayerActivity
 import kotlinx.coroutines.launch
 
 /** Shared logic for titles and episodes: watched marks, downloads, playing local copies. */
@@ -72,11 +67,11 @@ object TitleActions {
      * Play the downloaded copy directly if there is one, or an unfinished download from its own
      * source (needs internet). False when there's no download (caller shows streams).
      */
-    fun playIfDownloaded(ctx: Context, videoId: String): Boolean {
+    fun playIfDownloaded(videoId: String): Boolean {
         val d = downloaded(videoId)
             ?: OfflineDownloads.store.items.value.firstOrNull { it.videoId == videoId && it.status != DownloadStatus.FAILED && it.status != DownloadStatus.COMPLETED }
             ?: return false
-        PlayerActivity.startDownload(ctx, d)
+        Core.player.playDownload(d)
         return true
     }
 
@@ -87,27 +82,26 @@ object TitleActions {
      * Queue several episodes at once. Runs in the app scope (keeps going if you leave the screen),
      * finds the best stream for each in turn, then the downloader works through the queue.
      */
-    fun queueDownloads(ctx: Context, meta: MetaDetail, videos: List<Video>) {
-        val app = ctx.applicationContext
+    fun queueDownloads(meta: MetaDetail, videos: List<Video>) {
         val todo = videos.filter { downloaded(it.id) == null && downloading(it.id) == null && it.id !in preparing.value }
-        if (todo.isEmpty()) { Toast.makeText(app, "Already downloaded or in the queue", Toast.LENGTH_SHORT).show(); return }
+        if (todo.isEmpty()) { Core.platform.toast("Already downloaded or in the queue"); return }
         preparing.value = preparing.value + todo.map { it.id }
-        Toast.makeText(app, "Adding ${todo.size} episode${if (todo.size == 1) "" else "s"} to the download queue…", Toast.LENGTH_SHORT).show()
+        Core.platform.toast("Adding ${todo.size} episode${if (todo.size == 1) "" else "s"} to the download queue…")
         Core.appScope.launch {
             var queued = 0
             val failed = mutableListOf<String>()
             for (v in todo) {
-                val msg = runCatching { autoDownload(app, meta, v) }.getOrElse { "Failed" }
+                val msg = runCatching { autoDownload(meta, v) }.getOrElse { "Failed" }
                 if (msg.startsWith("Downloading") || msg.startsWith("Already")) queued++ else failed += label(v).substringBefore(" · ")
                 preparing.value = preparing.value - v.id
             }
             val text = "Queued $queued of ${todo.size}" + if (failed.isNotEmpty()) " · no stream for ${failed.take(4).joinToString(", ")}${if (failed.size > 4) "…" else ""}" else ""
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Core.platform.toast(text, long = true) }
         }
     }
 
     /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
-    suspend fun autoDownload(ctx: Context, meta: MetaDetail, video: Video?): String {
+    suspend fun autoDownload(meta: MetaDetail, video: Video?): String {
         val videoId = video?.id ?: meta.id
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
@@ -127,7 +121,6 @@ object TitleActions {
 /** Long-press menu for a whole title (poster in catalogs, search, library). */
 @Composable
 fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val library by Core.library.items.collectAsState()
     val inLibrary = library.any { it.id == id }
@@ -167,8 +160,8 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
                         val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
-                        val msg = if (meta != null) TitleActions.autoDownload(ctx, meta, null) else "Couldn't load details"
-                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                        val msg = if (meta != null) TitleActions.autoDownload(meta, null) else "Couldn't load details"
+                        Core.platform.toast(msg)
                         onDismiss()
                     }
                 }

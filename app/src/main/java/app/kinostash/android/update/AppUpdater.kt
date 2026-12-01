@@ -20,28 +20,6 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-data class AppRelease(
-    val version: String,
-    val notes: String,
-    val apkUrl: String,
-    val apkName: String,
-    val sha256: String?,
-    val sizeBytes: Long,
-    val pageUrl: String,
-)
-
-sealed interface UpdateState {
-    data object Idle : UpdateState
-    data object Checking : UpdateState
-    data object UpToDate : UpdateState
-    data class Available(val release: AppRelease) : UpdateState
-    data class Downloading(val release: AppRelease, val progress: Float) : UpdateState
-    /** Downloaded and verified in the background; installing is one tap. */
-    data class ReadyToInstall(val release: AppRelease, val file: File, val note: String? = null) : UpdateState
-    /** Handed to the system installer; the downloaded file stays cached so it can be installed again. */
-    data class Installing(val release: AppRelease, val file: File) : UpdateState
-    data class Failed(val message: String) : UpdateState
-}
 
 /**
  * Self-updates from this project's GitHub Releases.

@@ -1,7 +1,6 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -60,13 +59,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import app.kinostash.android.App
+import coil3.compose.AsyncImage
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.Video
@@ -83,7 +80,6 @@ object MetaCache {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (videoId: String) -> Unit) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf(MetaCache.get(type, id)) }
     var failed by remember { mutableStateOf(false) }
@@ -134,11 +130,11 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     }
     val inLibrary = library.any { it.id == m.id }
     val libItem = LibraryItem(m.id, type, m.name, m.poster, System.currentTimeMillis())
-    fun open(videoId: String) { if (!TitleActions.playIfDownloaded(ctx, videoId)) onPickVideo(videoId) }
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun open(videoId: String) { if (!TitleActions.playIfDownloaded(videoId)) onPickVideo(videoId) }
+    fun toast(s: String) = Core.platform.toast(s)
     val selecting = selected.isNotEmpty()
     fun toggle(v: Video) { selected = if (v.id in selected) selected - v.id else selected + v.id }
-    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    PlatformBackHandler(enabled = selecting) { selected = emptySet() }
     val seasonEpisodes = m.videos.filter { it.season == season || seasons.isEmpty() }
     fun airedOf(list: List<Video>) = list.filter { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
     fun watched(v: Video) = history.find { it.videoId == v.id }?.finished == true
@@ -234,7 +230,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         onClick = { open(m.id) },
                         onLongClick = { titleMenu = true },
                         trailing = {
-                            if (d == null && busy == null) IconButton(onClick = { scope.launch { toast(TitleActions.autoDownload(ctx, m, null)) } }) {
+                            if (d == null && busy == null) IconButton(onClick = { scope.launch { toast(TitleActions.autoDownload(m, null)) } }) {
                                 Icon(Icons.Outlined.Download, "Download best quality", tint = Accent)
                             }
                         },
@@ -286,11 +282,11 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Unwatched in $label (${unwatchedHere.size})") },
                                 enabled = unwatchedHere.isNotEmpty(),
-                                onClick = { downloadMenu = false; TitleActions.queueDownloads(ctx, m, unwatchedHere) },
+                                onClick = { downloadMenu = false; TitleActions.queueDownloads(m, unwatchedHere) },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Whole $label (${airedOf(seasonEpisodes).size})") },
-                                onClick = { downloadMenu = false; TitleActions.queueDownloads(ctx, m, airedOf(seasonEpisodes)) },
+                                onClick = { downloadMenu = false; TitleActions.queueDownloads(m, airedOf(seasonEpisodes)) },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Select episodes…") },
@@ -407,7 +403,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 androidx.compose.material3.Button(
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                     onClick = {
-                        TitleActions.queueDownloads(ctx, m, m.videos.filter { it.id in selected })
+                        TitleActions.queueDownloads(m, m.videos.filter { it.id in selected })
                         selected = emptySet()
                     },
                 ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download") }
@@ -446,7 +442,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 }
             },
             confirmButton = {
-                TextButton(onClick = { nextCountDialog = false; TitleActions.queueDownloads(ctx, m, next.take(count)) }) {
+                TextButton(onClick = { nextCountDialog = false; TitleActions.queueDownloads(m, next.take(count)) }) {
                     Text("Download $count", fontWeight = FontWeight.SemiBold)
                 }
             },
@@ -465,14 +461,14 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     MenuItem("Mark season as watched") { TitleActions.setWatched(m, aired, true); seasonMenu = false }
                     MenuItem("Mark season as not watched") { TitleActions.setWatched(m, eps, false); seasonMenu = false }
                     MenuItem("Download season (${aired.size} episodes)") {
-                        seasonMenu = false; TitleActions.queueDownloads(ctx, m, aired)
+                        seasonMenu = false; TitleActions.queueDownloads(m, aired)
                     }
                     MenuItem("Download unwatched in this season") {
-                        seasonMenu = false; TitleActions.queueDownloads(ctx, m, unwatchedOf(eps))
+                        seasonMenu = false; TitleActions.queueDownloads(m, unwatchedOf(eps))
                     }
                     MenuItem("Download next unwatched…") { seasonMenu = false; nextCountDialog = true }
                     MenuItem("Download all seasons") {
-                        seasonMenu = false; TitleActions.queueDownloads(ctx, m, TitleActions.aired(m))
+                        seasonMenu = false; TitleActions.queueDownloads(m, TitleActions.aired(m))
                     }
                     MenuItem("Select episodes…") { seasonMenu = false; selected = aired.take(1).map { it.id }.toSet() }
                 }
@@ -488,7 +484,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             title = { Text(TitleActions.label(v)) },
             text = {
                 Column {
-                    if (d != null) MenuItem("Play downloaded copy") { episodeMenu = null; TitleActions.playIfDownloaded(ctx, v.id) }
+                    if (d != null) MenuItem("Play downloaded copy") { episodeMenu = null; TitleActions.playIfDownloaded(v.id) }
                     MenuItem("Choose a stream") { episodeMenu = null; onPickVideo(v.id) }
                     MenuItem("Select (download several)") { selected = setOf(v.id); episodeMenu = null }
                     MenuItem(if (watched) "Mark as not watched" else "Mark as watched") { TitleActions.setWatched(m, listOf(v), !watched); episodeMenu = null }
@@ -497,7 +493,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         TitleActions.setWatched(m, m.videos.take(idx + 1).filter { (it.season ?: 1) > 0 }, true); episodeMenu = null
                     }
                     if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {
-                        episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(ctx, m, v)) }
+                        episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(m, v)) }
                     } else MenuItem("Delete download") { OfflineDownloads.delete(d.id); episodeMenu = null }
                 }
             },

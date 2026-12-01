@@ -1,7 +1,6 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
-import android.content.Intent
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,16 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import app.kinostash.android.App
-import app.kinostash.android.BuildConfig
+import coil3.compose.AsyncImage
 import app.kinostash.android.server.ServerState
 import kotlinx.coroutines.launch
 
@@ -83,7 +78,7 @@ private enum class SettingsPage(val title: String, val subtitle: String, val ico
 @Composable
 fun SettingsScreen() {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
+    PlatformBackHandler(enabled = page != null) { page = null }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -140,7 +135,6 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun AccountCard() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val account = Core.account
     val email by account.email.collectAsState()
@@ -161,7 +155,7 @@ private fun AccountCard() {
                 if (res.addonsAddedToAccount > 0) append(", ").append(res.addonsAddedToAccount).append(" addons added to your account")
                 if (res.watchedSynced > 0) append(", watched progress updated for ").append(res.watchedSynced).append(" titles")
             }
-            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            Core.platform.toast(msg, long = true)
         }
     }
 
@@ -212,8 +206,8 @@ private fun AccountCard() {
                 Text("I agree to Stremio's Terms of Service and Privacy Policy", fontSize = 13.sp, modifier = Modifier.weight(1f))
             }
             Row {
-                androidx.compose.material3.TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.stremio.com/tos"))) } }) { Text("Terms") }
-                androidx.compose.material3.TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.stremio.com/privacy"))) } }) { Text("Privacy Policy") }
+                androidx.compose.material3.TextButton(onClick = { Core.platform.openUrl("https://www.stremio.com/tos") }) { Text("Terms") }
+                androidx.compose.material3.TextButton(onClick = { Core.platform.openUrl("https://www.stremio.com/privacy") }) { Text("Privacy Policy") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(marketing, { marketing = it })
@@ -236,7 +230,7 @@ private fun AccountCard() {
                     if (r.isSuccess) runSync(if (createMode) "Account created" else "Signed in")
                     else {
                         busy = false
-                        Toast.makeText(ctx, (if (createMode) "Sign-up failed: " else "Sign-in failed: ") + r.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+                        Core.platform.toast((if (createMode) "Sign-up failed: " else "Sign-in failed: ") + r.exceptionOrNull()?.message, long = true)
                     }
                 }
             },
@@ -247,7 +241,6 @@ private fun AccountCard() {
 
 @Composable
 private fun AddonsCard() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = Core.addons
     val addons by repo.addons.collectAsState()
@@ -263,7 +256,7 @@ private fun AddonsCard() {
                 onClick = {
                     scope.launch {
                         val r = runCatching { repo.install(url) }
-                        Toast.makeText(ctx, r.fold({ "Installed ${it.name}" }, { "Couldn't install: ${it.message}" }), Toast.LENGTH_SHORT).show()
+                        Core.platform.toast(r.fold({ "Installed ${it.name}" }, { "Couldn't install: ${it.message}" }))
                         if (r.isSuccess) url = ""
                     }
                 },
@@ -308,8 +301,7 @@ private fun NotificationsCard() {
 
 @Composable
 private fun ServerCard() {
-    val ctx = LocalContext.current
-    val server = App.instance.server
+    val server = Core.server
     val state by server.state.collectAsState()
     val pending by server.pendingUpdate.collectAsState()
     Section("Streaming server") {
@@ -329,28 +321,27 @@ private fun ServerCard() {
         )
         OutlinedButton(onClick = {
             val log = runCatching { server.logFile.readLines().takeLast(200).joinToString("\n") }.getOrDefault("(no log)")
-            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log), "Share server log"))
+            Core.platform.shareText("Share server log", log)
         }) { Text("Share server log") }
     }
 }
 
 @Composable
 private fun UpdatesCard() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = Core.settings
-    val state by app.kinostash.android.update.AppUpdater.state.collectAsState()
-    val lastCheck by app.kinostash.android.update.AppUpdater.lastCheck.collectAsState()
+    val state by Core.updates.state.collectAsState()
+    val lastCheck by Core.updates.lastCheck.collectAsState()
     var autoCheck by remember { mutableStateOf(settings.autoCheckUpdates) }
     var frequency by remember { mutableStateOf(settings.updateFrequency) }
     var notify by remember { mutableStateOf(settings.notifyUpdates) }
     var autoDownload by remember { mutableStateOf(settings.autoDownloadUpdates) }
-    fun reschedule() = runCatching { app.kinostash.android.update.UpdateWorker.schedule(ctx) }
+    fun reschedule() = Core.updates.reschedule()
 
     Section("App updates") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Kinostash ${BuildConfig.VERSION_NAME}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Kinostash ${Core.platform.appVersion}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (lastCheck > 0) "Last checked: ${dayLabel(lastCheck)}, ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastCheck))}"
                     else "Not checked yet",
@@ -359,35 +350,35 @@ private fun UpdatesCard() {
             }
             val busy = state is app.kinostash.android.update.UpdateState.Checking ||
                 state is app.kinostash.android.update.UpdateState.Downloading
-            OutlinedButton(enabled = !busy, onClick = { scope.launch { app.kinostash.android.update.AppUpdater.check(ctx) } }) { Text("Check now") }
+            OutlinedButton(enabled = !busy, onClick = { scope.launch { Core.updates.check() } }) { Text("Check now") }
         }
         UpdateStatus(state)
         when (val s = state) {
             is app.kinostash.android.update.UpdateState.Available -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = { scope.launch { app.kinostash.android.update.AppUpdater.downloadAndInstall(ctx, s.release) } },
+                onClick = { scope.launch { Core.updates.downloadAndInstall(s.release) } },
             ) { Text("Download & install ${s.release.version}") }
             is app.kinostash.android.update.UpdateState.ReadyToInstall -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = { scope.launch { app.kinostash.android.update.AppUpdater.installPrepared(ctx, s) } },
+                onClick = { scope.launch { Core.updates.installPrepared(s) } },
             ) { Text("Install ${s.release.version}") }
             is app.kinostash.android.update.UpdateState.Installing -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = { scope.launch { app.kinostash.android.update.AppUpdater.reinstall(ctx, s) } },
+                onClick = { scope.launch { Core.updates.reinstall(s) } },
             ) { Text("Install again") }
             is app.kinostash.android.update.UpdateState.Failed -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = { scope.launch { app.kinostash.android.update.AppUpdater.check(ctx) } },
+                onClick = { scope.launch { Core.updates.check() } },
             ) { Text("Try again") }
             else -> Unit
         }
         val pageUrl = when (val s = state) {
             is app.kinostash.android.update.UpdateState.Available -> s.release.pageUrl
             is app.kinostash.android.update.UpdateState.ReadyToInstall -> s.release.pageUrl
-            else -> "https://github.com/${BuildConfig.UPDATE_REPO}/releases"
+            else -> "https://github.com/${app.kinostash.android.update.UPDATE_REPO}/releases"
         }
         androidx.compose.material3.TextButton(onClick = {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(pageUrl))) }
+            Core.platform.openUrl(pageUrl)
         }) { Text("Release notes & all versions") }
 
         androidx.compose.material3.HorizontalDivider(color = Surface2)
@@ -462,14 +453,13 @@ fun UpdateStatus(state: app.kinostash.android.update.UpdateState) {
 
 @Composable
 private fun AboutCard() {
-    val ctx = LocalContext.current
-    Section("Kinostash ${BuildConfig.VERSION_NAME}") {
+    Section("Kinostash ${Core.platform.appVersion}") {
         Text("Developed by Furqan Azhar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         androidx.compose.material3.TextButton(onClick = {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$DEV_EMAIL")).putExtra(Intent.EXTRA_SUBJECT, "Kinostash")) }
+            Core.platform.openUrl("mailto:$DEV_EMAIL?subject=Kinostash")
         }) { Text("Email: $DEV_EMAIL", color = Accent) }
         androidx.compose.material3.TextButton(onClick = {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/${BuildConfig.UPDATE_REPO}"))) }
+            Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}")
         }) { Text("Source code on GitHub", color = Accent) }
     }
     Section("Licences") {

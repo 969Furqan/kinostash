@@ -17,12 +17,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-sealed interface ServerState {
-    data object Stopped : ServerState
-    data object Starting : ServerState
-    data class Ready(val version: String) : ServerState
-    data class Failed(val message: String) : ServerState
-}
 
 /**
  * Runs Stremio's streaming server (`server.js`, the one the official Stremio app uses) on
@@ -32,13 +26,13 @@ sealed interface ServerState {
  * kept up to date by [ServerUpdater]. The launcher (`libstremionode.so`, see node-launcher/) runs
  * `libnode.so` as a normal process from the app's native library directory.
  */
-class StremioServer(private val context: Context) {
+class StremioServer(private val context: Context) : StreamingServer {
     private val _state = MutableStateFlow<ServerState>(ServerState.Stopped)
-    val state: StateFlow<ServerState> = _state
+    override val state: StateFlow<ServerState> = _state
 
     private val _pendingUpdate = MutableStateFlow<String?>(null)
     /** A newer server.js downloaded and waiting for the next start. */
-    val pendingUpdate: StateFlow<String?> = _pendingUpdate
+    override val pendingUpdate: StateFlow<String?> = _pendingUpdate
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -46,11 +40,11 @@ class StremioServer(private val context: Context) {
 
     private val dir get() = File(context.filesDir, "stremio-server").apply { mkdirs() }
     private val pidFile get() = File(dir, "node.pid")
-    val logFile: File get() = File(dir, "server.log")
+    override val logFile: File get() = File(dir, "server.log")
     private val updater by lazy { ServerUpdater(context, File(dir, "bin")) }
 
     /** Start the server if needed and wait until it answers. Throws if it can't start. */
-    suspend fun ensureRunning() {
+    override suspend fun ensureRunning() {
         mutex.withLock {
             if (_state.value is ServerState.Ready && process?.isAlive == true && reachable()) return
             _state.value = ServerState.Starting

@@ -33,6 +33,8 @@ interface Platform {
     /** A short message to the user. */
     fun toast(message: String, long: Boolean = false)
     fun openUrl(url: String)
+    /** Share or save some text (e.g. a log). */
+    fun shareText(title: String, text: String)
     fun isOnline(): Boolean
     /** Wi-Fi/Ethernet (not metered mobile data). */
     fun isUnmetered(): Boolean
