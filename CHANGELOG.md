@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Watching an unfinished download now always needs internet: it streams from the same source, so the downloaded part starts instantly and seeking works everywhere. The offline "play the downloaded part" mode is removed — it couldn't seek past the downloaded point and some MP4 files wouldn't start. Offline, tapping an unfinished download tells you to connect.
+
 ## 0.8.2
 
 - Watch episodes while they download: tap a downloading (or paused) episode, or the ▶ next to it in Downloads. It plays straight from the source being downloaded, so the already-downloaded part starts instantly and the rest streams.

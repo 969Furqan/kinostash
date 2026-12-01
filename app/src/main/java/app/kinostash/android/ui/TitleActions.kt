@@ -69,7 +69,7 @@ object TitleActions {
 
     /**
      * Play the downloaded copy directly if there is one, or an unfinished download from its own
-     * source (offline: its downloaded part). False when there's no download (caller shows streams).
+     * source (needs internet). False when there's no download (caller shows streams).
      */
     fun playIfDownloaded(ctx: Context, videoId: String): Boolean {
         val d = downloaded(videoId)
