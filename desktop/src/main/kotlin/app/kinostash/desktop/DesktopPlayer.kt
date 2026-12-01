@@ -1,0 +1,448 @@
+package app.kinostash.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import app.kinostash.android.Core
+import app.kinostash.android.data.PlayerChoice
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.SubtitleItem
+import app.kinostash.android.data.WatchEntry
+import app.kinostash.android.downloads.DownloadItem
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.downloads.OfflineSubtitles
+import app.kinostash.android.downloads.formatBytes
+import app.kinostash.android.player.Cue
+import app.kinostash.android.player.PlayRequest
+import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.player.SubtitleParser
+import app.kinostash.android.player.SubtitleShift
+import app.kinostash.android.player.languageDisplayName
+import app.kinostash.android.server.ServerUrls
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
+import org.json.JSONObject
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.player.base.MediaPlayer
+import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormat
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormatCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.RenderCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.format.RV32BufferFormat
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+
+/** A subtitle or audio track the user can pick. [addon] = a subtitle file we draw ourselves. */
+data class Track(val id: Int, val label: String, val selected: Boolean, val addon: SubtitleItem? = null)
+
+/** Opens videos in a player window. One video plays at a time. */
+object DesktopPlayer : PlayerLauncher {
+    val session = mutableStateOf<PlayerSession?>(null)
+
+    /** libVLC: bundled with the installer, or a VLC installed on the system. */
+    private val vlcAvailable: Boolean by lazy {
+        val bundled = System.getProperty("compose.application.resources.dir")?.let { File(it, "vlc") }?.takeIf { it.isDirectory }
+        if (bundled != null) {
+            System.setProperty("jna.library.path", bundled.absolutePath)
+            System.setProperty("VLC_PLUGIN_PATH", File(bundled, "plugins").absolutePath)
+        }
+        runCatching { NativeDiscovery().discover() }.getOrDefault(false)
+    }
+
+    override fun play(req: PlayRequest) {
+        if (Core.settings.player != PlayerChoice.BUILT_IN || !vlcAvailable) {
+            Core.appScope.launch { openExternally(req) }
+            return
+        }
+        session.value?.close()
+        session.value = PlayerSession(req)
+    }
+
+    override fun playDownload(d: DownloadItem) {
+        if (d.status == DownloadStatus.COMPLETED) return play(
+            PlayRequest(
+                stream = null, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
+                videoId = d.videoId ?: d.id, metaName = d.showName ?: d.title, poster = d.poster,
+                label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
+            ),
+        )
+        // Still downloading: stream it from the very source being downloaded (needs internet).
+        if (!Core.platform.isOnline()) {
+            Core.platform.toast("This hasn't finished downloading yet. Connect to the internet to watch it now.", long = true)
+            return
+        }
+        play(
+            PlayRequest(
+                stream = StreamItem("Download", d.subtitle, "", d.infoHash, d.fileIdx, if (d.infoHash == null) d.sourceUrl else null, d.trackers, d.filename),
+                title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id, videoId = d.videoId ?: d.id,
+                metaName = d.showName ?: d.title, poster = d.poster, label = d.episodeTitle, downloadId = d.id,
+            ),
+        )
+    }
+
+    /** VLC (or the system's default player) outside Kinostash. */
+    private suspend fun openExternally(req: PlayRequest, positionMs: Long = 0) {
+        val url = resolveUrl(req) ?: return
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val vlc = if (isWindows) listOf(
+            "${System.getenv("ProgramFiles")}\\VideoLAN\\VLC\\vlc.exe", "${System.getenv("ProgramFiles(x86)")}\\VideoLAN\\VLC\\vlc.exe",
+        ).firstOrNull { File(it).exists() } else listOf("/usr/bin/vlc", "/snap/bin/vlc", "/usr/local/bin/vlc").firstOrNull { File(it).exists() }
+        if (vlc != null) {
+            ProcessBuilder(listOf(vlc, "--start-time=${positionMs / 1000}", "--meta-title=${req.title}", url)).start()
+            if (!vlcAvailable && Core.settings.player == PlayerChoice.BUILT_IN) Core.platform.toast("Playing in VLC")
+        } else {
+            Core.platform.toast("No video player found. Install VLC (videolan.org) to play videos.", long = true)
+            Core.platform.openUrl("https://www.videolan.org/vlc/")
+        }
+    }
+
+    /** Local file, streaming-server URL (torrents; starts the server) or direct link. */
+    internal suspend fun resolveUrl(req: PlayRequest): String? {
+        val s = req.stream
+        req.filePath?.let(::File)?.takeIf { it.exists() }?.let { return it.absolutePath }
+        s?.let { OfflineDownloads.completedFileFor(it) }?.let { return it.absolutePath }
+        return when {
+            s?.infoHash != null -> {
+                runCatching { Core.server.ensureRunning() }.onFailure {
+                    Core.platform.toast("Streaming server failed: ${it.message}", long = true); return null
+                }
+                ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers)
+            }
+            s?.url != null -> s.url
+            else -> null
+        }
+    }
+
+    fun closeAll() { session.value?.close(); session.value = null }
+
+    internal fun createFactory(): MediaPlayerFactory? {
+        if (!vlcAvailable) return null
+        val st = Core.settings
+        // Style for subtitles built into the video file (addon subtitles are drawn by Kinostash itself).
+        fun rgb(argb: Int) = (argb and 0xFFFFFF).toString()
+        return MediaPlayerFactory(
+            "--no-video-title-show", "--quiet",
+            "--freetype-rel-fontsize=${(16 * 100 / st.subtitleSizePercent.coerceIn(50, 250)).coerceIn(6, 32)}",
+            "--freetype-color=${rgb(st.subtitleTextColor)}",
+            "--freetype-background-opacity=${(st.subtitleBackgroundColor ushr 24) and 0xFF}",
+            "--freetype-background-color=${rgb(st.subtitleBackgroundColor)}",
+            "--freetype-outline-thickness=${if (st.subtitleOutline) 4 else 0}",
+            "--sub-margin=${st.subtitlePositionPercent * 6}",
+        )
+    }
+
+    @Composable
+    fun Windows() {
+        val s = session.value ?: return
+        PlayerWindow(s) { s.close(); if (session.value === s) session.value = null }
+    }
+}
+
+/** One playing video: libVLC decodes into a frame buffer that the Compose UI draws. */
+class PlayerSession(initial: PlayRequest) {
+    var req = initial
+        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val factory = DesktopPlayer.createFactory()
+    val mp: EmbeddedMediaPlayer? = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
+
+    // UI state
+    val frame = mutableStateOf<ImageBitmap?>(null)
+    val frameVersion = mutableIntStateOf(0)
+    val title = mutableStateOf(initial.title)
+    val status = mutableStateOf<String?>("Loading…")
+    val error = mutableStateOf<String?>(null)
+    val isPlaying = mutableStateOf(false)
+    val isBuffering = mutableStateOf(true)
+    val positionMs = mutableLongStateOf(0)
+    val durationMs = mutableLongStateOf(0)
+    val volume = mutableIntStateOf(100)
+    val speed = mutableFloatStateOf(1f)
+    val resumedFrom = mutableLongStateOf(0)
+    val subtitleDelayMs = mutableIntStateOf(0)
+    val tracksVersion = mutableIntStateOf(0)
+    val subStyleVersion = mutableIntStateOf(0)
+    val availableSubs = mutableStateOf<List<SubtitleItem>>(emptyList())
+    val loadingSubs = mutableStateOf(false)
+    /** Subtitle lines currently shown from an addon/offline subtitle file. */
+    val cues = mutableStateOf<List<Cue>>(emptyList())
+
+    private var online = false
+    private var currentUrl: String? = null
+    private var torrentWatch: Job? = null
+    private val attached = mutableListOf<SubtitleItem>()
+    private var activeAddon: SubtitleItem? = null
+    private var activeCues: List<Cue> = emptyList()
+
+    // Frame buffer (BGRA) shared with the UI.
+    private var bitmap: Bitmap? = null
+    private var pixels: ByteArray = ByteArray(0)
+    private var fw = 0
+    private var fh = 0
+
+    init {
+        mp?.videoSurface()?.set(
+            factory!!.videoSurfaces().newVideoSurface(
+                object : BufferFormatCallback {
+                    override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
+                        fw = sourceWidth; fh = sourceHeight
+                        pixels = ByteArray(sourceWidth * sourceHeight * 4)
+                        bitmap = Bitmap().apply { allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.PREMUL)) }
+                        return RV32BufferFormat(sourceWidth, sourceHeight)
+                    }
+                    override fun allocatedBuffers(buffers: Array<out ByteBuffer>) {}
+                },
+                object : RenderCallback {
+                    override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
+                        val b = bitmap ?: return
+                        val buf = nativeBuffers[0]
+                        buf.rewind(); buf.get(pixels, 0, minOf(pixels.size, buf.remaining()))
+                        b.installPixels(pixels)
+                        frame.value = b.asComposeImageBitmap()
+                        frameVersion.intValue++
+                    }
+                },
+                true,
+            ),
+        )
+        mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+            override fun playing(mediaPlayer: MediaPlayer) { isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null }
+            override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false }
+            override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false }
+            override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { isBuffering.value = newCache < 100f }
+            override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = newLength }
+            override fun elementaryStreamAdded(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) { tracksVersion.intValue++ }
+            override fun error(mediaPlayer: MediaPlayer) { error.value = "This video couldn't be played. Try another source." }
+            override fun finished(mediaPlayer: MediaPlayer) {
+                saveProgress(force = true)
+                scope.launch(Dispatchers.Main) { DesktopPlayer.closeAll() }
+            }
+        })
+        scope.launch { start(resumeAt = null) }
+        scope.launch {
+            while (isActive) {
+                mp?.let { p ->
+                    val t = p.status().time()
+                    if (t >= 0) positionMs.longValue = t
+                    if (activeCues.isNotEmpty()) cues.value = SubtitleParser.at(activeCues, t - subtitleDelayMs.intValue)
+                }
+                delay(200)
+            }
+        }
+        scope.launch { while (isActive) { delay(5_000); saveProgress() } }
+    }
+
+    private suspend fun start(resumeAt: Long?) {
+        error.value = null
+        val p = mp ?: return
+        val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: req.stream?.let { OfflineDownloads.completedFileFor(it) }
+        if (local == null && req.stream?.infoHash != null) status.value = "Starting streaming server…"
+        val url = DesktopPlayer.resolveUrl(req) ?: run { error.value = "Nothing to play"; return }
+        currentUrl = url
+        online = local == null
+        if (online) OfflineDownloads.setStreaming(true) // downloads step aside while you watch
+        val resume = resumeAt ?: req.downloadId?.let { OfflineDownloads.store.get(it)?.positionMs }?.takeIf { it > 0 }
+            ?: if (Core.settings.autoResume) Core.history.positionFor(req.videoId) else 0L
+        // Subtitles saved with a download work offline and are attached from the start.
+        val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
+        if (local != null && resumeAt == null && downloadId != null) attached += OfflineSubtitles.saved(downloadId)
+        status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
+        p.media().play(url, ":start-time=${resume / 1000.0}")
+        p.audio().setVolume(volume.intValue)
+        if (speed.floatValue != 1f) p.controls().setRate(speed.floatValue)
+        if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
+        if (req.stream?.infoHash != null && local == null) watchTorrent(req.stream!!.infoHash!!)
+        if (resumeAt == null) scope.launch { fetchAddonSubtitles() }
+        // Default language: switch to a saved/attached subtitle in it.
+        val lang = Core.settings.subtitleLanguage
+        if (lang.isNotBlank()) attached.firstOrNull { OfflineSubtitles.sameLanguage(it.lang, lang) }?.let { selectAddon(it) }
+        else p.subpictures().setTrack(-1)
+    }
+
+    private fun watchTorrent(hash: String) {
+        torrentWatch?.cancel()
+        torrentWatch = scope.launch {
+            while (isActive) {
+                if (isBuffering.value && error.value == null) {
+                    val stats = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val c = URL("${ServerUrls.BASE_URL}/$hash/stats.json").openConnection() as HttpURLConnection
+                            c.connectTimeout = 1_000; c.readTimeout = 2_000
+                            try { JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+                        }.getOrNull()
+                    }
+                    if (stats != null) {
+                        val peers = stats.optInt("peers")
+                        status.value = if (peers == 0) "Finding peers…" else "$peers peers · ${formatBytes(stats.optDouble("downloadSpeed").toLong())}/s"
+                    }
+                } else if (!isBuffering.value) status.value = null
+                delay(1_000)
+            }
+        }
+    }
+
+    // --- Subtitles ---------------------------------------------------------------------------
+
+    private suspend fun fetchAddonSubtitles() {
+        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
+            .orEmpty().distinctBy { it.url }
+        availableSubs.value = list
+        // Older downloads without saved subtitles: save them now that we're online.
+        req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.let { item -> Core.appScope.launch { runCatching { OfflineSubtitles.fetch(item) } } } }
+        val lang = Core.settings.subtitleLanguage
+        if (lang.isBlank() || list.isEmpty() || attached.any { OfflineSubtitles.sameLanguage(it.lang, lang) }) return
+        delay(1_500) // let VLC report the file's own tracks
+        val embedded = embeddedSubtitleTracks().any { OfflineSubtitles.sameLanguage(languageOf(it.label), lang) || it.label.contains(languageDisplayName(lang), true) }
+        if (embedded) { embeddedSubtitleTracks().firstOrNull { it.label.contains(languageDisplayName(lang), true) }?.let { selectSubtitle(it) }; return }
+        list.firstOrNull { OfflineSubtitles.sameLanguage(it.lang, lang) }?.let { loadSub(it) }
+    }
+
+    private fun languageOf(label: String) = label.substringAfterLast('[').substringBefore(']').trim()
+
+    private suspend fun loadSub(sub: SubtitleItem): Boolean {
+        loadingSubs.value = true
+        val file = withTimeoutOrNull(10_000) { SubtitleShift.shifted(sub.url, 0) }
+        loadingSubs.value = false
+        if (file == null) { Core.platform.toast("Couldn't download that subtitle"); return false }
+        if (sub !in attached) attached += sub
+        selectAddon(sub, file)
+        return true
+    }
+
+    private suspend fun selectAddon(sub: SubtitleItem, file: File? = null) {
+        val f = file ?: SubtitleShift.shifted(sub.url, 0) ?: return
+        activeCues = withContext(Dispatchers.IO) { SubtitleParser.parse(f.readText()) }
+        activeAddon = sub
+        mp?.subpictures()?.setTrack(-1) // don't also show a built-in track
+        tracksVersion.intValue++
+    }
+
+    /** Load the next not-yet-attached addon subtitle in [lang] and switch to it. */
+    fun loadAddonSubtitle(lang: String) {
+        val next = availableSubs.value.firstOrNull { it.lang == lang && it !in attached } ?: return
+        scope.launch { loadSub(next) }
+    }
+
+    fun attachedAddonCount(lang: String) = attached.count { it.lang == lang }
+
+    private fun embeddedSubtitleTracks(): List<Track> =
+        mp?.subpictures()?.trackDescriptions().orEmpty().filter { it.id() >= 0 }
+            .map { Track(it.id(), it.description() ?: "Track ${it.id()}", activeAddon == null && mp?.subpictures()?.track() == it.id()) }
+
+    fun subtitleTracks(): List<Track> {
+        val labels = attached.groupBy { it.lang }
+        return embeddedSubtitleTracks() + attached.map { s ->
+            val same = labels[s.lang].orEmpty()
+            val n = if (same.size > 1) " ${same.indexOf(s) + 1}" else ""
+            Track(-100 - attached.indexOf(s), languageDisplayName(s.lang) + " · addon" + n, activeAddon == s, s)
+        }
+    }
+
+    fun selectSubtitle(t: Track?) {
+        when {
+            t == null -> { activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(-1) }
+            t.addon != null -> scope.launch { selectAddon(t.addon) }
+            else -> { activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(t.id) }
+        }
+        tracksVersion.intValue++
+    }
+
+    fun audioTracks(): List<Track> =
+        mp?.audio()?.trackDescriptions().orEmpty().filter { it.id() >= 0 }
+            .map { Track(it.id(), it.description() ?: "Track ${it.id()}", mp?.audio()?.track() == it.id()) }
+
+    fun selectAudio(t: Track) { mp?.audio()?.setTrack(t.id); tracksVersion.intValue++ }
+
+    /** Shift subtitles (addon ones by our renderer, built-in ones through VLC). */
+    fun changeSubtitleDelay(deltaMs: Int) {
+        subtitleDelayMs.intValue += deltaMs
+        mp?.subpictures()?.setDelay(subtitleDelayMs.intValue * 1000L)
+    }
+
+    // --- Playback ----------------------------------------------------------------------------
+
+    fun togglePlay() { mp?.controls()?.pause() }
+    fun seekBy(deltaMs: Long) { mp?.let { seekTo(it.status().time() + deltaMs) } }
+    fun seekTo(ms: Long) {
+        val d = durationMs.longValue
+        mp?.controls()?.setTime(if (d > 0) ms.coerceIn(0, d - 1000) else ms.coerceAtLeast(0))
+        positionMs.longValue = ms
+    }
+    fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
+    fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v) }
+    fun setVolume(v: Int) { volume.intValue = v.coerceIn(0, 200); mp?.audio()?.setVolume(volume.intValue) }
+    fun toggleMute() { mp?.audio()?.mute() }
+
+    suspend fun alternativeStreams(): List<StreamItem> =
+        Core.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }
+            .sortedWith(compareBy<StreamItem>({ listOf("2160p", "1080p", "720p", "480p").indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
+
+    /** Switch to another stream and continue from the same moment. */
+    fun switchSource(stream: StreamItem) {
+        val pos = mp?.status()?.time() ?: 0
+        saveProgress(force = true)
+        mp?.controls()?.stop()
+        req = req.copy(stream = stream, filePath = null, downloadId = null)
+        isBuffering.value = true
+        status.value = "Switching source…"
+        scope.launch { start(resumeAt = pos) }
+    }
+
+    fun openExternally() {
+        val url = currentUrl ?: return
+        mp?.controls()?.setPause(true)
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val vlc = if (isWindows) listOf("${System.getenv("ProgramFiles")}\\VideoLAN\\VLC\\vlc.exe").firstOrNull { File(it).exists() }
+        else listOf("/usr/bin/vlc", "/snap/bin/vlc").firstOrNull { File(it).exists() }
+        if (vlc != null) ProcessBuilder(vlc, "--start-time=${positionMs.longValue / 1000}", url).start() else Core.platform.openUrl(url)
+    }
+
+    private fun saveProgress(force: Boolean = false) {
+        val p = mp ?: return
+        val dur = p.status().length().takeIf { it > 0 } ?: return
+        val pos = p.status().time().coerceAtLeast(0)
+        Core.history.update(
+            WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, pos, dur, System.currentTimeMillis()),
+            force = force,
+        )
+        req.downloadId?.let { OfflineDownloads.savePosition(it, if (dur - pos < 60_000) 0 else pos) }
+    }
+
+    fun close() {
+        runCatching { saveProgress(force = true) }
+        torrentWatch?.cancel()
+        scope.cancel()
+        if (online) OfflineDownloads.setStreaming(false)
+        Thread {
+            runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() }
+        }.start()
+        app.kinostash.android.downloads.AutoClean.run()
+    }
+
+    /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */
+    fun styleChanged() { subStyleVersion.intValue++ }
+}

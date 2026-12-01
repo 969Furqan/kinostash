@@ -1,9 +1,75 @@
 package app.kinostash.desktop
 
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import app.kinostash.android.Core
+import app.kinostash.android.downloads.AutoClean
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.ui.BackDispatcher
+import app.kinostash.android.ui.KinostashTheme
+import app.kinostash.android.ui.Root
+import app.kinostash.android.ui.UpdatePrompt
+import kotlinx.coroutines.launch
 
-fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "Kinostash") { Text("Kinostash") }
+/** Version of this build (set by the packaging task; "dev" when run from Gradle). */
+val APP_VERSION: String = System.getProperty("kinostash.version") ?: DesktopPlatform::class.java.`package`?.implementationVersion ?: "0.0.0-dev"
+
+fun main(args: Array<String>) {
+    val platform = DesktopPlatform(APP_VERSION)
+    Core.init(platform)
+    Core.server = DesktopServer()
+    Core.updates = DesktopUpdates()
+    Core.player = DesktopPlayer
+    OfflineDownloads.init()
+    AutoClean.run()
+    Core.appScope.launch { runCatching { Core.addons.ensureDefaults() } }
+    Core.appScope.launch { if (Core.settings.autoCheckUpdates) runCatching { Core.updates.check(quiet = true) } }
+    OfflineDownloads.kick() // continue unfinished downloads
+    // "Open with Kinostash" / command line: play a local video file.
+    args.firstOrNull()?.let { java.io.File(it) }?.takeIf { it.isFile }?.let { f ->
+        Core.player.play(app.kinostash.android.player.PlayRequest(null, f.nameWithoutExtension, "movie", "file:${f.absolutePath}", "file:${f.absolutePath}", f.nameWithoutExtension, null, null, filePath = f.absolutePath))
+    }
+
+    application {
+        val state = rememberWindowState(size = DpSize(1280.dp, 820.dp))
+        val downloads by DesktopDownloader.summary.collectAsState()
+        Window(
+            onCloseRequest = { DesktopPlayer.closeAll(); (Core.server as DesktopServer).stop(); exitApplication() },
+            state = state,
+            title = listOfNotNull("Kinostash", downloads).joinToString(" — "),
+            onKeyEvent = { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.Escape || e.key == Key.Backspace && false)) BackDispatcher.back() else false
+            },
+        ) {
+            window.minimumSize = java.awt.Dimension(720, 520)
+            KinostashTheme {
+                val snackbar = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
+                Box(Modifier.fillMaxSize()) {
+                    Root()
+                    UpdatePrompt()
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+                }
+            }
+        }
+        DesktopPlayer.Windows()
+    }
 }

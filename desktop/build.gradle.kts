@@ -27,6 +27,7 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "app.kinostash.desktop.MainKt"
+        (project.findProperty("runArgs") as String?)?.let { args(it) }
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Kinostash"

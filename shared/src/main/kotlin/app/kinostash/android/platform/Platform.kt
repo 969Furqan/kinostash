@@ -8,6 +8,7 @@ interface Prefs {
     fun getInt(key: String, def: Int): Int
     fun getLong(key: String, def: Long): Long
     fun getBoolean(key: String, def: Boolean): Boolean
+    fun getStringSet(key: String, def: Set<String>?): Set<String>?
     fun contains(key: String): Boolean
     fun edit(): Editor
 
@@ -16,9 +17,12 @@ interface Prefs {
         fun putInt(key: String, value: Int): Editor
         fun putLong(key: String, value: Long): Editor
         fun putBoolean(key: String, value: Boolean): Editor
+        fun putStringSet(key: String, value: Set<String>): Editor
         fun remove(key: String): Editor
         fun clear(): Editor
         fun apply()
+        /** Write now (blocking). */
+        fun commit(): Boolean
     }
 }
 

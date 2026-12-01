@@ -55,6 +55,7 @@ private class SharedPrefs(private val p: SharedPreferences) : Prefs {
     override fun getInt(key: String, def: Int) = p.getInt(key, def)
     override fun getLong(key: String, def: Long) = p.getLong(key, def)
     override fun getBoolean(key: String, def: Boolean) = p.getBoolean(key, def)
+    override fun getStringSet(key: String, def: Set<String>?): Set<String>? = p.getStringSet(key, def)
     override fun contains(key: String) = p.contains(key)
     override fun edit(): Prefs.Editor = object : Prefs.Editor {
         val e = p.edit()
@@ -64,6 +65,8 @@ private class SharedPrefs(private val p: SharedPreferences) : Prefs {
         override fun putBoolean(key: String, value: Boolean) = apply { e.putBoolean(key, value) }
         override fun remove(key: String) = apply { e.remove(key) }
         override fun clear() = apply { e.clear() }
+        override fun putStringSet(key: String, value: Set<String>) = apply { e.putStringSet(key, value) }
         override fun apply() = e.apply()
+        override fun commit() = e.commit()
     }
 }

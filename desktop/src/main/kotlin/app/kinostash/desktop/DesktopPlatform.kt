@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.Core
 import app.kinostash.android.platform.Platform
 import app.kinostash.android.platform.Prefs
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -42,6 +43,18 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     }.getOrDefault(true)
 
     override fun isUnmetered() = true
+
+    override val downloadsDir: File
+        get() = File(prefs("desktop").getString("downloads_dir", null) ?: File(home, "Videos/Kinostash").path).apply { mkdirs() }
+
+    override fun startDownloads() = DesktopDownloader.ensureRunning()
+
+    override fun shareText(title: String, text: String) {
+        // No share sheet on desktop: copy to the clipboard and save a copy next to the app data.
+        runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null) }
+        val f = File(filesDir, title.replace(Regex("[^A-Za-z0-9]+"), "-").lowercase() + ".txt").apply { writeText(text) }
+        toast("Copied to clipboard (also saved to ${f.path})", long = true)
+    }
 }
 
 /** Settings stored as a .properties file, written on every apply(). */
@@ -59,6 +72,8 @@ private class FilePrefs(private val file: File) : Prefs {
     override fun getInt(key: String, def: Int) = props.getProperty(key)?.toIntOrNull() ?: def
     override fun getLong(key: String, def: Long) = props.getProperty(key)?.toLongOrNull() ?: def
     override fun getBoolean(key: String, def: Boolean) = props.getProperty(key)?.toBooleanStrictOrNull() ?: def
+    override fun getStringSet(key: String, def: Set<String>?): Set<String>? =
+        props.getProperty(key)?.split('\u0001')?.filter { it.isNotEmpty() }?.toSet() ?: def
     override fun contains(key: String) = props.containsKey(key)
     override fun edit(): Prefs.Editor = object : Prefs.Editor {
         val ops = mutableListOf<(Properties) -> Unit>()
@@ -68,6 +83,8 @@ private class FilePrefs(private val file: File) : Prefs {
         override fun putBoolean(key: String, value: Boolean) = apply { ops += { it.setProperty(key, value.toString()) } }
         override fun remove(key: String) = apply { ops += { it.remove(key) } }
         override fun clear() = apply { ops += { it.clear() } }
+        override fun putStringSet(key: String, value: Set<String>) = apply { ops += { it.setProperty(key, value.joinToString("\u0001")) } }
         override fun apply() { synchronized(this@FilePrefs) { ops.forEach { it(props) }; save() } }
+        override fun commit(): Boolean { apply(); return true }
     }
 }

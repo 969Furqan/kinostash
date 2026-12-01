@@ -1,7 +1,6 @@
 package app.kinostash.android.server
 
-import android.content.Context
-import timber.log.Timber
+import app.kinostash.android.platform.Prefs
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,8 +15,7 @@ import java.security.MessageDigest
  * - Safety: a new version is only a *candidate* until it has started successfully once. If it
  *   fails, it is blacklisted and the last working version is used again.
  */
-class ServerUpdater(context: Context, private val binDir: File) {
-    private val prefs = context.getSharedPreferences("stremio_server_updates", Context.MODE_PRIVATE)
+class ServerUpdater(private val prefs: Prefs, private val binDir: File) {
 
     /** Last version that started successfully (null until the first successful start). */
     val goodVersion: String? get() = prefs.getString(KEY_GOOD, null)
@@ -61,7 +59,7 @@ class ServerUpdater(context: Context, private val binDir: File) {
 
     fun markBad(version: String) {
         if (version == BASELINE_VERSION) return // the pinned baseline is never blacklisted
-        Timber.tag(TAG).w("Stremio server %s failed to start; rolling back", version)
+        println("[$TAG] " + listOf("Stremio server %s failed to start; rolling back", version).joinToString(" "))
         prefs.edit()
             .putStringSet(KEY_BAD, badVersions + version)
             .apply { if (candidateVersion == version) remove(KEY_CANDIDATE) }
@@ -82,16 +80,16 @@ class ServerUpdater(context: Context, private val binDir: File) {
         val latest = discoverLatest(current) ?: return
         if (compare(latest, current) <= 0 || latest in badVersions) return
 
-        Timber.tag(TAG).i("Stremio server update found: %s -> %s", current, latest)
+        println("[$TAG] " + listOf("Stremio server update found: %s -> %s", current, latest).joinToString(" "))
         val dest = file(latest)
         runCatching {
             download(serverUrl(latest), dest)
             validate(dest)
             prefs.edit().putString(KEY_CANDIDATE, latest).commit()
-            Timber.tag(TAG).i("Stremio server %s staged; it will be used from the next server start", latest)
+            println("[$TAG] " + listOf("Stremio server %s staged; it will be used from the next server start", latest).joinToString(" "))
         }.onFailure {
             dest.delete()
-            Timber.tag(TAG).w(it, "Couldn't stage Stremio server %s", latest)
+            println("[$TAG] " + listOf(it, "Couldn't stage Stremio server %s", latest).joinToString(" "))
         }
     }
 
@@ -106,14 +104,14 @@ class ServerUpdater(context: Context, private val binDir: File) {
         val toml = httpGetText(STREMIO_SERVICE_CARGO_TOML)
         Regex("""\[package\.metadata\.server\]\s*\n\s*version\s*=\s*"(v?[0-9]+\.[0-9]+\.[0-9]+)"""")
             .find(toml)?.groupValues?.get(1)?.let(::normalize)
-    }.onFailure { Timber.tag(TAG).d(it, "Stremio server version lookup failed") }.getOrNull()
+    }.onFailure { println("[$TAG] " + listOf(it, "Stremio server version lookup failed").joinToString(" ")) }.getOrNull()
 
     // --- download / validation --------------------------------------------------------------
 
     private fun ensureBaseline(): File {
         val f = file(BASELINE_VERSION)
         if (f.exists() && sha256(f) == BASELINE_SHA256) return f
-        Timber.tag(TAG).i("Downloading Stremio server %s", BASELINE_VERSION)
+        println("[$TAG] " + listOf("Downloading Stremio server %s", BASELINE_VERSION).joinToString(" "))
         download(serverUrl(BASELINE_VERSION), f)
         val actual = sha256(f)
         if (actual != BASELINE_SHA256) {

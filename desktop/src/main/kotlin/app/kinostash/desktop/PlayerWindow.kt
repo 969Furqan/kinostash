@@ -1,0 +1,514 @@
+package app.kinostash.desktop
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.rememberWindowState
+import app.kinostash.android.Core
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.player.languageDisplayName
+import app.kinostash.android.ui.Accent
+import app.kinostash.android.ui.BG_COLORS
+import app.kinostash.android.ui.KinostashTheme
+import app.kinostash.android.ui.LabeledSlider
+import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.Swatches
+import app.kinostash.android.ui.TEXT_COLORS
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
+private enum class Fit(val label: String) { FIT("Fit"), ZOOM("Crop"), STRETCH("Stretch") }
+
+@Composable
+fun PlayerWindow(s: PlayerSession, onClose: () -> Unit) {
+    val ws = rememberWindowState(size = androidx.compose.ui.unit.DpSize(1280.dp, 760.dp))
+    Window(onCloseRequest = onClose, state = ws, title = s.title.value) {
+        KinostashTheme {
+            PlayerScreen(
+                s,
+                fullscreen = ws.placement == WindowPlacement.Fullscreen,
+                onToggleFullscreen = { ws.placement = if (ws.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen },
+                onClose = onClose,
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscreen: () -> Unit, onClose: () -> Unit) {
+    val settings = Core.settings
+    var controls by remember { mutableStateOf(true) }
+    var lastMove by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var sheet by remember { mutableStateOf(Sheet.NONE) }
+    var fit by remember { mutableStateOf(Fit.FIT) }
+    var dim by remember { mutableFloatStateOf(0f) } // "brightness": a dark overlay
+    var hud by remember { mutableStateOf<Pair<ImageVector, Float>?>(null) }
+    var seekBubble by remember { mutableStateOf<String?>(null) }
+    var scrub by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    val focus = remember { FocusRequester() }
+    fun touch() { lastMove = System.currentTimeMillis(); controls = true }
+
+    LaunchedEffect(lastMove, s.isPlaying.value, sheet) {
+        if (s.isPlaying.value && sheet == Sheet.NONE) { delay(3_000); controls = false }
+    }
+    LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
+    LaunchedEffect(seekBubble) { if (seekBubble != null) { delay(700); seekBubble = null } }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    val step = settings.seekStepSec * 1000L
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .focusRequester(focus).focusable()
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                touch()
+                when (e.key) {
+                    Key.Spacebar, Key.K -> { s.togglePlay(); true }
+                    Key.DirectionLeft, Key.J -> { s.seekBy(if (e.isCtrlPressed) -60_000 else -step); seekBubble = "−${(if (e.isCtrlPressed) 60_000 else step) / 1000}s"; true }
+                    Key.DirectionRight, Key.L -> { s.seekBy(if (e.isCtrlPressed) 60_000 else step); seekBubble = "+${(if (e.isCtrlPressed) 60_000 else step) / 1000}s"; true }
+                    Key.DirectionUp -> { s.setVolume(s.volume.intValue + 5); hud = Icons.AutoMirrored.Outlined.VolumeUp to s.volume.intValue / 200f; true }
+                    Key.DirectionDown -> { s.setVolume(s.volume.intValue - 5); hud = Icons.AutoMirrored.Outlined.VolumeUp to s.volume.intValue / 200f; true }
+                    Key.F, Key.F11 -> { onToggleFullscreen(); true }
+                    Key.M -> { s.toggleMute(); true }
+                    Key.C -> { sheet = Sheet.SUBTITLES; true }
+                    Key.Escape -> { if (sheet != Sheet.NONE) sheet = Sheet.NONE else if (fullscreen) onToggleFullscreen() else onClose(); true }
+                    else -> false
+                }
+            }
+            .onPointerEvent(PointerEventType.Move) { touch() }
+            .onPointerEvent(PointerEventType.Scroll) { e ->
+                val dy = e.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                s.setVolume(s.volume.intValue - (dy * 5).roundToInt())
+                hud = Icons.AutoMirrored.Outlined.VolumeUp to s.volume.intValue / 200f
+            },
+    ) {
+        // Video frame
+        @Suppress("UNUSED_VARIABLE") val v = s.frameVersion.intValue
+        val img = s.frame.value
+        Canvas(Modifier.fillMaxSize()) {
+            img ?: return@Canvas
+            val iw = img.width.toFloat(); val ih = img.height.toFloat()
+            val (dw, dh) = when (fit) {
+                Fit.FIT -> { val k = minOf(size.width / iw, size.height / ih); iw * k to ih * k }
+                Fit.ZOOM -> { val k = maxOf(size.width / iw, size.height / ih); iw * k to ih * k }
+                Fit.STRETCH -> size.width to size.height
+            }
+            drawImage(
+                img, srcOffset = IntOffset.Zero, srcSize = IntSize(img.width, img.height),
+                dstOffset = IntOffset(((size.width - dw) / 2).roundToInt(), ((size.height - dh) / 2).roundToInt()),
+                dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
+            )
+        }
+        if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+
+        // Addon / offline subtitles, drawn here so all the style options apply (full window, any fit).
+        @Suppress("UNUSED_VARIABLE") val sv = s.subStyleVersion.intValue
+        val cues = if (sheet == Sheet.STYLE && s.cues.value.isEmpty()) listOf("Subtitle preview\nThis is how subtitles look") else s.cues.value.map { it.text }
+        if (cues.isNotEmpty()) BoxWithSubtitles(cues)
+
+        // Mouse: click = play/pause, double-click sides = seek, centre = fullscreen; drags = seek / volume / brightness.
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { if (sheet == Sheet.STYLE) sheet = Sheet.NONE else { s.togglePlay(); touch() } },
+                        onDoubleTap = { o ->
+                            when {
+                                o.x < size.width / 3 -> { s.togglePlay(); s.seekBy(-step); seekBubble = "−${step / 1000}s" }
+                                o.x > size.width * 2 / 3 -> { s.togglePlay(); s.seekBy(step); seekBubble = "+${step / 1000}s" }
+                                else -> { s.togglePlay(); onToggleFullscreen() }
+                            }
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    var start = Offset.Zero; var mode = 0; var startPos = 0L; var startVal = 0f
+                    detectDragGestures(
+                        onDragStart = { o -> start = o; mode = 0; startPos = s.positionMs.longValue },
+                        onDragEnd = { scrub?.let { s.seekTo(it.second) }; scrub = null },
+                        onDragCancel = { scrub = null },
+                        onDrag = { change, _ ->
+                            val d = change.position - start
+                            if (mode == 0 && (abs(d.x) > 12 || abs(d.y) > 12)) {
+                                mode = if (abs(d.x) > abs(d.y)) 1 else if (start.x < size.width / 2) 2 else 3
+                                startVal = if (mode == 2) 1f - dim / 0.85f else s.volume.intValue / 200f
+                            }
+                            when (mode) {
+                                1 -> if (settings.swipeSeek) {
+                                    val frac = d.x / size.width
+                                    val delta = (frac * 120_000 * (1 + abs(frac))).toLong()
+                                    val dur = s.durationMs.longValue.takeIf { it > 0 } ?: Long.MAX_VALUE
+                                    scrub = startPos to (startPos + delta).coerceIn(0, dur)
+                                }
+                                2 -> if (settings.swipeBrightness) {
+                                    val v2 = (startVal - d.y / size.height * 1.3f).coerceIn(0.15f, 1f)
+                                    dim = (1f - v2) * 0.85f; hud = Icons.Outlined.Fullscreen to v2
+                                }
+                                3 -> if (settings.swipeVolume) {
+                                    val v2 = (startVal - d.y / size.height * 1.3f).coerceIn(0f, 1f)
+                                    s.setVolume((v2 * 200).roundToInt()); hud = Icons.AutoMirrored.Outlined.VolumeUp to v2
+                                }
+                            }
+                        },
+                    )
+                },
+        )
+
+        // Seek / volume feedback
+        seekBubble?.let { Bubble(it) }
+        scrub?.let { (a, b) -> Bubble((if (b >= a) "+" else "−") + fmt(abs(b - a)) + "\n" + fmt(b) + " / " + fmt(s.durationMs.longValue)) }
+        hud?.let { (icon, value) ->
+            Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = Color.White)
+                Text("${(value * 100).roundToInt()}%", color = Color.White)
+            }
+        }
+
+        // Centre: error / buffering / play-pause
+        val err = s.error.value
+        when {
+            err != null -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
+                TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
+            }
+            s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
+                s.status.value?.let {
+                    Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 150.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+            controls && sheet != Sheet.STYLE -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Round(Icons.Outlined.Replay10, "Back") { s.seekBy(-step) }
+                Round(if (s.isPlaying.value) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { s.togglePlay() }
+                Round(Icons.Outlined.Forward10, "Forward") { s.seekBy(step) }
+            }
+        }
+
+        // Top bar
+        AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            Row(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Close", tint = Color.White) }
+                Text(s.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = { sheet = Sheet.SUBTITLES }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles (C)", tint = Color.White) }
+                IconButton(onClick = { sheet = Sheet.AUDIO }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
+                if (s.req.metaId.isNotBlank()) IconButton(onClick = { sheet = Sheet.SOURCES }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
+                IconButton(onClick = { sheet = Sheet.SPEED }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
+                TextButton(onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
+                    Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White)
+                }
+                IconButton(onClick = { s.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in VLC", tint = Color.White) }
+                IconButton(onClick = onToggleFullscreen) { Icon(if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen, "Fullscreen (F)", tint = Color.White) }
+            }
+        }
+
+        // Bottom bar: seek + volume
+        AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Column(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (s.resumedFrom.longValue > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Resumed at ${fmt(s.resumedFrom.longValue)}", color = Color.White, fontSize = 13.sp)
+                    TextButton(onClick = { s.startOver() }) { Text("Start over", color = Accent) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    var dragging by remember { mutableStateOf<Float?>(null) }
+                    val dur = s.durationMs.longValue
+                    Text(fmt(dragging?.let { (it * dur).toLong() } ?: s.positionMs.longValue), color = Color.White, fontSize = 13.sp)
+                    Slider(
+                        value = dragging ?: if (dur > 0) (s.positionMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { dragging = it; touch() },
+                        onValueChangeFinished = { dragging?.let { s.seekTo((it * dur).toLong()) }; dragging = null },
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF)),
+                    )
+                    Text(fmt(dur), color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.width(16.dp))
+                    Icon(Icons.AutoMirrored.Outlined.VolumeUp, null, tint = Color.White)
+                    Slider(
+                        value = s.volume.intValue / 200f, onValueChange = { s.setVolume((it * 200).roundToInt()); touch() },
+                        modifier = Modifier.width(120.dp),
+                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color(0x44FFFFFF)),
+                    )
+                }
+            }
+        }
+
+        when (sheet) {
+            Sheet.SUBTITLES -> SubtitleDialog(s, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
+            Sheet.STYLE -> StylePanel(s) { sheet = Sheet.NONE }
+            Sheet.AUDIO -> ListDialog("Audio", s.audioTracks().map { it.label to it.selected }, onPick = { i -> s.selectAudio(s.audioTracks()[i]) }) { sheet = Sheet.NONE }
+            Sheet.SOURCES -> SourcesDialog(s) { sheet = Sheet.NONE }
+            Sheet.SPEED -> {
+                val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                ListDialog("Speed", speeds.map { "${it}×" to (it == s.speed.floatValue) }, onPick = { s.setSpeed(speeds[it]) }) { sheet = Sheet.NONE }
+            }
+            Sheet.NONE -> Unit
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.BoxWithSubtitles(lines: List<String>) {
+    val st = Core.settings
+    val outline = st.subtitleOutline
+    Box(Modifier.fillMaxSize().padding(bottom = 0.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            Text(
+                lines.joinToString("\n"),
+                color = Color(st.subtitleTextColor),
+                fontSize = (maxHeight.value * 0.045f * st.subtitleSizePercent / 100f).sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                style = if (outline) TextStyle(shadow = Shadow(Color.Black, Offset(0f, 0f), blurRadius = 6f)) else TextStyle.Default,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = maxHeight * (st.subtitlePositionPercent / 100f))
+                    .graphicsLayer {
+                        scaleX = st.subtitleWidthPercent / 100f
+                        translationX = size.width * 0f + st.subtitleOffsetXPercent / 100f * this@BoxWithConstraints.constraints.maxWidth
+                    }
+                    .background(Color(st.subtitleBackgroundColor))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Bubble(text: String) {
+    Text(
+        text, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 22.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun Round(icon: ImageVector, desc: String, big: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.size(if (big) 76.dp else 58.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(if (big) 44.dp else 32.dp))
+    }
+}
+
+@Composable
+private fun SubtitleDialog(s: PlayerSession, onStyle: () -> Unit, onClose: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val v = s.tracksVersion.intValue
+    val tracks = s.subtitleTracks()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Subtitles") },
+        text = {
+            Column {
+                Text("Delay: ${s.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(-1000, -250, 250, 1000).forEach { d ->
+                        TextButton(onClick = { s.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${abs(d) / 1000.0}s") }
+                    }
+                }
+                TextButton(onClick = onStyle) { Text("Style: size, colour, position, width…", color = Accent) }
+                val more = s.availableSubs.value.groupBy { it.lang }
+                    .map { (lang, subs) -> Triple(lang, languageDisplayName(lang), subs.size - s.attachedAddonCount(lang)) }
+                    .filter { it.third > 0 }.sortedBy { it.second }
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    item { Row1("Off", tracks.none { it.selected }) { s.selectSubtitle(null); onClose() } }
+                    items(tracks) { t -> Row1(t.label, t.selected) { s.selectSubtitle(t); onClose() } }
+                    if (s.loadingSubs.value) item { Text("Downloading subtitle…", color = Accent, fontSize = 13.sp) }
+                    if (more.isNotEmpty()) {
+                        item { Text("More from addons (click to load)", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
+                        items(more, key = { it.first }) { (lang, name, left) -> Row1("$name  ($left)", false) { s.loadAddonSubtitle(lang); onClose() } }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun Row1(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        (if (selected) "✓  " else "     ") + label, fontWeight = if (selected) FontWeight.Bold else null,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun ListDialog(title: String, rows: List<Pair<String, Boolean>>, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose, title = { Text(title) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                if (rows.isEmpty()) item { Text("Nothing to choose from yet.", color = Muted) }
+                items(rows.size) { i -> Row1(rows[i].first, rows[i].second) { onPick(i); onClose() } }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
+    var list by remember { mutableStateOf<List<StreamItem>?>(null) }
+    LaunchedEffect(Unit) { list = runCatching { s.alternativeStreams() }.getOrDefault(emptyList()) }
+    AlertDialog(
+        onDismissRequest = onClose, title = { Text("Change source") },
+        text = {
+            val l = list
+            if (l == null) CircularProgressIndicator(color = Accent)
+            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                if (l.isEmpty()) item { Text("No other sources found.", color = Muted) }
+                items(l) { st ->
+                    Column(Modifier.fillMaxWidth().clickable { s.switchSource(st); onClose() }.padding(vertical = 8.dp)) {
+                        Text(listOfNotNull(st.quality?.uppercase(), st.seeders?.let { "$it seeders" }, st.sizeLabel).joinToString(" · "), fontWeight = FontWeight.SemiBold)
+                        Text(st.description.lines().firstOrNull().orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+/** Live subtitle styling over the video; saved as your defaults. */
+@Composable
+private fun BoxScope.StylePanel(s: PlayerSession, onClose: () -> Unit) {
+    val st = Core.settings
+    var size by remember { mutableFloatStateOf(st.subtitleSizePercent.toFloat()) }
+    var color by remember { mutableIntStateOf(st.subtitleTextColor) }
+    var bg by remember { mutableIntStateOf(st.subtitleBackgroundColor) }
+    var outline by remember { mutableStateOf(st.subtitleOutline) }
+    var posY by remember { mutableFloatStateOf(st.subtitlePositionPercent.toFloat()) }
+    var posX by remember { mutableFloatStateOf(st.subtitleOffsetXPercent.toFloat()) }
+    var width by remember { mutableFloatStateOf(st.subtitleWidthPercent.toFloat()) }
+    fun changed() = s.styleChanged()
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp).background(Color(0xF0101218))
+                .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 18.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Subtitle style", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    st.resetSubtitleStyle()
+                    size = 100f; color = st.subtitleTextColor; bg = 0; outline = true; posY = 8f; posX = 0f; width = 100f; changed()
+                }) { Text("Reset", color = Muted) }
+                TextButton(onClick = onClose) { Text("Done", color = Accent, fontWeight = FontWeight.SemiBold) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LabeledSlider("Size: ${size.toInt()}%", size, 50f..250f, onChange = { size = it; st.subtitleSizePercent = it.toInt(); changed() })
+                LabeledSlider("Width: ${width.toInt()}% (− squeeze, + stretch)", width, 50f..150f, onChange = { width = it; st.subtitleWidthPercent = it.toInt(); changed() })
+                LabeledSlider("Up / down: ${posY.toInt()}%", posY, 0f..60f, onChange = { posY = it; st.subtitlePositionPercent = it.toInt(); changed() })
+                LabeledSlider("Left / right: ${"%+d".format(posX.toInt())}%", posX, -40f..40f, onChange = { posX = it; st.subtitleOffsetXPercent = it.toInt(); changed() })
+                Text("Text colour", fontWeight = FontWeight.SemiBold)
+                Swatches(TEXT_COLORS, color) { color = it; st.subtitleTextColor = it; changed() }
+                Text("Background", fontWeight = FontWeight.SemiBold)
+                Swatches(BG_COLORS, bg) { bg = it; st.subtitleBackgroundColor = it; changed() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Outline", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Switch(outline, { outline = it; st.subtitleOutline = it; changed() }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
+                }
+                Text(
+                    "Applies right away to addon subtitles. Subtitles built into the video file use these colours and size from the next video.",
+                    color = Muted, fontSize = 11.sp,
+                )
+            }
+        }
+    }
+}
+
+private fun fmt(ms: Long): String {
+    val t = ms.coerceAtLeast(0) / 1000
+    val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
