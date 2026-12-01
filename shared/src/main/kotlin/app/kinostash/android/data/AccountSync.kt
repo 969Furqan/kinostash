@@ -1,13 +1,13 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.App
+import app.kinostash.android.Core
 
 /** What happens after signing in or creating a Stremio account. */
 object AccountSync {
     data class Result(val addonsAddedToAccount: Int, val addonsImported: Int, val libraryImported: Int, val libraryPushed: Int, val watchedSynced: Int = 0)
 
     suspend fun afterSignIn(): Result {
-        val app = App.instance
+        val app = Core
         val account = app.account
         // 1. Make sure the account has the essentials (Cinemeta, Torrentio, OpenSubtitles) and the
         //    addons already installed here, so Stremio on other devices has them too.

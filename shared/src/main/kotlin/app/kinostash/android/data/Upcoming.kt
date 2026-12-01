@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -31,8 +31,8 @@ data class EpisodeRelease(
  * metadata (Cinemeta and other meta addons publish future episodes with release times).
  * Metadata is cached and refreshed at most every [MAX_AGE_MS].
  */
-class Upcoming(context: Context, private val addons: AddonRepository, private val library: Library) {
-    private val file = File(context.filesDir, "series_schedule.json")
+class Upcoming(platform: Platform, private val addons: AddonRepository, private val library: Library) {
+    private val file = File(platform.filesDir, "series_schedule.json")
 
     private data class Cached(val fetchedAt: Long, val status: String?, val releases: List<EpisodeRelease>)
     private val cache: MutableMap<String, Cached> = load().toMutableMap()

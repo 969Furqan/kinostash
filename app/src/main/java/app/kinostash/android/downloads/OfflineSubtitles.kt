@@ -1,5 +1,6 @@
 package app.kinostash.android.downloads
 
+import app.kinostash.android.Core
 import android.content.Context
 import app.kinostash.android.App
 import app.kinostash.android.data.AddonClient
@@ -42,11 +43,11 @@ object OfflineSubtitles {
      * nothing when they're already saved or no default language is set. Returns how many were saved.
      */
     suspend fun fetch(ctx: Context, item: DownloadItem): Int = withContext(Dispatchers.IO) {
-        val lang = App.instance.settings.subtitleLanguage
+        val lang = Core.settings.subtitleLanguage
         val type = item.metaType ?: return@withContext 0
         val videoId = item.videoId ?: return@withContext 0
         if (lang.isBlank() || hasSaved(ctx, item.id, lang)) return@withContext 0
-        val list = withTimeoutOrNull(15_000) { runCatching { App.instance.addons.subtitles(type, videoId) }.getOrNull() }.orEmpty()
+        val list = withTimeoutOrNull(15_000) { runCatching { Core.addons.subtitles(type, videoId) }.getOrNull() }.orEmpty()
         val picks = list.filter { sameLanguage(it.lang, lang) }.distinctBy { it.url }.take(PER_DOWNLOAD)
         if (picks.isEmpty()) return@withContext 0
         val out = dir(ctx, item.id).apply { mkdirs() }

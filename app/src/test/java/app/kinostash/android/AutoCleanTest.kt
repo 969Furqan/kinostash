@@ -26,7 +26,7 @@ class AutoCleanTest {
 
     @Test fun deletesOnlyWatchedAndRespectsOptions() {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val app = App.instance
+        val app = Core
         listOf(dl("ep1", "series"), dl("ep2", "series"), dl("movie", "movie"), dl("half", "series")).forEach { OfflineDownloads.store.add(it) }
         val now = System.currentTimeMillis()
         app.history.update(watch("ep1", "series", true, now - 2 * 86_400_000L), force = true)

@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -51,8 +52,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        lifecycleScope.launch { App.instance.addons.ensureDefaults() }
-        lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, App.instance.settings) }
+        lifecycleScope.launch { Core.addons.ensureDefaults() }
+        lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }
         OfflineDownloads.kick(this) // continue unfinished downloads
         handle(intent)
         val lastCrash = app.kinostash.android.CrashReporter.takeLastCrash()
@@ -123,7 +124,7 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data
         if (data?.scheme == "stremio" && data.toString().endsWith("manifest.json")) {
             lifecycleScope.launch {
-                val ok = runCatching { App.instance.addons.install(data.toString()) }.isSuccess
+                val ok = runCatching { Core.addons.install(data.toString()) }.isSuccess
                 android.widget.Toast.makeText(this@MainActivity, if (ok) "Addon installed" else "Couldn't install addon", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -181,7 +182,7 @@ private fun Root(openDownloadsSignal: Int, openLibrarySignal: Int, openSettingsS
             }
         },
     ) { pad ->
-        val start = when (App.instance.settings.startPage) {
+        val start = when (Core.settings.startPage) {
             "library" -> Routes.LIBRARY
             "downloads" -> Routes.DOWNLOADS
             else -> Routes.HOME

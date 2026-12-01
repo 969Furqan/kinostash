@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -10,11 +10,11 @@ import java.io.File
 data class LibraryItem(val id: String, val type: String, val name: String, val poster: String?, val addedAt: Long)
 
 /** Your saved movies and series (stored on the phone; can be imported from a Stremio account). */
-class Library(context: Context) {
+class Library(platform: Platform) {
     /** Called after a title is added (true) or removed (false) by the user, e.g. to sync with Stremio. */
     var onChange: ((LibraryItem, Boolean) -> Unit)? = null
 
-    private val file = File(context.filesDir, "library.json")
+    private val file = File(platform.filesDir, "library.json")
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<LibraryItem>> = _items
 
@@ -29,7 +29,7 @@ class Library(context: Context) {
     fun contains(id: String) = _items.value.any { it.id == id }
 
     // --- Categories (your own lists, e.g. "Anime", "Watch later") ---------------------------
-    private val catFile = File(context.filesDir, "library_categories.json")
+    private val catFile = File(platform.filesDir, "library_categories.json")
     private val _categories = MutableStateFlow(loadCategories())
     /** Category name -> ids of titles in it, in creation order. */
     val categories: StateFlow<Map<String, Set<String>>> = _categories

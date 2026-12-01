@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +15,8 @@ import java.io.IOException
  * Optional sign-in to a Stremio account, used to import the addons you already installed in
  * Stremio. Talks to Stremio's public API (api.strem.io). Only the auth key is stored.
  */
-class StremioAccount(context: Context) {
-    private val prefs = context.getSharedPreferences("stremio_account", Context.MODE_PRIVATE)
+class StremioAccount(platform: Platform) {
+    private val prefs = platform.prefs("stremio_account")
     private val _email = MutableStateFlow(prefs.getString("email", null))
     val email: StateFlow<String?> = _email
     private val authKey: String? get() = prefs.getString("authKey", null)

@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 
 /** How often the app looks for a new Kinostash version. */
 enum class UpdateFrequency(val label: String, val intervalMs: Long) {
@@ -20,8 +20,8 @@ enum class PlayerChoice(val label: String, val packageName: String?) {
     JUST("Just Player", "com.brouken.player"),
 }
 
-class AppSettings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class AppSettings(platform: Platform) {
+    private val prefs = platform.prefs("settings")
 
     private fun int(key: String, def: Int) = prefs.getInt(key, def)
     private fun setInt(key: String, v: Int) = prefs.edit().putInt(key, v).apply()

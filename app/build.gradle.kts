@@ -14,6 +14,8 @@ fun propOrEnv(name: String): String? =
 
 android {
     namespace = "app.kinostash.android"
+    // Code shared with the desktop app.
+    sourceSets["main"].java.srcDir("../shared/src/main/kotlin")
     compileSdk = 35
 
     defaultConfig {

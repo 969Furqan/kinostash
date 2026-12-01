@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -86,9 +87,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf(MetaCache.get(type, id)) }
     var failed by remember { mutableStateOf(false) }
-    val history by App.instance.history.entries.collectAsState()
+    val history by Core.history.entries.collectAsState()
     val downloads by OfflineDownloads.store.items.collectAsState()
-    val library by App.instance.library.items.collectAsState()
+    val library by Core.library.items.collectAsState()
     var episodeMenu by remember { mutableStateOf<Video?>(null) }
     var titleMenu by remember { mutableStateOf(false) }
     var seasonMenu by remember { mutableStateOf(false) }
@@ -96,13 +97,13 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var downloadMenu by remember { mutableStateOf(false) }
     var nextCountDialog by remember { mutableStateOf(false) }
-    var epFilter by remember { mutableStateOf(runCatching { EpisodeFilter.valueOf(App.instance.settings.episodeFilter) }.getOrDefault(EpisodeFilter.ALL)) }
-    var epSort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(App.instance.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
+    var epFilter by remember { mutableStateOf(runCatching { EpisodeFilter.valueOf(Core.settings.episodeFilter) }.getOrDefault(EpisodeFilter.ALL)) }
+    var epSort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(Core.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
     val preparing by TitleActions.preparing.collectAsState()
 
     LaunchedEffect(type, id) {
         if (meta == null) {
-            val m = App.instance.addons.meta(type, id)
+            val m = Core.addons.meta(type, id)
             if (m != null) { MetaCache.put(m); meta = m } else failed = true
         }
     }
@@ -175,7 +176,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     color = Muted, fontSize = 13.sp,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { if (inLibrary) App.instance.library.remove(m.id) else App.instance.library.add(libItem) }) {
+                    OutlinedButton(onClick = { if (inLibrary) Core.library.remove(m.id) else Core.library.add(libItem) }) {
                         Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
                         Spacer(Modifier.width(6.dp))
                         Text(if (inLibrary) "In library" else "Add to library")
@@ -336,7 +337,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             EpisodeFilter.entries.forEach { f ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(f.label, fontWeight = if (f == epFilter) FontWeight.Bold else null) },
-                                    onClick = { epFilter = f; App.instance.settings.episodeFilter = f.name; filterOpen = false },
+                                    onClick = { epFilter = f; Core.settings.episodeFilter = f.name; filterOpen = false },
                                 )
                             }
                         }
@@ -349,7 +350,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             EpisodeSort.entries.forEach { o ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(o.label, fontWeight = if (o == epSort) FontWeight.Bold else null) },
-                                    onClick = { epSort = o; App.instance.settings.episodeSort = o.name; sortOpen = false },
+                                    onClick = { epSort = o; Core.settings.episodeSort = o.name; sortOpen = false },
                                 )
                             }
                         }
@@ -495,7 +496,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         val idx = m.videos.indexOf(v)
                         TitleActions.setWatched(m, m.videos.take(idx + 1).filter { (it.season ?: 1) > 0 }, true); episodeMenu = null
                     }
-                    if (d == null) MenuItem("Download (${App.instance.settings.quality.label.lowercase()})") {
+                    if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {
                         episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(ctx, m, v)) }
                     } else MenuItem("Delete download") { OfflineDownloads.delete(ctx, d.id); episodeMenu = null }
                 }

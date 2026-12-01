@@ -16,7 +16,7 @@ class WatchHistoryTest {
     private fun e(id: String, pos: Long = 1, dur: Long = 1) = WatchEntry(id, "tt-op", "series", "One Piece", null, id, pos, dur, System.currentTimeMillis())
 
     @Test fun playingAnEpisodeKeepsHundredsOfWatchedMarks() {
-        val h = WatchHistory(ApplicationProvider.getApplicationContext())
+        val h = WatchHistory(Core.platform)
         h.setWatched((1..1100).map { e("ep$it") }, true)
         h.update(e("ep1101", pos = 60_000, dur = 24 * 60_000), force = true)
         assertTrue((1..1100).all { h.isWatched("ep$it") })

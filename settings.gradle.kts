@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Kinostash"
 include(":app")
+include(":desktop")

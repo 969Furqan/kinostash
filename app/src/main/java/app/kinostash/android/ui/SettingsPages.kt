@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.foundation.background
@@ -68,7 +69,7 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun GeneralSettings() {
-    val s = App.instance.settings
+    val s = Core.settings
     var start by remember { mutableStateOf(s.startPage) }
     var quality by remember { mutableStateOf(s.quality) }
     Section("Open the app on") {
@@ -89,7 +90,7 @@ fun GeneralSettings() {
 
 @Composable
 fun PlayerSettings() {
-    val s = App.instance.settings
+    val s = Core.settings
     var player by remember { mutableStateOf(s.player) }
     var step by remember { mutableFloatStateOf(s.seekStepSec.toFloat()) }
     var max by remember { mutableFloatStateOf(s.seekMaxSec.toFloat()) }
@@ -147,7 +148,7 @@ internal fun Swatches(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
 
 @Composable
 fun SubtitleSettings() {
-    val s = App.instance.settings
+    val s = Core.settings
     var lang by remember { mutableStateOf(s.subtitleLanguage) }
     var size by remember { mutableFloatStateOf(s.subtitleSizePercent.toFloat()) }
     var color by remember { mutableIntStateOf(s.subtitleTextColor) }
@@ -215,13 +216,13 @@ fun DownloadSettings() {
 @Composable
 private fun AutoDeleteSection() {
     val ctx = LocalContext.current
-    val s = App.instance.settings
+    val s = Core.settings
     var delay by remember { mutableStateOf(s.autoDeleteDelay) }
     var movies by remember { mutableStateOf(s.autoDeleteMovies) }
     var onlyLow by remember { mutableStateOf(s.autoDeleteOnlyWhenLow) }
     var confirm by remember { mutableStateOf(false) }
     val items by OfflineDownloads.store.items.collectAsState()
-    @Suppress("UNUSED_VARIABLE") val h by App.instance.history.entries.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val h by Core.history.entries.collectAsState()
     val watched = remember(items, h) { app.kinostash.android.downloads.AutoClean.watchedDownloads() }
     val watchedSize = watched.sumOf { app.kinostash.android.downloads.AutoClean.sizeOf(it) }
 

@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -59,10 +60,10 @@ object TitleActions {
     fun label(v: Video) = listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ")
 
     fun setWatched(meta: MetaDetail, videos: List<Video>, watched: Boolean) =
-        App.instance.history.setWatched(videos.map { entry(meta, it.id, label(it)) }, watched)
+        Core.history.setWatched(videos.map { entry(meta, it.id, label(it)) }, watched)
 
     fun setMovieWatched(meta: MetaDetail, watched: Boolean) =
-        App.instance.history.setWatched(listOf(entry(meta, meta.id, null)), watched)
+        Core.history.setWatched(listOf(entry(meta, meta.id, null)), watched)
 
     /** Episodes that have aired (marking a whole series watched shouldn't include future ones). */
     fun aired(meta: MetaDetail) = meta.videos.filter { (it.season ?: 1) > 0 && (it.releasedAt ?: 0) <= System.currentTimeMillis() }
@@ -92,7 +93,7 @@ object TitleActions {
         if (todo.isEmpty()) { Toast.makeText(app, "Already downloaded or in the queue", Toast.LENGTH_SHORT).show(); return }
         preparing.value = preparing.value + todo.map { it.id }
         Toast.makeText(app, "Adding ${todo.size} episode${if (todo.size == 1) "" else "s"} to the download queue…", Toast.LENGTH_SHORT).show()
-        App.instance.appScope.launch {
+        Core.appScope.launch {
             var queued = 0
             val failed = mutableListOf<String>()
             for (v in todo) {
@@ -110,8 +111,8 @@ object TitleActions {
         val videoId = video?.id ?: meta.id
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
-        val streams = App.instance.addons.streams(meta.type, videoId)
-        val best = StreamPicker.pick(streams, App.instance.settings.quality, forDownload = true) ?: return "No streams found"
+        val streams = Core.addons.streams(meta.type, videoId)
+        val best = StreamPicker.pick(streams, Core.settings.quality, forDownload = true) ?: return "No streams found"
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(
             ctx, best,
@@ -129,7 +130,7 @@ object TitleActions {
 fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val library by App.instance.library.items.collectAsState()
+    val library by Core.library.items.collectAsState()
     val inLibrary = library.any { it.id == id }
     var showCategories by remember { mutableStateOf(false) }
     val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
@@ -141,12 +142,12 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
         text = {
             Column {
                 MenuItem(if (inLibrary) "Remove from library" else "Add to library") {
-                    if (inLibrary) App.instance.library.remove(id) else App.instance.library.add(item); onDismiss()
+                    if (inLibrary) Core.library.remove(id) else Core.library.add(item); onDismiss()
                 }
                 MenuItem("Add to category…") { showCategories = true }
                 MenuItem("Mark as watched") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: App.instance.addons.meta(type, id)?.also { MetaCache.put(it) }
+                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
                         if (meta != null) {
                             if (type == "movie" || meta.videos.isEmpty()) TitleActions.setMovieWatched(meta, true)
                             else TitleActions.setWatched(meta, TitleActions.aired(meta), true)
@@ -156,7 +157,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 }
                 MenuItem("Mark as not watched") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: App.instance.addons.meta(type, id)?.also { MetaCache.put(it) }
+                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
                         if (meta != null) {
                             if (type == "movie" || meta.videos.isEmpty()) TitleActions.setMovieWatched(meta, false)
                             else TitleActions.setWatched(meta, meta.videos, false)
@@ -166,7 +167,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: App.instance.addons.meta(type, id)
+                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
                         val msg = if (meta != null) TitleActions.autoDownload(ctx, meta, null) else "Couldn't load details"
                         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                         onDismiss()
@@ -186,8 +187,8 @@ fun MenuItem(label: String, onClick: () -> Unit) {
 /** Pick which of your library categories a title belongs to; create new ones here too. */
 @Composable
 fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
-    val cats by App.instance.library.categories.collectAsState()
-    var chosen by remember { mutableStateOf(App.instance.library.categoriesOf(item.id)) }
+    val cats by Core.library.categories.collectAsState()
+    var chosen by remember { mutableStateOf(Core.library.categoriesOf(item.id)) }
     var newName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -208,12 +209,12 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(newName, { newName = it }, singleLine = true, placeholder = { Text("New category") }, modifier = Modifier.weight(1f))
                     TextButton(enabled = newName.isNotBlank(), onClick = {
-                        App.instance.library.createCategory(newName); chosen = chosen + newName.trim(); newName = ""
+                        Core.library.createCategory(newName); chosen = chosen + newName.trim(); newName = ""
                     }) { Text("Add", fontWeight = FontWeight.SemiBold) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { App.instance.library.setCategories(item, chosen); onDismiss() }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { Core.library.setCategories(item, chosen); onDismiss() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

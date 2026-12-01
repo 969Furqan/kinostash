@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +47,12 @@ import kotlinx.coroutines.delay
 /** Home: search bar on top; catalog rows (and "Continue watching") below, or search results while searching. */
 @Composable
 fun HomeScreen(onOpen: (type: String, id: String) -> Unit) {
-    val addons by App.instance.addons.addons.collectAsState()
-    val history by App.instance.history.entries.collectAsState()
+    val addons by Core.addons.addons.collectAsState()
+    val history by Core.history.entries.collectAsState()
     val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
-    val recentSearches by App.instance.searches.items.collectAsState()
-    val catalogs = remember(addons) { App.instance.addons.homeCatalogs() }
-    val continueWatching = remember(history) { App.instance.history.continueWatching() }
+    val recentSearches by Core.searches.items.collectAsState()
+    val catalogs = remember(addons) { Core.addons.homeCatalogs() }
+    val continueWatching = remember(history) { Core.history.continueWatching() }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
     var results by remember { mutableStateOf<List<AddonRepository.SearchSection>?>(emptyList()) }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
@@ -61,15 +62,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit) {
         if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
         delay(450) // debounce typing
         results = null
-        results = App.instance.addons.search(query.trim())
+        results = Core.addons.search(query.trim())
         delay(2_500) // remember searches people actually looked at
-        App.instance.searches.add(query)
+        Core.searches.add(query)
     }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
             downloaded = downloads.any { it.metaId == m.id && it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED },
-            watched = m.type == "movie" && App.instance.history.isWatched(m.id),
+            watched = m.type == "movie" && Core.history.isWatched(m.id),
             onLongClick = { menuFor = m },
         ) { onOpen(m.type, m.id) }
     }
@@ -84,7 +85,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit) {
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Clear, "Clear") } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); App.instance.searches.add(query) }),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); Core.searches.add(query) }),
             )
         }
         if (query.isBlank()) {
@@ -95,7 +96,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit) {
                             onClick = { query = q }, label = { Text(q) },
                             leadingIcon = { Icon(Icons.Outlined.History, null) },
                             trailingIcon = {
-                                Icon(Icons.Outlined.Close, "Remove", modifier = Modifier.clickable { App.instance.searches.remove(q) })
+                                Icon(Icons.Outlined.Close, "Remove", modifier = Modifier.clickable { Core.searches.remove(q) })
                             },
                         )
                     }

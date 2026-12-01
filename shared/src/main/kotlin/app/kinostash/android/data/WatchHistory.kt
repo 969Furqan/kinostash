@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -23,10 +23,10 @@ data class WatchEntry(
     val finished: Boolean get() = durationMs > 0 && (durationMs - positionMs < 3 * 60_000 || positionMs >= durationMs)
 }
 
-class WatchHistory(context: Context) {
+class WatchHistory(platform: Platform) {
     /** Called with a title's id when its watched state or resume point changes here (for Stremio sync). */
     var onChange: ((metaId: String) -> Unit)? = null
-    private val file = File(context.filesDir, "watch_history.json")
+    private val file = File(platform.filesDir, "watch_history.json")
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
     private var lastSave = 0L

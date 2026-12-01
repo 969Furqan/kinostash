@@ -1,7 +1,7 @@
 package app.kinostash.android.data
 
-import android.content.Context
-import app.kinostash.android.App
+import app.kinostash.android.platform.Platform
+import app.kinostash.android.Core
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,8 +19,8 @@ import java.time.Instant
  * timeOffset). Per title, whichever side changed last wins; titles never synced before are merged
  * (nothing is unmarked) so existing marks on either side are kept.
  */
-class WatchSync(context: Context, private val history: WatchHistory, private val account: StremioAccount) {
-    private val prefs = context.getSharedPreferences("watch_sync", Context.MODE_PRIVATE)
+class WatchSync(platform: Platform, private val history: WatchHistory, private val account: StremioAccount) {
+    private val prefs = platform.prefs("watch_sync")
     private val pending = mutableMapOf<String, Job>()
 
     /** When watched state of a title last changed here (0 = never synced). */
@@ -36,7 +36,7 @@ class WatchSync(context: Context, private val history: WatchHistory, private val
         if (!account.isSignedIn) return
         synchronized(pending) {
             pending.remove(metaId)?.cancel()
-            pending[metaId] = App.instance.appScope.launch {
+            pending[metaId] = Core.appScope.launch {
                 delay(3_000)
                 runCatching { push(metaId) }
                 synchronized(pending) { pending.remove(metaId) }
@@ -45,7 +45,7 @@ class WatchSync(context: Context, private val history: WatchHistory, private val
     }
 
     private suspend fun videosOf(type: String, id: String): List<Video>? =
-        if (type == "movie") emptyList() else App.instance.addons.meta(type, id)?.videos
+        if (type == "movie") emptyList() else Core.addons.meta(type, id)?.videos
 
     private fun parseTime(s: String?): Long = s?.takeIf { it.isNotBlank() && it != "null" }
         ?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
@@ -118,7 +118,7 @@ class WatchSync(context: Context, private val history: WatchHistory, private val
     suspend fun push(metaId: String) {
         val mine = history.entries.value.filter { it.metaId == metaId }
         val ref = mine.maxByOrNull { it.updatedAt }
-        val libItem = App.instance.library.items.value.firstOrNull { it.id == metaId }
+        val libItem = Core.library.items.value.firstOrNull { it.id == metaId }
         val type = ref?.type ?: libItem?.type ?: return
         val existing = account.libraryItem(metaId)
         val nowIso = Instant.now().toString()

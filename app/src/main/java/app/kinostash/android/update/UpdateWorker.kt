@@ -1,5 +1,6 @@
 package app.kinostash.android.update
 
+import app.kinostash.android.Core
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -20,7 +21,7 @@ import java.util.concurrent.TimeUnit
 /** Background update check (even when the app isn't opened), following Settings → App updates. */
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        val settings = App.instance.settings
+        val settings = Core.settings
         val rel = AppUpdater.checkIfDue(applicationContext, settings) ?: return Result.success()
         if (!settings.notifyUpdates) return Result.success()
         val prefs = applicationContext.getSharedPreferences("updater", Context.MODE_PRIVATE)
@@ -55,7 +56,7 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         /** (Re)schedule according to the settings; called on start and when settings change. */
         fun schedule(ctx: Context) {
             val wm = WorkManager.getInstance(ctx)
-            val s = App.instance.settings
+            val s = Core.settings
             if (!s.autoCheckUpdates) { wm.cancelUniqueWork(WORK); return }
             val hours = if (s.updateFrequency == app.kinostash.android.data.UpdateFrequency.WEEKLY) 24L * 7 else 24L
             val req = PeriodicWorkRequestBuilder<UpdateWorker>(hours, TimeUnit.HOURS)

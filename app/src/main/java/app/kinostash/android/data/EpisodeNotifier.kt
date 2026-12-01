@@ -1,5 +1,6 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.Core
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -21,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 class EpisodeNotifier(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        val app = App.instance
+        val app = Core
         if (!app.settings.episodeNotifications) return Result.success()
         runCatching { app.upcoming.refresh() }
         val prefs = applicationContext.getSharedPreferences("episode_notifier", Context.MODE_PRIVATE)

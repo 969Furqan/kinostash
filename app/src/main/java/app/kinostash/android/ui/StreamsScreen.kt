@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var quality by remember { mutableStateOf<String?>(null) }
     val downloads by OfflineDownloads.store.items.collectAsState()
     LaunchedEffect(type, videoId) {
-        streams = App.instance.addons.streams(type, videoId).filter { it.isPlayable }
+        streams = Core.addons.streams(type, videoId).filter { it.isPlayable }
             .sortedWith(compareBy<StreamItem>({ QUALITY_ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
     }
 
@@ -84,7 +85,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         val list = streams
         if (list == null) { Loading(); return@Column }
         if (list.isEmpty()) { Message("No streams found. Add a stream addon (e.g. Torrentio) in Settings."); return@Column }
-        val best = app.kinostash.android.data.StreamPicker.pick(list, App.instance.settings.quality)
+        val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
         if (best != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(

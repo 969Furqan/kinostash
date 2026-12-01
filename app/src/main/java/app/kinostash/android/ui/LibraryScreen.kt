@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.background
@@ -55,22 +56,22 @@ private enum class LibTab(val label: String) { LIBRARY("Library"), UPCOMING("Upc
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String) -> Unit = {}) {
-    val items by App.instance.library.items.collectAsState()
-    val categories by App.instance.library.categories.collectAsState()
+    val items by Core.library.items.collectAsState()
+    val categories by Core.library.categories.collectAsState()
     val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
-    val historyEntries by App.instance.history.entries.collectAsState()
+    val historyEntries by Core.history.entries.collectAsState()
     var menuFor by remember { mutableStateOf<app.kinostash.android.data.LibraryItem?>(null) }
     var newCategory by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf<String?>(null) }
-    val releases by App.instance.upcoming.releases.collectAsState()
+    val releases by Core.upcoming.releases.collectAsState()
     var tab by rememberSaveable { mutableStateOf(LibTab.LIBRARY) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(items.map { it.id }.toSet()) {
-        App.instance.upcoming.reindex()
+        Core.upcoming.reindex()
         refreshing = true
-        runCatching { App.instance.upcoming.refresh() }
+        runCatching { Core.upcoming.refresh() }
         refreshing = false
     }
 
@@ -133,17 +134,17 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
             }
             LibTab.HISTORY -> HistoryTab(onOpen, onSearch)
             LibTab.NEW -> {
-                val list = App.instance.upcoming.recent(days = 14)
+                val list = Core.upcoming.recent(days = 14)
                 if (list.isEmpty()) { Message(if (refreshing) "Checking…" else "No new episodes in the last two weeks."); return@Column }
                 ReleaseList(list, onOpen)
             }
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
-    if (newCategory) CategoryNameDialog("New category", "") { name -> if (name != null) App.instance.library.createCategory(name); newCategory = false }
+    if (newCategory) CategoryNameDialog("New category", "") { name -> if (name != null) Core.library.createCategory(name); newCategory = false }
     editCategory?.let { c ->
-        CategoryNameDialog("Rename or delete \"$c\"", c, onDelete = { App.instance.library.deleteCategory(c); editCategory = null; filter = null }) { name ->
-            if (name != null && name != c) { App.instance.library.renameCategory(c, name); filter = "cat:$name" }
+        CategoryNameDialog("Rename or delete \"$c\"", c, onDelete = { Core.library.deleteCategory(c); editCategory = null; filter = null }) { name ->
+            if (name != null && name != c) { Core.library.renameCategory(c, name); filter = "cat:$name" }
             editCategory = null
         }
     }
@@ -168,8 +169,8 @@ private fun CategoryNameDialog(title: String, initial: String, onDelete: (() -> 
 
 @Composable
 private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> Unit) {
-    val watched by App.instance.history.entries.collectAsState()
-    val searches by App.instance.searches.items.collectAsState()
+    val watched by Core.history.entries.collectAsState()
+    val searches by Core.searches.items.collectAsState()
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item { SectionTitle("Watch history") }
         if (watched.isEmpty()) item { Text("Nothing watched yet.", color = Muted, modifier = Modifier.padding(horizontal = 16.dp)) }
@@ -190,7 +191,7 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
                         fontSize = 12.sp, color = Muted,
                     )
                 }
-                androidx.compose.material3.IconButton(onClick = { App.instance.history.setWatched(listOf(e), false) }) {
+                androidx.compose.material3.IconButton(onClick = { Core.history.setWatched(listOf(e), false) }) {
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Remove", tint = Muted)
                 }
             }
@@ -198,7 +199,7 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Search history", Modifier.weight(1f))
-                if (searches.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { App.instance.searches.clear() }) { Text("Clear") }
+                if (searches.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { Core.searches.clear() }) { Text("Clear") }
             }
         }
         if (searches.isEmpty()) item { Text("No searches yet.", color = Muted, modifier = Modifier.padding(horizontal = 16.dp)) }
@@ -209,7 +210,7 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
                 Text(q, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Icon(
                     androidx.compose.material.icons.Icons.Outlined.Close, "Remove", tint = Muted,
-                    modifier = Modifier.clickable { App.instance.searches.remove(q) },
+                    modifier = Modifier.clickable { Core.searches.remove(q) },
                 )
             }
         }

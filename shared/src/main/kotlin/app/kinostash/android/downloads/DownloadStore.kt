@@ -1,6 +1,6 @@
 package app.kinostash.android.downloads
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -103,8 +103,8 @@ data class DownloadItem(
 }
 
 /** Thread-safe list of downloads, persisted as JSON in the app's private storage. */
-class DownloadStore(context: Context) {
-    private val file = File(context.filesDir, "offline_downloads.json")
+class DownloadStore(platform: Platform) {
+    private val file = File(platform.filesDir, "offline_downloads.json")
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<DownloadItem>> = _items
     private var dirty = false

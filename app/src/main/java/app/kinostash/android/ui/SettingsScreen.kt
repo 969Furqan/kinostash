@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.Core
 import android.content.Intent
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -141,7 +142,7 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 private fun AccountCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val account = App.instance.account
+    val account = Core.account
     val email by account.email.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var createMode by remember { mutableStateOf(false) }
@@ -248,7 +249,7 @@ private fun AccountCard() {
 private fun AddonsCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repo = App.instance.addons
+    val repo = Core.addons
     val addons by repo.addons.collectAsState()
     var url by remember { mutableStateOf("") }
     Section("Addons") {
@@ -289,7 +290,7 @@ private fun AddonsCard() {
 
 @Composable
 private fun NotificationsCard() {
-    var on by remember { mutableStateOf(App.instance.settings.episodeNotifications) }
+    var on by remember { mutableStateOf(Core.settings.episodeNotifications) }
     Section("New episodes") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -298,7 +299,7 @@ private fun NotificationsCard() {
             }
             androidx.compose.material3.Switch(
                 checked = on,
-                onCheckedChange = { on = it; App.instance.settings.episodeNotifications = it },
+                onCheckedChange = { on = it; Core.settings.episodeNotifications = it },
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent),
             )
         }
@@ -337,7 +338,7 @@ private fun ServerCard() {
 private fun UpdatesCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val settings = App.instance.settings
+    val settings = Core.settings
     val state by app.kinostash.android.update.AppUpdater.state.collectAsState()
     val lastCheck by app.kinostash.android.update.AppUpdater.lastCheck.collectAsState()
     var autoCheck by remember { mutableStateOf(settings.autoCheckUpdates) }

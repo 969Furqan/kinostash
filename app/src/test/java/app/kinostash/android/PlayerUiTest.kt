@@ -47,7 +47,7 @@ class PlayerUiTest {
             rule.mainClock.advanceTimeBy(400)
             rule.onRoot().performTouchInput { click(centerRight) }   // a further tap keeps accumulating
             rule.mainClock.advanceTimeBy(400)
-            val step = App.instance.settings.seekStepSec
+            val step = Core.settings.seekStepSec
             rule.onAllNodesWithText("+${step * 2}s").onFirst().assertExists() // e.g. "+20s" bubble
             rule.mainClock.autoAdvance = true
             settle(1_200)

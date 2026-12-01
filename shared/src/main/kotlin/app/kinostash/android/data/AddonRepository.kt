@@ -1,6 +1,6 @@
 package app.kinostash.android.data
 
-import android.content.Context
+import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -11,8 +11,8 @@ import org.json.JSONObject
 import java.io.File
 
 /** Installed addons (persisted), plus helpers that query all of them. */
-class AddonRepository(context: Context) {
-    private val file = File(context.filesDir, "addons.json")
+class AddonRepository(platform: Platform) {
+    private val file = File(platform.filesDir, "addons.json")
 
     /** Raw (transportUrl, manifest) entries: the persisted source of truth, in display order. */
     private var entries: List<Pair<String, JSONObject>> = runCatching {

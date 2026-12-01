@@ -1,0 +1,39 @@
+package app.kinostash.android.platform
+
+import java.io.File
+
+/** Key-value settings storage (SharedPreferences on Android, a properties file on desktop). */
+interface Prefs {
+    fun getString(key: String, def: String?): String?
+    fun getInt(key: String, def: Int): Int
+    fun getLong(key: String, def: Long): Long
+    fun getBoolean(key: String, def: Boolean): Boolean
+    fun contains(key: String): Boolean
+    fun edit(): Editor
+
+    interface Editor {
+        fun putString(key: String, value: String?): Editor
+        fun putInt(key: String, value: Int): Editor
+        fun putLong(key: String, value: Long): Editor
+        fun putBoolean(key: String, value: Boolean): Editor
+        fun remove(key: String): Editor
+        fun clear(): Editor
+        fun apply()
+    }
+}
+
+/** What shared code needs from the operating system. Implemented once per app (Android, desktop). */
+interface Platform {
+    /** Private app data (library, history, settings…). */
+    val filesDir: File
+    /** Disposable cache (subtitles, images…). */
+    val cacheDir: File
+    val appVersion: String
+    fun prefs(name: String): Prefs
+    /** A short message to the user. */
+    fun toast(message: String, long: Boolean = false)
+    fun openUrl(url: String)
+    fun isOnline(): Boolean
+    /** Wi-Fi/Ethernet (not metered mobile data). */
+    fun isUnmetered(): Boolean
+}

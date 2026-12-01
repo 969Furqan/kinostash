@@ -1,0 +1,73 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.platform.Platform
+import app.kinostash.android.platform.Prefs
+import kotlinx.coroutines.flow.MutableSharedFlow
+import java.awt.Desktop
+import java.io.File
+import java.net.NetworkInterface
+import java.net.URI
+import java.util.Properties
+
+/** [Platform] on Windows and Linux. */
+class DesktopPlatform(override val appVersion: String) : Platform {
+    private val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    private val home = File(System.getProperty("user.home"))
+
+    override val filesDir: File = (
+        if (isWindows) File(System.getenv("APPDATA") ?: "$home/AppData/Roaming", "Kinostash")
+        else File(System.getenv("XDG_DATA_HOME") ?: "$home/.local/share", "kinostash")
+        ).apply { mkdirs() }
+
+    override val cacheDir: File = (
+        if (isWindows) File(System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local", "Kinostash/cache")
+        else File(System.getenv("XDG_CACHE_HOME") ?: "$home/.cache", "kinostash")
+        ).apply { mkdirs() }
+
+    private val prefsCache = mutableMapOf<String, Prefs>()
+    override fun prefs(name: String): Prefs = synchronized(prefsCache) { prefsCache.getOrPut(name) { FilePrefs(File(filesDir, "prefs/$name.properties")) } }
+
+    /** Messages for the window's snackbar. */
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override fun toast(message: String, long: Boolean) { messages.tryEmit(message) }
+
+    override fun openUrl(url: String) {
+        runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure {
+            runCatching { ProcessBuilder(if (isWindows) listOf("cmd", "/c", "start", "", url) else listOf("xdg-open", url)).start() }
+        }
+    }
+
+    override fun isOnline(): Boolean = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.inetAddresses.hasMoreElements() }
+    }.getOrDefault(true)
+
+    override fun isUnmetered() = true
+}
+
+/** Settings stored as a .properties file, written on every apply(). */
+private class FilePrefs(private val file: File) : Prefs {
+    private val props = Properties().apply { runCatching { file.inputStream().use { load(it) } } }
+
+    @Synchronized private fun save() {
+        file.parentFile.mkdirs()
+        val tmp = File(file.path + ".tmp")
+        tmp.outputStream().use { props.store(it, null) }
+        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+    }
+
+    override fun getString(key: String, def: String?): String? = props.getProperty(key) ?: def
+    override fun getInt(key: String, def: Int) = props.getProperty(key)?.toIntOrNull() ?: def
+    override fun getLong(key: String, def: Long) = props.getProperty(key)?.toLongOrNull() ?: def
+    override fun getBoolean(key: String, def: Boolean) = props.getProperty(key)?.toBooleanStrictOrNull() ?: def
+    override fun contains(key: String) = props.containsKey(key)
+    override fun edit(): Prefs.Editor = object : Prefs.Editor {
+        val ops = mutableListOf<(Properties) -> Unit>()
+        override fun putString(key: String, value: String?) = apply { ops += { p -> if (value == null) p.remove(key) else p.setProperty(key, value) } }
+        override fun putInt(key: String, value: Int) = apply { ops += { it.setProperty(key, value.toString()) } }
+        override fun putLong(key: String, value: Long) = apply { ops += { it.setProperty(key, value.toString()) } }
+        override fun putBoolean(key: String, value: Boolean) = apply { ops += { it.setProperty(key, value.toString()) } }
+        override fun remove(key: String) = apply { ops += { it.remove(key) } }
+        override fun clear() = apply { ops += { it.clear() } }
+        override fun apply() { synchronized(this@FilePrefs) { ops.forEach { it(props) }; save() } }
+    }
+}

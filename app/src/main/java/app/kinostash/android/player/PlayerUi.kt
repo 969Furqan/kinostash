@@ -1,5 +1,6 @@
 package app.kinostash.android.player
 
+import app.kinostash.android.Core
 import android.graphics.Color as AColor
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -96,7 +97,7 @@ private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerUi(a: PlayerActivity) {
-    val settings = App.instance.settings
+    val settings = Core.settings
     var controls by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
@@ -503,7 +504,7 @@ private fun fmt(ms: Long): String {
 /** Live subtitle styling over the video: changes show immediately and are saved as your defaults. */
 @Composable
 private fun BoxScope.SubtitleStylePanel(a: PlayerActivity, onClose: () -> Unit) {
-    val s = App.instance.settings
+    val s = Core.settings
     var size by remember { mutableFloatStateOf(s.subtitleSizePercent.toFloat()) }
     var color by remember { mutableIntStateOf(s.subtitleTextColor) }
     var bg by remember { mutableIntStateOf(s.subtitleBackgroundColor) }

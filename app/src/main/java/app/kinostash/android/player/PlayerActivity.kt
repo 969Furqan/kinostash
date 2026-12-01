@@ -1,5 +1,6 @@
 package app.kinostash.android.player
 
+import app.kinostash.android.Core
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -85,7 +86,7 @@ class PlayerActivity : ComponentActivity() {
 
     private var currentUri: Uri? = null
     private var retriedWithoutSubtitles = false
-    private val settings get() = App.instance.settings
+    private val settings get() = Core.settings
 
     // UI state (read by PlayerUi)
     val status = mutableStateOf<String?>("Loading…")
@@ -186,7 +187,7 @@ class PlayerActivity : ComponentActivity() {
         }
         currentUri = uri
         val resume = resumeAt ?: req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.positionMs }?.takeIf { it > 0 }
-            ?: if (settings.autoResume) App.instance.history.positionFor(req.videoId) else 0L
+            ?: if (settings.autoResume) Core.history.positionFor(req.videoId) else 0L
 
         // Hand off to another player app if that's the choice.
         if (settings.player != PlayerChoice.BUILT_IN) {
@@ -212,14 +213,14 @@ class PlayerActivity : ComponentActivity() {
 
     /** List the addons' subtitles; auto-attach the preferred language if the video has none built in. */
     private suspend fun fetchAddonSubtitles() {
-        val list = withTimeoutOrNull(8_000) { runCatching { App.instance.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
+        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
         availableSubs.value = list
         val lang = settings.subtitleLanguage
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id ->
             app.kinostash.android.downloads.OfflineDownloads.store.get(id)?.let { item ->
-                App.instance.appScope.launch { runCatching { app.kinostash.android.downloads.OfflineSubtitles.fetch(this@PlayerActivity, item) } }
+                Core.appScope.launch { runCatching { app.kinostash.android.downloads.OfflineSubtitles.fetch(this@PlayerActivity, item) } }
             }
         }
         if (lang.isBlank() || list.isEmpty()) return
@@ -400,7 +401,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Streams for this video, for switching the source while watching. */
     suspend fun alternativeStreams(): List<StreamItem> =
-        App.instance.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }
+        Core.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }
             .sortedWith(compareBy<StreamItem>({ listOf("2160p", "1080p", "720p", "480p").indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
 
     /** Switch to another stream and continue from the same moment. */
@@ -452,7 +453,7 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return
         val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         val pos = p.currentPosition
-        App.instance.history.update(
+        Core.history.update(
             WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, pos, dur, System.currentTimeMillis()),
             force = force,
         )

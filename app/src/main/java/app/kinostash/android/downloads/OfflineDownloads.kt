@@ -35,7 +35,7 @@ object OfflineDownloads {
     private lateinit var prefs: android.content.SharedPreferences
 
     fun init(context: Context) {
-        storeRef = DownloadStore(context.applicationContext)
+        storeRef = DownloadStore(app.kinostash.android.Core.platform)
         prefs = context.applicationContext.getSharedPreferences("downloads", Context.MODE_PRIVATE)
         _wifiOnly.value = prefs.getBoolean("wifi_only", true)
     }
