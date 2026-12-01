@@ -24,6 +24,8 @@ data class WatchEntry(
 }
 
 class WatchHistory(context: Context) {
+    /** Called with a title's id when its watched state or resume point changes here (for Stremio sync). */
+    var onChange: ((metaId: String) -> Unit)? = null
     private val file = File(context.filesDir, "watch_history.json")
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
@@ -47,10 +49,13 @@ class WatchHistory(context: Context) {
         _entries.value.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { !it.finished && it.positionMs > 30_000 }
 
     @Synchronized
-    fun update(entry: WatchEntry, force: Boolean = false) {
+    fun update(entry: WatchEntry, force: Boolean = false, notify: Boolean = true) {
+        val before = _entries.value.firstOrNull { it.videoId == entry.videoId }
         _entries.value = trim(_entries.value.filterNot { it.videoId == entry.videoId } + entry)
         val now = System.currentTimeMillis()
         if (force || now - lastSave > 10_000) { lastSave = now; save() }
+        // Sync on player exit (force) and when an episode becomes watched, not on every progress tick.
+        if (notify && (force || before?.finished != entry.finished)) onChange?.invoke(entry.metaId)
     }
 
     /**
@@ -67,7 +72,7 @@ class WatchHistory(context: Context) {
 
     /** Mark videos as watched (a finished history entry) or not watched (entry removed). */
     @Synchronized
-    fun setWatched(items: List<WatchEntry>, watched: Boolean) {
+    fun setWatched(items: List<WatchEntry>, watched: Boolean, notify: Boolean = true) {
         val ids = items.map { it.videoId }.toSet()
         val now = System.currentTimeMillis()
         val rest = _entries.value.filterNot { it.videoId in ids }
@@ -75,6 +80,7 @@ class WatchHistory(context: Context) {
             (rest + items.mapIndexed { i, e -> e.copy(positionMs = 1, durationMs = 1, updatedAt = now - i) }).sortedByDescending { it.updatedAt }
         } else rest
         save()
+        if (notify) items.map { it.metaId }.distinct().forEach { onChange?.invoke(it) }
     }
 
     @Synchronized

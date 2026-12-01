@@ -29,6 +29,8 @@ class App : Application() {
         private set
     lateinit var searches: app.kinostash.android.data.SearchHistory
         private set
+    lateinit var watchSync: app.kinostash.android.data.WatchSync
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +45,8 @@ class App : Application() {
         upcoming = app.kinostash.android.data.Upcoming(this, addons, library)
         settings = app.kinostash.android.data.AppSettings(this)
         searches = app.kinostash.android.data.SearchHistory(this)
+        watchSync = app.kinostash.android.data.WatchSync(this, history, account)
+        history.onChange = { metaId -> watchSync.onLocalChange(metaId) }
         OfflineDownloads.init(this)
         app.kinostash.android.downloads.AutoClean.run(this)
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }
@@ -53,6 +57,7 @@ class App : Application() {
         }
         if (account.isSignedIn) appScope.launch {
             runCatching { val (items, removed) = account.librarySnapshot(); library.applyRemote(items, removed) }
+            runCatching { watchSync.pull() }
         }
         runCatching { app.kinostash.android.update.UpdateWorker.schedule(this) }
     }

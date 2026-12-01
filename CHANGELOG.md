@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- **Watched episodes sync with Stremio** (when signed in). Episodes and movies you watch or mark here show as watched in Stremio, and the ones watched in Stremio show here, including where you stopped. Uses Stremio's own format, so it works with the official apps.
+- Syncs on app start, on **Sync now**, and a few seconds after you mark something or close the player. For each title, the most recent change wins; the first time a title syncs, marks from both sides are combined so nothing is lost.
+
 ## 0.8.3
 
 - Watching an unfinished download now always needs internet: it streams from the same source, so the downloaded part starts instantly and seeking works everywhere. The offline "play the downloaded part" mode is removed — it couldn't seek past the downloaded point and some MP4 files wouldn't start. Offline, tapping an unfinished download tells you to connect.

@@ -142,6 +142,33 @@ class StremioAccount(context: Context) {
         return added
     }
 
+    /** Every library item on the account, including watched titles not in the library (temp/removed). */
+    suspend fun allLibraryItems(): List<JSONObject> {
+        val key = authKey ?: return emptyList()
+        val body = JSONObject()
+        body.put("authKey", key)
+        body.put("collection", "libraryItem")
+        body.put("ids", org.json.JSONArray())
+        body.put("all", true)
+        val arr = call("datastoreGet", body).optJSONArray("result") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+    }
+
+    suspend fun libraryItem(id: String): JSONObject? = runCatching { fetchLibraryItems(listOf(id)) }.getOrDefault(emptyList()).firstOrNull()
+
+    suspend fun putLibraryItem(obj: JSONObject) {
+        val key = authKey ?: return
+        val changes = org.json.JSONArray()
+        changes.put(obj)
+        val body = JSONObject()
+        body.put("authKey", key)
+        body.put("collection", "libraryItem")
+        body.put("changes", changes)
+        call("datastorePut", body)
+    }
+
+    fun newLibraryItemJson(item: LibraryItem, now: String): JSONObject = newLibraryItem(item, now)
+
     private suspend fun fetchLibraryItems(ids: List<String>): List<JSONObject> {
         val key = authKey ?: return emptyList()
         val body = JSONObject()

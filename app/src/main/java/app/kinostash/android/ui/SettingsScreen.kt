@@ -158,6 +158,7 @@ private fun AccountCard() {
                 append(res.libraryImported).append(" titles imported")
                 if (res.libraryPushed > 0) append(", ").append(res.libraryPushed).append(" sent to Stremio")
                 if (res.addonsAddedToAccount > 0) append(", ").append(res.addonsAddedToAccount).append(" addons added to your account")
+                if (res.watchedSynced > 0) append(", watched progress updated for ").append(res.watchedSynced).append(" titles")
             }
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
@@ -167,8 +168,8 @@ private fun AccountCard() {
         Section("Signed in") {
             Text(email ?: "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Your library stays in sync with Stremio: titles you add or remove here are updated in your Stremio account, " +
-                    "and changes made in Stremio come in when Kinostash starts.",
+                "Your library and watched episodes stay in sync with Stremio: changes made here are sent to your Stremio account, " +
+                    "and changes made in Stremio come in when Kinostash starts (or tap Sync now).",
                 color = Muted, fontSize = 12.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
