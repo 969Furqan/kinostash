@@ -94,7 +94,7 @@ jobs:
         shell: pwsh
         run: |
           $zip = "$env:RUNNER_TEMP\vlc.zip"
-          Invoke-WebRequest "https://get.videolan.org/vlc/3.0.21/win64/vlc-3.0.21-win64.zip" -OutFile $zip
+          curl.exe -fsSL --retry 4 -o $zip "https://download.videolan.org/pub/videolan/vlc/3.0.21/win64/vlc-3.0.21-win64.zip"
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           if ($sha -ne "a0b7ec02b50adf6417eed014fb8df50af39690505a4225b85b3dc2ed17d14843") { throw "VLC download failed verification" }
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\vlc"
