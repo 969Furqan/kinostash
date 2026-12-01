@@ -7,6 +7,8 @@ data class CatalogDef(
     val name: String,
     val supportsSearch: Boolean,
     val requiresExtra: Boolean,
+    /** Values for the catalog's "genre" filter, if it has one. */
+    val genres: List<String> = emptyList(),
 )
 
 /** An installed Stremio addon. */

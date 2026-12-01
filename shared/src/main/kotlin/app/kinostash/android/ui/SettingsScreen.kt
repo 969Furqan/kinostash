@@ -62,7 +62,7 @@ import coil3.compose.AsyncImage
 import app.kinostash.android.server.ServerState
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     GENERAL("General", "Start page, preferred quality", androidx.compose.material.icons.Icons.Outlined.Tune),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
@@ -107,18 +107,7 @@ fun SettingsScreen() {
                 IconButton(onClick = { page = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                 Text(p.title, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
-            when (p) {
-                SettingsPage.GENERAL -> GeneralSettings()
-                SettingsPage.PLAYER -> PlayerSettings()
-                SettingsPage.SUBTITLES -> SubtitleSettings()
-                SettingsPage.DOWNLOADS -> DownloadSettings()
-                SettingsPage.LIBRARY -> NotificationsCard()
-                SettingsPage.UPDATES -> UpdatesCard()
-                SettingsPage.ACCOUNT -> AccountCard()
-                SettingsPage.ADDONS -> AddonsCard()
-                SettingsPage.SERVER -> ServerCard()
-                SettingsPage.ABOUT -> AboutCard()
-            }
+            SettingsPageContent(p)
         }
     }
 }
@@ -477,3 +466,22 @@ private const val DEV_EMAIL = "969.furqan@gmail.com"
 private const val CREATE_HINT = "A free Stremio account syncs your library and addons with Stremio on your other devices. " +
     "Torrentio, OpenSubtitles and Cinemeta are added to it automatically."
 private const val SIGNIN_HINT = "Imports your addons and library and keeps the library in sync. Kinostash only stores the login token."
+
+/** The contents of one settings page (used as a page on Android, as the right pane on desktop). */
+@Composable
+fun SettingsPageContent(p: SettingsPage) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (p) {
+                SettingsPage.GENERAL -> GeneralSettings()
+                SettingsPage.PLAYER -> PlayerSettings()
+                SettingsPage.SUBTITLES -> SubtitleSettings()
+                SettingsPage.DOWNLOADS -> DownloadSettings()
+                SettingsPage.LIBRARY -> NotificationsCard()
+                SettingsPage.UPDATES -> UpdatesCard()
+                SettingsPage.ACCOUNT -> AccountCard()
+                SettingsPage.ADDONS -> AddonsCard()
+                SettingsPage.SERVER -> ServerCard()
+                SettingsPage.ABOUT -> AboutCard()
+            }
+    }
+}

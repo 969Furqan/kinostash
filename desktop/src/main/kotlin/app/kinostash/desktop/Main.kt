@@ -25,7 +25,6 @@ import app.kinostash.android.downloads.AutoClean
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.ui.BackDispatcher
 import app.kinostash.android.ui.KinostashTheme
-import app.kinostash.android.ui.Root
 import app.kinostash.android.ui.UpdatePrompt
 import kotlinx.coroutines.launch
 
@@ -64,9 +63,9 @@ fun main(args: Array<String>) {
                 val snackbar = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
                 Box(Modifier.fillMaxSize()) {
-                    Root()
+                    app.kinostash.desktop.ui.DesktopRoot()
                     UpdatePrompt()
-                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }
         }

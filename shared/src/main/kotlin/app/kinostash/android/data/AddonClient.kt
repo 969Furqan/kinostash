@@ -59,14 +59,16 @@ object AddonClient {
                 val extras = c.optJSONArray("extra")
                 var search = false
                 var required = false
+                var genres = emptyList<String>()
                 if (extras != null) for (j in 0 until extras.length()) {
                     val e = extras.getJSONObject(j)
                     if (e.optString("name") == "search") search = true
+                    if (e.optString("name") == "genre") genres = e.optJSONArray("options")?.strings().orEmpty()
                     if (e.optBoolean("isRequired")) required = true
                 }
                 c.optJSONArray("extraSupported")?.strings()?.let { if ("search" in it) search = true }
                 c.optJSONArray("extraRequired")?.strings()?.let { if (it.isNotEmpty()) required = true }
-                catalogs += CatalogDef(c.optString("type"), c.optString("id"), c.optString("name", c.optString("id")), search, required)
+                catalogs += CatalogDef(c.optString("type"), c.optString("id"), c.optString("name", c.optString("id")), search, required, genres)
             }
         }
         return Addon(
@@ -84,9 +86,10 @@ object AddonClient {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0): List<MetaPreview> {
+    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null): List<MetaPreview> {
         val extra = buildList {
             if (search != null) add("search=${enc(search)}")
+            if (genre != null) add("genre=${enc(genre)}")
             if (skip > 0) add("skip=$skip")
         }.joinToString("&")
         val url = "${addon.baseUrl}/catalog/${c.type}/${enc(c.id)}" + (if (extra.isNotEmpty()) "/$extra" else "") + ".json"

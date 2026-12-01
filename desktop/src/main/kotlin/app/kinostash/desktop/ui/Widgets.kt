@@ -1,0 +1,196 @@
+package app.kinostash.desktop.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.kinostash.android.Core
+import app.kinostash.android.data.LibraryItem
+import app.kinostash.android.ui.Accent
+import app.kinostash.android.ui.CategoryDialog
+import app.kinostash.android.ui.MetaCache
+import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.Surface2
+import app.kinostash.android.ui.TitleActions
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+
+/** Everything a poster needs to show and act on. */
+data class PosterData(
+    val type: String, val id: String, val name: String, val poster: String?,
+    val subtitle: String? = null, val rating: String? = null, val progress: Float? = null,
+    val downloaded: Boolean = false, val watched: Boolean = false,
+)
+
+/** Right-click menu for a title (library, categories, watched, download). */
+@Composable
+fun TitleContextMenu(type: String, id: String, name: String, poster: String?, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var categories by remember { mutableStateOf(false) }
+    ContextMenuArea(items = {
+        val inLib = Core.library.contains(id)
+        val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
+        fun withMeta(block: suspend (app.kinostash.android.data.MetaDetail) -> Unit) = scope.launch {
+            val m = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+            if (m == null) Core.platform.toast("Couldn't load details") else block(m)
+        }
+        buildList {
+            add(ContextMenuItem(if (inLib) "Remove from library" else "Add to library") { if (inLib) Core.library.remove(id) else Core.library.add(item) })
+            add(ContextMenuItem("Add to category…") { categories = true })
+            add(ContextMenuItem("Mark as watched") {
+                withMeta { m -> if (type == "movie" || m.videos.isEmpty()) TitleActions.setMovieWatched(m, true) else TitleActions.setWatched(m, TitleActions.aired(m), true) }
+            })
+            add(ContextMenuItem("Mark as not watched") {
+                withMeta { m -> if (type == "movie" || m.videos.isEmpty()) TitleActions.setMovieWatched(m, false) else TitleActions.setWatched(m, m.videos, false) }
+            })
+            if (type == "movie") add(ContextMenuItem("Download (best)") { withMeta { m -> Core.platform.toast(TitleActions.autoDownload(m, null)) } })
+            else add(ContextMenuItem("Download all unwatched") {
+                withMeta { m -> TitleActions.queueDownloads(m, TitleActions.aired(m).filter { !Core.history.isWatched(it.id) }) }
+            })
+        }
+    }) { content() }
+    if (categories) CategoryDialog(LibraryItem(id, type, name, poster, System.currentTimeMillis())) { categories = false }
+}
+
+/** A poster card that lifts on hover; click opens, right-click shows the title menu. */
+@Composable
+fun DesktopPoster(p: PosterData, width: Dp = 150.dp, onOpen: () -> Unit) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val scale by animateFloatAsState(if (hovered) 1.05f else 1f)
+    TitleContextMenu(p.type, p.id, p.name, p.poster) {
+        Column(Modifier.width(width).hoverable(hover).clickable(onClick = onOpen)) {
+            Box(
+                Modifier.fillMaxWidth().height(width * 1.5f).graphicsLayer { scaleX = scale; scaleY = scale }
+                    .clip(RoundedCornerShape(10.dp)).background(Surface2)
+                    .then(if (hovered) Modifier.border(2.dp, Accent, RoundedCornerShape(10.dp)) else Modifier),
+            ) {
+                AsyncImage(p.poster, p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (p.poster == null) Text(p.name, Modifier.align(Alignment.Center).padding(8.dp), color = Muted)
+                p.rating?.let {
+                    Text("★ $it", Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (p.downloaded) Chip(Icons.Outlined.DownloadDone)
+                    if (p.watched) Chip(Icons.Outlined.Check)
+                }
+                if (hovered) Box(Modifier.align(Alignment.Center).size(52.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+                p.progress?.takeIf { it > 0f }?.let {
+                    LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter), color = Accent)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(p.name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            p.subtitle?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+@Composable
+private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** A titled horizontal row with ‹ › buttons (mouse users can't swipe). */
+@Composable
+fun ScrollRow(title: String, action: (@Composable () -> Unit)? = null, itemWidth: Dp = 150.dp, content: LazyListScope.() -> Unit) {
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    Column(Modifier.fillMaxWidth().hoverable(hover).padding(vertical = 10.dp)) {
+        Row(Modifier.padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            action?.invoke()
+        }
+        Spacer(Modifier.height(12.dp))
+        Box {
+            LazyRow(state = state, contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), content = content)
+            if (hovered && state.canScrollBackward) Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, Modifier.align(Alignment.CenterStart)) {
+                scope.launch { state.animateScrollBy(-900f) }
+            }
+            if (hovered && state.canScrollForward) Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowRight, Modifier.align(Alignment.CenterEnd)) {
+                scope.launch { state.animateScrollBy(900f) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.padding(horizontal = 6.dp).size(46.dp).clip(CircleShape).background(Color(0xDD17191F)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+}
+
+/** Dark gradient used over background art. */
+val Scrim = Brush.verticalGradient(listOf(Color(0x330E0F13), Color(0xCC0E0F13), Color(0xFF0E0F13)))
+val SideScrim = Brush.horizontalGradient(listOf(Color(0xF20E0F13), Color(0xB30E0F13), Color(0x000E0F13)))
+
+@Composable
+fun PageTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier.padding(start = 32.dp, top = 4.dp, bottom = 12.dp))
+}
+
+@Composable
+fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label, fontSize = 13.sp, color = if (selected) Color(0xFF1A1205) else Color.White, fontWeight = if (selected) FontWeight.Bold else null,
+        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (selected) Accent else Surface2).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
