@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import app.kinostash.android.Core
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.AccentDim
@@ -73,7 +75,7 @@ import app.kinostash.desktop.DesktopDownloader
 
 /** A page in the desktop app. */
 data class Page(val kind: Kind, val type: String = "", val id: String = "", val query: String = "") {
-    enum class Kind { HOME, DISCOVER, LIBRARY, CALENDAR, DOWNLOADS, ADDONS, SETTINGS, DETAIL, SEARCH }
+    enum class Kind { HOME, DISCOVER, LIBRARY, CALENDAR, DOWNLOADS, GROUPS, ADDONS, SETTINGS, DETAIL, SEARCH }
 }
 
 /** Navigation: the section chosen in the sidebar plus pages opened on top of it (back = pop). */
@@ -102,6 +104,7 @@ private val NAV = listOf(
     NavItem(Page.Kind.LIBRARY, "Library", Icons.Outlined.VideoLibrary),
     NavItem(Page.Kind.CALENDAR, "Calendar", Icons.Outlined.CalendarMonth),
     NavItem(Page.Kind.DOWNLOADS, "Downloads", Icons.Outlined.Download),
+    NavItem(Page.Kind.GROUPS, "Groups", Icons.Outlined.Groups),
     NavItem(Page.Kind.ADDONS, "Addons", Icons.Outlined.Extension),
 )
 
@@ -119,12 +122,14 @@ fun DesktopRoot() {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val p = nav.current
                 holder.SaveableStateProvider("${nav.stack.size}/$p") {
+                    app.kinostash.android.ui.PartyInvites(Modifier.align(Alignment.TopCenter).padding(8.dp).zIndex(10f))
                     when (p.kind) {
                         Page.Kind.HOME -> BoardPage(nav)
                         Page.Kind.DISCOVER -> DiscoverPage(nav)
                         Page.Kind.LIBRARY -> LibraryPage(nav)
                         Page.Kind.CALENDAR -> CalendarPage(nav)
                         Page.Kind.DOWNLOADS -> DownloadsPage()
+                        Page.Kind.GROUPS -> app.kinostash.android.ui.GroupsScreen(wide = true)
                         Page.Kind.ADDONS -> AddonsPage()
                         Page.Kind.SETTINGS -> SettingsPage()
                         Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id)

@@ -87,6 +87,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val downloads by OfflineDownloads.store.items.collectAsState()
     val library by Core.library.items.collectAsState()
     var episodeMenu by remember { mutableStateOf<Video?>(null) }
+    var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var titleMenu by remember { mutableStateOf(false) }
     var seasonMenu by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf(false) }
@@ -450,6 +451,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         )
     }
     if (titleMenu) TitleMenu(type, m.id, m.name, m.poster) { titleMenu = false }
+    forGroup?.let { act -> PickGroupDialog("Download for which group?", onlyHosted = true) { g -> forGroup = null; if (g != null) act(g.id) } }
     if (seasonMenu) {
         val eps = m.videos.filter { it.season == season }
         val aired = eps.filter { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
@@ -460,6 +462,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 Column {
                     MenuItem("Mark season as watched") { TitleActions.setWatched(m, aired, true); seasonMenu = false }
                     MenuItem("Mark season as not watched") { TitleActions.setWatched(m, eps, false); seasonMenu = false }
+                    if (Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download season for a group…") {
+                        seasonMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired, gid) }
+                    }
                     MenuItem("Download season (${aired.size} episodes)") {
                         seasonMenu = false; TitleActions.queueDownloads(m, aired)
                     }
@@ -491,6 +496,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     MenuItem("Mark all before this as watched") {
                         val idx = m.videos.indexOf(v)
                         TitleActions.setWatched(m, m.videos.take(idx + 1).filter { (it.season ?: 1) > 0 }, true); episodeMenu = null
+                    }
+                    if (Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") {
+                        episodeMenu = null; forGroup = { gid -> scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v, gid)) } }
                     }
                     if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {
                         episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(m, v)) }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
@@ -101,6 +102,8 @@ fun PlayerUi(a: PlayerActivity) {
     var controls by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
+    var pickParty by remember { mutableStateOf(false) }
+    var partyChat by remember { mutableStateOf(false) }
     var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
 
     // Double-tap seek feedback
@@ -314,6 +317,9 @@ fun PlayerUi(a: PlayerActivity) {
                     IconButton(onClick = { sheet = Sheet.SOURCES; touch() }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
                 }
                 IconButton(onClick = { sheet = Sheet.SPEED; touch() }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
+                IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
+                    Icon(Icons.Outlined.Celebration, "Watch party", tint = if (a.party.value != null) Accent else Color.White)
+                }
                 IconButton(onClick = {
                     resize = when (resize) {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -336,6 +342,10 @@ fun PlayerUi(a: PlayerActivity) {
             }
         }
 
+        a.party.value?.let { ps ->
+            app.kinostash.android.ui.PartyOverlayHost(this, ps, partyChat, { partyChat = !partyChat }, controls)
+        }
+        if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) a.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(a, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
             Sheet.STYLE -> SubtitleStylePanel(a) { sheet = Sheet.NONE }

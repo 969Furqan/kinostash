@@ -26,6 +26,7 @@ class App : Application() {
         Core.server = server
         Core.updates = app.kinostash.android.update.AndroidUpdates(this)
         OfflineDownloads.init()
+        Core.groups.start()
         app.kinostash.android.downloads.AutoClean.run()
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }
         app.kinostash.android.update.AppUpdater.init(this)

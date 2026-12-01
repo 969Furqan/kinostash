@@ -57,6 +57,10 @@ class AppSettings(platform: Platform) {
         set(v) = prefs.edit().putString("auto_delete", v.name).apply()
     var autoDeleteMovies: Boolean get() = bool("auto_delete_movies", true); set(v) = setBool("auto_delete_movies", v)
     var autoDeleteOnlyWhenLow: Boolean get() = bool("auto_delete_low", false); set(v) = setBool("auto_delete_low", v)
+    /** Relay server for groups and watch parties (Cloudflare Worker or self-hosted, see relay/). */
+    var relayUrl: String
+        get() = prefs.getString("relay_url", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_RELAY
+        set(v) = prefs.edit().putString("relay_url", v.trim()).apply()
     /** Swipe left/right anywhere to scrub backwards/forwards. */
     var swipeSeek: Boolean get() = bool("swipe_seek", true); set(v) = setBool("swipe_seek", v)
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
@@ -114,3 +118,6 @@ class AppSettings(platform: Platform) {
         get() = prefs.getBoolean("auto_download_updates", false)
         set(v) { prefs.edit().putBoolean("auto_download_updates", v).apply() }
 }
+
+/** The project's own relay (empty until it's deployed; users can also enter their own). */
+const val DEFAULT_RELAY = ""

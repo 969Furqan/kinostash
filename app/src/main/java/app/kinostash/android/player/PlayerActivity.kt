@@ -137,6 +137,7 @@ class PlayerActivity : ComponentActivity() {
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues.value = cueGroup.cues }
                 })
             }
+        req.party?.let { attachParty(it) }
         setContent { KinostashTheme { PlayerUi(this) } }
         lifecycleScope.launch { start(resumeAt = null) }
         lifecycleScope.launch {
@@ -345,6 +346,33 @@ class PlayerActivity : ComponentActivity() {
 
     fun setSpeed(v: Float) { speed.floatValue = v; player?.setPlaybackSpeed(v) }
 
+    // --- Watch party -------------------------------------------------------------------------
+
+    val party = mutableStateOf<app.kinostash.android.groups.PartySession?>(null)
+
+    private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
+        override fun positionMs() = player?.currentPosition ?: 0
+        override fun isPlaying() = player?.playWhenReady == true
+        override fun isBuffering() = player?.playbackState == Player.STATE_BUFFERING
+        override fun play() { player?.play() }
+        override fun pause() { player?.pause() }
+        override fun seekTo(ms: Long) { player?.seekTo(ms.coerceAtLeast(0)) }
+        override fun setRate(rate: Float) { player?.setPlaybackSpeed(rate) }
+    }
+
+    private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
+        party.value?.stop()
+        party.value = app.kinostash.android.groups.PartySession(ref, partyPlayer, lifecycleScope).also { it.start() }
+    }
+
+    /** Turn what's playing into a watch party in [groupId] (you host it). */
+    fun startParty(groupId: String) {
+        val p = player ?: return
+        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, p.currentPosition, p.playWhenReady)
+        req = req.copy(party = ref)
+        attachParty(ref)
+    }
+
     fun tracks(type: Int): List<TrackOption> {
         val p = player ?: return emptyList()
         val list = mutableListOf<TrackOption>()
@@ -454,6 +482,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        party.value?.stop()
         // Clean up watched downloads (this one included, if you just finished it).
         saveProgress(force = true)
         app.kinostash.android.downloads.AutoClean.run(excludeVideoId = if (isFinishing) null else req.videoId)

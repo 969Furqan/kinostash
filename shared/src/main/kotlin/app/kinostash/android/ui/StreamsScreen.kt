@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +101,17 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     },
                     modifier = Modifier.weight(1f),
                 ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download best") }
+            }
+            if (Core.groups.hostedGroups().isNotEmpty()) {
+                var pick by remember { mutableStateOf(false) }
+                TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent) }
+                if (pick) PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
+                    pick = false
+                    if (g != null) Core.groups.shareDownload(
+                        g.id, best,
+                        DownloadMeta(title, meta?.poster, type, metaId, videoId, meta?.name ?: title, video?.season, video?.episode, video?.title),
+                    )
+                }
             }
         }
         val qualities = QUALITY_ORDER.filter { q -> list.any { it.quality == q } }

@@ -1,0 +1,9 @@
+{
+  "name": "kinostash-relay",
+  "private": true,
+  "type": "module",
+  "description": "Relay for Kinostash groups and watch parties (Cloudflare Worker or self-hosted Node).",
+  "license": "MIT",
+  "scripts": { "start": "node server.mjs", "test": "node test.mjs", "deploy": "wrangler deploy" },
+  "dependencies": { "ws": "8.18.0" }
+}

@@ -14,6 +14,8 @@ data class PlayRequest(
     val label: String?,
     val filePath: String? = null,
     val downloadId: String? = null,
+    /** Set when this is part of a group watch party. */
+    val party: app.kinostash.android.groups.PartyRef? = null,
 )
 
 /** Opens the player (an Activity on Android, a window on desktop). */

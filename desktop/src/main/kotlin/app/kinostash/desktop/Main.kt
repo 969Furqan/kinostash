@@ -38,6 +38,7 @@ fun main(args: Array<String>) {
     Core.updates = DesktopUpdates()
     Core.player = DesktopPlayer
     OfflineDownloads.init()
+    Core.groups.start()
     AutoClean.run()
     Core.appScope.launch { runCatching { Core.addons.ensureDefaults() } }
     Core.appScope.launch { if (Core.settings.autoCheckUpdates) runCatching { Core.updates.check(quiet = true) } }

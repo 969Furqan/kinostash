@@ -37,6 +37,8 @@ object Core {
         private set
     lateinit var watchSync: WatchSync
         private set
+    lateinit var groups: app.kinostash.android.groups.Groups
+        private set
     /** Set by each app: */
     lateinit var player: app.kinostash.android.player.PlayerLauncher
     lateinit var server: app.kinostash.android.server.StreamingServer
@@ -53,6 +55,7 @@ object Core {
         searches = SearchHistory(platform)
         watchSync = WatchSync(platform, history, account)
         history.onChange = { metaId -> watchSync.onLocalChange(metaId) }
+        groups = app.kinostash.android.groups.Groups(platform)
         // Stremio account: push library changes, and pull the account's library and watched state on start.
         library.onChange = { item, added ->
             if (account.isSignedIn) appScope.launch { runCatching { account.pushLibrary(item, removed = !added) } }

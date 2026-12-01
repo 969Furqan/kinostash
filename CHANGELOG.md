@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- **Groups** (Android and desktop): create a group, invite people with a code, be in as many groups as you like. Everything a group shares is end-to-end encrypted with the group's key.
+- **Group downloads**: the host uses "Download for a group" (streams, episodes, seasons, right-click on desktop) and it downloads on every member's device as soon as their Kinostash is open. Members can turn this off per group.
+- **Watch parties**: start one from the player's party button. Members get a "Join" prompt; anyone who already downloaded the title plays their own copy, others stream it. Play, pause and seek stay in sync (small drift is corrected smoothly), everyone waits if someone is buffering, and there's chat and emoji reactions. The host can let everyone control playback.
+- Needs the Kinostash relay (see relay/README.md); a self-hosted relay address can be entered in Groups.
+
 ## 0.10.0
 
 - **New: Kinostash for Windows and Linux.** A desktop app with the same features as Android, designed for mouse and keyboard:

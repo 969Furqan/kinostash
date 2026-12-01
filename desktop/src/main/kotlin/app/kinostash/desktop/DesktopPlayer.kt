@@ -245,6 +245,7 @@ class PlayerSession(initial: PlayRequest) {
             }
         })
         scope.launch { start(resumeAt = null) }
+        initial.party?.let { attachParty(it) }
         scope.launch {
             while (isActive) {
                 mp?.let { p ->
@@ -387,7 +388,36 @@ class PlayerSession(initial: PlayRequest) {
 
     // --- Playback ----------------------------------------------------------------------------
 
-    fun togglePlay() { mp?.controls()?.pause() }
+    /** What the user wants: playing or paused (true while buffering too). */
+    @Volatile var wantsPlay = true
+        private set
+    fun togglePlay() { wantsPlay = !wantsPlay; mp?.controls()?.setPause(!wantsPlay) }
+
+    // --- Watch party -------------------------------------------------------------------------
+
+    val party = mutableStateOf<app.kinostash.android.groups.PartySession?>(null)
+
+    private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
+        override fun positionMs() = mp?.status()?.time()?.coerceAtLeast(0) ?: 0
+        override fun isPlaying() = wantsPlay
+        override fun isBuffering() = isBuffering.value
+        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
+        override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true) }
+        override fun seekTo(ms: Long) = this@PlayerSession.seekTo(ms)
+        override fun setRate(rate: Float) { mp?.controls()?.setRate(rate) }
+    }
+
+    private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
+        party.value?.stop()
+        party.value = app.kinostash.android.groups.PartySession(ref, partyPlayer, scope).also { it.start() }
+    }
+
+    /** Turn what's playing into a watch party in [groupId] (you host it). */
+    fun startParty(groupId: String) {
+        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, mp?.status()?.time() ?: 0, wantsPlay)
+        req = req.copy(party = ref)
+        attachParty(ref)
+    }
     fun seekBy(deltaMs: Long) { mp?.let { seekTo(it.status().time() + deltaMs) } }
     fun seekTo(ms: Long) {
         val d = durationMs.longValue
@@ -435,6 +465,7 @@ class PlayerSession(initial: PlayRequest) {
     }
 
     fun close() {
+        party.value?.stop()
         runCatching { saveProgress(force = true) }
         torrentWatch?.cancel()
         scope.cancel()

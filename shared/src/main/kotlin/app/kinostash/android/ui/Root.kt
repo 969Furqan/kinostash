@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -29,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.kinostash.android.Core
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
@@ -40,7 +43,7 @@ object PendingSearch { @Volatile var query: String? = null }
 data class Screen(val kind: String, val type: String = "", val id: String = "", val videoId: String = "") {
     fun encode() = listOf(kind, type, id, videoId).joinToString("\u0001")
     companion object {
-        const val HOME = "home"; const val LIBRARY = "library"; const val DOWNLOADS = "downloads"; const val SETTINGS = "settings"
+        const val HOME = "home"; const val LIBRARY = "library"; const val DOWNLOADS = "downloads"; const val SETTINGS = "settings"; const val GROUPS = "groups"
         const val DETAIL = "detail"; const val STREAMS = "streams"
         fun decode(s: String) = s.split("\u0001").let { Screen(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }, it.getOrElse(3) { "" }) }
     }
@@ -50,6 +53,7 @@ private val TABS = listOf(
     Triple(Screen.HOME, "Home", Icons.Outlined.Home),
     Triple(Screen.LIBRARY, "Library", Icons.Outlined.VideoLibrary),
     Triple(Screen.DOWNLOADS, "Downloads", Icons.Outlined.Download),
+    Triple(Screen.GROUPS, "Groups", Icons.Outlined.Groups),
     Triple(Screen.SETTINGS, "Settings", Icons.Outlined.Settings),
 )
 
@@ -92,6 +96,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
     ) { pad ->
         holder.SaveableStateProvider("$tab/${stack.size}/${current.encode()}") {
             androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
+                PartyInvites(Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp).zIndexTop())
                 when (current.kind) {
                     Screen.HOME -> HomeScreen(onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
                     Screen.LIBRARY -> LibraryScreen(
@@ -100,6 +105,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                     )
                     Screen.DOWNLOADS -> DownloadsScreen()
                     Screen.SETTINGS -> SettingsScreen()
+                    Screen.GROUPS -> GroupsScreen()
                     Screen.DETAIL -> DetailScreen(
                         type = current.type, id = current.id, onBack = { pop() },
                         onPickVideo = { videoId -> push(Screen(Screen.STREAMS, current.type, current.id, videoId)) },
@@ -159,3 +165,5 @@ fun CrashDialog(report: String?) {
         dismissButton = { TextButton(onClick = { text = null }) { Text("Close") } },
     )
 }
+
+private fun Modifier.zIndexTop() = this.then(androidx.compose.ui.Modifier.zIndex(10f))

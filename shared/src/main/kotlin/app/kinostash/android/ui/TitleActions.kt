@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.Video
 import app.kinostash.android.data.WatchEntry
@@ -82,8 +83,8 @@ object TitleActions {
      * Queue several episodes at once. Runs in the app scope (keeps going if you leave the screen),
      * finds the best stream for each in turn, then the downloader works through the queue.
      */
-    fun queueDownloads(meta: MetaDetail, videos: List<Video>) {
-        val todo = videos.filter { downloaded(it.id) == null && downloading(it.id) == null && it.id !in preparing.value }
+    fun queueDownloads(meta: MetaDetail, videos: List<Video>, groupId: String? = null) {
+        val todo = videos.filter { (groupId != null || downloaded(it.id) == null && downloading(it.id) == null) && it.id !in preparing.value }
         if (todo.isEmpty()) { Core.platform.toast("Already downloaded or in the queue"); return }
         preparing.value = preparing.value + todo.map { it.id }
         Core.platform.toast("Adding ${todo.size} episode${if (todo.size == 1) "" else "s"} to the download queue…")
@@ -91,7 +92,7 @@ object TitleActions {
             var queued = 0
             val failed = mutableListOf<String>()
             for (v in todo) {
-                val msg = runCatching { autoDownload(meta, v) }.getOrElse { "Failed" }
+                val msg = runCatching { autoDownload(meta, v, groupId) }.getOrElse { "Failed" }
                 if (msg.startsWith("Downloading") || msg.startsWith("Already")) queued++ else failed += label(v).substringBefore(" · ")
                 preparing.value = preparing.value - v.id
             }
@@ -101,8 +102,19 @@ object TitleActions {
     }
 
     /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
-    suspend fun autoDownload(meta: MetaDetail, video: Video?): String {
+    suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id
+        if (groupId != null) {
+            // For a group: share what's already here (same file for everyone), or pick the best stream.
+            val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
+            val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
+            val existing = downloaded(videoId) ?: downloading(videoId)
+            val stream = existing?.let {
+                StreamItem("Download", it.subtitle, "", it.infoHash, it.fileIdx, if (it.infoHash == null) it.sourceUrl else null, it.trackers, it.filename)
+            } ?: StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true) ?: return "No streams found"
+            Core.groups.shareDownload(groupId, stream, dmeta)
+            return "Downloading for the group"
+        }
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
         val streams = Core.addons.streams(meta.type, videoId)
@@ -128,6 +140,18 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
     val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
 
     if (showCategories) { CategoryDialog(item, onDismiss); return }
+    var pickGroup by remember { mutableStateOf(false) }
+    if (pickGroup) {
+        PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
+            pickGroup = false
+            if (g != null) scope.launch {
+                val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
+                Core.platform.toast(if (meta != null) TitleActions.autoDownload(meta, null, g.id) else "Couldn't load details")
+                onDismiss()
+            }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(name, maxLines = 2) },
@@ -157,6 +181,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                         onDismiss()
                     }
                 }
+                if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
                         val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)

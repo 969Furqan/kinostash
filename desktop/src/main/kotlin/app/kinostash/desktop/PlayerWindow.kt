@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -135,6 +136,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     var controls by remember { mutableStateOf(true) }
     var lastMove by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sheet by remember { mutableStateOf(Sheet.NONE) }
+    var pickParty by remember { mutableStateOf(false) }
+    var partyChat by remember { mutableStateOf(false) }
     var fit by remember { mutableStateOf(Fit.FIT) }
     var dim by remember { mutableFloatStateOf(0f) } // "brightness": a dark overlay
     var hud by remember { mutableStateOf<Pair<ImageVector, Float>?>(null) }
@@ -288,6 +291,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 IconButton(onClick = { sheet = Sheet.AUDIO }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
                 if (s.req.metaId.isNotBlank()) IconButton(onClick = { sheet = Sheet.SOURCES }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.SPEED }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
+                IconButton(onClick = { if (s.party.value == null) pickParty = true else partyChat = !partyChat }) {
+                    Icon(Icons.Outlined.Celebration, "Watch party", tint = if (s.party.value != null) Accent else Color.White)
+                }
                 TextButton(onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
                     Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White)
                 }
@@ -326,6 +332,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
         }
 
+        s.party.value?.let { ps -> app.kinostash.android.ui.PartyOverlayHost(this, ps, partyChat, { partyChat = !partyChat }, controls) }
+        if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) s.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(s, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
             Sheet.STYLE -> StylePanel(s) { sheet = Sheet.NONE }

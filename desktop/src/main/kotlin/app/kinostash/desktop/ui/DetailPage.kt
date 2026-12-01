@@ -222,6 +222,8 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     var sortMenu by remember { mutableStateOf(false) }
     var dlMenu by remember { mutableStateOf(false) }
     var nextCount by remember { mutableStateOf<Int?>(null) }
+    var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    forGroup?.let { act -> app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g -> forGroup = null; if (g != null) act(g.id) } }
     val selecting = selected.isNotEmpty()
     fun watched(v: Video) = v.id in watchedIds
     fun aired(list: List<Video>) = list.filter { (it.releasedAt ?: 0) <= now }
@@ -296,6 +298,11 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                     DropdownMenuItem(text = { Text("Whole $label (${aired(seasonEps).size})") }, onClick = { dlMenu = false; TitleActions.queueDownloads(m, aired(seasonEps)) })
                     DropdownMenuItem(text = { Text("All seasons") }, onClick = { dlMenu = false; TitleActions.queueDownloads(m, TitleActions.aired(m)) })
                     DropdownMenuItem(text = { Text("Select episodes…") }, onClick = { dlMenu = false; selected = aired(seasonEps).take(1).map { it.id }.toSet() })
+                    if (Core.groups.hostedGroups().isNotEmpty()) {
+                        DropdownMenuItem(text = { Text("For a group: unwatched in $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps).filter { !watched(it) }, gid) } })
+                        DropdownMenuItem(text = { Text("For a group: whole $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps), gid) } })
+                        DropdownMenuItem(text = { Text("For a group: selected episodes", color = Accent) }, enabled = selecting, onClick = { dlMenu = false; val sel = m.videos.filter { it.id in selected }; selected = emptySet(); forGroup = { gid -> TitleActions.queueDownloads(m, sel, gid) } })
+                    }
                 }
             }
         }
@@ -443,6 +450,14 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${best.quality ?: "auto"}", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(onClick = { download(best) }, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White) }
+        }
+        if (best != null && Core.groups.hostedGroups().isNotEmpty()) {
+            var pick by remember { mutableStateOf(false) }
+            TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent) }
+            if (pick) app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
+                pick = false
+                if (g != null) Core.groups.shareDownload(g.id, best, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
+            }
         }
         val qualities = QUALITIES.filter { q -> list.any { it.quality == q } }
         if (qualities.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
