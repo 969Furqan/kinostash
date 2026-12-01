@@ -96,7 +96,7 @@ fun DownloadsScreen() {
                 "${completed.size} available offline · ${formatBytes(completed.sumOf { it.bytesTotal })}",
                 color = Muted, fontSize = 13.sp,
             )
-            WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(ctx, it) }
+            WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(it) }
             if (groups.isEmpty()) {
                 Text(
                     "Nothing downloaded yet.\n\nOpen a movie or episode, and in the stream list tap the download " +
@@ -125,8 +125,8 @@ fun DownloadsScreen() {
                     item = item,
                     label = if (open.isSeries) episodeLabel(item) else item.title,
                     onPlay = { onPlay(item) },
-                    onPause = { OfflineDownloads.pause(ctx, item.id) },
-                    onResume = { OfflineDownloads.resume(ctx, item.id) },
+                    onPause = { OfflineDownloads.pause(item.id) },
+                    onResume = { OfflineDownloads.resume(item.id) },
                     onDelete = { confirmDelete = listOf(item) },
                 )
             }
@@ -144,7 +144,7 @@ fun DownloadsScreen() {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { list.forEach { OfflineDownloads.delete(ctx, it.id) }; confirmDelete = null }) { Text("Delete") }
+                TextButton(onClick = { list.forEach { OfflineDownloads.delete(it.id) }; confirmDelete = null }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )

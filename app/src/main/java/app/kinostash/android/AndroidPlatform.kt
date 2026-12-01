@@ -32,6 +32,13 @@ class AndroidPlatform(private val ctx: Context) : Platform {
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }
     override fun isOnline() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     override fun isUnmetered() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+
+    override val downloadsDir: File
+        get() = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")
+
+    override fun startDownloads() {
+        androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, app.kinostash.android.downloads.DownloadService::class.java))
+    }
 }
 
 private class SharedPrefs(private val p: SharedPreferences) : Prefs {

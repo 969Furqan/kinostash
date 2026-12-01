@@ -36,4 +36,8 @@ interface Platform {
     fun isOnline(): Boolean
     /** Wi-Fi/Ethernet (not metered mobile data). */
     fun isUnmetered(): Boolean
+    /** Where downloaded videos are stored. */
+    val downloadsDir: File
+    /** Make sure the background downloader is running (a foreground service on Android). */
+    fun startDownloads()
 }

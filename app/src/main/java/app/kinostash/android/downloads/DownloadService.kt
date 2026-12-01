@@ -232,23 +232,23 @@ class DownloadService : Service() {
     }
 
     private suspend fun resolveUrl(item: DownloadItem): String {
-        if (!item.sourceUrl.startsWith(StremioServer.BASE_URL)) return item.sourceUrl
+        if (!item.sourceUrl.startsWith(app.kinostash.android.server.ServerUrls.BASE_URL)) return item.sourceUrl
         // Torrent: make sure Stremio's streaming server is up, then read the whole file from it.
         val server = (application as App).server
         server.ensureRunning()
-        boostServerSpeed(StremioServer.BASE_URL)
+        boostServerSpeed(app.kinostash.android.server.ServerUrls.BASE_URL)
         val hash = item.infoHash ?: throw IOException("missing info hash")
         return server.torrentUrl(hash, item.fileIdx, item.trackers, download = true)
     }
 
     private suspend fun download(id: String) {
         val start = store.get(id) ?: return
-        val dir = OfflineDownloads.itemDir(this, id).apply { mkdirs() }
+        val dir = OfflineDownloads.itemDir(id).apply { mkdirs() }
         val part = File(dir, "download.part")
         try {
             store.update(id) { it.copy(status = DownloadStatus.DOWNLOADING, error = null) }
             // Default-language subtitles go along with the video, for offline playback.
-            scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(this@DownloadService, start) } }
+            scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(start) } }
             val url = resolveUrl(start)
             var done = if (part.exists()) part.length() else 0L
             start.infoHash?.let { hash ->
@@ -375,7 +375,7 @@ class DownloadService : Service() {
         val hash = item.infoHash ?: return
         if (store.items.value.any { it.infoHash == hash && it.id != item.id && it.status.isActive }) return
         runCatching {
-            http.newCall(Request.Builder().url("${StremioServer.BASE_URL}/$hash/remove").build()).execute().close()
+            http.newCall(Request.Builder().url("${app.kinostash.android.server.ServerUrls.BASE_URL}/$hash/remove").build()).execute().close()
         }.onFailure { Timber.w(it, "couldn't release torrent %s", hash) }
     }
 
@@ -441,11 +441,3 @@ class DownloadService : Service() {
     }
 }
 
-fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val units = listOf("KB", "MB", "GB", "TB")
-    var v = bytes / 1024.0
-    var i = 0
-    while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-    return String.format(Locale.US, if (v >= 100) "%.0f %s" else "%.1f %s", v, units[i])
-}

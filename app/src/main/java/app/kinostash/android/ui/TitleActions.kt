@@ -114,8 +114,7 @@ object TitleActions {
         val streams = Core.addons.streams(meta.type, videoId)
         val best = StreamPicker.pick(streams, Core.settings.quality, forDownload = true) ?: return "No streams found"
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
-        OfflineDownloads.enqueue(
-            ctx, best,
+        OfflineDownloads.enqueue(best,
             DownloadMeta(
                 title = title, poster = meta.poster, metaType = meta.type, metaId = meta.id, videoId = videoId,
                 showName = meta.name, season = video?.season, episode = video?.episode, episodeTitle = video?.title,

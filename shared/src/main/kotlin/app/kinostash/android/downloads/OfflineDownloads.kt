@@ -1,11 +1,9 @@
 package app.kinostash.android.downloads
 
-import android.content.Context
-import android.content.Intent
-import android.os.Environment
-import androidx.core.content.ContextCompat
 import app.kinostash.android.data.StreamItem
-import app.kinostash.android.server.StremioServer
+import app.kinostash.android.Core
+import app.kinostash.android.platform.Prefs
+import app.kinostash.android.server.ServerUrls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -32,11 +30,11 @@ data class DownloadMeta(
  */
 object OfflineDownloads {
     private var storeRef: DownloadStore? = null
-    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var prefs: Prefs
 
-    fun init(context: Context) {
-        storeRef = DownloadStore(app.kinostash.android.Core.platform)
-        prefs = context.applicationContext.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+    fun init() {
+        storeRef = DownloadStore(Core.platform)
+        prefs = Core.platform.prefs("downloads")
         _wifiOnly.value = prefs.getBoolean("wifi_only", true)
     }
 
@@ -45,34 +43,34 @@ object OfflineDownloads {
     private val _wifiOnly = MutableStateFlow(true)
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
 
-    fun setWifiOnly(context: Context, value: Boolean) {
+    fun setWifiOnly(value: Boolean) {
         prefs.edit().putBoolean("wifi_only", value).apply()
         _wifiOnly.value = value
-        kick(context)
+        kick()
     }
 
     private val _streaming = MutableStateFlow(false)
     /** True while an online stream plays: downloads step aside so playback gets the bandwidth. */
     val streaming: StateFlow<Boolean> = _streaming
 
-    fun setStreaming(ctx: Context, value: Boolean) {
+    fun setStreaming(value: Boolean) {
         if (_streaming.value == value) return
         _streaming.value = value
-        if (!value) kick(ctx)
+        if (!value) kick()
     }
 
     const val MAX_ACTIVE = 2
 
-    fun rootDir(ctx: Context): File = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")
-    fun itemDir(ctx: Context, id: String) = File(rootDir(ctx), id)
+    fun rootDir(): File = Core.platform.downloadsDir
+    fun itemDir(id: String) = File(rootDir(), id)
 
     private fun sourceUrlOf(s: StreamItem): String? = when {
-        s.infoHash != null -> "${StremioServer.BASE_URL}/${s.infoHash}/${s.fileIdx ?: -1}"
+        s.infoHash != null -> "${ServerUrls.BASE_URL}/${s.infoHash}/${s.fileIdx ?: -1}"
         s.url?.startsWith("http") == true -> s.url
         else -> null
     }
 
-    fun enqueue(ctx: Context, stream: StreamItem, meta: DownloadMeta): DownloadItem? {
+    fun enqueue(stream: StreamItem, meta: DownloadMeta): DownloadItem? {
         val url = sourceUrlOf(stream) ?: return null
         store.items.value.firstOrNull { it.sourceUrl == url && it.status != DownloadStatus.FAILED }?.let { return it }
         val item = DownloadItem(
@@ -94,7 +92,7 @@ object OfflineDownloads {
             episodeTitle = meta.episodeTitle,
         )
         store.add(item)
-        kick(ctx)
+        kick()
         return item
     }
 
@@ -105,27 +103,24 @@ object OfflineDownloads {
         return item.filePath?.let(::File)?.takeIf { it.exists() }
     }
 
-    fun pause(ctx: Context, id: String) {
+    fun pause(id: String) {
         store.update(id) { it.copy(status = DownloadStatus.PAUSED, speed = 0) }
-        kick(ctx)
+        kick()
     }
 
-    fun resume(ctx: Context, id: String) {
+    fun resume(id: String) {
         store.update(id) { it.copy(status = DownloadStatus.QUEUED, error = null) }
-        kick(ctx)
+        kick()
     }
 
     fun savePosition(id: String, positionMs: Long) = store.update(id, persist = false) { it.copy(positionMs = positionMs) }
 
-    fun delete(ctx: Context, id: String) {
-        val app = ctx.applicationContext
+    fun delete(id: String) {
         store.remove(id)
-        thread(name = "delete-download") { itemDir(app, id).deleteRecursively() }
+        thread(name = "delete-download") { itemDir(id).deleteRecursively() }
     }
 
-    fun kick(ctx: Context) {
-        if (store.items.value.any { it.status.isActive }) {
-            runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java)) }
-        }
+    fun kick() {
+        if (store.items.value.any { it.status.isActive }) runCatching { Core.platform.startDownloads() }
     }
 }

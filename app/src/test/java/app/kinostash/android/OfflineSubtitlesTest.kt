@@ -24,12 +24,12 @@ class OfflineSubtitlesTest {
 
     @Test fun savedSubtitlesAreFoundAndPlayableOffline() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val dir = File(OfflineDownloads.itemDir(ctx, "dl1"), "subs").apply { mkdirs() }
+        val dir = File(OfflineDownloads.itemDir("dl1"), "subs").apply { mkdirs() }
         File(dir, "en.1.srt").writeText("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
-        val saved = OfflineSubtitles.saved(ctx, "dl1")
+        val saved = OfflineSubtitles.saved("dl1")
         assertEquals(1, saved.size)
-        assertTrue(OfflineSubtitles.hasSaved(ctx, "dl1", "eng"))
-        val shifted = SubtitleShift.shifted(ctx, saved[0].url, 500)!!
-        assertTrue(File(shifted.path!!).readText().contains("00:00:01,500 --> 00:00:02,500"))
+        assertTrue(OfflineSubtitles.hasSaved("dl1", "eng"))
+        val shifted = SubtitleShift.shifted(saved[0].url, 500)!!
+        assertTrue(shifted.readText().contains("00:00:01,500 --> 00:00:02,500"))
     }
 }

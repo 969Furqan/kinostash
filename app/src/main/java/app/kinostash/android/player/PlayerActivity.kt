@@ -52,20 +52,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** What to play, plus what to remember it as in watch history. */
-data class PlayRequest(
-    val stream: StreamItem?,
-    val title: String,
-    val metaType: String,
-    val metaId: String,
-    val videoId: String,
-    val metaName: String,
-    val poster: String?,
-    val label: String?,
-    val filePath: String? = null,
-    val downloadId: String? = null,
-)
-
 /** One selectable audio or subtitle track. */
 data class TrackOption(val label: String, val group: Tracks.Group?, val index: Int, val selected: Boolean)
 
@@ -175,14 +161,14 @@ class PlayerActivity : ComponentActivity() {
             local != null -> Uri.fromFile(local)
             s?.infoHash != null -> {
                 online = true
-                OfflineDownloads.setStreaming(this, true) // downloads step aside while you watch
+                OfflineDownloads.setStreaming(true) // downloads step aside while you watch
                 status.value = "Starting streaming server…"
                 val ok = runCatching { App.instance.server.ensureRunning() }
                 if (ok.isFailure) { error.value = "Streaming server failed: ${ok.exceptionOrNull()?.message}"; return }
                 status.value = "Finding peers…"
                 Uri.parse(App.instance.server.torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
-            s?.url != null -> { online = true; OfflineDownloads.setStreaming(this, true); Uri.parse(s.url) }
+            s?.url != null -> { online = true; OfflineDownloads.setStreaming(true); Uri.parse(s.url) }
             else -> { error.value = "Nothing to play"; return }
         }
         currentUri = uri
@@ -201,7 +187,7 @@ class PlayerActivity : ComponentActivity() {
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
         if (local != null && resumeAt == null) downloadId?.let { id ->
-            addonSubs = app.kinostash.android.downloads.OfflineSubtitles.saved(this, id)
+            addonSubs = app.kinostash.android.downloads.OfflineSubtitles.saved(id)
         }
         // Start right away; addon subtitles are fetched in the background (they used to delay playback,
         // even for downloaded files, while up to 40 subtitle files were fetched one by one).
@@ -220,7 +206,7 @@ class PlayerActivity : ComponentActivity() {
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id ->
             app.kinostash.android.downloads.OfflineDownloads.store.get(id)?.let { item ->
-                Core.appScope.launch { runCatching { app.kinostash.android.downloads.OfflineSubtitles.fetch(this@PlayerActivity, item) } }
+                Core.appScope.launch { runCatching { app.kinostash.android.downloads.OfflineSubtitles.fetch(item) } }
             }
         }
         if (lang.isBlank() || list.isEmpty()) return
@@ -253,7 +239,7 @@ class PlayerActivity : ComponentActivity() {
         if (new.isEmpty()) { select?.let { pendingSubLabel = subLabel(it, addonSubs); applyPendingSubtitle() }; return }
         loadingSubs.value = true
         val ok = kotlinx.coroutines.coroutineScope {
-            new.map { sub -> async { sub to withTimeoutOrNull(10_000) { SubtitleShift.shifted(this@PlayerActivity, sub.url, subtitleDelayMs.intValue) } } }
+            new.map { sub -> async { sub to withTimeoutOrNull(10_000) { SubtitleShift.shifted(sub.url, subtitleDelayMs.intValue) } } }
                 .awaitAll().filter { it.second != null }.map { it.first }
         }
         loadingSubs.value = false
@@ -290,11 +276,11 @@ class PlayerActivity : ComponentActivity() {
         val delay = subtitleDelayMs.intValue
         val attached = addonSubs
         val subs = kotlinx.coroutines.coroutineScope {
-            attached.map { sub -> async { sub to SubtitleShift.shifted(this@PlayerActivity, sub.url, delay) } }.awaitAll()
+            attached.map { sub -> async { sub to SubtitleShift.shifted(sub.url, delay) } }.awaitAll()
         }.mapNotNull { (sub, shifted) ->
             shifted ?: return@mapNotNull null
-            MediaItem.SubtitleConfiguration.Builder(shifted)
-                .setMimeType(if (shifted.path!!.endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
+            MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(shifted))
+                .setMimeType(if (shifted.path.endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(sub.lang)
                 .setLabel(subLabel(sub, attached))
                 .build()
@@ -313,7 +299,7 @@ class PlayerActivity : ComponentActivity() {
                 if (isBuffering.value && error.value == null) {
                     val stats = withContext(Dispatchers.IO) {
                         runCatching {
-                            val c = URL("${StremioServer.BASE_URL}/$hash/stats.json").openConnection() as HttpURLConnection
+                            val c = URL("${app.kinostash.android.server.ServerUrls.BASE_URL}/$hash/stats.json").openConnection() as HttpURLConnection
                             c.connectTimeout = 1_000; c.readTimeout = 2_000
                             try { JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
                         }.getOrNull()
@@ -470,10 +456,10 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         // Clean up watched downloads (this one included, if you just finished it).
         saveProgress(force = true)
-        app.kinostash.android.downloads.AutoClean.run(this, excludeVideoId = if (isFinishing) null else req.videoId)
+        app.kinostash.android.downloads.AutoClean.run(excludeVideoId = if (isFinishing) null else req.videoId)
         player?.release()
         player = null
-        if (online) OfflineDownloads.setStreaming(this, false)
+        if (online) OfflineDownloads.setStreaming(false)
         super.onDestroy()
     }
 

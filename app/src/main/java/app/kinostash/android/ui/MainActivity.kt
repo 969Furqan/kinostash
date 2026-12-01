@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         lifecycleScope.launch { Core.addons.ensureDefaults() }
         lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }
-        OfflineDownloads.kick(this) // continue unfinished downloads
+        OfflineDownloads.kick() // continue unfinished downloads
         handle(intent)
         val lastCrash = app.kinostash.android.CrashReporter.takeLastCrash()
         setContent {

@@ -498,7 +498,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     }
                     if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {
                         episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(ctx, m, v)) }
-                    } else MenuItem("Delete download") { OfflineDownloads.delete(ctx, d.id); episodeMenu = null }
+                    } else MenuItem("Delete download") { OfflineDownloads.delete(d.id); episodeMenu = null }
                 }
             },
             confirmButton = { TextButton(onClick = { episodeMenu = null }) { Text("Close") } },

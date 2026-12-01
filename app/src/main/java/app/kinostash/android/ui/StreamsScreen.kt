@@ -95,8 +95,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play best · ${best.quality ?: "auto"}") }
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
-                        OfflineDownloads.enqueue(
-                            ctx, best,
+                        OfflineDownloads.enqueue(best,
                             DownloadMeta(
                                 title = title, poster = meta?.poster, metaType = type, metaId = metaId, videoId = videoId,
                                 showName = meta?.name ?: title, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
@@ -141,8 +140,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                         FilledTonalIconButton(
                             enabled = !downloaded && !inQueue,
                             onClick = {
-                                OfflineDownloads.enqueue(
-                                    ctx, s,
+                                OfflineDownloads.enqueue(s,
                                     DownloadMeta(
                                         title = title, poster = meta?.poster, metaType = type, metaId = metaId, videoId = videoId,
                                         showName = meta?.name ?: title, season = video?.season, episode = video?.episode,

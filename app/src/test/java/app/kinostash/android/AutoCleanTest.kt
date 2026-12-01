@@ -35,16 +35,16 @@ class AutoCleanTest {
         app.history.update(watch("half", "series", false, now - 9 * 86_400_000L), force = true)
 
         app.settings.autoDeleteDelay = AutoDeleteDelay.OFF
-        assertEquals(emptyList<String>(), AutoClean.due(ctx).map { it.id })
+        assertEquals(emptyList<String>(), AutoClean.due().map { it.id })
 
         app.settings.autoDeleteDelay = AutoDeleteDelay.IMMEDIATELY
-        assertEquals(setOf("ep1", "ep2", "movie"), AutoClean.due(ctx).map { it.id }.toSet())
-        assertEquals(setOf("ep1", "movie"), AutoClean.due(ctx, excludeVideoId = "v-ep2").map { it.id }.toSet())
+        assertEquals(setOf("ep1", "ep2", "movie"), AutoClean.due().map { it.id }.toSet())
+        assertEquals(setOf("ep1", "movie"), AutoClean.due(excludeVideoId = "v-ep2").map { it.id }.toSet())
 
         app.settings.autoDeleteDelay = AutoDeleteDelay.DAY
-        assertEquals(setOf("ep1", "movie"), AutoClean.due(ctx).map { it.id }.toSet())
+        assertEquals(setOf("ep1", "movie"), AutoClean.due().map { it.id }.toSet())
 
         app.settings.autoDeleteMovies = false
-        assertEquals(setOf("ep1"), AutoClean.due(ctx).map { it.id }.toSet())
+        assertEquals(setOf("ep1"), AutoClean.due().map { it.id }.toSet())
     }
 }

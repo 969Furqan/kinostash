@@ -1,7 +1,6 @@
 package app.kinostash.android.player
 
-import android.content.Context
-import android.net.Uri
+import app.kinostash.android.Core
 import app.kinostash.android.data.AddonClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,9 +16,9 @@ object SubtitleShift {
     private val time = Regex("""(\d{1,2}):(\d{2}):(\d{2})([,.])(\d{3})""")
 
     /** Local file for [url] shifted by [delayMs], or null if it can't be fetched. Originals are cached. */
-    suspend fun shifted(ctx: Context, url: String, delayMs: Int): Uri? = withContext(Dispatchers.IO) {
+    suspend fun shifted(url: String, delayMs: Int): File? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = File(ctx.cacheDir, "subs").apply { mkdirs() }
+            val dir = File(Core.platform.cacheDir, "subs").apply { mkdirs() }
             val key = md5(url)
             val original = File(dir, "$key.orig")
             if (!original.exists() && url.startsWith("file:")) {
@@ -35,7 +34,7 @@ object SubtitleShift {
             val isVtt = text.trimStart('﻿').startsWith("WEBVTT")
             val out = File(dir, "$key.$delayMs." + if (isVtt) "vtt" else "srt")
             if (!out.exists()) out.writeText(if (delayMs == 0) text else shift(text, delayMs))
-            Uri.fromFile(out)
+            out
         }.getOrNull()
     }
 

@@ -19,8 +19,8 @@ class App : Application() {
         Timber.plant(Timber.DebugTree())
         Core.init(AndroidPlatform(this))
         server = StremioServer(this)
-        OfflineDownloads.init(this)
-        app.kinostash.android.downloads.AutoClean.run(this)
+        OfflineDownloads.init()
+        app.kinostash.android.downloads.AutoClean.run()
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }
         app.kinostash.android.update.AppUpdater.init(this)
         runCatching { app.kinostash.android.update.UpdateWorker.schedule(this) }
