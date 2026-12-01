@@ -67,9 +67,14 @@ object TitleActions {
     /** Episodes that have aired (marking a whole series watched shouldn't include future ones). */
     fun aired(meta: MetaDetail) = meta.videos.filter { (it.season ?: 1) > 0 && (it.releasedAt ?: 0) <= System.currentTimeMillis() }
 
-    /** Play: the downloaded copy directly if there is one, otherwise null (caller shows streams). */
+    /**
+     * Play the downloaded copy directly if there is one, or an unfinished download from its own
+     * source (offline: its downloaded part). False when there's no download (caller shows streams).
+     */
     fun playIfDownloaded(ctx: Context, videoId: String): Boolean {
-        val d = downloaded(videoId) ?: return false
+        val d = downloaded(videoId)
+            ?: OfflineDownloads.store.items.value.firstOrNull { it.videoId == videoId && it.status != DownloadStatus.FAILED && it.status != DownloadStatus.COMPLETED }
+            ?: return false
         PlayerActivity.startDownload(ctx, d)
         return true
     }

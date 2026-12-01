@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Watch episodes while they download: tap a downloading (or paused) episode, or the ▶ next to it in Downloads. It plays straight from the source being downloaded, so the already-downloaded part starts instantly and the rest streams.
+- Offline, an unfinished download plays up to the point it has downloaded, then tells you to reconnect (it isn't marked as watched).
+
 ## 0.8.1
 
 - Season chips show your progress: a ✓ on fully watched seasons, and a dot with "12/40" on seasons you're partway through.

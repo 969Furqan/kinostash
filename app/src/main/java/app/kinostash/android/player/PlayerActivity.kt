@@ -63,6 +63,8 @@ data class PlayRequest(
     val label: String?,
     val filePath: String? = null,
     val downloadId: String? = null,
+    /** An unfinished download: played from its source online, or its downloaded part offline. */
+    val partialPath: String? = null,
 )
 
 /** One selectable audio or subtitle track. */
@@ -82,6 +84,14 @@ class PlayerActivity : ComponentActivity() {
     val availableSubs = mutableStateOf<List<SubtitleItem>>(emptyList())
     val loadingSubs = mutableStateOf(false)
     private var pendingSubLabel: String? = null
+    /** Playing an unfinished download's file without internet: it ends where the download ends. */
+    private var partialOffline = false
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
     private var currentUri: Uri? = null
     private var retriedWithoutSubtitles = false
     private val settings get() = App.instance.settings
@@ -136,13 +146,20 @@ class PlayerActivity : ComponentActivity() {
                             retryWithoutSubtitles()
                             return
                         }
+                        if (partialOffline) {
+                            error.value = "That's as far as this episode has downloaded. Connect to the internet to keep watching."
+                            return
+                        }
                         val cause = generateSequence(e.cause) { it.cause }.lastOrNull()
                         error.value = "Playback error: ${e.errorCodeName}" + (cause?.message?.let { "\n${it.take(200)}" } ?: "")
                     }
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                         if (state == Player.STATE_READY) { status.value = null; error.value = null }
-                        if (state == Player.STATE_ENDED) { saveProgress(force = true); finish() }
+                        if (state == Player.STATE_ENDED) {
+                            if (partialOffline) { error.value = "That's as far as this episode has downloaded. Connect to the internet to keep watching."; return }
+                            saveProgress(force = true); finish()
+                        }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
                     override fun onTracksChanged(tracks: Tracks) { tracksVersion.intValue++; applyPendingSubtitle() }
@@ -168,7 +185,13 @@ class PlayerActivity : ComponentActivity() {
     private suspend fun start(resumeAt: Long?) {
         error.value = null
         val s = req.stream
-        val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
+        val partial = req.partialPath?.let(::File)?.takeIf { it.exists() && it.length() > 0 && !isOnline() }
+        partialOffline = partial != null
+        if (partial != null) {
+            val total = req.downloadId?.let { OfflineDownloads.store.get(it) }?.bytesTotal ?: 0
+            status.value = "Offline: playing the downloaded part" + if (total > 0) " (${partial.length() * 100 / total}%)" else ""
+        }
+        val local = partial ?: req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
         val uri: Uri = when {
             local != null -> Uri.fromFile(local)
             s?.infoHash != null -> {
@@ -484,14 +507,31 @@ class PlayerActivity : ComponentActivity() {
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java))
         }
 
-        fun startDownload(ctx: Context, d: DownloadItem) = start(
-            ctx,
-            PlayRequest(
-                stream = null, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
-                videoId = d.videoId ?: d.id, metaName = d.showName ?: d.title, poster = d.poster,
-                label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
-            ),
-        )
+        fun startDownload(ctx: Context, d: DownloadItem) {
+            if (d.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED) return start(
+                ctx,
+                PlayRequest(
+                    stream = null, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
+                    videoId = d.videoId ?: d.id, metaName = d.showName ?: d.title, poster = d.poster,
+                    label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
+                ),
+            )
+            // Still downloading: stream from the very source being downloaded (the parts already
+            // fetched are in the streaming server's cache, so they start instantly).
+            val stream = StreamItem(
+                addonName = "Download", name = d.subtitle, description = "", infoHash = d.infoHash, fileIdx = d.fileIdx,
+                url = if (d.infoHash == null) d.sourceUrl else null, trackers = d.trackers, filename = d.filename,
+            )
+            start(
+                ctx,
+                PlayRequest(
+                    stream = stream, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
+                    videoId = d.videoId ?: d.id, metaName = d.showName ?: d.title, poster = d.poster,
+                    label = d.episodeTitle, downloadId = d.id,
+                    partialPath = java.io.File(app.kinostash.android.downloads.OfflineDownloads.itemDir(ctx, d.id), "download.part").absolutePath,
+                ),
+            )
+        }
 
         /** "eng"/"en" -> "English" (subtitle addons mostly use 3-letter codes). */
         fun languageName(code: String): String {

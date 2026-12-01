@@ -541,7 +541,7 @@ fun EntryRow(
             subtitle?.let { Text(it, fontSize = 12.sp, color = if (subtitleAccent) Accent else Muted) }
             when {
                 downloaded -> Text("Downloaded · plays offline", fontSize = 11.sp, color = Accent)
-                downloading != null -> Text("Downloading ${(downloading * 100).toInt()}%", fontSize = 11.sp, color = Accent)
+                downloading != null -> Text("Downloading ${(downloading * 100).toInt()}% · tap to watch now", fontSize = 11.sp, color = Accent)
             }
         }
         trailing()

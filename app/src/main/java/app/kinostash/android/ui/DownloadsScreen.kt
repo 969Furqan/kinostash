@@ -254,7 +254,7 @@ private fun DownloadRow(
     val done = item.status == DownloadStatus.COMPLETED
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = done, onClick = onPlay).padding(12.dp),
+            Modifier.fillMaxWidth().clickable(enabled = item.status != DownloadStatus.FAILED, onClick = onPlay).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -281,6 +281,7 @@ private fun DownloadRow(
                 if (done) {
                     IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White) }
                 } else if (item.status.isActive) {
+                    IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Watch now", tint = Accent) }
                     IconButton(onClick = onPause) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
                 } else {
                     IconButton(onClick = onResume) { Icon(Icons.Outlined.Refresh, "Resume", tint = Color.White) }
