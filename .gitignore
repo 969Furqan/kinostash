@@ -12,3 +12,4 @@ captures/
 *.keystore
 keystore.properties
 .kotlin/
+desktop/resources/windows/

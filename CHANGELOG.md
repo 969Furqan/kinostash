@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+- **New: Kinostash for Windows and Linux.** A desktop app with the same features as Android, designed for mouse and keyboard:
+  - Sidebar navigation (Home, Discover, Library, Calendar, Downloads, Addons, Settings) and a search bar on top.
+  - Home with a featured banner, continue watching and scrollable catalog rows; Discover with type, catalog and genre filters.
+  - Title pages with details on the left and episodes or streams on the right; right-click any poster or episode for options (library, categories, watched, downloads).
+  - Built-in player (VLC engine): subtitles with full styling, delay and addon subtitles, audio tracks, speed, source switching, resume, fullscreen. Keyboard: Space, ←/→, ↑/↓, F, M, C, Esc. Mouse: double-click sides to skip, drag to seek, wheel for volume.
+  - Downloads queue with season / next-unwatched downloads, saved subtitles, auto-delete, a choosable download folder.
+  - Stremio account sync, calendar of upcoming episodes, in-app updates.
+  - Windows: `kinostash-<version>-windows-x64.msi` (installs per user, no admin needed). Linux: `kinostash-<version>-linux-amd64.deb`.
+
 ## 0.9.0
 
 - **Watched episodes sync with Stremio** (when signed in). Episodes and movies you watch or mark here show as watched in Stremio, and the ones watched in Stremio show here, including where you stopped. Uses Stremio's own format, so it works with the official apps.

@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -6,7 +7,11 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-kotlin { jvmToolchain(21) }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 // Code shared with the Android app.
 sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
@@ -24,14 +29,39 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
+val appVersion = rootProject.file("VERSION").readText().trim()
+
 compose.desktop {
     application {
         mainClass = "app.kinostash.desktop.MainKt"
+        jvmArgs += listOf("-Dkinostash.version=$appVersion", "-Xmx1g")
         (project.findProperty("runArgs") as String?)?.let { args(it) }
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Kinostash"
-            packageVersion = rootProject.file("VERSION").readText().trim().substringBefore('-').let { if (it.startsWith("0.")) "1." + it.removePrefix("0.") else it }
+            description = "Movies and series from Stremio addons, with offline downloads"
+            vendor = "Furqan Azhar"
+            copyright = "© 2026 Furqan Azhar. MIT licence."
+            licenseFile.set(rootProject.file("LICENSE"))
+            // Installers need a version >= 1.0.0: 0.x.y is packaged as 1.x.y (always increasing).
+            packageVersion = appVersion.substringBefore('-').split('.').let { p -> if (p[0] == "0") "1.${p.getOrElse(1) { "0" }}.${p.getOrElse(2) { "0" }}" else p.joinToString(".") }
+            // Bundled extras (e.g. libVLC on Windows), placed in <resources>/<os>/ by CI.
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            modules("java.net.http", "jdk.unsupported", "java.naming", "java.sql")
+            windows {
+                upgradeUuid = "6f0b8a3e-2c7d-4b5e-9a41-5c3f1d2e8b77"
+                menu = true
+                menuGroup = "Kinostash"
+                shortcut = true
+                perUserInstall = true
+                dirChooser = true
+            }
+            linux {
+                packageName = "kinostash"
+                debMaintainer = "Furqan Azhar"
+                menuGroup = "AudioVideo"
+                shortcut = true
+            }
         }
     }
 }

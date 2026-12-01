@@ -21,6 +21,20 @@ start and buffer like the official app, and adds what the official app lacks: **
 - **Stremio account import** (optional): sign in once to import the addons you installed in Stremio.
 - **Self-updating streaming server**: Kinostash follows the server version Stremio ships and rolls back automatically if an update fails.
 
+## Desktop (Windows and Linux)
+
+The desktop app has the same features with a mouse-and-keyboard layout (sidebar, right-click menus,
+keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi` or
+`kinostash-<version>-linux-amd64.deb` from the [latest release](../../releases/latest).
+
+- On first play, Kinostash downloads the official Node.js runtime (checked against pinned SHA-256
+  hashes) to run Stremio's streaming server, the same way the Android app does.
+- The Windows installer includes libVLC for playback. On Linux, install VLC (`sudo apt install vlc`).
+- Run from source: `./gradlew :desktop:run` (add `-PrunArgs=/path/to/video.mkv` to open a file).
+
+Code layout: `shared/` holds everything both apps use (data, sync, downloads, screens);
+`app/` is Android, `desktop/` is the desktop app.
+
 ## How it works
 
 ```

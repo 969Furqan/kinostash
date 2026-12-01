@@ -65,10 +65,12 @@ object DesktopPlayer : PlayerLauncher {
 
     /** libVLC: bundled with the installer, or a VLC installed on the system. */
     private val vlcAvailable: Boolean by lazy {
-        val bundled = System.getProperty("compose.application.resources.dir")?.let { File(it, "vlc") }?.takeIf { it.isDirectory }
-        if (bundled != null) {
-            System.setProperty("jna.library.path", bundled.absolutePath)
-            System.setProperty("VLC_PLUGIN_PATH", File(bundled, "plugins").absolutePath)
+        val bundled = System.getProperty("compose.application.resources.dir")?.let { File(it, "vlc") }?.takeIf { File(it, "libvlc.dll").exists() || File(it, "libvlc.so").exists() }
+        if (bundled != null) runCatching {
+            com.sun.jna.NativeLibrary.addSearchPath(uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcLibraryName(), bundled.absolutePath)
+            com.sun.jna.NativeLibrary.addSearchPath(uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil.getLibVlcCoreLibraryName(), bundled.absolutePath)
+            uk.co.caprica.vlcj.binding.lib.LibVlc.libvlc_get_version()
+            return@lazy true
         }
         runCatching { NativeDiscovery().discover() }.getOrDefault(false)
     }

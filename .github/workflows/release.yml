@@ -16,11 +16,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Is this version already released?
         id: check
         env:
@@ -35,16 +37,18 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+  android:
+    needs: check
+    if: needs.check.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        if: steps.check.outputs.skip == 'false'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.check.outputs.skip == 'false'
-
       - name: Restore signing key
-        if: steps.check.outputs.skip == 'false'
         env:
           KEYSTORE_BASE64: ${{ secrets.KINOSTASH_KEYSTORE_BASE64 }}
         run: |
@@ -54,32 +58,104 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KINOSTASH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-
       - name: Build signed APKs
-        if: steps.check.outputs.skip == 'false'
         env:
           KINOSTASH_KEYSTORE_PASSWORD: ${{ secrets.KINOSTASH_KEYSTORE_PASSWORD }}
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
           UPDATE_REPO: ${{ github.repository }}
-        run: ./gradlew assembleRelease --no-daemon
-
-      - name: Collect APKs and checksums
-        if: steps.check.outputs.skip == 'false'
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Collect APKs
         env:
-          V: ${{ steps.check.outputs.version }}
+          V: ${{ needs.check.outputs.version }}
         run: |
           mkdir dist
           for f in app/build/outputs/apk/release/*.apk; do
             abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
             cp "$f" "dist/kinostash-${V}-${abi}.apk"
           done
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
 
-      - name: Release notes from CHANGELOG.md
-        if: steps.check.outputs.skip == 'false'
+  windows:
+    needs: check
+    if: needs.check.outputs.skip == 'false'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Bundle libVLC (the desktop player's video engine)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\vlc.zip"
+          Invoke-WebRequest "https://get.videolan.org/vlc/3.0.21/win64/vlc-3.0.21-win64.zip" -OutFile $zip
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($sha -ne "a0b7ec02b50adf6417eed014fb8df50af39690505a4225b85b3dc2ed17d14843") { throw "VLC download failed verification" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\vlc"
+          $src = "$env:RUNNER_TEMP\vlc\vlc-3.0.21"
+          $dst = "desktop\resources\windows\vlc"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item "$src\libvlc.dll", "$src\libvlccore.dll" $dst
+          Copy-Item "$src\plugins" "$dst\plugins" -Recurse
+          Copy-Item "$src\COPYING.txt" "$dst\VLC-COPYING.txt"
+      - name: Build the Windows installer
+        run: ./gradlew :desktop:packageMsi --no-daemon
+      - name: Collect
+        shell: bash
         env:
-          V: ${{ steps.check.outputs.version }}
+          V: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir dist
+          cp desktop/build/compose/binaries/main/msi/*.msi "dist/kinostash-${V}-windows-x64.msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  linux:
+    needs: check
+    if: needs.check.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the Linux package
+        run: ./gradlew :desktop:packageDeb --no-daemon
+      - name: Collect
+        env:
+          V: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir dist
+          cp desktop/build/compose/binaries/main/deb/*.deb "dist/kinostash-${V}-linux-amd64.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  publish:
+    needs: [check, android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Release notes from CHANGELOG.md
+        env:
+          V: ${{ needs.check.outputs.version }}
         run: |
           awk -v v="$V" '
             /^## / { if (found) exit; if ($2 == v || $2 == "v"v) { found=1; next } }
@@ -87,12 +163,10 @@ jobs:
           ' CHANGELOG.md > notes.md || true
           [ -s notes.md ] || echo "Kinostash $V" > notes.md
           cat notes.md
-
       - uses: softprops/action-gh-release@v2
-        if: steps.check.outputs.skip == 'false'
         with:
-          tag_name: v${{ steps.check.outputs.version }}
+          tag_name: v${{ needs.check.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: Kinostash ${{ steps.check.outputs.version }}
+          name: Kinostash ${{ needs.check.outputs.version }}
           body_path: notes.md
           files: dist/*
