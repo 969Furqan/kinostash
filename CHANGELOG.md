@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- Desktop: the player now opens inside the Kinostash window (no separate window). Fullscreen makes the app fullscreen; Esc or ← returns to where you were.
+- Desktop: clicking a stream shows the player instantly with a loading screen — the title's artwork and logo, and live progress ("Starting streaming server…", "Finding peers…", "42 peers · 3.1 MB/s") — with a Cancel button. The app no longer freezes while a torrent starts.
+- Desktop: `Kinostash <file or http link>` opens that video directly.
+
 ## 0.12.0
 
 - **Groups now have a username and password** instead of an invite key. Create a group with a unique username (e.g. `movie-night`) and a password; members join with both. The password also encrypts the group, and the relay now refuses anyone without it (no reading, writing or deleting), with limits on password guessing. Groups made with an old invite code keep working.

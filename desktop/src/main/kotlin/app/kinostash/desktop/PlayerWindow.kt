@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -114,19 +115,20 @@ import kotlin.math.roundToInt
 private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
 private enum class Fit(val label: String) { FIT("Fit"), ZOOM("Crop"), STRETCH("Stretch") }
 
+/** The player fills the main window; fullscreen makes the whole window fullscreen. */
 @Composable
-fun PlayerWindow(s: PlayerSession, onClose: () -> Unit) {
-    val ws = rememberWindowState(size = androidx.compose.ui.unit.DpSize(1280.dp, 760.dp))
-    Window(onCloseRequest = onClose, state = ws, title = s.title.value) {
-        KinostashTheme {
-            PlayerScreen(
-                s,
-                fullscreen = ws.placement == WindowPlacement.Fullscreen,
-                onToggleFullscreen = { ws.placement = if (ws.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen },
-                onClose = onClose,
-            )
-        }
-    }
+fun PlayerOverlay(s: PlayerSession, ws: androidx.compose.ui.window.WindowState, onClose: () -> Unit) {
+    var before by remember { mutableStateOf(ws.placement) }
+    fun leave() { if (ws.placement == WindowPlacement.Fullscreen) ws.placement = before; onClose() }
+    PlayerScreen(
+        s,
+        fullscreen = ws.placement == WindowPlacement.Fullscreen,
+        onToggleFullscreen = {
+            if (ws.placement == WindowPlacement.Fullscreen) ws.placement = before
+            else { before = ws.placement; ws.placement = WindowPlacement.Fullscreen }
+        },
+        onClose = ::leave,
+    )
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -258,6 +260,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 },
         )
 
+        // Before the first frame: artwork, title and progress (above the gesture layer so Cancel works).
+        if (img == null && s.error.value == null) LoadingBackdrop(s, onClose)
+
         // Seek / volume feedback
         seekBubble?.let { Bubble(it) }
         scrub?.let { (a, b) -> Bubble((if (b >= a) "+" else "−") + fmt(abs(b - a)) + "\n" + fmt(b) + " / " + fmt(s.durationMs.longValue)) }
@@ -275,6 +280,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
                 TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
             }
+            s.frame.value == null -> Unit // the loading screen shows the progress
             s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
                 s.status.value?.let {
@@ -315,7 +321,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         }
 
         // Bottom bar: seek + volume
-        AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(controls && sheet != Sheet.STYLE && s.frame.value != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (s.resumedFrom.longValue > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumed at ${fmt(s.resumedFrom.longValue)}", color = Color.White, fontSize = 13.sp)
@@ -533,4 +539,25 @@ private fun fmt(ms: Long): String {
     val t = ms.coerceAtLeast(0) / 1000
     val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** Before the first frame: the title's artwork, its name and what's happening, so starting a torrent never feels stuck. */
+@Composable
+private fun BoxScope.LoadingBackdrop(s: PlayerSession, onCancel: () -> Unit) {
+    val meta = remember(s.req.metaId) { app.kinostash.android.ui.MetaCache.get(s.req.metaType, s.req.metaId) }
+    val art = meta?.background ?: s.req.poster
+    if (art != null) coil3.compose.AsyncImage(art, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x99000000), Color(0xEE000000)))))
+    Column(Modifier.align(Alignment.BottomStart).padding(48.dp).widthIn(max = 720.dp)) {
+        if (meta?.logo != null) coil3.compose.AsyncImage(meta.logo, meta.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(90.dp).widthIn(max = 380.dp))
+        else Text(s.req.metaName.ifBlank { s.title.value }, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
+        s.req.label?.let { Text(it, color = Color(0xFFDDE0E6), fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(s.status.value ?: "Loading…", color = Color.White, fontSize = 15.sp)
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted) }
+    }
 }

@@ -76,7 +76,7 @@ object DesktopPlayer : PlayerLauncher {
     }
 
     override fun play(req: PlayRequest) {
-        if (Core.settings.player != PlayerChoice.BUILT_IN || !vlcAvailable) {
+        if (Core.settings.player != PlayerChoice.BUILT_IN) {
             Core.appScope.launch { openExternally(req) }
             return
         }
@@ -141,6 +141,8 @@ object DesktopPlayer : PlayerLauncher {
 
     fun closeAll() { session.value?.close(); session.value = null }
 
+    fun playExternally(req: PlayRequest) { Core.appScope.launch { openExternally(req) } }
+
     internal fun createFactory(): MediaPlayerFactory? {
         if (!vlcAvailable) return null
         val st = Core.settings
@@ -157,10 +159,11 @@ object DesktopPlayer : PlayerLauncher {
         )
     }
 
+    /** The player, inside the main window, over everything else. */
     @Composable
-    fun Windows() {
+    fun Overlay(window: androidx.compose.ui.window.WindowState) {
         val s = session.value ?: return
-        PlayerWindow(s) { s.close(); if (session.value === s) session.value = null }
+        PlayerOverlay(s, window) { s.close(); if (session.value === s) session.value = null }
     }
 }
 
@@ -169,8 +172,10 @@ class PlayerSession(initial: PlayRequest) {
     var req = initial
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val factory = DesktopPlayer.createFactory()
-    val mp: EmbeddedMediaPlayer? = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
+    // The VLC engine is loaded in the background (it can take a moment), so the player shows at once.
+    private var factory: MediaPlayerFactory? = null
+    @Volatile var mp: EmbeddedMediaPlayer? = null
+        private set
 
     // UI state
     val frame = mutableStateOf<ImageBitmap?>(null)
@@ -210,7 +215,9 @@ class PlayerSession(initial: PlayRequest) {
     private var fw = 0
     private var fh = 0
 
-    init {
+    private fun setupEngine() {
+        factory = DesktopPlayer.createFactory()
+        mp = factory?.mediaPlayers()?.newEmbeddedMediaPlayer()
         mp?.videoSurface()?.set(
             factory!!.videoSurfaces().newVideoSurface(
                 object : BufferFormatCallback {
@@ -257,7 +264,25 @@ class PlayerSession(initial: PlayRequest) {
                 scope.launch(Dispatchers.Main) { DesktopPlayer.closeAll() }
             }
         })
-        scope.launch { start(resumeAt = null) }
+    }
+
+    init {
+        scope.launch {
+            status.value = "Preparing player…"
+            try {
+                withContext(Dispatchers.IO) { runCatching { setupEngine() } }
+            } finally {
+                // Closed while the engine was loading: let it go again.
+                if (!isActive) Thread { runCatching { mp?.release(); factory?.release() } }.start()
+            }
+            if (mp == null) {
+                // No VLC engine: play in an installed VLC instead.
+                withContext(Dispatchers.Main) { DesktopPlayer.closeAll() }
+                DesktopPlayer.playExternally(req)
+                return@launch
+            }
+            start(resumeAt = null)
+        }
         // After construction: the party fields below aren't initialised yet at this point.
         initial.party?.let { ref -> scope.launch { attachParty(ref) } }
         scope.launch {

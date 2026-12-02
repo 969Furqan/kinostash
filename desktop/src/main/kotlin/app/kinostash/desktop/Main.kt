@@ -50,6 +50,9 @@ fun main(args: Array<String>) {
     }
     OfflineDownloads.kick() // continue unfinished downloads
     // "Open with Kinostash" / command line: play a local video file.
+    args.firstOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { url ->
+        Core.player.play(app.kinostash.android.player.PlayRequest(app.kinostash.android.data.StreamItem("Link", url, "", null, null, url, emptyList(), null), url.substringAfterLast('/'), "movie", "url:$url", "url:$url", url.substringAfterLast('/'), null, null))
+    }
     args.firstOrNull()?.let { java.io.File(it) }?.takeIf { it.isFile }?.let { f ->
         Core.player.play(app.kinostash.android.player.PlayRequest(null, f.nameWithoutExtension, "movie", "file:${f.absolutePath}", "file:${f.absolutePath}", f.nameWithoutExtension, null, null, filePath = f.absolutePath))
     }
@@ -75,11 +78,11 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
                 Box(Modifier.fillMaxSize()) {
                     app.kinostash.desktop.ui.DesktopRoot()
+                    DesktopPlayer.Overlay(state) // the player opens inside this window
                     UpdatePrompt()
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }
         }
-        DesktopPlayer.Windows()
     }
 }
