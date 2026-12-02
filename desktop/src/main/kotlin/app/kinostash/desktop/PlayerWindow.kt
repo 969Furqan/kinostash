@@ -191,11 +191,13 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 Fit.ZOOM -> { val k = maxOf(size.width / iw, size.height / ih); iw * k to ih * k }
                 Fit.STRETCH -> size.width to size.height
             }
+            s.drawing = img
             drawImage(
                 img, srcOffset = IntOffset.Zero, srcSize = IntSize(img.width, img.height),
                 dstOffset = IntOffset(((size.width - dw) / 2).roundToInt(), ((size.height - dh) / 2).roundToInt()),
                 dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
             )
+            s.drawing = null
         }
         if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
 

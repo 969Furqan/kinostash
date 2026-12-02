@@ -201,7 +201,11 @@ class PlayerSession(initial: PlayRequest) {
     private var activeCues: List<Cue> = emptyList()
 
     // Frame buffer (BGRA) shared with the UI.
-    private var bitmap: Bitmap? = null
+    // Three frame buffers in rotation: VLC writes the next frame into one the screen isn't drawing.
+    @Volatile private var buffers: List<Pair<Bitmap, ImageBitmap>> = emptyList()
+    private var current = 0
+    /** Set by the screen while it draws a frame, so that buffer is never overwritten mid-draw. */
+    @Volatile var drawing: ImageBitmap? = null
     private var pixels: ByteArray = ByteArray(0)
     private var fw = 0
     private var fh = 0
@@ -213,18 +217,27 @@ class PlayerSession(initial: PlayRequest) {
                     override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
                         fw = sourceWidth; fh = sourceHeight
                         pixels = ByteArray(sourceWidth * sourceHeight * 4)
-                        bitmap = Bitmap().apply { allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.PREMUL)) }
+                        // Old buffers are left to the garbage collector: the screen may still be drawing one.
+                        buffers = List(3) {
+                            val b = Bitmap().apply { allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.PREMUL)) }
+                            b to b.asComposeImageBitmap()
+                        }
                         return RV32BufferFormat(sourceWidth, sourceHeight)
                     }
                     override fun allocatedBuffers(buffers: Array<out ByteBuffer>) {}
                 },
                 object : RenderCallback {
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
-                        val b = bitmap ?: return
+                        val bufs = buffers
+                        if (bufs.isEmpty()) return
+                        val busy = drawing
+                        val next = (1..bufs.size).map { (current + it) % bufs.size }.first { i -> i != current && bufs[i].second !== busy }
+                        val (b, image) = bufs[next]
                         val buf = nativeBuffers[0]
                         buf.rewind(); buf.get(pixels, 0, minOf(pixels.size, buf.remaining()))
-                        b.installPixels(pixels)
-                        frame.value = b.asComposeImageBitmap()
+                        if (!b.installPixels(pixels)) return
+                        current = next
+                        frame.value = image
                         frameVersion.intValue++
                     }
                 },

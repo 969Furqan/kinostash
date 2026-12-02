@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Desktop: fixed "Failed to Image::makeFromBitmap" errors during playback. Video frames are now written into rotating buffers, so the player never overwrites a frame while the screen is drawing it.
+
 ## 0.11.1
 
 - Groups and watch parties now work out of the box: the Kinostash relay is live and built in (a self-hosted relay can still be set in Groups).
