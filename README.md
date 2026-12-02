@@ -30,6 +30,8 @@ keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi
 - On first play, Kinostash downloads the official Node.js runtime (checked against pinned SHA-256
   hashes) to run Stremio's streaming server, the same way the Android app does.
 - The Windows installer includes libVLC for playback. On Linux, install VLC (`sudo apt install vlc`).
+- Windows installer signing: see the [code signing policy](CODE_SIGNING.md). Free code signing
+  provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 - Run from source: `./gradlew :desktop:run` (add `-PrunArgs=/path/to/video.mkv` to open a file).
 
 Code layout: `shared/` holds everything both apps use (data, sync, downloads, screens);
@@ -72,6 +74,12 @@ On GitHub, set repository secrets `KINOSTASH_KEYSTORE_BASE64` (base64 of the `.j
 the **Build** workflow then publishes signed APKs as artifacts.
 
 Rebuild the launcher (optional, binaries are committed): `NDK=… NODE_LIBS=… node-launcher/build.sh app/src/main/jniLibs`.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). Details, team roles and the privacy policy:
+[CODE_SIGNING.md](CODE_SIGNING.md) and [PRIVACY.md](PRIVACY.md).
 
 ## License
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the Windows installer. Paste this into the
+  Kinostash project on signpath.io (Artifact configurations > default).
+
+  The release workflow uploads a GitHub artifact (a zip) holding one file,
+  kinostash-<version>-windows-x64.msi. Only the MSI itself is signed: the files inside it
+  (the Java launcher and runtime, libVLC) are upstream binaries and stay as they are.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <msi-file path="kinostash-${version}-windows-x64.msi" author="Furqan Azhar">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

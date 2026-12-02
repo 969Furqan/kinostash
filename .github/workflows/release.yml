@@ -83,6 +83,8 @@ jobs:
     needs: check
     if: needs.check.outputs.skip == 'false'
     runs-on: windows-latest
+    env:
+      SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -127,6 +129,39 @@ jobs:
         run: |
           mkdir dist
           cp desktop/build/compose/binaries/main-release/msi/*.msi "dist/kinostash-${V}-windows-x64.msi"
+      # Code signing via SignPath Foundation (see CODE_SIGNING.md). Skipped until the
+      # SIGNPATH_API_TOKEN secret exists; each signing request is approved by hand on signpath.io.
+      - name: Upload the unsigned installer for signing
+        id: unsigned
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: dist/*.msi
+      - name: Sign the installer (approve the request on signpath.io)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'kinostash' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(needs.check.outputs.version) }}
+      - name: Check the signature
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem signed -Filter *.msi -Recurse | Select-Object -First 1
+          if (-not $msi) { throw "SignPath returned no installer" }
+          $sig = Get-AuthenticodeSignature $msi.FullName
+          "$($msi.Name): $($sig.Status) - $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "The installer's signature is not valid" }
+          Copy-Item $msi.FullName dist -Force
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -163,19 +198,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: dist
-          merge-multiple: true
+          path: artifacts
+      - name: Collect the release files (not the unsigned copy sent for signing)
+        run: mkdir dist && cp artifacts/android/* artifacts/windows/* artifacts/linux/* dist/ && ls -la dist
       - name: Checksums
         run: (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Release notes from CHANGELOG.md
         env:
           V: ${{ needs.check.outputs.version }}
+          SIGNED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
         run: |
           awk -v v="$V" '
             /^## / { if (found) exit; if ($2 == v || $2 == "v"v) { found=1; next } }
             found { print }
           ' CHANGELOG.md > notes.md || true
           [ -s notes.md ] || echo "Kinostash $V" > notes.md
+          [ "$SIGNED" != true ] || printf '\n---\nWindows installer: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). [Code signing policy](https://github.com/%s/blob/main/CODE_SIGNING.md)\n' "$GITHUB_REPOSITORY" >> notes.md
           cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
