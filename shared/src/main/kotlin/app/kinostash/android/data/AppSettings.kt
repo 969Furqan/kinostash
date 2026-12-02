@@ -120,4 +120,4 @@ class AppSettings(platform: Platform) {
 }
 
 /** The project's own relay (empty until it's deployed; users can also enter their own). */
-const val DEFAULT_RELAY = ""
+const val DEFAULT_RELAY = "https://kinostash-relay.969-furqan.workers.dev"

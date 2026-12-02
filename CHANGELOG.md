@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Groups and watch parties now work out of the box: the Kinostash relay is live and built in (a self-hosted relay can still be set in Groups).
+
 ## 0.11.0
 
 - **Groups** (Android and desktop): create a group, invite people with a code, be in as many groups as you like. Everything a group shares is end-to-end encrypted with the group's key.
