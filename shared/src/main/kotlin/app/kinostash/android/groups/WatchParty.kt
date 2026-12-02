@@ -33,6 +33,9 @@ data class ChatLine(val from: String, val name: String, val text: String, val at
 data class Reaction(val emoji: String, val name: String, val at: Long)
 
 object WatchParties {
+    /** The party this device is in right now (null when not in one). */
+    @Volatile var current: String? = null
+
     /** Start a party in [groupId] for what's playing (you become the host). */
     fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true): PartyRef {
         val g = Core.groups
@@ -53,6 +56,7 @@ object WatchParties {
      */
     fun join(groupId: String) {
         val p = Core.groups.live.value[groupId]?.party ?: return
+        if (current == p.id) return // already watching it
         val local = OfflineDownloads.store.items.value.firstOrNull { it.videoId == p.videoId && it.status == DownloadStatus.COMPLETED && it.filePath?.let { f -> java.io.File(f).exists() } == true }
         Core.player.play(
             PlayRequest(
@@ -111,6 +115,7 @@ class PartySession(
     val isHost get() = party()?.hostId == me
 
     fun start() {
+        WatchParties.current = ref.partyId
         groups.send(ref.groupId, "join")
         job = scope.launch {
             launch {
@@ -213,6 +218,7 @@ class PartySession(
 
     /** Leaving: the host ends the party for everyone. */
     fun stop() {
+        if (WatchParties.current == ref.partyId) WatchParties.current = null
         job?.cancel()
         groups.send(ref.groupId, "leave")
         if (party()?.hostId == me) groups.endParty(ref.groupId)

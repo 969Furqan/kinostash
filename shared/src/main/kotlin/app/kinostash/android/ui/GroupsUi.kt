@@ -156,6 +156,9 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
     val downloads by OfflineDownloads.store.items.collectAsState()
     val l = live[g.id]
     val host = l?.hostId == Core.groups.myId
+    // A party is already running: opening the group joins it (once per party).
+    val runningParty = l?.party?.takeIf { it.hostId != Core.groups.myId }?.id
+    LaunchedEffect(runningParty) { if (runningParty != null && WatchParties.current != runningParty) WatchParties.join(g.id) }
     val clipboard = LocalClipboardManager.current
     var confirmLeave by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
@@ -242,6 +245,11 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             }
         }
         Section("Watch party") {
+            ToggleRow(
+                "Join watch parties automatically",
+                "When someone starts a party in this group (or one is running when you open Kinostash), you join right away.",
+                g.autoJoin,
+            ) { Core.groups.setAutoJoin(g.id, it) }
             Text("Start one from the player: open anything, then use the party button at the top. Everyone in the group can join; " +
                 "people who downloaded it play their own copy, others stream it.", color = Muted, fontSize = 12.sp)
         }

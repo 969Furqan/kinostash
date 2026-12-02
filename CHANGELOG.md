@@ -2,6 +2,7 @@
 
 ## 0.13.2
 
+- Watch parties: opening a group while its party is running joins it straight away. New per-group switch "Join watch parties automatically": you join as soon as a party starts, or when you open Kinostash during one.
 - Desktop: the window opens at a size that fits the screen (it could be bigger than small laptop screens).
 - Verified on Windows (automated test on a real Windows machine): fullscreen via the button and F, Alt-Tab out and back, Esc, and mute without pausing.
 

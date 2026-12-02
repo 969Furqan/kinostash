@@ -38,6 +38,8 @@ import javax.crypto.spec.SecretKeySpec
 data class Group(
     val id: String, val key: String, val name: String, val autoDownload: Boolean = true, val joinedAt: Long = System.currentTimeMillis(),
     val handle: String? = null, val token: String = legacyToken(key),
+    /** Join this group's watch parties as soon as they start (or when the app opens during one). */
+    val autoJoin: Boolean = false,
 ) {
     /** Share this to invite someone: it contains the group id and key. */
     val inviteCode: String get() = "KS-" + b64(Base64.getUrlDecoder().decode(id) + Base64.getUrlDecoder().decode(key))
@@ -201,6 +203,21 @@ class Groups(private val platform: Platform) {
     }
 
     fun setAutoDownload(groupId: String, on: Boolean) = save(_groups.value.map { if (it.id == groupId) it.copy(autoDownload = on) else it })
+    fun setAutoJoin(groupId: String, on: Boolean) {
+        save(_groups.value.map { if (it.id == groupId) it.copy(autoJoin = on) else it })
+        if (on) maybeAutoJoin(groupId)
+    }
+
+    /** Join the group's running party if auto-join is on (and we aren't in it or hosting it). */
+    private fun maybeAutoJoin(groupId: String) {
+        val g = _groups.value.firstOrNull { it.id == groupId } ?: return
+        val p = _live.value[groupId]?.party ?: return
+        if (!g.autoJoin || p.hostId == myId || WatchParties.current == p.id || p.id in autoJoined) return
+        autoJoined += p.id
+        platform.toast("Joining ${p.hostName}'s watch party: ${p.title}")
+        WatchParties.join(groupId)
+    }
+    private val autoJoined = mutableSetOf<String>()
     fun isHost(groupId: String) = _live.value[groupId]?.hostId == myId
     fun hostedGroups() = _groups.value.filter { isHost(it.id) }
 
@@ -360,6 +377,7 @@ class Groups(private val platform: Platform) {
             }
             meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }
             Core.appScope.launch { syncDownloads(g.id) }
+            maybeAutoJoin(g.id)
         }
 
         private fun update(f: (GroupLive) -> GroupLive) = synchronized(_live) { _live.value = _live.value + (g.id to f(_live.value[g.id] ?: GroupLive())) }
@@ -390,7 +408,8 @@ class Groups(private val platform: Platform) {
             a.getJSONObject(i).let {
                 val key = it.getString("key")
                 Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
-                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) })
+                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
+                    it.optBoolean("autojoin", false))
             }
         }
     }.getOrDefault(emptyList())
@@ -398,7 +417,7 @@ class Groups(private val platform: Platform) {
     @Synchronized private fun save(list: List<Group>) {
         _groups.value = list
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token).put("autojoin", it.autoJoin)) }
         runCatching { file.writeText(a.toString()) }
     }
 }
