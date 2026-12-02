@@ -266,9 +266,9 @@ class PlayerSession(initial: PlayRequest) {
             ),
         )
         mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun playing(mediaPlayer: MediaPlayer) { isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null }
-            override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false }
-            override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false }
+            override fun playing(mediaPlayer: MediaPlayer) { isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; KeepAwake.set(true) }
+            override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
+            override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { isBuffering.value = newCache < 100f }
             override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = newLength }
             override fun elementaryStreamAdded(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) { tracksVersion.intValue++ }
@@ -519,6 +519,7 @@ class PlayerSession(initial: PlayRequest) {
     }
 
     fun close() {
+        KeepAwake.set(false)
         party.value?.stop()
         runCatching { saveProgress(force = true) }
         torrentWatch?.cancel()

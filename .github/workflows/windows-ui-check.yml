@@ -79,6 +79,8 @@ jobs:
           "Client: $($c.L),$($c.T) - $($c.R),$($c.B)" | Tee-Object -Append shots\log.txt
           function Hover { [W]::SetCursorPos(($c.L + $c.R) / 2, ($c.T + $c.B) / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos(($c.L + $c.R) / 2 + 15, ($c.T + $c.B) / 2 + 10); Start-Sleep 1 }
           Hover; Shot "playing-in-window"
+          "--- powercfg /requests while playing:" | Tee-Object -Append shots\log.txt
+          (powercfg /requests | Out-String) | Tee-Object -Append shots\log.txt
           # Fullscreen button: right-most icon of the player's top bar (8px padding + 48px button, centred 28px down).
           [W]::Click($c.R - 32, $c.T + 28); Start-Sleep 3
           Shot "after-fullscreen-button"
@@ -97,6 +99,9 @@ jobs:
           Hover; [W]::Click($c.R - 160, $c.B - 32); Start-Sleep 2
           Hover; Shot "after-mute"
           Start-Sleep 4; Hover; Shot "mute-still-playing"
+          Key " "; Start-Sleep 2
+          "--- powercfg /requests after pausing (Space):" | Tee-Object -Append shots\log.txt
+          (powercfg /requests | Out-String) | Tee-Object -Append shots\log.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
