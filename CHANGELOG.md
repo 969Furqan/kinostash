@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- Much smaller desktop downloads. Unused code is stripped from the app (it used to ship ~2,000 icons to use ~50), and the Windows installer only bundles the parts of VLC needed to play files and streams (not VLC's own interface, encoders, streaming output, visualisations or disc/capture support). Linux package: 96 MB → 50 MB.
+
 ## 0.12.3
 
 - Windows: deleted downloads no longer come back after restarting the app. On Windows, saving the downloads list (and some settings) could silently fail after the first save, so changes were lost on restart. Finished downloads whose file name already existed could also fail to save; fixed too.

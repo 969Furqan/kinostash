@@ -34,6 +34,14 @@ val appVersion = rootProject.file("VERSION").readText().trim()
 compose.desktop {
     application {
         mainClass = "app.kinostash.desktop.MainKt"
+        // Release packages are shrunk with ProGuard (unused classes removed; nothing renamed).
+        buildTypes.release.proguard {
+            version.set("7.6.1")
+            isEnabled.set(true)
+            obfuscate.set(false)
+            optimize.set(false)
+            configurationFiles.from(project.file("proguard-rules.pro"))
+        }
         jvmArgs += listOf("-Dkinostash.version=$appVersion", "-Xmx1g")
         (project.findProperty("runArgs") as String?)?.let { args(it) }
         nativeDistributions {

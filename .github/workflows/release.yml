@@ -104,15 +104,29 @@ jobs:
           Copy-Item "$src\libvlc.dll", "$src\libvlccore.dll" $dst
           Copy-Item "$src\plugins" "$dst\plugins" -Recurse
           Copy-Item "$src\COPYING.txt" "$dst\VLC-COPYING.txt"
+          # Keep only what Kinostash needs to play files and http(s) streams; drop VLC's own UI,
+          # streaming/recording output, encoders, visualisations and disc/capture access.
+          $p = "$dst\plugins"
+          "gui","access_output","stream_out","visualization","meta_engine","services_discovery","mux","control","lua","video_splitter" |
+            ForEach-Object { Remove-Item -Recurse -Force "$p\$_" -ErrorAction SilentlyContinue }
+          "libx264_plugin.dll","libx26410b_plugin.dll","libx265_plugin.dll","libschroedinger_plugin.dll","libsdl_image_plugin.dll","libvpx_plugin.dll","libaom_plugin.dll","libzvbi_plugin.dll" |
+            ForEach-Object { Remove-Item -Force "$p\codec\$_" -ErrorAction SilentlyContinue }
+          "libsid_plugin.dll","libgme_plugin.dll" | ForEach-Object { Remove-Item -Force "$p\demux\$_" -ErrorAction SilentlyContinue }
+          $keepAccess = "libfilesystem_plugin.dll","libhttp_plugin.dll","libhttps_plugin.dll","libidummy_plugin.dll","libimem_plugin.dll","libtcp_plugin.dll","libudp_plugin.dll","libftp_plugin.dll"
+          Get-ChildItem "$p\access" | Where-Object { $keepAccess -notcontains $_.Name } | Remove-Item -Force
+          # Rebuild VLC's plugin index for the remaining plugins (faster start-up).
+          Remove-Item -Force "$p\plugins.dat" -ErrorAction SilentlyContinue
+          & "$src\vlc-cache-gen.exe" $p; $global:LASTEXITCODE = 0 # an index problem only slows start-up
+          "Bundled VLC: {0:N1} MB" -f ((Get-ChildItem $dst -Recurse | Measure-Object Length -Sum).Sum / 1MB)
       - name: Build the Windows installer
-        run: ./gradlew :desktop:packageMsi --no-daemon
+        run: ./gradlew :desktop:packageReleaseMsi --no-daemon
       - name: Collect
         shell: bash
         env:
           V: ${{ needs.check.outputs.version }}
         run: |
           mkdir dist
-          cp desktop/build/compose/binaries/main/msi/*.msi "dist/kinostash-${V}-windows-x64.msi"
+          cp desktop/build/compose/binaries/main-release/msi/*.msi "dist/kinostash-${V}-windows-x64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -130,13 +144,13 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the Linux package
-        run: ./gradlew :desktop:packageDeb --no-daemon
+        run: ./gradlew :desktop:packageReleaseDeb --no-daemon
       - name: Collect
         env:
           V: ${{ needs.check.outputs.version }}
         run: |
           mkdir dist
-          cp desktop/build/compose/binaries/main/deb/*.deb "dist/kinostash-${V}-linux-amd64.deb"
+          cp desktop/build/compose/binaries/main-release/deb/*.deb "dist/kinostash-${V}-linux-amd64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
