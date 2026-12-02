@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+- Desktop: the window opens at a size that fits the screen (it could be bigger than small laptop screens).
+- Verified on Windows (automated test on a real Windows machine): fullscreen via the button and F, Alt-Tab out and back, Esc, and mute without pausing.
+
 ## 0.13.1
 
 - Desktop fullscreen is now "borderless": a window covering the screen instead of exclusive fullscreen. Alt-Tab works both ways, and Esc (or F, or the button) always leaves fullscreen; the player takes keyboard focus back whenever you return to it.

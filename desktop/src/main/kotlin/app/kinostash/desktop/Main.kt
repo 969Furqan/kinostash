@@ -58,7 +58,13 @@ fun main(args: Array<String>) {
     }
 
     application {
-        val state = rememberWindowState(size = DpSize(1280.dp, 820.dp))
+        // 1280×820, but never bigger than the screen's usable area (small laptop screens).
+        val state = rememberWindowState(size = remember {
+            val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+            val usable = runCatching { ge.maximumWindowBounds }.getOrNull()
+            if (usable == null) DpSize(1280.dp, 820.dp)
+            else DpSize(minOf(1280, (usable.width * 0.94).toInt()).dp, minOf(820, (usable.height * 0.94).toInt()).dp)
+        })
         val downloads by DesktopDownloader.summary.collectAsState()
         Window(
             onCloseRequest = {
