@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.3
+
+- Desktop: fixed a crash when joining a watch party.
+- Watch party UI no longer covers the video: the party status is shown under the title in the player's top bar, new messages show as a count on the party button, and the chat opens beside the video (the video shrinks to make room) on desktop and Android.
+
 ## 0.11.2
 
 - Desktop: fixed "Failed to Image::makeFromBitmap" errors during playback. Video frames are now written into rotating buffers, so the player never overwrites a frame while the screen is drawing it.

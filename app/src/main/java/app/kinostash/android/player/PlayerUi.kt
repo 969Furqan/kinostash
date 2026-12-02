@@ -135,7 +135,10 @@ fun PlayerUi(a: PlayerActivity) {
         a.seekBy(side * step * 1000L)
     }
 
+    // The chat panel takes the right-hand side; the video area shrinks to make room (no overlap).
+    val chatShown = partyChat && a.party.value != null
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().padding(end = if (chatShown) 300.dp else 0.dp)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -310,7 +313,10 @@ fun PlayerUi(a: PlayerActivity) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { a.finish() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White) }
-                Text(a.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(a.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    a.party.value?.let { Text(app.kinostash.android.ui.partyLabel(it), color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
                 IconButton(onClick = { sheet = Sheet.SUBTITLES; touch() }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO; touch() }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
                 if (a.req.stream != null || a.req.metaId.isNotBlank()) {
@@ -318,7 +324,10 @@ fun PlayerUi(a: PlayerActivity) {
                 }
                 IconButton(onClick = { sheet = Sheet.SPEED; touch() }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
                 IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
-                    Icon(Icons.Outlined.Celebration, "Watch party", tint = if (a.party.value != null) Accent else Color.White)
+                    androidx.compose.material3.BadgedBox(badge = {
+                        val n = a.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0
+                        if (n > 0 && !partyChat) androidx.compose.material3.Badge { Text("$n") }
+                    }) { Icon(Icons.Outlined.Celebration, "Watch party", tint = if (a.party.value != null) Accent else Color.White) }
                 }
                 IconButton(onClick = {
                     resize = when (resize) {
@@ -341,10 +350,6 @@ fun PlayerUi(a: PlayerActivity) {
                 SeekBar(a) { touch() }
             }
         }
-
-        a.party.value?.let { ps ->
-            app.kinostash.android.ui.PartyOverlayHost(this, ps, partyChat, { partyChat = !partyChat }, controls)
-        }
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) a.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(a, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
@@ -354,6 +359,9 @@ fun PlayerUi(a: PlayerActivity) {
             Sheet.SPEED -> SpeedDialog(a) { sheet = Sheet.NONE }
             Sheet.NONE -> Unit
         }
+    }
+    // Party chat sits beside the video (which shrinks), never on top of it.
+    a.party.value?.let { ps -> if (partyChat) app.kinostash.android.ui.PartyChatPanel(ps, onClose = { partyChat = false }, modifier = Modifier.align(Alignment.CenterEnd)) }
     }
 }
 

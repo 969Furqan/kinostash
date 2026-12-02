@@ -258,7 +258,8 @@ class PlayerSession(initial: PlayRequest) {
             }
         })
         scope.launch { start(resumeAt = null) }
-        initial.party?.let { attachParty(it) }
+        // After construction: the party fields below aren't initialised yet at this point.
+        initial.party?.let { ref -> scope.launch { attachParty(ref) } }
         scope.launch {
             while (isActive) {
                 mp?.let { p ->

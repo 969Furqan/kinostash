@@ -81,6 +81,9 @@ class PartySession(
     /** "Waiting for Sam…" etc. */
     val status: StateFlow<String?> = _status
     val watching = MutableStateFlow(1)
+    /** New chat messages / reactions since the chat panel was last open. */
+    val unread = MutableStateFlow(0)
+    fun markRead() { unread.value = 0 }
 
     private var job: Job? = null
     private var lastApplied = 0L
@@ -115,8 +118,8 @@ class PartySession(
                     if (e.groupId != ref.groupId || e.from == me) return@collect
                     present[e.from] = System.currentTimeMillis()
                     when (e.type) {
-                        "chat" -> chat.value = (chat.value + ChatLine(e.from, e.name, e.data.optString("text"), System.currentTimeMillis(), false)).takeLast(100)
-                        "react" -> reactions.value = (reactions.value + Reaction(e.data.optString("emoji"), e.name, System.currentTimeMillis())).takeLast(20)
+                        "chat" -> { chat.value = (chat.value + ChatLine(e.from, e.name, e.data.optString("text"), System.currentTimeMillis(), false)).takeLast(100); unread.value++ }
+                        "react" -> { reactions.value = (reactions.value + Reaction(e.data.optString("emoji"), e.name, System.currentTimeMillis())).takeLast(20); unread.value++ }
                         "join" -> { chat.value = (chat.value + ChatLine("", "", "${e.name} joined", System.currentTimeMillis(), false)).takeLast(100); groups.send(ref.groupId, "here") }
                         "leave" -> { present.remove(e.from); buffering.remove(e.from); chat.value = (chat.value + ChatLine("", "", "${e.name} left", System.currentTimeMillis(), false)).takeLast(100) }
                         "buffer" -> if (e.data.optBoolean("on")) buffering[e.from] = e.name to System.currentTimeMillis() else buffering.remove(e.from)

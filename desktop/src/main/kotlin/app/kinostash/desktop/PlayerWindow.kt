@@ -154,6 +154,10 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val step = settings.seekStepSec * 1000L
+    // The chat panel takes the right-hand side; the video area shrinks to make room (no overlap).
+    val chatShown = partyChat && s.party.value != null
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().padding(end = if (chatShown) 300.dp else 0.dp)) {
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(focus).focusable()
@@ -288,13 +292,19 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Close", tint = Color.White) }
-                Text(s.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(s.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    s.party.value?.let { Text(app.kinostash.android.ui.partyLabel(it), color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
                 IconButton(onClick = { sheet = Sheet.SUBTITLES }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles (C)", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
                 if (s.req.metaId.isNotBlank()) IconButton(onClick = { sheet = Sheet.SOURCES }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.SPEED }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
                 IconButton(onClick = { if (s.party.value == null) pickParty = true else partyChat = !partyChat }) {
-                    Icon(Icons.Outlined.Celebration, "Watch party", tint = if (s.party.value != null) Accent else Color.White)
+                    androidx.compose.material3.BadgedBox(badge = {
+                        val n = s.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0
+                        if (n > 0 && !partyChat) androidx.compose.material3.Badge { Text("$n") }
+                    }) { Icon(Icons.Outlined.Celebration, "Watch party (chat)", tint = if (s.party.value != null) Accent else Color.White) }
                 }
                 TextButton(onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
                     Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White)
@@ -333,8 +343,6 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 }
             }
         }
-
-        s.party.value?.let { ps -> app.kinostash.android.ui.PartyOverlayHost(this, ps, partyChat, { partyChat = !partyChat }, controls) }
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) s.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(s, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
@@ -347,6 +355,10 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
             Sheet.NONE -> Unit
         }
+    }
+    }
+    // Party chat sits beside the video (which shrinks), never on top of it.
+    s.party.value?.let { ps -> if (partyChat) app.kinostash.android.ui.PartyChatPanel(ps, onClose = { partyChat = false }, modifier = Modifier.align(Alignment.CenterEnd)) }
     }
 }
 

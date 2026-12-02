@@ -311,62 +311,62 @@ fun PartyInvites(modifier: Modifier = Modifier, inPartyId: String? = null) {
 
 private val EMOJIS = listOf("😂", "😮", "😍", "👏", "🔥", "😱", "😢", "👀")
 
-/** Over the video during a party: who's watching, chat, reactions. [chatOpen] toggles the side panel. */
+/** Short party status for the player's top bar, e.g. "Party · 3 watching · Waiting for Sam…". */
 @Composable
-fun BoxScope.PartyOverlay(s: PartySession, chatOpen: Boolean, onToggleChat: () -> Unit, controlsVisible: Boolean) {
-    val chat by s.chat.collectAsState()
-    val reactions by s.reactions.collectAsState()
+fun partyLabel(s: PartySession): String {
     val status by s.status.collectAsState()
     val watching by s.watching.collectAsState()
+    return "Party · $watching watching" + (if (s.isHost) " · you host" else "") + (status?.let { " · $it" } ?: "")
+}
+
+/** Unread chat messages and reactions while the chat panel is closed. */
+@Composable
+fun partyUnread(s: PartySession): Int = s.unread.collectAsState().value
+
+/**
+ * The party's chat, reactions and settings. Shown beside the video (the video shrinks to make room),
+ * never on top of it.
+ */
+@Composable
+fun PartyChatPanel(s: PartySession, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val chat by s.chat.collectAsState()
+    val reactions by s.reactions.collectAsState()
+    var text by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) { s.markRead() }
+    LaunchedEffect(chat.size, reactions.size) { s.markRead(); if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size - 1) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(500); now = System.currentTimeMillis() } }
-
-    // Badge
-    AnimatedVisibility(controlsVisible || status != null, modifier = Modifier.align(Alignment.TopStart).padding(top = 64.dp, start = 16.dp)) {
-        Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xAA000000)).clickable(onClick = onToggleChat).padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(modifier.fillMaxHeight().width(300.dp).background(Color(0xFF101218)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Celebration, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Text("  Party · $watching watching" + (status?.let { " · $it" } ?: "") + if (s.isHost) " · you host" else "", color = Color.White, fontSize = 13.sp)
+            Text("  ${partyLabel(s)}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 2)
+            TextButton(onClick = onClose) { Text("Hide", color = Accent) }
         }
-    }
-    // Recent chat lines + reactions float bottom-left when the panel is closed.
-    if (!chatOpen) Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 110.dp).widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        chat.filter { now - it.at < 8_000 }.takeLast(4).forEach { c -> ChatBubble(c.name, c.text, c.mine) }
-    }
-    Row(Modifier.align(Alignment.CenterEnd).padding(end = if (chatOpen) 340.dp else 24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        reactions.filter { now - it.at < 3_000 }.takeLast(6).forEach { r ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(r.emoji, fontSize = 40.sp)
-                Text(r.name, color = Color.White, fontSize = 10.sp)
-            }
+        if (s.isHost) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Everyone can control playback", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            var on by remember { mutableStateOf(s.everyoneCanControl()) }
+            Switch(on, { on = it; s.setEveryoneCanControl(it) }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
         }
-    }
-    if (chatOpen) {
-        var text by remember { mutableStateOf("") }
-        val listState = rememberLazyListState()
-        LaunchedEffect(chat.size) { if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size - 1) }
-        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(320.dp).background(Color(0xEE101218)).clickable(enabled = false) {}.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Party chat", fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-                TextButton(onClick = onToggleChat) { Text("Close", color = Accent) }
-            }
-            if (s.isHost) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Everyone can control playback", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                var on by remember { mutableStateOf(s.everyoneCanControl()) }
-                Switch(on, { on = it; s.setEveryoneCanControl(it) }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(chat) { c -> if (c.name.isEmpty()) Text(c.text, color = Muted, fontSize = 12.sp) else ChatBubble(c.name, c.text, c.mine) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                EMOJIS.forEach { e -> Text(e, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { s.react(e) }.padding(4.dp)) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, placeholder = { Text("Message") }, singleLine = true, modifier = Modifier.weight(1f).heightIn(min = 48.dp))
-                IconButton(onClick = { s.sendChat(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = Accent) }
-            }
+        // Recent reactions, inside the panel.
+        val recent = reactions.filter { now - it.at < 4_000 }.takeLast(6)
+        Row(Modifier.height(if (recent.isEmpty()) 0.dp else 52.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            recent.forEach { r -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(r.emoji, fontSize = 26.sp); Text(r.name, color = Muted, fontSize = 9.sp) } }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(chat) { c -> if (c.name.isEmpty()) Text(c.text, color = Muted, fontSize = 12.sp) else ChatBubble(c.name, c.text, c.mine) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            EMOJIS.forEach { e -> Text(e, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { s.react(e) }.padding(4.dp)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                text, { text = it }, placeholder = { Text("Message") }, singleLine = true,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).onPreviewKeyEvent { e ->
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter && text.isNotBlank()) { s.sendChat(text); text = ""; true } else false
+                },
+            )
+            IconButton(onClick = { s.sendChat(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = Accent) }
         }
     }
 }
@@ -378,9 +378,3 @@ private fun ChatBubble(name: String, text: String, mine: Boolean) {
         Text(text, color = Color.White, fontSize = 13.sp)
     }
 }
-
-
-/** For callers that hold a BoxScope instance rather than being inside one. */
-@Composable
-fun PartyOverlayHost(scope: BoxScope, s: PartySession, chatOpen: Boolean, onToggleChat: () -> Unit, controlsVisible: Boolean) =
-    with(scope) { PartyOverlay(s, chatOpen, onToggleChat, controlsVisible) }
