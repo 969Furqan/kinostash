@@ -139,7 +139,7 @@ object DesktopPlayer : PlayerLauncher {
         }
     }
 
-    fun closeAll() { session.value?.close(); session.value = null }
+    fun closeAll() { fullscreen.value = false; session.value?.close(); session.value = null }
 
     fun playExternally(req: PlayRequest) { Core.appScope.launch { openExternally(req) } }
 
@@ -159,11 +159,25 @@ object DesktopPlayer : PlayerLauncher {
         )
     }
 
+    /** Fullscreen playback happens in its own borderless window (see [FullscreenPlayerWindow]). */
+    val fullscreen = mutableStateOf(false)
+    /** The main app window (to put fullscreen on the same monitor). */
+    var mainWindow: java.awt.Window? = null
+
+    private fun closeSession(s: PlayerSession) { fullscreen.value = false; s.close(); if (session.value === s) session.value = null }
+
     /** The player, inside the main window, over everything else. */
     @Composable
-    fun Overlay(window: androidx.compose.ui.window.WindowState) {
+    fun Overlay() {
         val s = session.value ?: return
-        PlayerOverlay(s, window) { s.close(); if (session.value === s) session.value = null }
+        PlayerOverlay(s) { closeSession(s) }
+    }
+
+    /** The fullscreen player window, when fullscreen is on. Call from the application scope. */
+    @Composable
+    fun FullscreenWindow() {
+        val s = session.value ?: return
+        if (fullscreen.value) FullscreenPlayerWindow(s) { closeSession(s) }
     }
 }
 
@@ -466,7 +480,8 @@ class PlayerSession(initial: PlayRequest) {
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
     fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v) }
     fun setVolume(v: Int) { volume.intValue = v.coerceIn(0, 200); mp?.audio()?.setVolume(volume.intValue) }
-    fun toggleMute() { mp?.audio()?.mute() }
+    val muted = mutableStateOf(false)
+    fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
 
     suspend fun alternativeStreams(): List<StreamItem> =
         Core.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }

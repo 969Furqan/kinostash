@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Desktop fullscreen is now "borderless": a window covering the screen instead of exclusive fullscreen. Alt-Tab works both ways, and Esc (or F, or the button) always leaves fullscreen; the player takes keyboard focus back whenever you return to it.
+- The speaker button mutes and unmutes (it used to pause, because the click went through to the video). Clicks on the player's control bars never pause the video anymore.
+
 ## 0.13.0
 
 - Much smaller desktop downloads. Unused code is stripped from the app (it used to ship ~2,000 icons to use ~50), and the Windows installer only bundles the parts of VLC needed to play files and streams (not VLC's own interface, encoders, streaming output, visualisations or disc/capture support). Linux package: 96 MB → 50 MB.

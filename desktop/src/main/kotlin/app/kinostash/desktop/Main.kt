@@ -73,16 +73,18 @@ fun main(args: Array<String>) {
             },
         ) {
             window.minimumSize = java.awt.Dimension(720, 520)
+            DesktopPlayer.mainWindow = window
             KinostashTheme {
                 val snackbar = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
                 Box(Modifier.fillMaxSize()) {
                     app.kinostash.desktop.ui.DesktopRoot()
-                    DesktopPlayer.Overlay(state) // the player opens inside this window
+                    DesktopPlayer.Overlay() // the player opens inside this window
                     UpdatePrompt()
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }
         }
+        DesktopPlayer.FullscreenWindow()
     }
 }

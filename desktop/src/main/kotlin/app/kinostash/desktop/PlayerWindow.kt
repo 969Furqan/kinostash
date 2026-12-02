@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.ClosedCaption
@@ -115,20 +116,37 @@ import kotlin.math.roundToInt
 private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
 private enum class Fit(val label: String) { FIT("Fit"), ZOOM("Crop"), STRETCH("Stretch") }
 
-/** The player fills the main window; fullscreen makes the whole window fullscreen. */
+/** The player fills the main window. In fullscreen it moves to a borderless window covering the screen. */
 @Composable
-fun PlayerOverlay(s: PlayerSession, ws: androidx.compose.ui.window.WindowState, onClose: () -> Unit) {
-    var before by remember { mutableStateOf(ws.placement) }
-    fun leave() { if (ws.placement == WindowPlacement.Fullscreen) ws.placement = before; onClose() }
-    PlayerScreen(
-        s,
-        fullscreen = ws.placement == WindowPlacement.Fullscreen,
-        onToggleFullscreen = {
-            if (ws.placement == WindowPlacement.Fullscreen) ws.placement = before
-            else { before = ws.placement; ws.placement = WindowPlacement.Fullscreen }
-        },
-        onClose = ::leave,
+fun PlayerOverlay(s: PlayerSession, onClose: () -> Unit) {
+    if (DesktopPlayer.fullscreen.value) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Text("Playing fullscreen · press Esc to come back", color = Muted)
+        }
+        return
+    }
+    PlayerScreen(s, fullscreen = false, onToggleFullscreen = { DesktopPlayer.fullscreen.value = true }, onClose = onClose)
+}
+
+/**
+ * "Borderless" fullscreen: a plain window exactly covering the monitor the app is on. Unlike exclusive
+ * fullscreen it plays nicely with Alt-Tab and other windows, and Esc always brings you back.
+ */
+@Composable
+fun FullscreenPlayerWindow(s: PlayerSession, onClose: () -> Unit) {
+    val bounds = remember {
+        (DesktopPlayer.mainWindow?.graphicsConfiguration ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration).bounds
+    }
+    val state = androidx.compose.ui.window.rememberWindowState(
+        position = androidx.compose.ui.window.WindowPosition(bounds.x.dp, bounds.y.dp),
+        size = androidx.compose.ui.unit.DpSize(bounds.width.dp, bounds.height.dp),
     )
+    Window(onCloseRequest = { DesktopPlayer.fullscreen.value = false }, state = state, undecorated = true, resizable = false, title = s.title.value) {
+        LaunchedEffect(Unit) { window.toFront(); window.requestFocus() }
+        KinostashTheme {
+            PlayerScreen(s, fullscreen = true, onToggleFullscreen = { DesktopPlayer.fullscreen.value = false }, onClose = { DesktopPlayer.fullscreen.value = false; onClose() })
+        }
+    }
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -153,7 +171,10 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(seekBubble) { if (seekBubble != null) { delay(700); seekBubble = null } }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Take keyboard focus back whenever the window is active again (e.g. after Alt-Tab).
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { if (windowFocused) runCatching { focus.requestFocus() } }
 
     val step = settings.seekStepSec * 1000L
     // The chat panel takes the right-hand side; the video area shrinks to make room (no overlap).
@@ -163,6 +184,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(focus).focusable()
+            .onPointerEvent(PointerEventType.Press) { runCatching { focus.requestFocus() } }
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 touch()
@@ -296,7 +318,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
 
         // Top bar
         AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            Row(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Close", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(s.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -322,7 +344,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
 
         // Bottom bar: seek + volume
         AnimatedVisibility(controls && sheet != Sheet.STYLE && s.frame.value != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Column(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // (The bars take their own clicks, so clicking them never pauses the video underneath.)
+            Column(Modifier.fillMaxWidth().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (s.resumedFrom.longValue > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumed at ${fmt(s.resumedFrom.longValue)}", color = Color.White, fontSize = 13.sp)
                     TextButton(onClick = { s.startOver() }) { Text("Start over", color = Accent) }
@@ -340,7 +363,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     )
                     Text(fmt(dur), color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.width(16.dp))
-                    Icon(Icons.AutoMirrored.Outlined.VolumeUp, null, tint = Color.White)
+                    IconButton(onClick = { s.toggleMute(); touch() }) {
+                        Icon(if (s.muted.value) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, if (s.muted.value) "Unmute (M)" else "Mute (M)", tint = Color.White)
+                    }
                     Slider(
                         value = s.volume.intValue / 200f, onValueChange = { s.setVolume((it * 200).roundToInt()); touch() },
                         modifier = Modifier.width(120.dp),
