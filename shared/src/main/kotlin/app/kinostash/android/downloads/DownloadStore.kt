@@ -145,7 +145,7 @@ class DownloadStore(platform: Platform) {
             _items.value.forEach { arr.put(it.toJson()) }
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(arr.toString())
-            tmp.renameTo(file)
+            app.kinostash.android.platform.replaceFile(tmp, file)
         }
     }
 }

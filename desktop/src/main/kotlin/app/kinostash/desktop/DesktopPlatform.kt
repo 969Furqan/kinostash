@@ -65,7 +65,7 @@ private class FilePrefs(private val file: File) : Prefs {
         file.parentFile.mkdirs()
         val tmp = File(file.path + ".tmp")
         tmp.outputStream().use { props.store(it, null) }
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        app.kinostash.android.platform.replaceFile(tmp, file)
     }
 
     override fun getString(key: String, def: String?): String? = props.getProperty(key) ?: def

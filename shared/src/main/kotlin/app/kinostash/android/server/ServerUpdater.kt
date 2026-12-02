@@ -140,7 +140,7 @@ class ServerUpdater(private val prefs: Prefs, private val binDir: File) {
         } finally {
             c.disconnect()
         }
-        if (!tmp.renameTo(dest)) { tmp.delete(); error("couldn't save ${dest.name}") }
+        if (!app.kinostash.android.platform.replaceFile(tmp, dest)) { tmp.delete(); error("couldn't save ${dest.name}") }
     }
 
     private fun httpGetText(url: String): String {

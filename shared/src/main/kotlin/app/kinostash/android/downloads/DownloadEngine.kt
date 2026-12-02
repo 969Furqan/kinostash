@@ -311,7 +311,7 @@ abstract class DownloadEngine {
         val base = (item.filename?.substringBeforeLast('.') ?: item.title)
             .replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(120).ifBlank { "video" }
         val target = File(part.parentFile, "$base.$ext")
-        if (!part.renameTo(target)) throw IOException("Couldn't save file")
+        if (!app.kinostash.android.platform.replaceFile(part, target)) throw IOException("Couldn't save file")
         store.update(id) {
             it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null)
         }

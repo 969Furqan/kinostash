@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- Windows: deleted downloads no longer come back after restarting the app. On Windows, saving the downloads list (and some settings) could silently fail after the first save, so changes were lost on restart. Finished downloads whose file name already existed could also fail to save; fixed too.
+
 ## 0.12.2
 
 - Desktop: Discover's Movie / Series buttons work again (catalogs with the same name for movies and series, like Cinemeta's "Popular", were treated as one).
