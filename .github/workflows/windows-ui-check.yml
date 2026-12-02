@@ -100,8 +100,8 @@ jobs:
           Hover; Shot "after-mute"
           Start-Sleep 4; Hover; Shot "mute-still-playing"
           [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
-          Key "k"; Start-Sleep 2; Hover; Shot "after-pause-k"
-          "--- powercfg /requests after pausing (K):" | Tee-Object -Append shots\log.txt
+          Key " "; Start-Sleep 2; Hover; Shot "after-pause-space"
+          "--- powercfg /requests after pausing (Space, right after clicking Mute):" | Tee-Object -Append shots\log.txt
           (powercfg /requests | Out-String) | Tee-Object -Append shots\log.txt
       - uses: actions/upload-artifact@v4
         if: always()

@@ -84,6 +84,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -185,8 +186,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(focus).focusable()
             .onPointerEvent(PointerEventType.Press) { runCatching { focus.requestFocus() } }
-            .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+            // Preview: the player's shortcuts win over a focused button (Space pauses even after clicking Mute).
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 touch()
                 when (e.key) {
                     Key.Spacebar, Key.K -> { s.togglePlay(); true }

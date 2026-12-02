@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.5
+
+- Desktop player: keyboard shortcuts always reach the player. Pressing Space after clicking a player button (e.g. Mute) now pauses instead of pressing that button again.
+- Desktop: keeping the screen awake follows play/pause immediately (verified on Windows: the display is kept on while playing and released when paused).
+
 ## 0.13.4
 
 - Desktop: the screen no longer turns off (and the PC doesn't go to sleep) while a video is playing. When you pause or close the player, your normal power settings apply again. (Android already kept the screen on in the player.)
