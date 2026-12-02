@@ -21,8 +21,15 @@ export class GroupRoom {
       get: async () => strip(await ctx.storage.list({ prefix: "i/" })),
       put: async (k, v) => { await ctx.storage.put("i/" + k, v); await this.touch(); },
       del: async (k) => { await ctx.storage.delete("i/" + k); await this.touch(); },
+      getAuth: async () => ctx.storage.get("auth"),
+      setAuth: async (h) => { await ctx.storage.put("auth", h); await this.touch(); },
     };
-    this.room = new Room(storage, () => ctx.getWebSockets(), (ws, s) => ws.send(s));
+    // Survives hibernation: the "authed" flag lives on the socket's attachment.
+    const authed = {
+      has: (ws) => !!(ws.deserializeAttachment() || {}).authed,
+      add: (ws) => ws.serializeAttachment({ authed: true }),
+    };
+    this.room = new Room(storage, () => ctx.getWebSockets(), (ws, s) => ws.send(s), authed);
   }
 
   async touch() { await this.ctx.storage.setAlarm(Date.now() + EXPIRE_MS); }
@@ -30,12 +37,13 @@ export class GroupRoom {
 
   async fetch(req) {
     if (req.headers.get("Upgrade") !== "websocket") {
-      const items = await this.room.storage.get();
-      return Response.json({ t: Date.now(), items });
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
+      if (!(await this.room.storage.getAuth())) return Response.json({ exists: false }, { status: 404 });
+      if (!(await this.room.checkToken(token, false))) return new Response("unauthorized", { status: 401 });
+      return Response.json({ t: Date.now(), items: await this.room.storage.get() });
     }
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server); // hibernation API: no cost while idle
-    await this.room.hello(server);
+    this.ctx.acceptWebSocket(server); // hibernation API: no cost while idle; the client authenticates first
     return new Response(null, { status: 101, webSocket: client });
   }
 

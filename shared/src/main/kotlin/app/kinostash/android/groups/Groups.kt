@@ -29,12 +29,33 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** A group you belong to. [key] encrypts everything the group shares; it never leaves members' devices. */
-data class Group(val id: String, val key: String, val name: String, val autoDownload: Boolean = true, val joinedAt: Long = System.currentTimeMillis()) {
+/**
+ * A group you belong to. Groups have a username ([handle]) and a password: both the encryption [key]
+ * and the relay access [token] are derived from them on this device. The key never leaves members'
+ * devices; the relay only learns (a hash of) the token, which can't be turned back into the key.
+ * Older groups made with an invite code have no handle.
+ */
+data class Group(
+    val id: String, val key: String, val name: String, val autoDownload: Boolean = true, val joinedAt: Long = System.currentTimeMillis(),
+    val handle: String? = null, val token: String = legacyToken(key),
+) {
     /** Share this to invite someone: it contains the group id and key. */
     val inviteCode: String get() = "KS-" + b64(Base64.getUrlDecoder().decode(id) + Base64.getUrlDecoder().decode(key))
 
     companion object {
+        /** Group usernames: 3–32 of a–z, 0–9, dot, dash, underscore (case-insensitive). */
+        fun normalizeHandle(h: String) = h.trim().lowercase().takeIf { it.matches(Regex("[a-z0-9._-]{3,32}")) }
+
+        /** Derive (id, key, token) from a group username and password. Slow on purpose (PBKDF2). */
+        fun derive(handle: String, password: String): Triple<String, String, String> {
+            val id = b64(MessageDigest.getInstance("SHA-256").digest("kinostash-group:$handle".toByteArray())).take(24)
+            val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), "kinostash:$handle".toByteArray(), 120_000, 512)
+            val out = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            return Triple(id, b64(out.copyOfRange(0, 32)), b64(out.copyOfRange(32, 64)))
+        }
+
+        fun legacyToken(key: String) = b64(MessageDigest.getInstance("SHA-256").digest("kinostash-auth:$key".toByteArray()))
+
         fun parseInvite(code: String): Pair<String, String>? = runCatching {
             val raw = Base64.getUrlDecoder().decode(code.trim().substringAfterLast('/').removePrefix("KS-"))
             if (raw.size != 48) return null
@@ -73,6 +94,7 @@ data class GroupLive(
     val members: List<Member> = emptyList(),
     val downloads: List<GroupDownload> = emptyList(),
     val party: Party? = null,
+    val error: String? = null,
 )
 
 /** Chat / reactions / party signals: sent to whoever is connected, not stored. */
@@ -116,16 +138,50 @@ class Groups(private val platform: Platform) {
 
     // --- membership ----------------------------------------------------------------------------
 
-    fun create(name: String): Group {
-        val g = Group(b64(random(16)), b64(random(32)), name.trim().ifBlank { "My group" })
-        save(_groups.value + g)
+    /** Result of creating or joining a group. */
+    sealed interface Access { data class Ok(val group: Group) : Access; data class Error(val message: String) : Access }
+
+    /** Ask the relay whether a group exists and whether our token fits: 200 yes, 401 wrong password, 404 no such group. */
+    private suspend fun probe(id: String, token: String): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (relayUrl.isBlank()) return@withContext -1
+        runCatching {
+            http.newCall(Request.Builder().url("$relayUrl/g/$id").header("Authorization", "Bearer $token").build()).execute().use { it.code }
+        }.getOrDefault(-1)
+    }
+
+    /** Create a group with a username and password (you become its host). */
+    suspend fun create(handleInput: String, password: String, displayName: String): Access {
+        val handle = Group.normalizeHandle(handleInput) ?: return Access.Error("Use 3–32 letters, digits, dots, dashes or underscores for the group username.")
+        if (password.length < 8) return Access.Error("Use a password of at least 8 characters.")
+        val (id, key, token) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Group.derive(handle, password) }
+        when (probe(id, token)) {
+            404 -> Unit
+            200 -> return Access.Error("A group called “$handle” already exists (and that's its password). Use Join instead.")
+            401 -> return Access.Error("The group username “$handle” is taken. Pick another.")
+            else -> return Access.Error("Couldn't reach the relay. Check your connection.")
+        }
+        val g = Group(id, key, displayName.trim().ifBlank { handle }, handle = handle, token = token)
+        save(_groups.value.filterNot { it.id == id } + g)
         connect(g)
-        put(g.id, "meta", JSONObject().put("name", g.name).put("host", myId))
-        return g
+        put(g.id, "meta", JSONObject().put("name", g.name).put("host", myId).put("handle", handle))
+        return Access.Ok(g)
+    }
+
+    /** Join a group with its username and password. */
+    suspend fun join(handleInput: String, password: String): Access {
+        val handle = Group.normalizeHandle(handleInput) ?: return Access.Error("That isn't a valid group username.")
+        val (id, key, token) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Group.derive(handle, password) }
+        _groups.value.firstOrNull { it.id == id }?.let { return Access.Ok(it) }
+        return when (probe(id, token)) {
+            200 -> { val g = Group(id, key, handle, handle = handle, token = token); save(_groups.value + g); connect(g); Access.Ok(g) }
+            401 -> Access.Error("Wrong password for “$handle”.")
+            404 -> Access.Error("There's no group called “$handle”.")
+            else -> Access.Error("Couldn't reach the relay. Check your connection.")
+        }
     }
 
     /** Join with an invite code; null if the code isn't valid. */
-    fun join(code: String): Group? {
+    fun joinWithCode(code: String): Group? {
         val (id, key) = Group.parseInvite(code) ?: return null
         _groups.value.firstOrNull { it.id == id }?.let { return it }
         val g = Group(id, key, "Group")
@@ -223,6 +279,8 @@ class Groups(private val platform: Platform) {
     private inner class Conn(val g: Group) {
         @Volatile private var ws: WebSocket? = null
         @Volatile private var closed = false
+        /** True once the auth frame has gone out; anything sent earlier waits in [pending]. */
+        @Volatile private var ready = false
         private var retry: Job? = null
         private var backoff = 2_000L
         private val items = mutableMapOf<String, JSONObject>()
@@ -233,7 +291,11 @@ class Groups(private val platform: Platform) {
             ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     backoff = 2_000L
-                    synchronized(pending) { while (pending.isNotEmpty()) webSocket.send(pending.removeFirst()) }
+                    synchronized(pending) {
+                        webSocket.send(JSONObject().put("op", "auth").put("token", g.token).toString())
+                        ready = true
+                        while (pending.isNotEmpty()) webSocket.send(pending.removeFirst())
+                    }
                     announce(g.id)
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
@@ -244,13 +306,16 @@ class Groups(private val platform: Platform) {
 
         fun send(obj: JSONObject) {
             val s = obj.toString()
-            val w = ws
-            if (w == null || !w.send(s)) synchronized(pending) { if (pending.size < 200) pending.addLast(s) }
+            synchronized(pending) {
+                val w = ws
+                if (!ready || w == null || !w.send(s)) { if (pending.size < 200) pending.addLast(s) }
+            }
         }
 
         fun close() { closed = true; retry?.cancel(); ws?.close(1000, null); ws = null }
 
         private fun lost() {
+            ready = false
             ws = null
             update { it.copy(connected = false) }
             if (closed) return
@@ -269,6 +334,7 @@ class Groups(private val platform: Platform) {
                     }
                     rebuild(connected = true)
                 }
+                "denied" -> { closed = true; update { it.copy(connected = false, error = "Wrong password: the group's password was changed or this device has an old one. Leave and join again.") } }
                 "put" -> { decrypt(g.id, m.optString("val"))?.let { synchronized(items) { items[m.getString("key")] = it } }; rebuild() }
                 "del" -> { synchronized(items) { items.remove(m.optString("key")) }; rebuild() }
                 "msg" -> decrypt(g.id, m.optString("val"))?.let { e ->
@@ -320,13 +386,19 @@ class Groups(private val platform: Platform) {
 
     private fun load(): List<Group> = runCatching {
         val a = JSONArray(file.readText())
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { Group(it.getString("id"), it.getString("key"), it.optString("name"), it.optBoolean("auto", true), it.optLong("joined")) } }
+        (0 until a.length()).map { i ->
+            a.getJSONObject(i).let {
+                val key = it.getString("key")
+                Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
+                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) })
+            }
+        }
     }.getOrDefault(emptyList())
 
     @Synchronized private fun save(list: List<Group>) {
         _groups.value = list
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token)) }
         runCatching { file.writeText(a.toString()) }
     }
 }

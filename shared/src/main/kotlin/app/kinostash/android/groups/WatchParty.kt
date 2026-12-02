@@ -34,7 +34,7 @@ data class Reaction(val emoji: String, val name: String, val at: Long)
 
 object WatchParties {
     /** Start a party in [groupId] for what's playing (you become the host). */
-    fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = false): PartyRef {
+    fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true): PartyRef {
         val g = Core.groups
         val id = java.util.UUID.randomUUID().toString().take(8)
         g.putParty(

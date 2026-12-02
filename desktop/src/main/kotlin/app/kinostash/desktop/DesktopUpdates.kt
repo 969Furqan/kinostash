@@ -96,16 +96,55 @@ class DesktopUpdates : AppUpdates {
         return out
     }
 
-    override suspend fun installPrepared(ready: UpdateState.ReadyToInstall) {
+    override suspend fun installPrepared(ready: UpdateState.ReadyToInstall) = install(ready, relaunch = true)
+
+    /**
+     * Windows: install silently (no wizard) and, if [relaunch], start the new version afterwards.
+     * The per-user installer needs no admin rights. Linux: hand the .deb to the software installer.
+     */
+    fun install(ready: UpdateState.ReadyToInstall, relaunch: Boolean) {
         _state.value = UpdateState.Installing(ready.release, ready.file)
         if (isWindows) {
-            // The installer replaces this app, so it has to close first.
-            ProcessBuilder("msiexec", "/i", ready.file.absolutePath).start()
+            val exe = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.endsWith(".exe", true) && !it.endsWith("java.exe", true) && !it.endsWith("javaw.exe", true) }
+            val log = File(ready.file.parentFile, "install.log")
+            val script = File(ready.file.parentFile, "install.cmd")
+            script.writeText(
+                listOfNotNull(
+                    "@echo off",
+                    "ping -n 3 127.0.0.1 >nul", // let this app finish closing first
+                    "msiexec /i \"${ready.file.absolutePath}\" /qn /norestart /l*v \"${log.absolutePath}\"",
+                    if (relaunch && exe != null) "start \"\" \"$exe\"" else null,
+                ).joinToString("\r\n"),
+            )
+            ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "cmd", "/c", script.absolutePath).start()
             exitProcess(0)
         } else {
             Core.platform.openUrl(ready.file.toURI().toString())
             Core.platform.toast("Opening the update in your software installer…", long = true)
         }
+    }
+
+    /** Download a new version in the background so it's ready to install. */
+    suspend fun prepare(rel: AppRelease): UpdateState.ReadyToInstall? = runCatching {
+        _state.value = UpdateState.Downloading(rel, 0f)
+        val file = withContext(Dispatchers.IO) { download(rel) }
+        UpdateState.ReadyToInstall(rel, file).also { _state.value = it }
+    }.onFailure { _state.value = UpdateState.Available(rel) }.getOrNull()
+
+    /** Automatic updates: check, download quietly, then install when you close Kinostash (or right away via the prompt). */
+    suspend fun autoUpdate() {
+        val st = Core.settings
+        if (!st.autoCheckUpdates) return
+        val rel = check(quiet = true) ?: return
+        if (st.autoDownloadUpdates || isWindows) prepare(rel)?.let {
+            Core.platform.toast("Kinostash ${rel.version} is ready. It installs when you close the app, or restart now from the update prompt.", long = true)
+        }
+    }
+
+    /** Called when the app closes: finish a ready update silently (Windows). */
+    fun installOnExit() {
+        val ready = state.value as? UpdateState.ReadyToInstall ?: return
+        if (isWindows) install(ready, relaunch = false)
     }
 
     override suspend fun reinstall(installing: UpdateState.Installing) = installPrepared(UpdateState.ReadyToInstall(installing.release, installing.file))

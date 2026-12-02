@@ -2,33 +2,60 @@
 // passes messages between connected members. Everything is end-to-end encrypted by the apps with
 // the group key (which never reaches the relay), so the relay only ever sees ciphertext.
 //
+// Access: the first frame must be {op:"auth", token}. The token is derived from the group's password
+// (separately from the encryption key, so the relay still can't read anything). The first token a
+// group ever sees claims it; after that only the same token gets in. Wrong tokens get {op:"denied"}.
+//
 // Protocol (JSON text frames):
-//   client -> relay  {op:"put", key, val} | {op:"del", key} | {op:"msg", val} | {op:"ping"}
-//   relay -> client  {op:"hello", t, items:{key:val}} on connect, then
+//   client -> relay  {op:"auth", token} first, then
+//                    {op:"put", key, val} | {op:"del", key} | {op:"msg", val} | {op:"ping"}
+//   relay -> client  {op:"hello", t, items:{key:val}} after auth, then
 //                    {op:"put", key, val, t} | {op:"del", key, t} | {op:"msg", val, t} | {op:"pong", t}
 // `t` is the relay's clock (ms), which apps use to agree on time during watch parties.
 
-export const LIMITS = { keys: 2000, keyLen: 120, val: 64 * 1024, msg: 16 * 1024, perSecond: 30 };
+export const LIMITS = { keys: 2000, keyLen: 120, val: 64 * 1024, msg: 16 * 1024, perSecond: 30, authFailsPerMinute: 10 };
 export const GROUP_ID = /^[A-Za-z0-9_-]{16,64}$/;
 const KEY = /^[A-Za-z0-9:_.-]{1,120}$/;
 
+export async function sha256(text) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
- * storage: { get(): Promise<Object>, put(key,val), del(key) } (all async)
+ * storage: { get(): Promise<Object>, put(key,val), del(key), getAuth(), setAuth(hash) } (all async)
  * peers:   () => iterable of sockets; send(socket, string)
+ * authed:  { has(socket), add(socket) } — which sockets passed auth
  */
 export class Room {
-  constructor(storage, peers, send) {
+  constructor(storage, peers, send, authed) {
     this.storage = storage; this.peers = peers; this.send = send;
+    this.authed = authed || new WeakSet();
     this.rate = new WeakMap();
+    this.fails = [];
   }
 
   async hello(socket) {
     this.send(socket, JSON.stringify({ op: "hello", t: Date.now(), items: await this.storage.get() }));
   }
 
+  /** True if [token] is this group's (claims the group when it has no password yet and [claim]). */
+  async checkToken(token, claim) {
+    if (typeof token !== "string" || token.length < 16 || token.length > 200) return false;
+    const now = Date.now();
+    this.fails = this.fails.filter((t) => now - t < 60_000);
+    if (this.fails.length >= LIMITS.authFailsPerMinute) return false;
+    const hash = await sha256(token);
+    const stored = await this.storage.getAuth();
+    if (!stored) { if (claim) { await this.storage.setAuth(hash); return true; } return false; }
+    if (stored === hash) return true;
+    this.fails.push(now);
+    return false;
+  }
+
   broadcast(obj, except) {
     const s = JSON.stringify(obj);
-    for (const p of this.peers()) if (p !== except) { try { this.send(p, s); } catch (_) {} }
+    for (const p of this.peers()) if (p !== except && this.authed.has(p)) { try { this.send(p, s); } catch (_) {} }
   }
 
   allow(socket) {
@@ -39,10 +66,23 @@ export class Room {
     return r.n <= LIMITS.perSecond;
   }
 
-  async onMessage(socket, text) {
+  /** Messages from one socket are handled strictly in order (auth must finish before the rest). */
+  onMessage(socket, text) {
+    this.queues = this.queues || new WeakMap();
+    const next = (this.queues.get(socket) || Promise.resolve()).then(() => this.handle(socket, text)).catch(() => {});
+    this.queues.set(socket, next);
+    return next;
+  }
+
+  async handle(socket, text) {
     if (typeof text !== "string" || text.length > LIMITS.val + 512) return;
     let m; try { m = JSON.parse(text); } catch (_) { return; }
     const t = Date.now();
+    if (!this.authed.has(socket)) {
+      if (m.op !== "auth") return;
+      if (await this.checkToken(m.token, true)) { this.authed.add(socket); return this.hello(socket); }
+      return this.send(socket, JSON.stringify({ op: "denied", t }));
+    }
     if (m.op === "ping") return this.send(socket, JSON.stringify({ op: "pong", t }));
     if (!this.allow(socket)) return;
     if (m.op === "msg") {

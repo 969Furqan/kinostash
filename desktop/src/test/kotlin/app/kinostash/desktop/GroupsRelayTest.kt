@@ -62,16 +62,22 @@ class GroupsRelayTest {
         a.start(); b.start()
 
         // Create and join with the invite code; both see the name, the host and each other.
-        val g = a.create("Movie night")
+        val g = (kotlinx.coroutines.runBlocking { a.create("movie-night", "correct horse battery", "Movie night") } as Groups.Access.Ok).group
         assertNull(Group.parseInvite("KS-garbage"))
-        val joined = b.join(g.inviteCode)!!
+        // Taken name / wrong password / unknown group are all refused.
+        assertTrue(kotlinx.coroutines.runBlocking { b.create("movie-night", "another password", "x") } is Groups.Access.Error)
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("movie-night", "wrong password!") } is Groups.Access.Error)
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("no-such-group", "whatever123") } is Groups.Access.Error)
+        val joined = (kotlinx.coroutines.runBlocking { b.join("Movie-Night", "correct horse battery") } as Groups.Access.Ok).group
         assertEquals(g.id, joined.id)
-        waitFor { b.live.value[g.id]?.name == "Movie night" && (a.live.value[g.id]?.members?.size ?: 0) == 2 }
+        runCatching { waitFor { b.live.value[g.id]?.name == "Movie night" && (a.live.value[g.id]?.members?.size ?: 0) == 2 } }
+            .onFailure { error("A=${a.live.value[g.id]} B=${b.live.value[g.id]}") }
         assertTrue(a.isHost(g.id)); assertTrue(!b.isHost(g.id))
         assertEquals(setOf("Alice", "Bob"), b.live.value[g.id]!!.members.map { it.name }.toSet())
 
         // The relay only ever stores ciphertext.
-        val stored = java.net.URL("http://127.0.0.1:$PORT/g/${g.id}").readText()
+        val stored = (java.net.URL("http://127.0.0.1:$PORT/g/${g.id}").openConnection() as java.net.HttpURLConnection)
+            .apply { setRequestProperty("Authorization", "Bearer ${g.token}") }.inputStream.bufferedReader().readText()
         assertTrue("names must not be readable on the relay", "Movie night" !in stored && "Alice" !in stored)
 
         // Host shares a download: members receive it.

@@ -41,7 +41,13 @@ fun main(args: Array<String>) {
     Core.groups.start()
     AutoClean.run()
     Core.appScope.launch { runCatching { Core.addons.ensureDefaults() } }
-    Core.appScope.launch { if (Core.settings.autoCheckUpdates) runCatching { Core.updates.check(quiet = true) } }
+    // Updates: checked at start and every 6 hours, downloaded quietly, installed silently on close.
+    Core.appScope.launch {
+        while (true) {
+            runCatching { (Core.updates as DesktopUpdates).autoUpdate() }
+            kotlinx.coroutines.delay(6 * 3600_000L)
+        }
+    }
     OfflineDownloads.kick() // continue unfinished downloads
     // "Open with Kinostash" / command line: play a local video file.
     args.firstOrNull()?.let { java.io.File(it) }?.takeIf { it.isFile }?.let { f ->
@@ -52,7 +58,11 @@ fun main(args: Array<String>) {
         val state = rememberWindowState(size = DpSize(1280.dp, 820.dp))
         val downloads by DesktopDownloader.summary.collectAsState()
         Window(
-            onCloseRequest = { DesktopPlayer.closeAll(); (Core.server as DesktopServer).stop(); exitApplication() },
+            onCloseRequest = {
+                DesktopPlayer.closeAll(); (Core.server as DesktopServer).stop()
+                (Core.updates as DesktopUpdates).installOnExit() // exits the process when it installs
+                exitApplication()
+            },
             state = state,
             title = listOfNotNull("Kinostash", downloads).joinToString(" — "),
             onKeyEvent = { e ->

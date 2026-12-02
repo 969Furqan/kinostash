@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- **Groups now have a username and password** instead of an invite key. Create a group with a unique username (e.g. `movie-night`) and a password; members join with both. The password also encrypts the group, and the relay now refuses anyone without it (no reading, writing or deleting), with limits on password guessing. Groups made with an old invite code keep working.
+- **Everyone in a watch party can play, pause and seek** by default. The host can still restrict control to themselves in the party panel.
+- **Desktop updates install silently**: new versions download in the background, install when you close Kinostash (no installer wizard), or right away from the update prompt, which reopens the app afterwards. (The update to this version still shows the wizard one last time.)
+- Older app versions can't connect to groups after this update: update every device.
+
 ## 0.11.3
 
 - Desktop: fixed a crash when joining a watch party.

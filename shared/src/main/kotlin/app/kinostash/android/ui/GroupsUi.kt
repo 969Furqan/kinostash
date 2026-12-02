@@ -75,6 +75,7 @@ import app.kinostash.android.groups.Group
 import app.kinostash.android.groups.PartySession
 import app.kinostash.android.groups.WatchParties
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Groups: the list, or one group's page. Used on Android (a tab) and desktop (a page). */
 @Composable
@@ -104,7 +105,7 @@ fun GroupsScreen(wide: Boolean = false) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { dialog = "create" }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Create a group", fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = { dialog = "join" }) { Text("Join with a code", color = Color.White) }
+            OutlinedButton(onClick = { dialog = "join" }) { Text("Join a group", color = Color.White) }
             TextButton(onClick = { dialog = "name" }) { Text("Your name: ${Core.groups.myName}", color = Muted) }
         }
         val live by Core.groups.live.collectAsState()
@@ -138,10 +139,11 @@ fun GroupsScreen(wide: Boolean = false) {
         }
     }
     when (dialog) {
-        "create" -> TextDialog("New group", "Group name", "", "Create") { v -> dialog = null; if (v != null) open = Core.groups.create(v).id }
-        "join" -> TextDialog("Join a group", "Invite code (KS-…)", "", "Join") { v ->
+        "create" -> CredentialsDialog(create = true, onCancel = { dialog = null }) { g -> dialog = null; open = g.id }
+        "join" -> CredentialsDialog(create = false, onCancel = { dialog = null }, onInviteCode = { dialog = "code" }) { g -> dialog = null; open = g.id }
+        "code" -> TextDialog("Join with an invite code", "Invite code (KS-…)", "", "Join") { v ->
             dialog = null
-            if (v != null) { val g = Core.groups.join(v); if (g == null) Core.platform.toast("That code isn't valid") else open = g.id }
+            if (v != null) { val g = Core.groups.joinWithCode(v); if (g == null) Core.platform.toast("That code isn't valid") else open = g.id }
         }
         "name" -> TextDialog("Your name", "Shown to your groups", Core.groups.myName, "Save") { v -> dialog = null; if (!v.isNullOrBlank()) Core.groups.myName = v }
         "relay" -> TextDialog("Relay address", "https://…", Core.settings.relayUrl, "Save") { v -> dialog = null; if (v != null) { Core.settings.relayUrl = v; Core.groups.start() } }
@@ -164,6 +166,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             if (host) TextButton(onClick = { rename = true }) { Text("Rename", color = Muted) }
             Text(if (l?.connected == true) "● connected" else "○ connecting…", color = if (l?.connected == true) Accent else Muted, fontSize = 12.sp)
         }
+        l?.error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
         l?.party?.let { p ->
             Card(colors = CardDefaults.cardColors(containerColor = AccentDim)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,7 +180,18 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 }
             }
         }
-        Section("Invite") {
+        if (g.handle != null) Section("Invite") {
+            Text("People join with the group username and its password (Groups → Join a group). Tell them the password privately.", color = Muted, fontSize = 12.sp)
+            Text("Group username: ${g.handle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
+            Row {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(g.handle)); Core.platform.toast("Group username copied") }) {
+                    Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Text("  Copy username", color = Accent)
+                }
+                TextButton(onClick = {
+                    Core.platform.shareText("Join my Kinostash group", "Join my Kinostash group: open Kinostash → Groups → Join a group.\nGroup username: ${g.handle}\n(I'll send you the password separately.)")
+                }) { Text("Share", color = Accent) }
+            }
+        } else Section("Invite") {
             Text("Anyone with this code can join and read the group. Share it privately.", color = Muted, fontSize = 12.sp)
             Text(g.inviteCode, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
             Row {
@@ -240,6 +254,54 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
         text = { Text("Downloads you already have stay on this device. You can rejoin with the invite code.") },
         confirmButton = { TextButton(onClick = { confirmLeave = false; Core.groups.leave(g.id); onBack() }) { Text("Leave") } },
         dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Cancel") } },
+    )
+}
+
+/** Create (username, display name, password ×2) or join (username, password) a group. */
+@Composable
+fun CredentialsDialog(create: Boolean, onCancel: () -> Unit, onInviteCode: (() -> Unit)? = null, onDone: (Group) -> Unit) {
+    var handle by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var pass2 by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pw = androidx.compose.ui.text.input.PasswordVisualTransformation()
+    val valid = handle.isNotBlank() && pass.isNotEmpty() && (!create || pass == pass2)
+    fun go() {
+        if (!valid || busy) return
+        busy = true; error = null
+        scope.launch {
+            val r = if (create) Core.groups.create(handle, pass, name) else Core.groups.join(handle, pass)
+            busy = false
+            when (r) {
+                is app.kinostash.android.groups.Groups.Access.Ok -> onDone(r.group)
+                is app.kinostash.android.groups.Groups.Access.Error -> error = r.message
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(if (create) "Create a group" else "Join a group") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(handle, { handle = it.lowercase().filter { c -> c.isLetterOrDigit() || c in "._-" }.take(32) }, label = { Text("Group username") },
+                    supportingText = { if (create) Text("Unique, like movie-night. Members join with this.") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (create) OutlinedTextField(name, { name = it.take(40) }, label = { Text("Display name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = pw, modifier = Modifier.fillMaxWidth(),
+                    supportingText = { if (create) Text("At least 8 characters. It also encrypts the group, so it can't be reset: keep it safe.") })
+                if (create) OutlinedTextField(pass2, { pass2 = it }, label = { Text("Repeat password") }, singleLine = true, visualTransformation = pw,
+                    isError = pass2.isNotEmpty() && pass2 != pass, modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter) { go(); true } else false
+                    })
+                if (busy) Text(if (create) "Creating…" else "Checking…", color = Accent, fontSize = 13.sp)
+                error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+                if (onInviteCode != null) TextButton(onClick = onInviteCode) { Text("Have an old invite code instead?", color = Muted, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = { TextButton(enabled = valid && !busy, onClick = { go() }) { Text(if (create) "Create" else "Join") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
     )
 }
 
