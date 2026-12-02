@@ -24,6 +24,8 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA","$env:ProgramFiles" -Recurse -Filter Kinostash.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw "Kinostash.exe not found after install" }
           "EXE=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
+          choco install ffmpeg -y --no-progress | Out-Null
+          $env:PATH += ";C:\ProgramData\chocolatey\bin"
           ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 120 -c:v libx264 -pix_fmt yuv420p -c:a aac "$env:RUNNER_TEMP\uitest.mkv"
       - name: Drive the player
         shell: pwsh
