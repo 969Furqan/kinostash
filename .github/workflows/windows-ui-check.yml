@@ -39,6 +39,12 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+            [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
+            [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+            // Client-area rectangle in screen coordinates (no borders / title bar).
+            public static RECT Client(IntPtr h) { RECT c; GetClientRect(h, out c); var p = new POINT(); ClientToScreen(h, ref p); var r = new RECT(); r.L = p.X; r.T = p.Y; r.R = p.X + c.R; r.B = p.Y + c.B; return r; }
             [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
             public delegate bool EnumProc(IntPtr h, IntPtr p);
@@ -66,30 +72,31 @@ jobs:
           "Screen: $($screen.Width)x$($screen.Height)" | Tee-Object shots\log.txt
           Start-Process $env:EXE -ArgumentList "`"$env:RUNNER_TEMP\uitest.mkv`""
           Start-Sleep 40
-          $main = [W]::Find("Kinostash"); [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
-          $r = New-Object W+RECT; [W]::GetWindowRect($main, [ref]$r) | Out-Null
-          [W]::SetCursorPos(($r.L + $r.R) / 2, ($r.T + $r.B) / 2); Start-Sleep 1
-          Shot "playing-in-window"
-          # Fullscreen button: the right-most icon in the player's top bar (top bar is ~56px under the title bar).
-          [W]::Click($r.R - 40, $r.T + 31 + 28); Start-Sleep 3
+          $main = [W]::Find("Kinostash")
+          [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; Start-Sleep 2
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+          $c = [W]::Client($main)
+          "Client: $($c.L),$($c.T) - $($c.R),$($c.B)" | Tee-Object -Append shots\log.txt
+          function Hover { [W]::SetCursorPos(($c.L + $c.R) / 2, ($c.T + $c.B) / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos(($c.L + $c.R) / 2 + 15, ($c.T + $c.B) / 2 + 10); Start-Sleep 1 }
+          Hover; Shot "playing-in-window"
+          # Fullscreen button: right-most icon of the player's top bar (8px padding + 48px button, centred 28px down).
+          [W]::Click($c.R - 32, $c.T + 28); Start-Sleep 3
           Shot "after-fullscreen-button"
-          # Leave via the button (now top-right of the screen).
-          [W]::SetCursorPos($screen.Width / 2, $screen.Height / 2); Start-Sleep 1
+          # Leave via the same button, now at the screen's top-right.
+          [W]::SetCursorPos($screen.Width / 2, $screen.Height / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos($screen.Width / 2 + 15, $screen.Height / 2); Start-Sleep 1
           [W]::Click($screen.Width - 32, 28); Start-Sleep 3
           Shot "after-exit-button"
           # F, Alt-Tab away and back, then Esc.
-          [W]::SetForegroundWindow([W]::Find("Kinostash")) | Out-Null; Start-Sleep 1
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
           Key "f"; Shot "after-F"
           Key "%{TAB}"; Shot "after-alt-tab-away"
           Key "%{TAB}"; Shot "after-alt-tab-back"
           Key "{ESC}"; Shot "after-esc"
-          # Mute (speaker icon, bottom-right of the player): playback must continue.
-          [W]::GetWindowRect([W]::Find("Kinostash"), [ref]$r) | Out-Null
-          [W]::SetCursorPos(($r.L + $r.R) / 2, ($r.T + $r.B) / 2); Start-Sleep 1
-          [W]::Click($r.R - 188, $r.B - 38); Start-Sleep 3
-          [W]::SetCursorPos(($r.L + $r.R) / 2, ($r.T + $r.B) / 2 + 20); Start-Sleep 1
-          Shot "after-mute"
-          Start-Sleep 4; Shot "mute-still-playing"
+          # Mute: speaker icon left of the volume slider (16px padding + 120px slider + 24px half button), 32px up.
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+          Hover; [W]::Click($c.R - 160, $c.B - 32); Start-Sleep 2
+          Hover; Shot "after-mute"
+          Start-Sleep 4; Hover; Shot "mute-still-playing"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
