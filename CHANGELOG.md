@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.3
+
+- "Download for a group" on every stream, not just the best one: the group icon next to each stream's download button (desktop and Android). With one hosted group it shares straight away; with several you pick the group.
+
 ## 0.13.2
 
 - Watch parties: opening a group while its party is running joins it straight away. New per-group switch "Join watch parties automatically": you join as soon as a party starts, or when you open Kinostash during one.

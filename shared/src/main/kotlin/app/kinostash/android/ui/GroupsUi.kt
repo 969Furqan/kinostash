@@ -448,3 +448,24 @@ private fun ChatBubble(name: String, text: String, mine: Boolean) {
         Text(text, color = Color.White, fontSize = 13.sp)
     }
 }
+
+/**
+ * A button that downloads [stream] for one of your groups (it downloads on every member's device).
+ * Shown only if you host a group; with several, you pick which one.
+ */
+@Composable
+fun ShareStreamButton(stream: app.kinostash.android.data.StreamItem, meta: app.kinostash.android.downloads.DownloadMeta, tint: Color = Accent) {
+    val live by Core.groups.live.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val l = live
+    val hosted = Core.groups.hostedGroups()
+    if (hosted.isEmpty()) return
+    var pick by remember { mutableStateOf(false) }
+    fun share(g: Group) {
+        Core.groups.shareDownload(g.id, stream, meta)
+        Core.platform.toast("Downloading for ${Core.groups.live.value[g.id]?.name ?: g.name}")
+    }
+    IconButton(onClick = { if (hosted.size == 1) share(hosted.single()) else pick = true }) {
+        Icon(Icons.Outlined.Groups, "Download for a group", tint = tint)
+    }
+    if (pick) PickGroupDialog("Download for which group?", onlyHosted = true) { g -> pick = false; if (g != null) share(g) }
+}

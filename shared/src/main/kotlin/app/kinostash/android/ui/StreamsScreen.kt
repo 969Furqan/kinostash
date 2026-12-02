@@ -144,6 +144,10 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
+                        ShareStreamButton(
+                            s,
+                            DownloadMeta(title, meta?.poster, type, metaId, videoId, meta?.name ?: title, video?.season, video?.episode, video?.title),
+                        )
                         FilledTonalIconButton(
                             enabled = !downloaded && !inQueue,
                             onClick = {

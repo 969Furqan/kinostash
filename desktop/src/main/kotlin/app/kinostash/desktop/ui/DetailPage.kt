@@ -479,6 +479,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                         Text(s.name.lines().firstOrNull().orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
+                    app.kinostash.android.ui.ShareStreamButton(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
                     IconButton(onClick = { download(s) }, enabled = !have) {
                         Icon(if (have) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", tint = if (have) Accent else Color.White)
                     }
