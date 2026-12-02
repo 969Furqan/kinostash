@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- Desktop: Discover's Movie / Series buttons work again (catalogs with the same name for movies and series, like Cinemeta's "Popular", were treated as one).
+
 ## 0.12.1
 
 - Desktop: the player now opens inside the Kinostash window (no separate window). Fullscreen makes the app fullscreen; Esc or ← returns to where you were.

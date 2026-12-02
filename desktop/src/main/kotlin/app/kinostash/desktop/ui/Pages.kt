@@ -94,13 +94,13 @@ fun DiscoverPage(nav: DesktopNav) {
     val preset = nav.current.id.takeIf { it.contains('|') }
     var type by remember { mutableStateOf(nav.current.type.ifBlank { types.firstOrNull() ?: "movie" }) }
     val ofType = all.filter { it.second.type == type }
-    var catalogKey by remember(type) { mutableStateOf(preset?.takeIf { p -> ofType.any { "${it.first.transportUrl}|${it.second.id}" == p } } ?: ofType.firstOrNull()?.let { "${it.first.transportUrl}|${it.second.id}" }) }
-    val selected = ofType.firstOrNull { "${it.first.transportUrl}|${it.second.id}" == catalogKey }
+    var catalogKey by remember(type) { mutableStateOf(preset?.takeIf { p -> ofType.any { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == p } } ?: ofType.firstOrNull()?.let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }) }
+    val selected = ofType.firstOrNull { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == catalogKey }
     var genre by remember(catalogKey) { mutableStateOf<String?>(null) }
     var items by remember(catalogKey, genre) { mutableStateOf<List<MetaPreview>>(emptyList()) }
     var loading by remember(catalogKey, genre) { mutableStateOf(false) }
     var end by remember(catalogKey, genre) { mutableStateOf(false) }
-    val grid = rememberLazyGridState()
+    val grid = androidx.compose.runtime.key(catalogKey, genre) { rememberLazyGridState() }
 
     suspend fun more() {
         val (a, c) = selected ?: return
@@ -122,7 +122,7 @@ fun DiscoverPage(nav: DesktopNav) {
             types.forEach { t -> Pill(t.replaceFirstChar { it.uppercase() }, t == type) { type = t } }
             Spacer(Modifier.width(12.dp))
             Dropdown(selected?.let { "${it.second.name} · ${it.first.name}" } ?: "Catalog", ofType.map { "${it.second.name} · ${it.first.name}" }) { i ->
-                catalogKey = ofType[i].let { "${it.first.transportUrl}|${it.second.id}" }
+                catalogKey = ofType[i].let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }
             }
             val genres = selected?.second?.genres.orEmpty()
             if (genres.isNotEmpty()) Dropdown(genre ?: "All genres", listOf("All genres") + genres) { i -> genre = if (i == 0) null else genres[i - 1] }

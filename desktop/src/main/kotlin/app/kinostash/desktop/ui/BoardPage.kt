@@ -112,7 +112,7 @@ private fun CatalogScrollRow(addon: Addon, catalog: CatalogDef, nav: DesktopNav)
     if (list != null && list.isEmpty()) return
     ScrollRow(
         "${catalog.name} · ${catalog.type.replaceFirstChar { it.uppercase() }}",
-        action = { TextButton(onClick = { nav.open(Page(Page.Kind.DISCOVER, type = catalog.type, id = addon.transportUrl + "|" + catalog.id)) }) { Text("See all", color = Accent) } },
+        action = { TextButton(onClick = { nav.open(Page(Page.Kind.DISCOVER, type = catalog.type, id = addon.transportUrl + "|" + catalog.type + "|" + catalog.id)) }) { Text("See all", color = Accent) } },
     ) {
         if (list == null) items(8) { Box(Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(10.dp)).background(Surface2)) }
         else items(list, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } }
