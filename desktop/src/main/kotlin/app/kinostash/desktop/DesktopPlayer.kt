@@ -444,7 +444,7 @@ class PlayerSession(initial: PlayRequest) {
     /** What the user wants: playing or paused (true while buffering too). */
     @Volatile var wantsPlay = true
         private set
-    fun togglePlay() { wantsPlay = !wantsPlay; mp?.controls()?.setPause(!wantsPlay) }
+    fun togglePlay() { wantsPlay = !wantsPlay; mp?.controls()?.setPause(!wantsPlay); KeepAwake.set(wantsPlay) }
 
     // --- Watch party -------------------------------------------------------------------------
 
@@ -454,8 +454,8 @@ class PlayerSession(initial: PlayRequest) {
         override fun positionMs() = mp?.status()?.time()?.coerceAtLeast(0) ?: 0
         override fun isPlaying() = wantsPlay
         override fun isBuffering() = isBuffering.value
-        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
-        override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true) }
+        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false); KeepAwake.set(true) }
+        override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true); KeepAwake.set(false) }
         override fun seekTo(ms: Long) = this@PlayerSession.seekTo(ms)
         override fun setRate(rate: Float) { mp?.controls()?.setRate(rate) }
     }
