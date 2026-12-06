@@ -59,7 +59,9 @@ object AppUpdater {
             j.optString("sha256").ifBlank { null }, j.optLong("size"), j.optString("pageUrl"))
     }.getOrNull()
 
-    private fun cachedFile(ctx: Context, rel: AppRelease) = File(File(ctx.cacheDir, "updates"), rel.apkName)
+    /** Not the cache folder: Android may empty that, and the update should stay until it's installed. */
+    private fun dir(ctx: Context) = File(ctx.noBackupFilesDir, "updates")
+    private fun cachedFile(ctx: Context, rel: AppRelease) = File(dir(ctx), rel.apkName)
 
     /** A verified download of [version] that is still on disk, if any. */
     private fun cachedReady(ctx: Context, version: String? = null): UpdateState.ReadyToInstall? {
@@ -70,14 +72,27 @@ object AppUpdater {
     }
 
     private fun restoreCached(ctx: Context) {
+        // Earlier versions kept the download in the cache folder: move it over.
+        val legacy = File(ctx.cacheDir, "updates")
+        if (legacy.isDirectory) {
+            dir(ctx).mkdirs()
+            legacy.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { f -> File(dir(ctx), f.name).let { if (!it.exists()) f.renameTo(it) } }
+            legacy.deleteRecursively()
+        }
         val rel = cachedRelease(ctx) ?: return
         if (!isNewer(rel.version, BuildConfig.VERSION_NAME)) {
             // Already installed (or older): clean up.
-            File(ctx.cacheDir, "updates").deleteRecursively()
+            dir(ctx).deleteRecursively()
             prefs(ctx).edit().remove("cached_release").apply()
             return
         }
         cachedReady(ctx)?.let { _state.value = it }
+    }
+
+    /** A copy of [rel] already downloaded and verified, so it isn't downloaded again. */
+    private fun reusable(ctx: Context, rel: AppRelease): UpdateState.ReadyToInstall? {
+        val ready = cachedReady(ctx, rel.version) ?: return null
+        return ready.copy(release = rel).takeIf { runCatching { verify(ctx, it.file, rel) }.isSuccess }
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("updater", Context.MODE_PRIVATE)
@@ -128,6 +143,7 @@ object AppUpdater {
 
     /** Download and verify without installing (background auto-download). */
     suspend fun prepare(ctx: Context, rel: AppRelease): Boolean = try {
+        withContext(Dispatchers.IO) { reusable(ctx, rel) }?.let { _state.value = it; return true }
         _state.value = UpdateState.Downloading(rel, 0f)
         val file = withContext(Dispatchers.IO) { download(ctx, rel) }
         withContext(Dispatchers.IO) { verify(ctx, file, rel) }
@@ -252,9 +268,10 @@ object AppUpdater {
     /** Download, verify and hand the update to the system installer. */
     suspend fun downloadAndInstall(ctx: Context, rel: AppRelease) {
         try {
-            _state.value = UpdateState.Downloading(rel, 0f)
-            val file = withContext(Dispatchers.IO) { download(ctx, rel) }
-            withContext(Dispatchers.IO) { verify(ctx, file, rel) }
+            val file = withContext(Dispatchers.IO) { reusable(ctx, rel)?.file } ?: run {
+                _state.value = UpdateState.Downloading(rel, 0f)
+                withContext(Dispatchers.IO) { download(ctx, rel) }.also { f -> withContext(Dispatchers.IO) { verify(ctx, f, rel) } }
+            }
             saveCached(ctx, rel)
             _state.value = UpdateState.Installing(rel, file)
             withContext(Dispatchers.IO) { install(ctx, file) }
@@ -263,30 +280,41 @@ object AppUpdater {
         }
     }
 
+    /** Downloads [rel]; a download cut short earlier (app closed, connection lost) continues where it stopped. */
     private fun download(ctx: Context, rel: AppRelease): File {
-        val dir = File(ctx.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+        val dir = dir(ctx).apply { mkdirs() }
         val out = File(dir, rel.apkName)
-        http.newCall(Request.Builder().url(rel.apkUrl).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Download failed (HTTP ${r.code})")
-            val body = r.body ?: throw IOException("Empty download")
-            val total = body.contentLength().takeIf { it > 0 } ?: rel.sizeBytes
-            var done = 0L
-            var lastUpdate = 0L
-            body.byteStream().use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(1 shl 16)
-                    while (true) {
-                        val n = input.read(buf); if (n < 0) break
-                        output.write(buf, 0, n); done += n
-                        val now = System.currentTimeMillis()
-                        if (total > 0 && now - lastUpdate > 200) {
-                            lastUpdate = now
-                            _state.value = UpdateState.Downloading(rel, (done.toFloat() / total).coerceIn(0f, 1f))
+        val part = File(dir, rel.apkName + ".part")
+        // Anything else here is an older update or a broken copy: it can go.
+        dir.listFiles()?.filter { it.name != part.name }?.forEach { it.deleteRecursively() }
+        val have = if (part.isFile) part.length() else 0L
+        val req = Request.Builder().url(rel.apkUrl).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+        http.newCall(req).execute().use { r ->
+            // 416: the partial file is already complete.
+            if (r.code != 416) {
+                if (!r.isSuccessful) throw IOException("Download failed (HTTP ${r.code})")
+                val resume = have > 0 && r.code == 206
+                val body = r.body ?: throw IOException("Empty download")
+                val total = (body.contentLength().takeIf { it > 0 }?.let { if (resume) it + have else it }) ?: rel.sizeBytes
+                var done = if (resume) have else 0L
+                var lastUpdate = 0L
+                body.byteStream().use { input ->
+                    java.io.FileOutputStream(part, resume).use { output ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            output.write(buf, 0, n); done += n
+                            val now = System.currentTimeMillis()
+                            if (total > 0 && now - lastUpdate > 200) {
+                                lastUpdate = now
+                                _state.value = UpdateState.Downloading(rel, (done.toFloat() / total).coerceIn(0f, 1f))
+                            }
                         }
                     }
                 }
             }
         }
+        if (!part.renameTo(out)) throw IOException("Couldn't save the update")
         return out
     }
 

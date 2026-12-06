@@ -254,7 +254,10 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
         if (row.browsable) TextButton(onClick = onSeeAll) { Text("See all", color = Accent) }
     }
     if (content == null) {
-        Box(Modifier.fillMaxWidth().height(200.dp)) { Loading() }
+        // Same height as the loaded row, so nothing below moves when it arrives.
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
+            items(6) { PosterPlaceholder() }
+        }
         return
     }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

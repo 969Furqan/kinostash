@@ -201,7 +201,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
             }) { Text("See all", color = Accent) }
         }),
     ) {
-        if (content == null) items(8) { Box(Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(10.dp)).background(Surface2)) }
+        if (content == null) items(8) { DesktopPosterPlaceholder() }
         else items(content.items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m.preview())) { nav.openTitle(m.type, m.id) } }
     }
 }

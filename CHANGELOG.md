@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.2
+
+- Home no longer jumps while you scroll, most noticeably on the Anime tab:
+  - A row that's still loading now takes exactly the space it will have once loaded, so nothing below it moves when it arrives. Poster titles always take two lines on the phone (one on desktop) and the date line is always there, so every row has the same height.
+  - "Up next" and "Because you watched …" no longer flash a loading block that then disappears when they have nothing for that tab (e.g. on Anime when you haven't watched anime yet). Their results are remembered, so scrolling back up doesn't load them again.
+  - The "Popular anime" rows load their pages all at once instead of one after another, so they fill in sooner.
+- Updates are downloaded once and kept until they're installed (or a newer version replaces them). Before, closing and reopening the app without installing downloaded the update again. A download that was cut short (app closed, connection lost) now continues where it stopped. On Android the update is no longer kept in the cache folder, which the system may empty.
+
 ## 0.16.1
 
 - Fixed a crash in Discover (desktop) and the full catalog grid (phone) on anime catalogs such as Kitsu Most Popular → Comedy. Kitsu lists each season separately (My Hero Academia 1, 2, 3, …), and those seasons share one IMDb id, so the same title came up more than once. Each title now shows once.

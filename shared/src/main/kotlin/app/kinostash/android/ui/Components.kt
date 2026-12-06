@@ -70,9 +70,27 @@ fun Poster(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        subtitle?.let { Text(it, fontSize = 11.sp, color = Muted, maxLines = 1) }
+        PosterText(title, subtitle)
+    }
+}
+
+/**
+ * Title and subtitle under a poster, always the same height (two title lines, one subtitle line) so
+ * rows don't change height when they load and the list doesn't jump while scrolling.
+ */
+@Composable
+private fun PosterText(title: String, subtitle: String?) {
+    Spacer(Modifier.height(6.dp))
+    Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(subtitle.orEmpty(), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** A poster-sized blank while a row loads: exactly as tall as a loaded [Poster]. */
+@Composable
+fun PosterPlaceholder(width: Dp = 112.dp) {
+    Column(Modifier.width(width)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Surface2))
+        PosterText("", null)
     }
 }
 

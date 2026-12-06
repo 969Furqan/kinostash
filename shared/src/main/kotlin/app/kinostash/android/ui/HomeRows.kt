@@ -236,12 +236,31 @@ object HomeRows {
 
     fun cached(key: String): Loaded? = cache[key]?.second
 
-    private suspend fun cachedLoad(key: String, maxAge: Long = FRESH_MS, block: suspend () -> Loaded?): Loaded {
+    /** [keepEmpty]: an empty result is a real answer (e.g. nothing up next), not a failed request. */
+    private suspend fun cachedLoad(key: String, maxAge: Long = FRESH_MS, keepEmpty: Boolean = false, block: suspend () -> Loaded?): Loaded {
         val now = System.currentTimeMillis()
         cache[key]?.let { (at, v) -> if (now - at < maxAge) return v }
         val v = runCatching { block() }.getOrNull() ?: return cache[key]?.second ?: Loaded(emptyList())
-        if (v.items.isNotEmpty()) cache[key] = now to v
+        if (keepEmpty || v.items.isNotEmpty()) cache[key] = now to v
         return v
+    }
+
+    /**
+     * What a row shows the moment it appears, without waiting: the last result, or nothing when it's
+     * certain to be empty. Null means "still loading". Rows scroll in and out of the list all the
+     * time; showing a loading block that then turns into nothing made the list jump.
+     */
+    fun initial(row: Row): Loaded? = when (row.kind) {
+        Kind.CATALOG -> HomeTabs.cachedRow(row.addon!!, row.catalog!!)?.let { l -> Loaded(l.map { it.item() }) }
+        Kind.GENRE, Kind.LATEST -> cached("${rowKey(row.addon!!, row.catalog!!)}|${row.genre}")
+        Kind.ANIME -> cached("anime:${rowKey(row.addon!!, row.catalog!!)}")
+        Kind.BECAUSE -> {
+            val seed = becauseSeed(row.type)
+            if (seed == null || HomeTabs.genreCatalog(Core.addons.addons.value, row.type) == null) Loaded(emptyList())
+            else cached("because:${row.type}:${seed.metaId}")
+        }
+        Kind.UP_NEXT -> if (upNextShows().isEmpty()) Loaded(emptyList()) else cached(upNextKey())
+        else -> null
     }
 
     private fun MetaPreview.item() = Item(type, id, name, poster, releaseInfo, imdbRating)
@@ -261,19 +280,19 @@ object HomeRows {
         else -> Loaded(emptyList())
     }
 
-    /** The anime in a general catalog's Animation genre: a few pages, as most of it isn't anime. */
-    private suspend fun animeFrom(a: Addon, c: CatalogDef): Loaded {
-        AnimeIds.ensure()
-        val found = mutableListOf<MetaPreview>()
-        var skip = 0
-        for (i in 0 until 6) {
-            val page = AddonClient.catalog(a, c, genre = "Animation", skip = skip)
-            if (page.isEmpty()) break
-            skip += page.size
-            found += page.filter { AnimeIds.isAnime(it) }
-            if (found.size >= 30) break
-        }
-        return Loaded(found.distinctBy { it.id }.map { it.item() })
+    /**
+     * The anime in a general catalog's Animation genre. Most of it isn't anime, so this reads six
+     * pages, all at once after the first (which tells the page size).
+     */
+    private suspend fun animeFrom(a: Addon, c: CatalogDef): Loaded = coroutineScope {
+        val list = async { AnimeIds.ensure() }
+        val first = AddonClient.catalog(a, c, genre = "Animation")
+        val size = first.size
+        val rest = if (size == 0) emptyList() else (1 until 6).map { i ->
+            async { runCatching { AddonClient.catalog(a, c, genre = "Animation", skip = i * size) }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
+        list.await()
+        Loaded((first + rest).filter { AnimeIds.isAnime(it) }.distinctBy { it.id }.take(40).map { it.item() })
     }
 
     /**
@@ -290,7 +309,7 @@ object HomeRows {
      */
     private suspend fun because(type: String): Loaded? {
         val seed = becauseSeed(type) ?: return null
-        return cachedLoad("because:$type:${seed.metaId}") {
+        return cachedLoad("because:$type:${seed.metaId}", keepEmpty = true) {
             val m = meta(seed.type, seed.metaId) ?: return@cachedLoad null
             // Anime recommendations come from an anime catalog (Kitsu); "Animation" says nothing there.
             val (a, c) = HomeTabs.genreCatalog(Core.addons.addons.value, type) ?: return@cachedLoad null
@@ -315,13 +334,21 @@ object HomeRows {
         return alias[g.lowercase()]?.takeIf { it in options }
     }
 
-    /** The next unwatched, already released episode of each series you've finished an episode of lately. */
-    private suspend fun upNext(): Loaded {
-        val history = Core.history.entries.value
+    /** Series you've finished an episode of lately (and aren't in the middle of an episode of). */
+    private fun upNextShows(): List<String> {
         val inProgress = Core.history.continueWatching().map { it.metaId }.toSet()
-        val shows = history.filter { it.type == "series" && it.finished }
+        return Core.history.entries.value.filter { it.type == "series" && it.finished }
             .sortedByDescending { it.updatedAt }.map { it.metaId }.distinct()
             .filter { it !in inProgress }.take(12)
+    }
+
+    /** Changes whenever an episode is marked watched, so up next is worked out again. */
+    private fun upNextKey() = "up_next:" + Core.history.entries.value.count { it.type == "series" && it.finished } + ":" + upNextShows().hashCode()
+
+    /** The next unwatched, already released episode of each series you've finished an episode of lately. */
+    private suspend fun upNext(): Loaded = cachedLoad(upNextKey(), keepEmpty = true) { upNextNow(upNextShows()) }
+
+    private suspend fun upNextNow(shows: List<String>): Loaded {
         val now = System.currentTimeMillis()
         val gate = Semaphore(4)
         val items = coroutineScope {
@@ -399,16 +426,7 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
                 HomeRows.Kind.UP_NEXT -> history.filter { it.type == "series" && it.finished }.size
                 else -> Unit
             }
-            var loaded by remember(row.key) {
-                mutableStateOf(
-                    when (row.kind) {
-                        HomeRows.Kind.CATALOG -> HomeTabs.cachedRow(row.addon!!, row.catalog!!)?.let { l -> HomeRows.Loaded(l.map { HomeRows.Item(it.type, it.id, it.name, it.poster, it.releaseInfo, it.imdbRating) }) }
-                        HomeRows.Kind.GENRE, HomeRows.Kind.LATEST -> HomeRows.cached("${HomeTabs.rowKey(row.addon!!, row.catalog!!)}|${row.genre}")
-                        HomeRows.Kind.ANIME -> HomeRows.cached("anime:${HomeTabs.rowKey(row.addon!!, row.catalog!!)}")
-                        else -> null
-                    },
-                )
-            }
+            var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
             LaunchedEffect(row.key, dep) { loaded = HomeRows.load(row) }
             return loaded
         }

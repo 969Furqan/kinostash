@@ -136,10 +136,25 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, onOpen: () -> Unit) {
                     LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter), color = Accent)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(p.name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            p.subtitle?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            PosterText(p.name, p.subtitle, hovered)
         }
+    }
+}
+
+/** Always one title line and one subtitle line, so every row has the same height (no jumps while loading). */
+@Composable
+private fun PosterText(name: String, subtitle: String?, hovered: Boolean) {
+    Spacer(Modifier.height(8.dp))
+    Text(name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+    Text(subtitle.orEmpty(), fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** A blank poster while a row loads: exactly as tall as a loaded [DesktopPoster]. */
+@Composable
+fun DesktopPosterPlaceholder(width: Dp = 150.dp) {
+    Column(Modifier.width(width)) {
+        Box(Modifier.fillMaxWidth().height(width * 1.5f).clip(RoundedCornerShape(10.dp)).background(Surface2))
+        PosterText("", null, false)
     }
 }
 
