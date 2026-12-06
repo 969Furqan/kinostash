@@ -133,7 +133,7 @@ fun DesktopRoot() {
                         Page.Kind.ADDONS -> AddonsPage()
                         Page.Kind.SETTINGS -> SettingsPage()
                         Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id)
-                        Page.Kind.SEARCH -> SearchPage(nav, p.query)
+                        Page.Kind.SEARCH -> SearchPage(nav, p.query, p.type)
                     }
                 }
             }
@@ -192,6 +192,14 @@ private fun TopBar(nav: DesktopNav) {
             IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back (Esc)", tint = Color.White) }
             Spacer(Modifier.width(8.dp))
         }
+        val onHome = nav.stack.size == 1 && nav.section == Page.Kind.HOME
+        if (onHome) HomeTabBar()
+        // Search scope: the Home tab while on Home, the same type when searching again from results.
+        val searchType = when (nav.current.kind) {
+            Page.Kind.HOME -> app.kinostash.android.ui.HomeTabs.current
+            Page.Kind.SEARCH -> nav.current.type
+            else -> ""
+        }
         Spacer(Modifier.weight(1f))
         // Search
         Row(
@@ -201,11 +209,11 @@ private fun TopBar(nav: DesktopNav) {
             Icon(Icons.Outlined.Search, null, tint = Muted)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Search movies and series", color = Muted, fontSize = 15.sp)
+                if (query.isEmpty()) Text(app.kinostash.android.ui.HomeTabs.searchHint(searchType), color = Muted, fontSize = 15.sp)
                 BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth().onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, query = query.trim())) } },
+                    modifier = Modifier.fillMaxWidth().onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })

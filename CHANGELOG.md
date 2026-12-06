@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+- Home has All / Movies / Series tabs (phone: under the search bar, pinned while you scroll; desktop: in the top bar). Movies and Series show only that type's catalogs and "Continue watching", and the app remembers the tab you picked.
+- Genre chips on the Movies and Series tabs. On the phone they open a genre grid (switch genres at the top); on desktop they open Discover with that genre picked.
+- Series tab: a "New episodes" row with the latest unwatched episode of shows in your library that aired in the last two weeks.
+- Search follows the tab: on Movies it searches movies, on Series it searches series. Desktop search results have All / Movies / Series filters.
+- Catalog rows no longer reload when you switch tabs or come back from a title.
+
 ## 0.13.5
 
 - Desktop player: keyboard shortcuts always reach the player. Pressing Space after clicking a player button (e.g. Mute) now pauses instead of pressing that button again.

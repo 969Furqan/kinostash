@@ -44,7 +44,7 @@ data class Screen(val kind: String, val type: String = "", val id: String = "", 
     fun encode() = listOf(kind, type, id, videoId).joinToString("\u0001")
     companion object {
         const val HOME = "home"; const val LIBRARY = "library"; const val DOWNLOADS = "downloads"; const val SETTINGS = "settings"; const val GROUPS = "groups"
-        const val DETAIL = "detail"; const val STREAMS = "streams"
+        const val DETAIL = "detail"; const val STREAMS = "streams"; const val GENRE = "genre"
         fun decode(s: String) = s.split("\u0001").let { Screen(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }, it.getOrElse(3) { "" }) }
     }
 }
@@ -98,7 +98,11 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
             androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
                 PartyInvites(Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp).zIndexTop())
                 when (current.kind) {
-                    Screen.HOME -> HomeScreen(onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
+                    Screen.HOME -> HomeScreen(
+                        onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
+                        onGenre = { t, g -> push(Screen(Screen.GENRE, t, g)) },
+                    )
+                    Screen.GENRE -> GenreScreen(current.type, current.id, onBack = { pop() }, onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
                     Screen.LIBRARY -> LibraryScreen(
                         onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
                         onSearch = { q -> PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME },

@@ -80,8 +80,9 @@ class AddonRepository(platform: Platform) {
     /** One result section per searchable catalog. */
     data class SearchSection(val key: String, val title: String, val items: List<MetaPreview>)
 
-    suspend fun search(query: String): List<SearchSection> = coroutineScope {
-        _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch }.map { a to it } }
+    /** Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given. */
+    suspend fun search(query: String, type: String? = null): List<SearchSection> = coroutineScope {
+        _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type) }.map { a to it } }
             .map { (a, c) ->
                 async {
                     runCatching {

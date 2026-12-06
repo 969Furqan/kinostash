@@ -96,7 +96,8 @@ fun DiscoverPage(nav: DesktopNav) {
     val ofType = all.filter { it.second.type == type }
     var catalogKey by remember(type) { mutableStateOf(preset?.takeIf { p -> ofType.any { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == p } } ?: ofType.firstOrNull()?.let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }) }
     val selected = ofType.firstOrNull { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == catalogKey }
-    var genre by remember(catalogKey) { mutableStateOf<String?>(null) }
+    // A genre chip on Home opens this with its genre already picked.
+    var genre by remember(catalogKey) { mutableStateOf(nav.current.query.takeIf { g -> g.isNotBlank() && catalogKey == preset && selected?.second?.genres?.contains(g) == true }) }
     var items by remember(catalogKey, genre) { mutableStateOf<List<MetaPreview>>(emptyList()) }
     var loading by remember(catalogKey, genre) { mutableStateOf(false) }
     var end by remember(catalogKey, genre) { mutableStateOf(false) }

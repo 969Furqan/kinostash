@@ -65,6 +65,8 @@ class AppSettings(platform: Platform) {
     var swipeSeek: Boolean get() = bool("swipe_seek", true); set(v) = setBool("swipe_seek", v)
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
     var episodeFilter: String get() = prefs.getString("ep_filter", "ALL") ?: "ALL"; set(v) = prefs.edit().putString("ep_filter", v).apply()
+    /** Home tab last picked: "" (all), "movie" or "series". */
+    var homeTab: String get() = prefs.getString("home_tab", "") ?: ""; set(v) = prefs.edit().putString("home_tab", v).apply()
     var episodeSort: String get() = prefs.getString("ep_sort", "NUMBER_ASC") ?: "NUMBER_ASC"; set(v) = prefs.edit().putString("ep_sort", v).apply()
     /** Resume where you left off without asking. */
     var autoResume: Boolean get() = bool("auto_resume", true); set(v) = setBool("auto_resume", v)
