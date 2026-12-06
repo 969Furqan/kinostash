@@ -47,6 +47,7 @@ object Core {
     fun init(platform: Platform) {
         this.platform = platform
         addons = AddonRepository(platform)
+        app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)
         history = WatchHistory(platform)
         library = Library(platform)

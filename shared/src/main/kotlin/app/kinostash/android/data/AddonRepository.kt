@@ -80,9 +80,14 @@ class AddonRepository(platform: Platform) {
     /** One result section per searchable catalog. */
     data class SearchSection(val key: String, val title: String, val items: List<MetaPreview>)
 
-    /** Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given. */
+    /**
+     * Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given.
+     * "anime" searches anime catalogs plus the anime among movie and series results.
+     */
     suspend fun search(query: String, type: String? = null): List<SearchSection> = coroutineScope {
-        _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type) }.map { a to it } }
+        val anime = type == "anime"
+        if (anime) runCatching { AnimeIds.ensure() }
+        _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (anime && it.type in listOf("movie", "series"))) }.map { a to it } }
             .map { (a, c) ->
                 async {
                     runCatching {
@@ -92,7 +97,8 @@ class AddonRepository(platform: Platform) {
                         SearchSection(
                             key = "${a.transportUrl}|${c.type}|${c.id}",
                             title = "${c.name} · $type · ${a.name}",
-                            items = AddonClient.catalog(a, c, search = query).distinctBy { it.type + it.id },
+                            items = AddonClient.catalog(a, c, search = query).distinctBy { it.type + it.id }
+                                .filter { !anime || AnimeIds.isAnime(it) },
                         )
                     }.getOrNull()
                 }

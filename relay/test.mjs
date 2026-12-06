@@ -52,3 +52,34 @@ try {
   assert.equal(a.ws.readyState, WebSocket.OPEN, "others stay connected after an oversized message");
   [a, b, c].forEach((x) => x.ws.close());
 } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+
+// Upcoming movies: TMDB discover + IMDb ids, unreleased only, sorted by date, without titles lacking an IMDb id.
+{
+  const { upcomingMovies } = await import("./src/upcoming.js");
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  const calls = [];
+  const fake = async (url, opts) => {
+    calls.push({ url, opts });
+    const u = new URL(url);
+    if (u.pathname.endsWith("/discover/movie")) {
+      assert.equal(u.searchParams.get("primary_release_date.gte"), "2026-12-07");
+      const page = u.searchParams.get("page");
+      const results = page === "1"
+        ? [{ id: 1, title: "Later", release_date: "2027-03-01", poster_path: "/a.jpg" }, { id: 2, title: "Sooner", release_date: "2026-12-18", poster_path: "/b.jpg", backdrop_path: "/bb.jpg" }]
+        : [{ id: 3, title: "No IMDb yet", release_date: "2027-01-01", poster_path: "/c.jpg" }, { id: 4, title: "No poster", release_date: "2027-01-02" }];
+      return { ok: true, json: async () => ({ results }) };
+    }
+    const id = u.pathname.match(/movie\/(\d+)\/external_ids/)[1];
+    return { ok: true, json: async () => ({ imdb_id: { 1: "tt0000001", 2: "tt0000002", 3: null }[id] }) };
+  };
+  const { metas } = await upcomingMovies("0123456789abcdef0123456789abcdef", fake, now);
+  assert.deepEqual(metas.map((m) => m.name), ["Sooner", "Later"]);
+  assert.equal(metas[0].id, "tt0000002");
+  assert.equal(metas[0].released, "2026-12-18T00:00:00.000Z");
+  assert.equal(metas[0].background, "https://image.tmdb.org/t/p/w1280/bb.jpg");
+  assert.ok(calls.every((c) => new URL(c.url).searchParams.get("api_key")), "v3 keys go in the query");
+  calls.length = 0;
+  await upcomingMovies("x".repeat(200), fake, now);
+  assert.ok(calls.every((c) => c.opts.headers.Authorization === "Bearer " + "x".repeat(200)), "v4 tokens go in the header");
+  console.log("upcoming: ok");
+}

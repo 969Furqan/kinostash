@@ -196,7 +196,7 @@ private fun TopBar(nav: DesktopNav) {
         if (onHome) HomeTabBar()
         // Search scope: the Home tab while on Home, the same type when searching again from results.
         val searchType = when (nav.current.kind) {
-            Page.Kind.HOME -> app.kinostash.android.ui.HomeTabs.current
+            Page.Kind.HOME -> app.kinostash.android.ui.HomeTabs.searchType(app.kinostash.android.ui.HomeTabs.current).orEmpty()
             Page.Kind.SEARCH -> nav.current.type
             else -> ""
         }

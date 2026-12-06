@@ -6,17 +6,20 @@ import androidx.compose.runtime.setValue
 import app.kinostash.android.Core
 import app.kinostash.android.data.Addon
 import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.AnimeIds
 import app.kinostash.android.data.MetaPreview
 import app.kinostash.android.data.CatalogDef
 import app.kinostash.android.data.EpisodeRelease
 import app.kinostash.android.data.WatchEntry
 
 /**
- * Home's All / Movies / Series tabs, shared by Android and desktop. The tab is a type filter:
- * "" shows everything, "movie" or "series" only catalogs, continue-watching and search of that type.
+ * Home's tabs, shared by Android and desktop. "" shows everything; "movie" and "series" only that
+ * type, without anime; "anime" only anime (both types); "upcoming" movies that aren't out yet.
  */
 object HomeTabs {
-    val TABS = listOf("" to "All", "movie" to "Movies", "series" to "Series")
+    val TABS = listOf("" to "All", "movie" to "Movies", "series" to "Series", "anime" to "Anime", "upcoming" to "Upcoming")
+    const val ANIME = "anime"
+    const val UPCOMING = "upcoming"
 
     private var _current by mutableStateOf(Core.settings.homeTab.takeIf { t -> TABS.any { it.first == t } } ?: "")
     /** The selected tab ("" = all). Remembered across restarts. */
@@ -27,21 +30,43 @@ object HomeTabs {
     fun searchHint(type: String) = when (type) {
         "movie" -> "Search movies"
         "series" -> "Search series"
+        ANIME -> "Search anime"
         else -> "Search movies and series"
+    }
+
+    /** The type search uses on a tab (null = everything). */
+    fun searchType(tab: String) = tab.takeIf { it.isNotEmpty() && it != UPCOMING }
+
+    /** Whether a title belongs on [tab]: Movies and Series leave anime to the Anime tab. */
+    fun accepts(tab: String, type: String, id: String): Boolean = when (tab) {
+        "" -> true
+        ANIME -> AnimeIds.isAnime(id)
+        else -> type == tab && !AnimeIds.isAnime(id)
     }
 
     fun catalogs(all: List<Pair<Addon, CatalogDef>>, type: String) =
         if (type.isEmpty()) all else all.filter { HomeRows.effectiveType(it.second) == type }
 
     fun continueWatching(entries: List<WatchEntry>, type: String) =
-        if (type.isEmpty()) entries else entries.filter { it.type == type }
+        if (type.isEmpty()) entries else entries.filter { accepts(type, it.type, it.metaId) }
 
-    /** The catalog whose genre filter the genre chips use: the first catalog of [type] that has one. */
+    /** A catalog's genres minus adult ones (Kitsu lists them), for chips and settings. */
+    fun visibleGenres(c: CatalogDef) = c.genres.filter { it !in HIDDEN_GENRES }
+    private val HIDDEN_GENRES = setOf("Hentai")
+
+    /** Whether any installed addon has anime catalogs (Kitsu etc.). */
+    fun hasAnimeCatalogs(addons: List<Addon>) = addons.any { a -> a.catalogs.any { it.type == ANIME && !it.requiresExtra } }
+
+    /**
+     * The catalog whose genre filter the genre chips use: a catalog of [type] that has one, preferably
+     * a "popular" one that also works without a genre.
+     */
     fun genreCatalog(addons: List<Addon>, type: String): Pair<Addon, CatalogDef>? {
-        if (type.isEmpty()) return null
+        if (type.isEmpty() || type == UPCOMING) return null
         val withGenres = addons.flatMap { a -> a.catalogs.filter { it.type == type && it.genres.isNotEmpty() }.map { a to it } }
-        // Prefer a catalog that works without a genre too (e.g. "Popular"), over one that requires it.
-        return withGenres.firstOrNull { !it.second.requiresExtra } ?: withGenres.firstOrNull()
+        val optional = withGenres.filter { !it.second.requiresExtra }
+        return optional.firstOrNull { (_, c) -> Regex("popular", RegexOption.IGNORE_CASE).containsMatchIn(c.id + " " + c.name) }
+            ?: optional.firstOrNull() ?: withGenres.firstOrNull()
     }
 
     /** Latest unwatched episode per show in your library that aired in the last two weeks. */

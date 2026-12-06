@@ -1,16 +1,40 @@
 // Cloudflare Worker + Durable Object (one object per group). Free tier is plenty for a few groups.
 import { Room, GROUP_ID } from "./room.js";
+import { upcomingMovies, UPCOMING_TTL_S } from "./upcoming.js";
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const m = url.pathname.match(/^\/g\/([^/]+)$/);
     if (url.pathname === "/" ) return new Response("Kinostash relay\n");
+    if (url.pathname === "/upcoming/movie.json") return upcoming(req, env);
     if (!m || !GROUP_ID.test(m[1])) return new Response("not found", { status: 404 });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(m[1]));
     return stub.fetch(req);
   },
 };
+
+// Unreleased movies for the app's Upcoming tab. Kept in the isolate's memory and the edge cache
+// (the edge cache does nothing on workers.dev) so TMDB is asked at most every few hours per isolate.
+let upcomingMem = null; // { at, body }
+async function upcoming(req, env) {
+  if (!env.TMDB_API_KEY) return Response.json({ error: "The relay has no TMDB_API_KEY" }, { status: 503 });
+  const headers = { "content-type": "application/json", "Cache-Control": `public, max-age=${UPCOMING_TTL_S}` };
+  if (upcomingMem && Date.now() - upcomingMem.at < UPCOMING_TTL_S * 1000) return new Response(upcomingMem.body, { headers });
+  const cache = caches.default;
+  const key = new Request(new URL("/upcoming/movie.json", req.url).toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  try {
+    upcomingMem = { at: Date.now(), body: JSON.stringify(await upcomingMovies(env.TMDB_API_KEY)) };
+    const res = new Response(upcomingMem.body, { headers });
+    await cache.put(key, res.clone());
+    return res;
+  } catch (e) {
+    if (upcomingMem) return new Response(upcomingMem.body, { headers });
+    return Response.json({ error: String(e.message || e) }, { status: 502 });
+  }
+}
 
 const EXPIRE_MS = 120 * 24 * 3600 * 1000; // groups nobody touches for 120 days are deleted
 

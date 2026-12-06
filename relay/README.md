@@ -14,11 +14,15 @@ repository secrets:
 
 The workflow log prints the relay's address (`https://kinostash-relay.<you>.workers.dev`).
 
+Optional: a `TMDB_API_KEY` secret fills the app's Upcoming tab with unreleased movies
+(`/upcoming/movie.json`). Get a free key at themoviedb.org → Settings → API (either the "API Key"
+or the "API Read Access Token" works). The key stays on the relay; the app never sees it.
+
 ## Self-host
 
 ```
 npm install
-PORT=8787 DATA_DIR=./data node server.mjs
+PORT=8787 DATA_DIR=./data TMDB_API_KEY=... node server.mjs
 ```
 
 Put it behind HTTPS and enter its address in Kinostash → Groups → "Set relay address".

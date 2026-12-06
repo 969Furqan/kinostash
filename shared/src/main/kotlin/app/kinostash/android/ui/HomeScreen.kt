@@ -3,6 +3,10 @@ package app.kinostash.android.ui
 import app.kinostash.android.Core
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -90,11 +94,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
         delay(450) // debounce typing
         results = null
-        results = Core.addons.search(query.trim(), type = tab.ifEmpty { null })
+        results = Core.addons.search(query.trim(), type = HomeTabs.searchType(tab))
         delay(2_500) // remember searches people actually looked at
         Core.searches.add(query)
     }
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
+    LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
+    val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
+    val releases by Core.upcoming.releases.collectAsState()
+    val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
@@ -118,8 +126,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             )
         }
         stickyHeader(key = "tabs") {
+            // Narrow phones can't fit every tab: the row scrolls, towards whichever end the selected tab is at.
+            val tabScroll = rememberScrollState()
+            LaunchedEffect(tab) {
+                val max = snapshotFlow { tabScroll.maxValue }.first { it != Int.MAX_VALUE } // measured
+                val i = HomeTabs.TABS.indexOfFirst { it.first == tab }
+                tabScroll.animateScrollTo(if (i >= HomeTabs.TABS.size / 2) max else 0)
+            }
             Row(
-                Modifier.fillMaxWidth().background(Bg).padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().background(Bg).horizontalScroll(tabScroll).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 HomeTabs.TABS.forEach { (t, label) ->
@@ -148,10 +163,10 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             genreSource?.let { (ga, c) ->
                 item(key = "genres-$tab") {
                     LazyRow(Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(c.genres, key = { it }) { g ->
+                        items(HomeTabs.visibleGenres(c), key = { it }) { g ->
                             // Filled and borderless, so they don't read as more tabs.
                             SuggestionChip(
-                                onClick = { onCatalog(HomeTabs.rowKey(ga, c), g) }, label = { Text(g) }, border = null,
+                                onClick = { onCatalog(catalogLink(HomeTabs.rowKey(ga, c), tab.takeIf { it != HomeTabs.ANIME }.orEmpty()), g) }, label = { Text(g) }, border = null,
                                 colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Surface2),
                             )
                         }
@@ -168,13 +183,17 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                     }
                 }
             }
+            if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
+                AnimeCatalogPrompt(Modifier.padding(16.dp, 8.dp))
+            }
             when {
                 addons.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+                tab == HomeTabs.UPCOMING -> upcomingItems(upcoming, upcomingEpisodes, poster) { onOpen(it.type, it.id) }
                 rows.isEmpty() -> item {
                     Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
                 }
                 else -> items(rows, key = { it.key }) { row ->
-                    HomeRowView(row, tab, poster, onSeeAll = { onCatalog(HomeTabs.rowKey(row.addon!!, row.catalog!!), row.genre) })
+                    HomeRowView(row, tab, poster, onSeeAll = { onCatalog(catalogLink(HomeTabs.rowKey(row.addon!!, row.catalog!!), row.seeAllFilter(tab)), row.genre) })
                 }
             }
         } else {
@@ -192,6 +211,38 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
+}
+
+/** A catalog to open full screen, with what to filter it by ("anime", or a tab that leaves anime out). */
+fun catalogLink(rowKey: String, filter: String) = if (filter.isEmpty()) rowKey else "$rowKey#$filter"
+
+/** The Upcoming tab: your series' next episodes, then unreleased movies month by month. */
+private fun androidx.compose.foundation.lazy.LazyListScope.upcomingItems(
+    result: UpcomingMovies.Result?, episodes: List<HomeRows.Item>, poster: @Composable (MetaPreview) -> Unit, onOpen: (HomeRows.Item) -> Unit,
+) {
+    if (episodes.isNotEmpty()) {
+        item(key = "up-lib-title") { SectionTitle("Coming up in your library") }
+        item(key = "up-lib") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(episodes, key = { it.id }) { e -> Poster(e.poster, e.name, e.subtitle) { onOpen(e) } }
+            }
+        }
+    }
+    when {
+        result == null -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+        result.movies.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No upcoming movies found.") } }
+        else -> {
+            UpcomingMovies.byMonth(result.movies).forEach { (month, list) ->
+                item(key = "up-$month-title") { SectionTitle(month) }
+                item(key = "up-$month") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(list, key = { it.id }) { m -> poster(m) }
+                    }
+                }
+            }
+            if (result.fromTmdb) item(key = "tmdb") { Text(TMDB_NOTICE, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(16.dp, 16.dp)) }
+        }
+    }
 }
 
 @Composable
@@ -215,11 +266,14 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
 
 /** A catalog as an endless grid, optionally filtered to a genre ("See all" and genre chips on Home). */
 @Composable
-fun CatalogScreen(catalogKey: String, genre: String?, onBack: () -> Unit, onOpen: (type: String, id: String) -> Unit) {
+fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpen: (type: String, id: String) -> Unit) {
     val addons by Core.addons.addons.collectAsState()
+    val catalogKey = catalogLink.substringBefore('#')
+    val filter = catalogLink.substringAfter('#', "") // "anime", or "movie"/"series" without anime
     val source = remember(addons, catalogKey) { addons.flatMap { a -> a.catalogs.map { a to it } }.firstOrNull { (a, c) -> HomeTabs.rowKey(a, c) == catalogKey } }
     var current by rememberSaveable { mutableStateOf(genre) }
     var items by remember(current) { mutableStateOf<List<MetaPreview>>(emptyList()) }
+    var fetched by remember(current) { mutableStateOf(0) }
     var loading by remember(current) { mutableStateOf(false) }
     var end by remember(current) { mutableStateOf(false) }
     val grid = androidx.compose.runtime.key(current) { rememberLazyGridState() }
@@ -230,10 +284,17 @@ fun CatalogScreen(catalogKey: String, genre: String?, onBack: () -> Unit, onOpen
         val (a, c) = source ?: return
         if (loading || end) return
         loading = true
-        val page = runCatching { AddonClient.catalog(a, c, skip = items.size, genre = current) }.getOrDefault(emptyList())
-        val fresh = page.filter { p -> items.none { it.id == p.id } }
-        if (fresh.isEmpty()) end = true
-        items = items + fresh
+        if (filter == HomeTabs.ANIME) runCatching { app.kinostash.android.data.AnimeIds.ensure() }
+        // A filtered page can come back empty while later pages still have matches: try a few.
+        for (attempt in 0 until 4) {
+            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }.getOrDefault(emptyList())
+            val fresh = page.filter { p -> items.none { it.id == p.id } }
+            if (fresh.isEmpty()) { end = true; break }
+            fetched += page.size
+            val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
+            items = items + kept
+            if (kept.isNotEmpty()) break
+        }
         loading = false
     }
     LaunchedEffect(source, current) { more() }
@@ -244,7 +305,7 @@ fun CatalogScreen(catalogKey: String, genre: String?, onBack: () -> Unit, onOpen
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             val c = source?.second
-            val type = c?.let { HomeRows.typeLabel(HomeRows.effectiveType(it)) }.orEmpty()
+            val type = if (filter == HomeTabs.ANIME) "Anime" else c?.let { HomeRows.typeLabel(HomeRows.effectiveType(it)) }.orEmpty()
             Column(Modifier.weight(1f)) {
                 Text(
                     current?.let { "$it · $type" } ?: c?.name.orEmpty(),
@@ -256,7 +317,7 @@ fun CatalogScreen(catalogKey: String, genre: String?, onBack: () -> Unit, onOpen
         source?.let { (_, c) ->
             if (c.genres.isNotEmpty()) {
                 // "All" only when the catalog works without a genre.
-                val options: List<String?> = (if (c.requiresExtra) emptyList<String?>() else listOf(null)) + c.genres
+                val options: List<String?> = (if (c.requiresExtra) emptyList<String?>() else listOf(null)) + HomeTabs.visibleGenres(c)
                 val chips = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOf(current).coerceAtLeast(0))
                 LazyRow(state = chips, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(options, key = { it ?: "" }) { g ->

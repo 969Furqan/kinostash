@@ -1,6 +1,11 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -46,13 +51,13 @@ fun HomeRowsSettings() {
     val rows = remember(addons, version) { HomeRows.all(addons) }
 
     Section("Genre rows") {
-        Text("Genres that get their own row on Home (and on the Movies or Series tab).", color = Muted, fontSize = 13.sp)
-        listOf("movie" to "Movies", "series" to "Series").forEach { (type, label) ->
+        Text("Genres that get their own row on Home (and on the Movies, Series or Anime tab).", color = Muted, fontSize = 13.sp)
+        listOf("movie" to "Movies", "series" to "Series", HomeTabs.ANIME to "Anime").forEach { (type, label) ->
             val src = remember(addons, type) { HomeTabs.genreCatalog(addons, type) } ?: return@forEach
             val on = remember(version, type) { HomeRows.genres(type) }
             Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                src.second.genres.forEach { g ->
+                HomeTabs.visibleGenres(src.second).forEach { g ->
                     FilterChip(
                         selected = g in on, onClick = { HomeRows.setGenre(type, g, g !in on) }, label = { Text(g) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
@@ -88,6 +93,37 @@ fun HomeRowsSettings() {
     }
 }
 
+const val KITSU_URL = "https://anime-kitsu.strem.fun/manifest.json"
+
+/** On the Anime tab while no anime catalog is installed: one tap adds Kitsu's. */
+@Composable
+fun AnimeCatalogPrompt(modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface2).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("More anime", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("Install Anime Kitsu for trending, airing and top-rated anime, and anime genres.", color = Muted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Button(
+            enabled = !busy,
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+            onClick = {
+                busy = true
+                scope.launch {
+                    val res = runCatching { Core.addons.install(KITSU_URL) }
+                    Core.platform.toast(res.fold({ "Installed ${it.name}" }, { "Couldn't install Anime Kitsu: ${it.message}" }))
+                    busy = false
+                }
+            },
+        ) { Text(if (busy) "Installing…" else "Install") }
+    }
+}
+
 private data class Recommended(val id: String, val name: String, val about: String, val url: String)
 
 /** Catalog addons worth having for Home: one tap installs them. */
@@ -100,7 +136,7 @@ private val RECOMMENDED = listOf(
         "pw.ers.netflix-catalog", "Streaming Catalogs", "What's on Netflix, Disney+, Prime Video, HBO Max and Apple TV+.",
         "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json",
     ),
-    Recommended("community.anime.kitsu", "Anime Kitsu", "Trending, airing and top-rated anime.", "https://anime-kitsu.strem.fun/manifest.json"),
+    Recommended("community.anime.kitsu", "Anime Kitsu", "Trending, airing and top-rated anime.", KITSU_URL),
     Recommended(
         "community.trakt-tv", "Trakt", "Trending and popular movies and series on Trakt.",
         "https://2ecbbd610840-trakt.baby-beamup.club/manifest.json",

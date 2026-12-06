@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+- Home has two new tabs: **Anime** and **Upcoming** (phone: the tab row scrolls; desktop: in the top bar).
+- **Anime** gathers all anime in one place, and the Movies and Series tabs no longer show it (Spirited Away, Attack on Titan, One Piece and the like move to Anime). Titles are recognised by their Kitsu/MAL/AniList ids, or by IMDb id through the community anime-lists project (about 6,000 anime, refreshed weekly). The tab has:
+  - Up next, new episodes, "Because you watched …" (with Anime Kitsu installed), and unwatched anime in your library.
+  - Popular anime series and movies (picked out of Cinemeta, so it works without extra addons).
+  - With Anime Kitsu: trending, top airing, most popular and highest rated anime, anime genre chips and genre rows (Settings → Home rows → Anime). Without it, the tab offers a one-tap install.
+  - Search on the Anime tab searches anime only.
+- **Upcoming** shows movies that aren't out yet, month by month, with each release date on the poster (desktop: "Out Tue, Dec 15, 2026" in the banner). Your library series' next episodes come first.
+- The relay serves the upcoming movie list from TMDB (needs a free TMDB key on the relay, see relay/README.md). Without one, Upcoming shows the unreleased titles found in your installed catalogs.
+- "See all" and genre chips on Movies and Series also leave anime out; on Anime they show only anime.
+
 ## 0.15.0
 
 - Many more rows on Home (All, Movies and Series tabs):

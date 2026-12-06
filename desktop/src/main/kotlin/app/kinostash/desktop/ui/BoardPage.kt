@@ -61,6 +61,11 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.HomeTabs
+import app.kinostash.android.ui.AnimeCatalogPrompt
+import app.kinostash.android.ui.TMDB_NOTICE
+import app.kinostash.android.ui.UpcomingMovies
+import app.kinostash.android.ui.catalogLink
+import app.kinostash.android.ui.rememberUpcoming
 import app.kinostash.android.ui.HomeRows
 import app.kinostash.android.ui.rememberRowContent
 import app.kinostash.android.ui.MetaCache
@@ -92,12 +97,25 @@ fun BoardPage(nav: DesktopNav) {
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
-    var featured by remember(tab) { mutableStateOf(catalogs.firstOrNull()?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.take(8) }.orEmpty()) }
-    LaunchedEffect(catalogs) {
-        val (a, c) = catalogs.firstOrNull() ?: return@LaunchedEffect
-        featured = HomeTabs.loadRow(a, c).take(8)
+    val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
+    val releases by Core.upcoming.releases.collectAsState()
+    val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
+    var featured by remember(tab) {
+        mutableStateOf(
+            if (tab == HomeTabs.UPCOMING) UpcomingMovies.cached()?.movies?.take(8).orEmpty()
+            else catalogs.firstOrNull()?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.let { featuredOf(it, tab, anime = c.type == HomeTabs.ANIME) } }.orEmpty(),
+        )
+    }
+    LaunchedEffect(tab, catalogs, rows) {
+        featured = when {
+            tab == HomeTabs.UPCOMING -> UpcomingMovies.load().movies.take(8)
+            catalogs.isNotEmpty() -> catalogs.first().let { (a, c) -> featuredOf(HomeTabs.loadRow(a, c), tab, anime = c.type == HomeTabs.ANIME) }
+            // Anime tab without an anime catalog: the anime picked out of Cinemeta.
+            else -> rows.firstOrNull { it.kind == HomeRows.Kind.ANIME }?.let { r -> HomeRows.load(r).items.map { it.preview() } }.orEmpty().take(8)
+        }
     }
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
+    LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
 
     LazyColumn(Modifier.fillMaxSize(), state = listStates.getValue(tab), contentPadding = PaddingValues(bottom = 32.dp)) {
         // Always present (a placeholder until it loads) so the list doesn't start scrolled past it.
@@ -107,8 +125,8 @@ fun BoardPage(nav: DesktopNav) {
         genreSource?.let { (a, c) ->
             item(key = "genres-$tab") {
                 LazyRow(Modifier.padding(top = 6.dp, bottom = 4.dp), contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(c.genres, key = { it }) { g ->
-                        Pill(g, false) { nav.open(Page(Page.Kind.DISCOVER, type = tab, id = HomeTabs.rowKey(a, c), query = g)) }
+                    items(HomeTabs.visibleGenres(c), key = { it }) { g ->
+                        Pill(g, false) { nav.open(Page(Page.Kind.DISCOVER, type = c.type, id = catalogLink(HomeTabs.rowKey(a, c), tab.takeIf { it != HomeTabs.ANIME }.orEmpty()), query = g)) }
                     }
                 }
             }
@@ -120,15 +138,40 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
         }
+        if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
+            AnimeCatalogPrompt(Modifier.padding(32.dp, 8.dp).widthIn(max = 760.dp))
+        }
         when {
             allCatalogs.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
+            tab == HomeTabs.UPCOMING -> {
+                if (upcomingEpisodes.isNotEmpty()) item(key = "up-lib") {
+                    ScrollRow("Coming up in your library") {
+                        items(upcomingEpisodes, key = { it.id }) { e -> DesktopPoster(PosterData(e.type, e.id, e.name, e.poster, e.subtitle)) { nav.openTitle(e.type, e.id) } }
+                    }
+                }
+                val r = upcoming
+                when {
+                    r == null -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
+                    r.movies.isEmpty() -> item { Text("No upcoming movies found.", color = Muted, modifier = Modifier.padding(32.dp)) }
+                    else -> {
+                        items(UpcomingMovies.byMonth(r.movies), key = { "up-" + it.first }) { (month, list) ->
+                            ScrollRow(month) { items(list, key = { it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } } }
+                        }
+                        if (r.fromTmdb) item(key = "tmdb") { Text(TMDB_NOTICE, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(32.dp, 16.dp)) }
+                    }
+                }
+            }
             rows.isEmpty() -> item { Text("No rows here. Switch some on in Settings → Home rows.", color = Muted, modifier = Modifier.padding(32.dp)) }
             else -> items(rows, key = { it.key }) { row -> HomeRowView(row, tab, nav) }
         }
     }
 }
 
-/** All / Movies / Series, shown in the top bar while Home is open. */
+/** The hero's titles from a catalog: on Movies and Series without anime. */
+private fun featuredOf(list: List<MetaPreview>, tab: String, anime: Boolean) =
+    (if (anime) list else list.filter { HomeTabs.accepts(tab, it.type, it.id) }).take(8)
+
+/** All / Movies / Series / Anime / Upcoming, shown in the top bar while Home is open. */
 @Composable
 fun HomeTabBar() {
     Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +197,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
         content?.title ?: row.title(tab),
         action = if (!row.browsable) null else ({
             TextButton(onClick = {
-                nav.open(Page(Page.Kind.DISCOVER, type = row.catalog!!.type, id = HomeTabs.rowKey(row.addon!!, row.catalog), query = row.genre.orEmpty()))
+                nav.open(Page(Page.Kind.DISCOVER, type = row.catalog!!.type, id = catalogLink(HomeTabs.rowKey(row.addon!!, row.catalog), row.seeAllFilter(tab)), query = row.genre.orEmpty()))
             }) { Text("See all", color = Accent) }
         }),
     ) {
@@ -185,8 +228,10 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
             if (d?.logo != null) AsyncImage(d.logo, d.name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(110.dp).widthIn(max = 420.dp))
             else Text(preview.name, fontSize = 42.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.height(12.dp))
+            // Not out yet: say when it is.
+            val out = preview.releasedAt?.takeIf { it > System.currentTimeMillis() }?.let { "Out " + UpcomingMovies.longDate(it) }
             Text(
-                listOfNotNull(d?.releaseInfo ?: preview.releaseInfo, d?.runtime, preview.imdbRating?.let { "★ $it IMDb" }, d?.genres?.take(3)?.joinToString(", ")).joinToString("  ·  "),
+                listOfNotNull(out ?: d?.releaseInfo ?: preview.releaseInfo, d?.runtime, preview.imdbRating?.let { "★ $it IMDb" }, d?.genres?.take(3)?.joinToString(", ")).joinToString("  ·  "),
                 color = Color(0xFFDDE0E6), fontSize = 14.sp,
             )
             Spacer(Modifier.height(10.dp))
@@ -223,7 +268,7 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
         item { PageTitle("Results for “$query”") }
         item {
             Row(Modifier.padding(start = 32.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeTabs.TABS.forEach { (t, label) -> Pill(label, t == type) { type = t } }
+                HomeTabs.TABS.filter { it.first != HomeTabs.UPCOMING }.forEach { (t, label) -> Pill(label, t == type) { type = t } }
             }
         }
         when {

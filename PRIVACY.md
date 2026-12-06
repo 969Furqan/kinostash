@@ -11,6 +11,8 @@ feature or set it up.
 | Streaming server | Downloads Stremio's streaming server from `dl.strem.io` and, on desktop, the Node.js runtime from `nodejs.org` | On first start and when they have updates |
 | Stremio account (optional) | `api.strem.io`, to sign in and sync your library and watched episodes ([Stremio's privacy policy](https://www.stremio.com/privacy)) | Only if you sign in |
 | App updates | GitHub (`api.github.com`, `github.com`), to check this repository's releases and download new versions | Periodically, and when you press Check for updates |
+| Anime tab | GitHub (`raw.githubusercontent.com`), to download the public anime id list from the [anime-lists](https://github.com/Fribb/anime-lists) project | About once a week |
+| Upcoming tab | The relay (see below), which asks TMDB for unreleased movies and caches the answer. Nothing about you is sent along | When you open the Upcoming tab |
 | Groups and watch parties (optional) | The group relay (by default `kinostash-relay.969-furqan.workers.dev`, which you can change in Settings) | Only if you create or join a group |
 
 Group data (members, shared downloads, watch-party state and chat) is encrypted on your device with

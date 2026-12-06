@@ -2,7 +2,8 @@ name: Relay
 
 # Deploys relay/ (groups & watch parties) to Cloudflare Workers when it changes.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers")
-# and CLOUDFLARE_ACCOUNT_ID. Without them this workflow does nothing.
+# and CLOUDFLARE_ACCOUNT_ID. Without them this workflow does nothing. An optional TMDB_API_KEY
+# secret (free from themoviedb.org) is handed to the Worker for the app's Upcoming tab.
 on:
   push:
     branches: [main]
@@ -19,7 +20,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TMDB: ${{ secrets.TMDB_API_KEY }}
         run: |
+          if [ -n "$TMDB" ]; then echo "secrets=TMDB_API_KEY" >> "$GITHUB_OUTPUT"; else echo "::notice::Add a TMDB_API_KEY secret to fill the app's Upcoming tab."; fi
           if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
             echo "::notice::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to deploy the relay."
             echo "ok=false" >> "$GITHUB_OUTPUT"
@@ -43,6 +46,9 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: relay
           command: deploy
+          secrets: ${{ steps.s.outputs.secrets }}
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       - name: Relay address
         if: steps.s.outputs.ok == 'true'
         run: echo "::notice::Relay deployed at ${{ steps.deploy.outputs.deployment-url }}"

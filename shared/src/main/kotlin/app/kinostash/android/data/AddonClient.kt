@@ -102,7 +102,13 @@ object AddonClient {
             if (raw.endsWith(":no-content")) return@mapNotNull null // TMDB addon's "nothing here" placeholder
             // Prefer the IMDb id when an addon (e.g. TMDB) gives one: streams, watched marks and Stremio sync all use it.
             val id = m.optStr("imdb_id")?.takeIf { !raw.startsWith("tt") && it.startsWith("tt") } ?: raw
-            MetaPreview(id, m.optString("type", c.type), m.optString("name"), m.optStr("poster"), m.optStr("releaseInfo"), m.optStr("imdbRating")?.takeIf { (it.toDoubleOrNull() ?: 1.0) > 0.0 }) // "0.0" = not rated yet
+            val anime = c.type == "anime" || AnimeIds.isAnime(raw)
+            if (anime && id.startsWith("tt")) AnimeIds.add(id)
+            MetaPreview(
+                id, m.optString("type", c.type).let { if (it == "anime") "series" else it }, m.optString("name"), m.optStr("poster"), m.optStr("releaseInfo"),
+                m.optStr("imdbRating")?.takeIf { (it.toDoubleOrNull() ?: 1.0) > 0.0 }, // "0.0" = not rated yet
+                released = m.optStr("released"), anime = anime,
+            )
         }
     }
 

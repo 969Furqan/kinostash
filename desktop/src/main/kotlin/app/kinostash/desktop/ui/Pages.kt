@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
+import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.MetaPreview
 import app.kinostash.android.downloads.DownloadItem
@@ -91,14 +92,18 @@ fun DiscoverPage(nav: DesktopNav) {
     val all = remember(addons) { Core.addons.homeCatalogs() + addons.flatMap { a -> a.catalogs.filter { it.requiresExtra && it.genres.isNotEmpty() }.map { a to it } } }
         .let { l -> l.distinctBy { (a, c) -> "${a.transportUrl}|${c.type}|${c.id}" } }
     val types = all.map { it.second.type }.distinct()
-    val preset = nav.current.id.takeIf { it.contains('|') }
+    val preset = nav.current.id.substringBefore('#').takeIf { it.contains('|') }
+    // "anime", or "movie"/"series" without anime: applies to the catalog Home opened this with.
+    val presetFilter = nav.current.id.substringAfter('#', "")
     var type by remember { mutableStateOf(nav.current.type.ifBlank { types.firstOrNull() ?: "movie" }) }
     val ofType = all.filter { it.second.type == type }
     var catalogKey by remember(type) { mutableStateOf(preset?.takeIf { p -> ofType.any { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == p } } ?: ofType.firstOrNull()?.let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }) }
     val selected = ofType.firstOrNull { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == catalogKey }
     // A genre chip on Home opens this with its genre already picked.
     var genre by remember(catalogKey) { mutableStateOf(nav.current.query.takeIf { g -> g.isNotBlank() && catalogKey == preset && selected?.second?.genres?.contains(g) == true }) }
+    val filter = if (catalogKey == preset) presetFilter else ""
     var items by remember(catalogKey, genre) { mutableStateOf<List<MetaPreview>>(emptyList()) }
+    var fetched by remember(catalogKey, genre) { mutableStateOf(0) }
     var loading by remember(catalogKey, genre) { mutableStateOf(false) }
     var end by remember(catalogKey, genre) { mutableStateOf(false) }
     val grid = androidx.compose.runtime.key(catalogKey, genre) { rememberLazyGridState() }
@@ -107,10 +112,17 @@ fun DiscoverPage(nav: DesktopNav) {
         val (a, c) = selected ?: return
         if (loading || end) return
         loading = true
-        val page = runCatching { AddonClient.catalog(a, c, skip = items.size, genre = genre) }.getOrDefault(emptyList())
-        val fresh = page.filter { p -> items.none { it.id == p.id } }
-        if (fresh.isEmpty()) end = true
-        items = items + fresh
+        if (filter == HomeTabs.ANIME) runCatching { app.kinostash.android.data.AnimeIds.ensure() }
+        // A filtered page can come back empty while later pages still have matches: try a few.
+        for (attempt in 0 until 4) {
+            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = genre) }.getOrDefault(emptyList())
+            val fresh = page.filter { p -> items.none { it.id == p.id } }
+            if (fresh.isEmpty()) { end = true; break }
+            fetched += page.size
+            val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
+            items = items + kept
+            if (kept.isNotEmpty()) break
+        }
         loading = false
     }
     LaunchedEffect(catalogKey, genre) { more() }
@@ -118,14 +130,14 @@ fun DiscoverPage(nav: DesktopNav) {
     LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
 
     Column(Modifier.fillMaxSize()) {
-        PageTitle("Discover")
+        PageTitle(if (filter == HomeTabs.ANIME) "Discover anime" else "Discover")
         Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             types.forEach { t -> Pill(t.replaceFirstChar { it.uppercase() }, t == type) { type = t } }
             Spacer(Modifier.width(12.dp))
             Dropdown(selected?.let { "${it.second.name} · ${it.first.name}" } ?: "Catalog", ofType.map { "${it.second.name} · ${it.first.name}" }) { i ->
                 catalogKey = ofType[i].let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }
             }
-            val genres = selected?.second?.genres.orEmpty()
+            val genres = selected?.second?.let { HomeTabs.visibleGenres(it) }.orEmpty()
             if (genres.isNotEmpty()) Dropdown(genre ?: "All genres", listOf("All genres") + genres) { i -> genre = if (i == 0) null else genres[i - 1] }
         }
         Spacer(Modifier.height(12.dp))

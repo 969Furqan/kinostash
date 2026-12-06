@@ -41,7 +41,13 @@ data class MetaPreview(
     val poster: String?,
     val releaseInfo: String?,
     val imdbRating: String? = null,
-)
+    /** Release time as ISO-8601, if the catalog gave one. */
+    val released: String? = null,
+    /** From an anime catalog (Kitsu etc.). */
+    val anime: Boolean = false,
+) {
+    val releasedAt: Long? get() = released?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+}
 
 data class Video(
     val id: String,
