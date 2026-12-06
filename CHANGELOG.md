@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Fixed a crash in Discover (desktop) and the full catalog grid (phone) on anime catalogs such as Kitsu Most Popular → Comedy. Kitsu lists each season separately (My Hero Academia 1, 2, 3, …), and those seasons share one IMDb id, so the same title came up more than once. Each title now shows once.
+- Whether a title counts as anime no longer changes during a session: the anime list decides. Before, a western show that Kitsu happens to list (e.g. Avatar: The Last Airbender) could vanish from the Series tab once a Kitsu page containing it had loaded.
+
 ## 0.16.0
 
 - Home has two new tabs: **Anime** and **Upcoming** (phone: the tab row scrolls; desktop: in the top bar).

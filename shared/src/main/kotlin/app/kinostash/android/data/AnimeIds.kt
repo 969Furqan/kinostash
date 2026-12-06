@@ -9,7 +9,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Tells anime from other titles, for Home's Anime tab. Kitsu, MAL, AniList and AniDB ids are anime;
@@ -23,8 +22,6 @@ object AnimeIds {
 
     private var file: File? = null
     @Volatile private var ids: Set<String> = emptySet()
-    /** IMDb ids an anime addon (e.g. Kitsu) gave for its titles. */
-    private val seen = ConcurrentHashMap.newKeySet<String>()
     private val lock = Mutex()
 
     private val _version = MutableStateFlow(0)
@@ -36,11 +33,14 @@ object AnimeIds {
         ids = runCatching { f.readLines().filter { it.startsWith("tt") }.toHashSet() }.getOrDefault(emptySet())
     }
 
-    fun isAnime(id: String): Boolean = PREFIXES.any { id.startsWith(it) } || id in ids || id in seen
+    /**
+     * Only the list decides for IMDb ids, not what anime addons report: Kitsu also lists some western
+     * cartoons (e.g. Avatar: The Last Airbender), which would then hop between tabs depending on
+     * which Kitsu pages happened to load.
+     */
+    fun isAnime(id: String): Boolean = PREFIXES.any { id.startsWith(it) } || id in ids
+    /** Also true for anything an anime catalog listed (on the Anime tab's own rows). */
     fun isAnime(m: MetaPreview): Boolean = m.anime || isAnime(m.id)
-
-    /** Remember an IMDb id that an anime addon reported. */
-    fun add(id: String) { if (seen.add(id)) _version.value++ }
 
     /** Make sure the list is there and not too old (downloads it if needed). Safe to call often. */
     suspend fun ensure() {

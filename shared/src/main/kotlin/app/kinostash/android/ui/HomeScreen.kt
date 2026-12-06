@@ -288,7 +288,8 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         // A filtered page can come back empty while later pages still have matches: try a few.
         for (attempt in 0 until 4) {
             val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }.getOrDefault(emptyList())
-            val fresh = page.filter { p -> items.none { it.id == p.id } }
+            // Anime addons list each season separately; with IMDb ids several seasons become one title.
+            val fresh = page.distinctBy { it.id }.filter { p -> items.none { it.id == p.id } }
             if (fresh.isEmpty()) { end = true; break }
             fetched += page.size
             val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
