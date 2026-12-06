@@ -37,3 +37,4 @@ jobs:
         with:
           name: kinostash-apks
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 7 # CI builds; releases keep their files on the Releases page

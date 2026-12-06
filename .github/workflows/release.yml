@@ -78,6 +78,7 @@ jobs:
         with:
           name: android
           path: dist/*
+          retention-days: 1 # only hands files to the next job of this run
 
   windows:
     needs: check
@@ -138,6 +139,7 @@ jobs:
         with:
           name: windows-unsigned
           path: dist/*.msi
+          retention-days: 1
       - name: Sign the installer (approve the request on signpath.io)
         if: env.SIGN == 'true'
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
@@ -166,6 +168,7 @@ jobs:
         with:
           name: windows
           path: dist/*
+          retention-days: 1
 
   linux:
     needs: check
@@ -190,6 +193,7 @@ jobs:
         with:
           name: linux
           path: dist/*
+          retention-days: 1
 
   publish:
     needs: [check, android, windows, linux]
