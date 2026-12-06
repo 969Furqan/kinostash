@@ -61,6 +61,8 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.HomeTabs
+import app.kinostash.android.ui.HomeRows
+import app.kinostash.android.ui.rememberRowContent
 import app.kinostash.android.ui.MetaCache
 import app.kinostash.android.ui.Muted
 import app.kinostash.android.ui.Surface2
@@ -82,12 +84,11 @@ fun posterOf(m: MetaPreview): PosterData {
 fun BoardPage(nav: DesktopNav) {
     val addons by Core.addons.addons.collectAsState()
     val history by Core.history.entries.collectAsState()
-    val releases by Core.upcoming.releases.collectAsState()
     val tab = HomeTabs.current
+    val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
     val allCatalogs = remember(addons) { Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) } }
     val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
     val continueWatching = remember(history, tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
-    val newEpisodes = remember(releases, history) { HomeTabs.newEpisodes(releases) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
@@ -96,7 +97,7 @@ fun BoardPage(nav: DesktopNav) {
         val (a, c) = catalogs.firstOrNull() ?: return@LaunchedEffect
         featured = HomeTabs.loadRow(a, c).take(8)
     }
-    LaunchedEffect(tab) { if (tab == "series") runCatching { Core.upcoming.refresh() } }
+    LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
 
     LazyColumn(Modifier.fillMaxSize(), state = listStates.getValue(tab), contentPadding = PaddingValues(bottom = 32.dp)) {
         // Always present (a placeholder until it loads) so the list doesn't start scrolled past it.
@@ -112,13 +113,6 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
         }
-        if (tab == "series" && newEpisodes.isNotEmpty()) item(key = "new") {
-            ScrollRow("New episodes") {
-                items(newEpisodes, key = { it.videoId }) { r ->
-                    DesktopPoster(PosterData("series", r.metaId, r.showName, r.poster, HomeTabs.episodeLabel(r))) { nav.openTitle("series", r.metaId) }
-                }
-            }
-        }
         if (continueWatching.isNotEmpty()) item(key = "cw") {
             ScrollRow("Continue watching") {
                 items(continueWatching, key = { it.metaId }) { e ->
@@ -128,13 +122,8 @@ fun BoardPage(nav: DesktopNav) {
         }
         when {
             allCatalogs.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
-            catalogs.isEmpty() -> item {
-                Text(
-                    "None of your addons has ${HomeTabs.TABS.first { it.first == tab }.second.lowercase()} catalogs.",
-                    color = Muted, modifier = Modifier.padding(32.dp),
-                )
-            }
-            else -> items(catalogs, key = { (a, c) -> HomeTabs.rowKey(a, c) }) { (a, c) -> CatalogScrollRow(a, c, HomeTabs.catalogTitle(c, tab), nav) }
+            rows.isEmpty() -> item { Text("No rows here. Switch some on in Settings → Home rows.", color = Muted, modifier = Modifier.padding(32.dp)) }
+            else -> items(rows, key = { it.key }) { row -> HomeRowView(row, tab, nav) }
         }
     }
 }
@@ -158,17 +147,19 @@ fun HomeTabBar() {
 }
 
 @Composable
-private fun CatalogScrollRow(addon: Addon, catalog: CatalogDef, title: String, nav: DesktopNav) {
-    var items by remember { mutableStateOf(HomeTabs.cachedRow(addon, catalog)) }
-    LaunchedEffect(addon.transportUrl, catalog.id, catalog.type) { items = HomeTabs.loadRow(addon, catalog) }
-    val list = items
-    if (list != null && list.isEmpty()) return
+private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
+    val content = rememberRowContent(row, tab)
+    if (content != null && content.items.isEmpty()) return // empty or failed: hide the row
     ScrollRow(
-        title,
-        action = { TextButton(onClick = { nav.open(Page(Page.Kind.DISCOVER, type = catalog.type, id = HomeTabs.rowKey(addon, catalog))) }) { Text("See all", color = Accent) } },
+        content?.title ?: row.title(tab),
+        action = if (!row.browsable) null else ({
+            TextButton(onClick = {
+                nav.open(Page(Page.Kind.DISCOVER, type = row.catalog!!.type, id = HomeTabs.rowKey(row.addon!!, row.catalog), query = row.genre.orEmpty()))
+            }) { Text("See all", color = Accent) }
+        }),
     ) {
-        if (list == null) items(8) { Box(Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(10.dp)).background(Surface2)) }
-        else items(list, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } }
+        if (content == null) items(8) { Box(Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(10.dp)).background(Surface2)) }
+        else items(content.items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m.preview())) { nav.openTitle(m.type, m.id) } }
     }
 }
 

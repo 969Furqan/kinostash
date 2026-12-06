@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0
+
+- Many more rows on Home (All, Movies and Series tabs):
+  - **Up next**: the next released episode of shows you're watching.
+  - **Because you watched …**: popular titles that share the genres of the movie or series you watched last.
+  - **New in 2026** for movies and series.
+  - **Genre rows** (Action, Comedy, Horror, Sci-Fi, …): pick which genres get a row in Settings → Home rows.
+  - **Unwatched in your library** and **Downloaded**.
+  - New episodes now shows on the All tab too.
+- Settings → Home rows: switch any row on or off and change the order, including rows from addons.
+- Settings → Addons → Recommended catalogs: one-tap install for TMDB (trending, latest releases), Streaming Catalogs (Netflix, Disney+, Prime Video, HBO Max, Apple TV+), Anime Kitsu and Trakt.
+- "See all" on rows opens the full catalog (on the phone as a grid with genre filters).
+- Titles from TMDB use their IMDb id, so streams, watched marks and Stremio sync work for them.
+- Fixed a row titled "null" (an addon catalog without a name now uses the addon's name). Unrated titles no longer show "★ 0.0".
+
 ## 0.14.0
 
 - Home has All / Movies / Series tabs (phone: under the search bar, pinned while you scroll; desktop: in the top bar). Movies and Series show only that type's catalogs and "Continue watching", and the app remembers the tab you picked.

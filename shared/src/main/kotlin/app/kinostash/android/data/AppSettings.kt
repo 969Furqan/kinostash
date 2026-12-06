@@ -65,6 +65,24 @@ class AppSettings(platform: Platform) {
     var swipeSeek: Boolean get() = bool("swipe_seek", true); set(v) = setBool("swipe_seek", v)
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
     var episodeFilter: String get() = prefs.getString("ep_filter", "ALL") ?: "ALL"; set(v) = prefs.edit().putString("ep_filter", v).apply()
+    /** Home rows: the user's order (row keys), and rows switched off / switched on (overriding the defaults). */
+    var homeRowOrder: List<String>
+        get() = prefs.getString("home_row_order", "").orEmpty().split("\n").filter { it.isNotBlank() }
+        set(v) { prefs.edit().putString("home_row_order", v.joinToString("\n")).apply() }
+    var homeRowsOff: Set<String>
+        get() = prefs.getString("home_rows_off", "").orEmpty().split("\n").filter { it.isNotBlank() }.toSet()
+        set(v) { prefs.edit().putString("home_rows_off", v.joinToString("\n")).apply() }
+    var homeRowsOn: Set<String>
+        get() = prefs.getString("home_rows_on", "").orEmpty().split("\n").filter { it.isNotBlank() }.toSet()
+        set(v) { prefs.edit().putString("home_rows_on", v.joinToString("\n")).apply() }
+    /** Genres shown as rows on Home for a type ("movie", "series"); null until the user changes them. */
+    fun homeGenres(type: String): List<String>? =
+        prefs.getString("home_genres_$type", null)?.split("\n")?.filter { it.isNotBlank() }
+    fun setHomeGenres(type: String, genres: List<String>) { prefs.edit().putString("home_genres_$type", genres.joinToString("\n")).apply() }
+    fun resetHomeRows() {
+        prefs.edit().putString("home_row_order", "").putString("home_rows_off", "").putString("home_rows_on", "").apply()
+        prefs.edit().remove("home_genres_movie").remove("home_genres_series").apply()
+    }
     /** Home tab last picked: "" (all), "movie" or "series". */
     var homeTab: String get() = prefs.getString("home_tab", "") ?: ""; set(v) = prefs.edit().putString("home_tab", v).apply()
     var episodeSort: String get() = prefs.getString("ep_sort", "NUMBER_ASC") ?: "NUMBER_ASC"; set(v) = prefs.edit().putString("ep_sort", v).apply()

@@ -68,13 +68,15 @@ object AddonClient {
                 }
                 c.optJSONArray("extraSupported")?.strings()?.let { if ("search" in it) search = true }
                 c.optJSONArray("extraRequired")?.strings()?.let { if (it.isNotEmpty()) required = true }
-                catalogs += CatalogDef(c.optString("type"), c.optString("id"), c.optString("name", c.optString("id")), search, required, genres)
+                // Some addons leave the name out or set it to null; fall back to the addon's own name.
+                val name = (c.optStr("name") ?: m.optStr("name") ?: c.optString("id")).replace(Regex("\\s+"), " ").trim()
+                catalogs += CatalogDef(c.optString("type"), c.optString("id"), name, search, required, genres)
             }
         }
         return Addon(
             transportUrl = transportUrl,
             id = m.optString("id"),
-            name = m.optString("name", m.optString("id")),
+            name = m.optStr("name") ?: m.optString("id"),
             version = m.optString("version"),
             description = m.optString("description"),
             logo = m.optStr("logo"),
@@ -96,8 +98,11 @@ object AddonClient {
         val arr = getJson(url).optJSONArray("metas") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val m = arr.getJSONObject(i)
-            val id = m.optStr("id") ?: return@mapNotNull null
-            MetaPreview(id, m.optString("type", c.type), m.optString("name"), m.optStr("poster"), m.optStr("releaseInfo"), m.optStr("imdbRating"))
+            val raw = m.optStr("id") ?: return@mapNotNull null
+            if (raw.endsWith(":no-content")) return@mapNotNull null // TMDB addon's "nothing here" placeholder
+            // Prefer the IMDb id when an addon (e.g. TMDB) gives one: streams, watched marks and Stremio sync all use it.
+            val id = m.optStr("imdb_id")?.takeIf { !raw.startsWith("tt") && it.startsWith("tt") } ?: raw
+            MetaPreview(id, m.optString("type", c.type), m.optString("name"), m.optStr("poster"), m.optStr("releaseInfo"), m.optStr("imdbRating")?.takeIf { (it.toDoubleOrNull() ?: 1.0) > 0.0 }) // "0.0" = not rated yet
         }
     }
 

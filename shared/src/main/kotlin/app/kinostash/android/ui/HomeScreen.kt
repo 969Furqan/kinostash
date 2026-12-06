@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,17 +70,14 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onGenre: (type: String, genre: String) -> Unit = { _, _ -> }) {
+fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }) {
     val addons by Core.addons.addons.collectAsState()
     val history by Core.history.entries.collectAsState()
     val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
     val recentSearches by Core.searches.items.collectAsState()
-    val releases by Core.upcoming.releases.collectAsState()
     val tab = HomeTabs.current
-    val allCatalogs = remember(addons) { Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) } }
-    val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
+    val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
     val continueWatching = remember(history, tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
-    val newEpisodes = remember(releases, history) { HomeTabs.newEpisodes(releases) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
     var results by remember { mutableStateOf<List<AddonRepository.SearchSection>?>(emptyList()) }
@@ -96,7 +94,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onGenre: (type: Strin
         delay(2_500) // remember searches people actually looked at
         Core.searches.add(query)
     }
-    LaunchedEffect(tab) { if (tab == "series") runCatching { Core.upcoming.refresh() } }
+    LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
@@ -147,25 +145,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onGenre: (type: Strin
                     }
                 }
             }
-            genreSource?.let { (_, c) ->
+            genreSource?.let { (ga, c) ->
                 item(key = "genres-$tab") {
                     LazyRow(Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(c.genres, key = { it }) { g ->
                             // Filled and borderless, so they don't read as more tabs.
                             SuggestionChip(
-                                onClick = { onGenre(tab, g) }, label = { Text(g) }, border = null,
+                                onClick = { onCatalog(HomeTabs.rowKey(ga, c), g) }, label = { Text(g) }, border = null,
                                 colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Surface2),
                             )
-                        }
-                    }
-                }
-            }
-            if (tab == "series" && newEpisodes.isNotEmpty()) {
-                item(key = "new-title") { SectionTitle("New episodes") }
-                item(key = "new") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(newEpisodes, key = { it.videoId }) { r ->
-                            Poster(r.poster, r.showName, HomeTabs.episodeLabel(r)) { onOpen("series", r.metaId) }
                         }
                     }
                 }
@@ -181,13 +169,13 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onGenre: (type: Strin
                 }
             }
             when {
-                allCatalogs.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
-                catalogs.isEmpty() -> item {
-                    Box(Modifier.fillMaxWidth().height(200.dp)) {
-                        Message("None of your addons has ${HomeTabs.TABS.first { it.first == tab }.second.lowercase()} catalogs.")
-                    }
+                addons.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+                rows.isEmpty() -> item {
+                    Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
                 }
-                else -> items(catalogs, key = { (a, c) -> HomeTabs.rowKey(a, c) }) { (a, c) -> CatalogRow(a, c, HomeTabs.catalogTitle(c, tab), poster) }
+                else -> items(rows, key = { it.key }) { row ->
+                    HomeRowView(row, tab, poster, onSeeAll = { onCatalog(HomeTabs.rowKey(row.addon!!, row.catalog!!), row.genre) })
+                }
             }
         } else {
             val r = results
@@ -207,32 +195,36 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onGenre: (type: Strin
 }
 
 @Composable
-private fun CatalogRow(addon: Addon, catalog: CatalogDef, title: String, poster: @Composable (MetaPreview) -> Unit) {
-    var items by remember { mutableStateOf(HomeTabs.cachedRow(addon, catalog)) }
-    LaunchedEffect(addon.transportUrl, catalog.id, catalog.type) { items = HomeTabs.loadRow(addon, catalog) }
-    val list = items
-    if (list != null && list.isEmpty()) return // failed or empty: hide the row
-    SectionTitle(title)
-    if (list == null) {
+private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (MetaPreview) -> Unit, onSeeAll: () -> Unit) {
+    val content = rememberRowContent(row, tab)
+    if (content != null && content.items.isEmpty()) return // empty or failed: hide the row
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle(content?.title ?: row.title(tab), Modifier.weight(1f))
+        if (row.browsable) TextButton(onClick = onSeeAll) { Text("See all", color = Accent) }
+    }
+    if (content == null) {
         Box(Modifier.fillMaxWidth().height(200.dp)) { Loading() }
         return
     }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(list, key = { it.type + it.id }) { m -> poster(m) }
+        items(content.items, key = { it.type + it.id }) { m ->
+            poster(m.preview())
+        }
     }
 }
 
-/** A catalog as an endless grid, filtered to one genre (opened from Home's genre chips). */
+/** A catalog as an endless grid, optionally filtered to a genre ("See all" and genre chips on Home). */
 @Composable
-fun GenreScreen(type: String, genre: String, onBack: () -> Unit, onOpen: (type: String, id: String) -> Unit) {
+fun CatalogScreen(catalogKey: String, genre: String?, onBack: () -> Unit, onOpen: (type: String, id: String) -> Unit) {
     val addons by Core.addons.addons.collectAsState()
-    val source = remember(addons, type) { HomeTabs.genreCatalog(addons, type) }
+    val source = remember(addons, catalogKey) { addons.flatMap { a -> a.catalogs.map { a to it } }.firstOrNull { (a, c) -> HomeTabs.rowKey(a, c) == catalogKey } }
     var current by rememberSaveable { mutableStateOf(genre) }
     var items by remember(current) { mutableStateOf<List<MetaPreview>>(emptyList()) }
     var loading by remember(current) { mutableStateOf(false) }
     var end by remember(current) { mutableStateOf(false) }
     val grid = androidx.compose.runtime.key(current) { rememberLazyGridState() }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
+    val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
 
     suspend fun more() {
         val (a, c) = source ?: return
@@ -251,19 +243,28 @@ fun GenreScreen(type: String, genre: String, onBack: () -> Unit, onOpen: (type: 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Text(
-                "$current · ${HomeTabs.TABS.firstOrNull { it.first == type }?.second ?: type}",
-                fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            val c = source?.second
+            val type = c?.let { HomeRows.typeLabel(HomeRows.effectiveType(it)) }.orEmpty()
+            Column(Modifier.weight(1f)) {
+                Text(
+                    current?.let { "$it · $type" } ?: c?.name.orEmpty(),
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                source?.let { (a, c2) -> Text(if (current != null) "${c2.name} · ${a.name}" else "$type · ${a.name}", fontSize = 12.sp, color = Muted, maxLines = 1) }
+            }
         }
         source?.let { (_, c) ->
-            val chips = rememberLazyListState(initialFirstVisibleItemIndex = c.genres.indexOf(current).coerceAtLeast(0))
-            LazyRow(state = chips, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(c.genres, key = { it }) { g ->
-                    FilterChip(
-                        selected = g == current, onClick = { current = g }, label = { Text(g) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
-                    )
+            if (c.genres.isNotEmpty()) {
+                // "All" only when the catalog works without a genre.
+                val options: List<String?> = (if (c.requiresExtra) emptyList<String?>() else listOf(null)) + c.genres
+                val chips = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOf(current).coerceAtLeast(0))
+                LazyRow(state = chips, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(options, key = { it ?: "" }) { g ->
+                        FilterChip(
+                            selected = g == current, onClick = { current = g }, label = { Text(g ?: "All") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                        )
+                    }
                 }
             }
         }
@@ -272,7 +273,11 @@ fun GenreScreen(type: String, genre: String, onBack: () -> Unit, onOpen: (type: 
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items, key = { it.type + it.id }) { m ->
-                Poster(m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating, watched = m.type == "movie" && Core.history.isWatched(m.id), onLongClick = { menuFor = m }) { onOpen(m.type, m.id) }
+                Poster(
+                    m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
+                    downloaded = downloads.any { it.metaId == m.id && it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED },
+                    watched = m.type == "movie" && Core.history.isWatched(m.id), onLongClick = { menuFor = m },
+                ) { onOpen(m.type, m.id) }
             }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp)) { Loading() } }
             if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing here.") } }

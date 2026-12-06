@@ -31,11 +31,7 @@ object HomeTabs {
     }
 
     fun catalogs(all: List<Pair<Addon, CatalogDef>>, type: String) =
-        if (type.isEmpty()) all else all.filter { it.second.type == type }
-
-    /** Row title: on a type tab the type suffix is redundant. */
-    fun catalogTitle(c: CatalogDef, type: String) =
-        if (type.isEmpty()) "${c.name} · ${c.type.replaceFirstChar { it.uppercase() }}" else c.name
+        if (type.isEmpty()) all else all.filter { HomeRows.effectiveType(it.second) == type }
 
     fun continueWatching(entries: List<WatchEntry>, type: String) =
         if (type.isEmpty()) entries else entries.filter { it.type == type }

@@ -1,0 +1,351 @@
+package app.kinostash.android.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.kinostash.android.Core
+import app.kinostash.android.data.Addon
+import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.CatalogDef
+import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.data.MetaPreview
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/**
+ * The rows on Home (shared by Android and desktop): addon catalogs plus rows Kinostash builds itself
+ * (up next, new episodes, because you watched, new this year, genre rows, library, downloads).
+ * Which rows show and in what order is set in Settings → Home rows.
+ */
+object HomeRows {
+    enum class Kind { UP_NEXT, NEW_EPISODES, BECAUSE, LATEST, CATALOG, GENRE, LIBRARY, DOWNLOADED }
+
+    /**
+     * One row. [type] is "movie", "series", another addon type (e.g. "anime"), or "" for rows that
+     * mix types (filtered by the Home tab instead).
+     */
+    data class Row(
+        val key: String,
+        val kind: Kind,
+        val type: String,
+        val name: String,
+        val source: String,
+        val addon: Addon? = null,
+        val catalog: CatalogDef? = null,
+        val genre: String? = null,
+    ) {
+        /** Title on a Home tab ("" = All). */
+        fun title(tab: String): String = when {
+            kind == Kind.GENRE -> if (tab.isEmpty()) "$name ${typePlural(type).lowercase()}" else name
+            // On All, add the type unless the name already says it ("Trending movies · Trakt").
+            kind == Kind.CATALOG && tab.isEmpty() && type.isNotEmpty() && !Regex("movie|series|anime", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "$name · ${typeLabel(type)}"
+            kind == Kind.LATEST && tab.isEmpty() -> "$name · ${typeLabel(type)}"
+            kind == Kind.LIBRARY && tab.isEmpty() -> "$name · ${typeLabel(type)}"
+            else -> name
+        }
+
+        /** Row with a full catalog behind it ("See all"). */
+        val browsable get() = addon != null && catalog != null
+    }
+
+    /** A poster in a row. */
+    data class Item(
+        val type: String, val id: String, val name: String, val poster: String?,
+        val subtitle: String? = null, val rating: String? = null, val progress: Float? = null,
+    ) {
+        fun preview() = MetaPreview(id, type, name, poster, subtitle, rating)
+    }
+
+    /** A row's contents: [title] replaces the row's own title (e.g. "Because you watched Dune"). */
+    data class Loaded(val items: List<Item>, val title: String? = null)
+
+    val DEFAULT_GENRES = mapOf(
+        "movie" to listOf("Action", "Comedy", "Horror", "Sci-Fi", "Thriller", "Animation"),
+        "series" to listOf("Drama", "Comedy", "Crime", "Sci-Fi", "Animation", "Reality-TV"),
+    )
+    /** Addon catalogs that are off until switched on (they repeat other rows or need a filter to be useful). */
+    private val DEFAULT_OFF = setOf("tmdb.top", "tmdb.year", "tmdb.language")
+    /** Catalogs that go near the top by default, with the "new" rows. */
+    private val FRESH = Regex("trending|latest|new|airing|recent", RegexOption.IGNORE_CASE)
+
+    /** Bumped when the row settings change, so Home and Settings recompose. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun typeLabel(type: String) = when (type) {
+        "movie" -> "Movies"; "series" -> "Series"; "" -> "All"
+        else -> type.replaceFirstChar { it.uppercase() }
+    }
+    private fun typePlural(type: String) = when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> typeLabel(type) }
+
+    /**
+     * The type a catalog really holds. Some addons use their own type (Trakt uses "trakt" for both
+     * movies and series), so fall back to the catalog's id and name.
+     */
+    fun effectiveType(c: CatalogDef): String {
+        if (c.type == "movie" || c.type == "series") return c.type
+        val text = c.id + " " + c.name
+        return when {
+            Regex("movie|film", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "movie"
+            Regex("series|show|\\btv\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "series"
+            else -> c.type
+        }
+    }
+
+    fun genres(type: String): List<String> = Core.settings.homeGenres(type) ?: DEFAULT_GENRES[type].orEmpty()
+
+    fun setGenre(type: String, genre: String, on: Boolean) {
+        val now = genres(type)
+        Core.settings.setHomeGenres(type, if (on) (now + genre).distinct() else now - genre)
+        version++
+    }
+
+    private fun defaultOn(key: String) = DEFAULT_OFF.none { key.endsWith("|$it") }
+
+    fun isOn(row: Row): Boolean {
+        val s = Core.settings
+        return row.key in s.homeRowsOn || (row.key !in s.homeRowsOff && defaultOn(row.key))
+    }
+
+    fun setOn(row: Row, on: Boolean) {
+        val s = Core.settings
+        if (on) { s.homeRowsOn = s.homeRowsOn + row.key; s.homeRowsOff = s.homeRowsOff - row.key }
+        else { s.homeRowsOff = s.homeRowsOff + row.key; s.homeRowsOn = s.homeRowsOn - row.key }
+        version++
+    }
+
+    /** Move a row up or down in [rows] (the list Settings shows) and keep that order. */
+    fun move(rows: List<Row>, row: Row, up: Boolean) {
+        val keys = rows.map { it.key }.toMutableList()
+        val i = keys.indexOf(row.key)
+        val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in keys.indices) return
+        keys[i] = keys[j].also { keys[j] = keys[i] }
+        Core.settings.homeRowOrder = keys
+        version++
+    }
+
+    fun reset() { Core.settings.resetHomeRows(); version++ }
+
+    fun rowKey(a: Addon, c: CatalogDef) = HomeTabs.rowKey(a, c)
+
+    /** Every row that can be shown, in the user's order (switched-off rows included). */
+    fun all(addons: List<Addon>): List<Row> {
+        val catalogs = addons.flatMap { a -> a.catalogs.map { a to it } }.distinctBy { (a, c) -> rowKey(a, c) }
+        val year = java.time.Year.now().value.toString()
+
+        val personal = listOf(
+            Row("up_next", Kind.UP_NEXT, "series", "Up next", "Your watch history"),
+            Row("new_episodes", Kind.NEW_EPISODES, "series", "New episodes", "Series in your library"),
+            Row("because:movie", Kind.BECAUSE, "movie", "Because you watched…", "Your watch history"),
+            Row("because:series", Kind.BECAUSE, "series", "Because you watched…", "Your watch history"),
+        )
+        // "New" catalogs that need a year picked (Cinemeta's "New"): show this year's.
+        val latest = catalogs.filter { (_, c) -> c.requiresExtra && year in c.genres }.map { (a, c) ->
+            Row("latest:${rowKey(a, c)}", Kind.LATEST, effectiveType(c), "New in $year", a.name, a, c, year)
+        }
+        val plain = catalogs.filter { (_, c) -> !c.requiresExtra }.map { (a, c) ->
+            Row("cat:${rowKey(a, c)}", Kind.CATALOG, effectiveType(c), cleanName(c.name, a.name), a.name, a, c)
+        }
+        val (fresh, other) = plain.partition { FRESH.containsMatchIn(it.catalog!!.id + " " + it.name) }
+        val genreRows = listOf("movie", "series").flatMap { t ->
+            val src = HomeTabs.genreCatalog(addons, t) ?: return@flatMap emptyList()
+            genres(t).filter { it in src.second.genres }.map { g ->
+                Row("genre:$t:$g", Kind.GENRE, t, g, "${src.second.name} · ${src.first.name}", src.first, src.second, g)
+            }
+        }
+        val mine = listOf(
+            Row("library:movie", Kind.LIBRARY, "movie", "Unwatched in your library", "Your library"),
+            Row("library:series", Kind.LIBRARY, "series", "Unwatched in your library", "Your library"),
+            Row("downloaded", Kind.DOWNLOADED, "", "Downloaded", "Your downloads"),
+        )
+        val defaults = personal + latest + fresh + other + genreRows + mine
+        return applyOrder(defaults, Core.settings.homeRowOrder)
+    }
+
+    /** "trakt - Trending movies" → "Trending movies · Trakt" (addon name first reads oddly as a row title). */
+    private fun cleanName(name: String, addonName: String): String {
+        val m = Regex("^(.+?)\\s+-\\s+(.+)$").find(name) ?: return name
+        val (prefix, rest) = m.destructured
+        if (!addonName.startsWith(prefix, ignoreCase = true)) return name
+        return rest.replaceFirstChar { it.uppercase() } + " · " + prefix.replaceFirstChar { it.uppercase() }
+    }
+
+    /** The user's order, with rows they haven't placed yet (e.g. a new addon's) at their default spot. */
+    private fun applyOrder(defaults: List<Row>, order: List<String>): List<Row> {
+        if (order.isEmpty()) return defaults
+        val byKey = defaults.associateBy { it.key }
+        val result = order.mapNotNull { byKey[it] }.toMutableList()
+        defaults.forEachIndexed { i, row ->
+            if (result.any { it.key == row.key }) return@forEachIndexed
+            val before = defaults.subList(0, i).lastOrNull { d -> result.any { it.key == d.key } }
+            val at = before?.let { b -> result.indexOfFirst { it.key == b.key } + 1 } ?: 0
+            result.add(at, row)
+        }
+        return result
+    }
+
+    /** The rows to show on a Home tab ("" = All). */
+    fun forTab(addons: List<Addon>, tab: String): List<Row> =
+        all(addons).filter { isOn(it) && (tab.isEmpty() || it.type.isEmpty() || it.type == tab) }
+
+    // --- Loading -------------------------------------------------------------------------------
+
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Loaded>>()
+    private const val FRESH_MS = 15 * 60_000L
+
+    fun cached(key: String): Loaded? = cache[key]?.second
+
+    private suspend fun cachedLoad(key: String, maxAge: Long = FRESH_MS, block: suspend () -> Loaded?): Loaded {
+        val now = System.currentTimeMillis()
+        cache[key]?.let { (at, v) -> if (now - at < maxAge) return v }
+        val v = runCatching { block() }.getOrNull() ?: return cache[key]?.second ?: Loaded(emptyList())
+        if (v.items.isNotEmpty()) cache[key] = now to v
+        return v
+    }
+
+    private fun MetaPreview.item() = Item(type, id, name, poster, releaseInfo, imdbRating)
+
+    private suspend fun meta(type: String, id: String): MetaDetail? =
+        MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+
+    /** Contents of a row that comes from the network (catalogs, because-you-watched, up next). */
+    suspend fun load(row: Row): Loaded = when (row.kind) {
+        Kind.CATALOG -> Loaded(HomeTabs.loadRow(row.addon!!, row.catalog!!).map { it.item() })
+        Kind.GENRE, Kind.LATEST -> cachedLoad("${rowKey(row.addon!!, row.catalog!!)}|${row.genre}") {
+            Loaded(AddonClient.catalog(row.addon, row.catalog, genre = row.genre).distinctBy { it.type + it.id }.map { it.item() })
+        }
+        Kind.BECAUSE -> because(row.type) ?: Loaded(emptyList())
+        Kind.UP_NEXT -> upNext()
+        else -> Loaded(emptyList())
+    }
+
+    /** The title "because you watched" is based on: the one you watched most recently. */
+    fun becauseSeed(type: String) =
+        Core.history.entries.value.filter { it.type == type }.maxByOrNull { it.updatedAt }
+
+    /**
+     * Popular titles sharing the genres of what you watched last: titles in both of its main genres
+     * first. Skips what you've already watched.
+     */
+    private suspend fun because(type: String): Loaded? {
+        val seed = becauseSeed(type) ?: return null
+        return cachedLoad("because:$type:${seed.metaId}") {
+            val m = meta(type, seed.metaId) ?: return@cachedLoad null
+            val (a, c) = HomeTabs.genreCatalog(Core.addons.addons.value, type) ?: return@cachedLoad null
+            val wanted = m.genres.mapNotNull { g -> matchGenre(g, c.genres) }.distinct().take(2)
+            if (wanted.isEmpty()) return@cachedLoad null
+            val lists = coroutineScope { wanted.map { g -> async { runCatching { AddonClient.catalog(a, c, genre = g) }.getOrDefault(emptyList()) } }.awaitAll() }
+            val seen = Core.history.entries.value.map { it.metaId }.toSet()
+            val score = linkedMapOf<String, Pair<MetaPreview, Int>>()
+            lists.forEach { l -> l.forEach { p -> score[p.id] = p to ((score[p.id]?.second ?: 0) + 1) } }
+            val items = score.values.filter { (p, _) -> p.id != seed.metaId && p.id !in seen && !Core.history.isWatched(p.id) }
+                .sortedByDescending { it.second } // stable: keeps popularity order within the same score
+                .map { it.first.item() }.take(30)
+            Loaded(items, "Because you watched ${m.name.ifBlank { seed.name }}")
+        }
+    }
+
+    /** Map a title's genre to one the catalog filters by ("Science Fiction" → "Sci-Fi"). */
+    private fun matchGenre(g: String, options: List<String>): String? {
+        options.firstOrNull { it.equals(g, true) }?.let { return it }
+        val alias = mapOf("science fiction" to "Sci-Fi", "sci-fi & fantasy" to "Sci-Fi", "action & adventure" to "Action", "war & politics" to "War", "kids" to "Family")
+        return alias[g.lowercase()]?.takeIf { it in options }
+    }
+
+    /** The next unwatched, already released episode of each series you've finished an episode of lately. */
+    private suspend fun upNext(): Loaded {
+        val history = Core.history.entries.value
+        val inProgress = Core.history.continueWatching().map { it.metaId }.toSet()
+        val shows = history.filter { it.type == "series" && it.finished }
+            .sortedByDescending { it.updatedAt }.map { it.metaId }.distinct()
+            .filter { it !in inProgress }.take(12)
+        val now = System.currentTimeMillis()
+        val gate = Semaphore(4)
+        val items = coroutineScope {
+            shows.map { id ->
+                async {
+                    gate.withPermit {
+                        val m = runCatching { meta("series", id) }.getOrNull() ?: return@withPermit null
+                        val eps = m.videos.filter { (it.season ?: 0) > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))
+                        val last = eps.indexOfLast { Core.history.isWatched(it.id) }
+                        if (last < 0) return@withPermit null
+                        val next = eps.drop(last + 1).firstOrNull { !Core.history.isWatched(it.id) } ?: return@withPermit null
+                        if ((next.releasedAt ?: Long.MAX_VALUE) > now) return@withPermit null
+                        Item("series", id, m.name, m.poster, "S${next.season}E${next.episode}" + next.title.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        return Loaded(items)
+    }
+}
+
+/**
+ * The contents of a Home row for a tab, or null while loading. Rows built from data on this device
+ * update straight away; the others load once and are cached for a while.
+ */
+@Composable
+fun rememberRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
+    when (row.kind) {
+        HomeRows.Kind.NEW_EPISODES -> {
+            val releases by Core.upcoming.releases.collectAsState()
+            val history by Core.history.entries.collectAsState()
+            return remember(releases, history) {
+                HomeRows.Loaded(HomeTabs.newEpisodes(releases).map { HomeRows.Item("series", it.metaId, it.showName, it.poster, HomeTabs.episodeLabel(it)) })
+            }
+        }
+        HomeRows.Kind.LIBRARY -> {
+            val library by Core.library.items.collectAsState()
+            val history by Core.history.entries.collectAsState()
+            return remember(library, history, row.type) {
+                val started = history.map { it.metaId }.toSet()
+                HomeRows.Loaded(
+                    library.filter { it.type == row.type && it.id !in started && !Core.history.isWatched(it.id) }
+                        .sortedByDescending { it.addedAt }
+                        .map { HomeRows.Item(it.type, it.id, it.name, it.poster) },
+                )
+            }
+        }
+        HomeRows.Kind.DOWNLOADED -> {
+            val downloads by OfflineDownloads.store.items.collectAsState()
+            return remember(downloads, tab) {
+                HomeRows.Loaded(
+                    downloads.filter { it.status == DownloadStatus.COMPLETED && it.metaId != null && (tab.isEmpty() || it.metaType == tab) }
+                        .sortedByDescending { it.addedAt }.distinctBy { it.metaId }
+                        .map { HomeRows.Item(it.metaType ?: "movie", it.metaId!!, it.showName ?: it.title, it.poster) },
+                )
+            }
+        }
+        else -> {
+            // Because-you-watched and up-next depend on what you've watched; reload when that changes.
+            val history by Core.history.entries.collectAsState()
+            val dep: Any = when (row.kind) {
+                HomeRows.Kind.BECAUSE -> HomeRows.becauseSeed(row.type)?.metaId ?: ""
+                HomeRows.Kind.UP_NEXT -> history.filter { it.type == "series" && it.finished }.size
+                else -> Unit
+            }
+            var loaded by remember(row.key) {
+                mutableStateOf(
+                    when (row.kind) {
+                        HomeRows.Kind.CATALOG -> HomeTabs.cachedRow(row.addon!!, row.catalog!!)?.let { l -> HomeRows.Loaded(l.map { HomeRows.Item(it.type, it.id, it.name, it.poster, it.releaseInfo, it.imdbRating) }) }
+                        HomeRows.Kind.GENRE, HomeRows.Kind.LATEST -> HomeRows.cached("${HomeTabs.rowKey(row.addon!!, row.catalog!!)}|${row.genre}")
+                        else -> null
+                    },
+                )
+            }
+            LaunchedEffect(row.key, dep) { loaded = HomeRows.load(row) }
+            return loaded
+        }
+    }
+}

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import kotlinx.coroutines.launch
 
 enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     GENERAL("General", "Start page, preferred quality", androidx.compose.material.icons.Icons.Outlined.Tune),
+    HOME("Home rows", "Genre rows, which rows show and their order", androidx.compose.material.icons.Icons.Outlined.Home),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
     DOWNLOADS("Downloads", "Wi-Fi only, storage", androidx.compose.material.icons.Icons.Outlined.Download),
@@ -473,13 +475,14 @@ fun SettingsPageContent(p: SettingsPage) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (p) {
                 SettingsPage.GENERAL -> GeneralSettings()
+                SettingsPage.HOME -> HomeRowsSettings()
                 SettingsPage.PLAYER -> PlayerSettings()
                 SettingsPage.SUBTITLES -> SubtitleSettings()
                 SettingsPage.DOWNLOADS -> DownloadSettings()
                 SettingsPage.LIBRARY -> NotificationsCard()
                 SettingsPage.UPDATES -> UpdatesCard()
                 SettingsPage.ACCOUNT -> AccountCard()
-                SettingsPage.ADDONS -> AddonsCard()
+                SettingsPage.ADDONS -> { AddonsCard(); RecommendedCatalogs() }
                 SettingsPage.SERVER -> ServerCard()
                 SettingsPage.ABOUT -> AboutCard()
             }
