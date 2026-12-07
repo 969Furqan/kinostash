@@ -78,7 +78,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.7 Library: categories, filters, search
 - [x] 7.8 Downloads: grouped by title (episode order), live progress and status, play/watch now, pause/resume/retry, delete (all, with confirmation), show in folder, open/change the downloads folder, free space (Wi-Fi only stays a mobile setting, with 8.2)
 - [x] 7.9 Groups: list, create/join (username + password, or an old invite code), your name, relay address, group page (invite copy/share, members, shared downloads with download/play/stop sharing, auto-download, auto-join, rename, leave), party card and join, "started a watch party" banner, auto-join, party chat panel beside the video (messages, reactions, everyone-can-control)
-- [ ] 7.10 Settings: general, player, subtitles, downloads, home rows, addons, Stremio account, groups relay, updates, server, about/logs
+- [x] 7.10 Settings: general, home rows (genres, order, on/off), player, subtitles (live preview), downloads (folder, auto-delete), app updates, Stremio account (sign in / create, sync), addons (+ recommended catalogs), groups (relay, your name), streaming server (status, log), about — two panes on wide windows (new-episode notifications stay with 8.2)
 - [x] 7.11 Upcoming calendar (episodes and movies) (Library: Upcoming / New episodes; Home: Upcoming movies)
 - [ ] 7.12 Desktop layout: sidebar, right-click menus, keyboard shortcuts
 

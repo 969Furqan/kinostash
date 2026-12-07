@@ -1,0 +1,432 @@
+// Settings: sections on the left (on wide windows), the chosen section's rows on the right. Every
+// section is a list of generic rows built in Rust.
+
+import { Theme, Icons } from "theme.slint";
+import { ChipData } from "types.slint";
+import { Icon, IconButton, Button, Touch, Toggle, SeekBar, ChipRow, SectionTitle } from "components.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct SectionData {
+    title: string,
+    subtitle: string,
+}
+
+// kind: "header" | "text" | "switch" | "choice" | "radio" | "slider" | "button" | "input" | "item" |
+//       "chips" | "swatches" | "preview" | "progress"
+export struct SettingData {
+    kind: string,
+    title: string,
+    text: string,
+    value: string,
+    checked: bool,
+    enabled: bool,
+    accent: bool,
+    // Sliders: value in min..max; progress: num in 0..1.
+    num: float,
+    min: float,
+    max: float,
+    // Inputs.
+    password: bool,
+    // Items: a logo, reordering, removing, a switch.
+    image-url: string,
+    image: image,
+    can-up: bool,
+    can-down: bool,
+    can-remove: bool,
+    has-switch: bool,
+    chips: [ChipData],
+    colors: [color],
+    selected: int,
+    // Subtitle preview.
+    text-color: color,
+    back-color: color,
+    size: float,
+    outline: bool,
+    lift: float,
+}
+
+export global SettingsState {
+    in property <[SectionData]> sections;
+    in property <int> section: -1;
+    in property <[SettingData]> rows;
+    callback section-picked(int);
+    callback back();
+    callback clicked(int);
+    callback toggled(int, bool);
+    callback slid(int, float);
+    callback slide-done(int, float);
+    callback edited(int, string);
+    callback submitted(int, string);
+    callback up(int);
+    callback down(int);
+    callback remove(int);
+    callback chip(int, int);
+    callback swatch(int, int);
+}
+
+component Row inherits VerticalLayout {
+    in property <SettingData> data;
+    in property <int> index;
+    property <float> shown-num: data.num;
+    if data.kind == "header": HorizontalLayout {
+        padding-top: 14px;
+        SectionTitle {
+            text: data.title;
+        }
+    }
+    if data.kind == "text": Text {
+        text: data.title;
+        color: data.accent ? Theme.accent : Theme.muted;
+        font-size: 12px;
+        font-weight: data.accent ? 600 : 400;
+        wrap: word-wrap;
+    }
+    if data.kind == "switch" || data.kind == "choice" || data.kind == "radio": Rectangle {
+        border-radius: 8px;
+        background: ta.has-hover && data.enabled ? #FFFFFF08 : transparent;
+        opacity: data.enabled ? 1 : 0.5;
+        ta := Touch {
+            enabled: data.enabled;
+            clicked => {
+                if data.kind == "switch" {
+                    SettingsState.toggled(index, !data.checked);
+                } else {
+                    SettingsState.clicked(index);
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            padding-left: 4px;
+            spacing: 12px;
+            if data.kind == "radio": Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                border-width: 2px;
+                border-color: data.checked ? Theme.accent : Theme.muted;
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: data.checked ? Theme.accent : transparent;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: data.title;
+                    color: Theme.text;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                if data.text != "": Text {
+                    text: data.text;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+            if data.kind == "choice": Text {
+                text: data.value;
+                color: Theme.accent;
+                vertical-alignment: center;
+            }
+            if data.kind == "choice": Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.chevron-down;
+                tint: Theme.muted;
+            }
+            if data.kind == "switch": Toggle {
+                y: (parent.height - self.height) / 2;
+                checked: data.checked;
+                toggled(v) => { SettingsState.toggled(index, v); }
+            }
+        }
+    }
+    if data.kind == "slider": VerticalLayout {
+        padding-top: 4px;
+        Text {
+            text: data.title;
+            color: Theme.text;
+            font-size: 14px;
+        }
+        SeekBar {
+            value: (data.num - data.min) / (data.max - data.min);
+            moved(f) => { SettingsState.slid(index, data.min + f * (data.max - data.min)); }
+            released(f) => { SettingsState.slide-done(index, data.min + f * (data.max - data.min)); }
+        }
+    }
+    if data.kind == "progress": Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.surface3;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(data.num, 0, 1);
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+    }
+    if data.kind == "button": HorizontalLayout {
+        alignment: start;
+        padding-top: 4px;
+        Button {
+            kind: data.accent ? "filled" : "tonal";
+            text: data.title;
+            enabled: data.enabled;
+            clicked => { SettingsState.clicked(index); }
+        }
+    }
+    if data.kind == "input": HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: data.title;
+            text: data.value;
+            input-type: data.password ? InputType.password : InputType.text;
+            edited(t) => { SettingsState.edited(index, t); }
+            accepted(t) => { SettingsState.submitted(index, t); }
+        }
+        if data.text != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: data.text;
+                enabled: data.enabled;
+                clicked => { SettingsState.clicked(index); }
+            }
+        }
+    }
+    if data.kind == "item": HorizontalLayout {
+        spacing: 10px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        if data.image-url != "": Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            clip: true;
+            background: Theme.surface2;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: data.image;
+                image-fit: contain;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: data.title;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if data.text != "": Text {
+                text: data.text;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        if data.value != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: data.value;
+                kind: data.enabled ? "filled" : "text";
+                enabled: data.enabled;
+                clicked => { SettingsState.clicked(index); }
+            }
+        }
+        if data.can-up || data.can-down: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.chevron-up;
+                enabled: data.can-up;
+                tooltip: "Move up";
+                clicked => { SettingsState.up(index); }
+            }
+        }
+        if data.can-up || data.can-down: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.chevron-down;
+                enabled: data.can-down;
+                tooltip: "Move down";
+                clicked => { SettingsState.down(index); }
+            }
+        }
+        if data.can-remove: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.delete;
+                tint: Theme.muted;
+                tooltip: "Remove";
+                clicked => { SettingsState.remove(index); }
+            }
+        }
+        if data.has-switch: Toggle {
+            y: (parent.height - self.height) / 2;
+            checked: data.checked;
+            toggled(v) => { SettingsState.toggled(index, v); }
+        }
+    }
+    if data.kind == "chips": VerticalLayout {
+        spacing: 4px;
+        if data.title != "": Text {
+            text: data.title;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        ChipRow {
+            chips: data.chips;
+            picked(j) => { SettingsState.chip(index, j); }
+        }
+    }
+    if data.kind == "swatches": VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: data.title;
+            color: Theme.text;
+            font-size: 14px;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            for c[j] in data.colors: Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
+                background: c;
+                border-width: j == data.selected ? 3px : 1px;
+                border-color: j == data.selected ? Theme.accent : Theme.muted;
+                if c.alpha == 0: Text {
+                    text: "∅";
+                    color: Theme.muted;
+                }
+                Touch {
+                    clicked => { SettingsState.swatch(index, j); }
+                }
+            }
+        }
+    }
+    if data.kind == "preview": Rectangle {
+        height: 120px;
+        border-radius: 12px;
+        background: #2A3140;
+        clip: true;
+        Rectangle {
+            y: parent.height - self.height - 8px - data.lift * 1.2px;
+            width: label.preferred-width + 12px;
+            height: label.preferred-height + 4px;
+            background: data.back-color;
+            label := Text {
+                text: "This is how subtitles will look";
+                color: data.text-color;
+                font-size: 16px * data.size;
+                font-weight: 500;
+                stroke: data.outline ? black : transparent;
+                stroke-width: data.outline ? 1px : 0;
+            }
+        }
+    }
+}
+
+component SectionList inherits VerticalLayout {
+    spacing: 2px;
+    for s[i] in SettingsState.sections: Rectangle {
+        height: 48px;
+        border-radius: 10px;
+        background: i == SettingsState.section ? Theme.surface2 : ta.has-hover ? #FFFFFF08 : transparent;
+        ta := Touch {
+            clicked => { SettingsState.section-picked(i); }
+        }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: s.title;
+                    color: i == SettingsState.section ? Theme.accent : Theme.text;
+                    font-weight: i == SettingsState.section ? 600 : 400;
+                }
+            }
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    property <bool> wide: root.width >= 760px;
+    property <bool> show-list: wide || SettingsState.section < 0;
+    property <bool> show-page: wide || SettingsState.section >= 0;
+    HorizontalLayout {
+        if show-list: Rectangle {
+            width: wide ? 260px : root.width;
+            Flickable {
+                content-height: side.preferred-height;
+                side := VerticalLayout {
+                    padding: 16px;
+                    padding-top: 16px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: "Settings";
+                        font-size: 24px;
+                        font-weight: 800;
+                        color: Theme.text;
+                    }
+                    SectionList { }
+                }
+            }
+        }
+        if show-page: Rectangle {
+            horizontal-stretch: 1;
+            Flickable {
+                content-height: page.preferred-height;
+                page := VerticalLayout {
+                    padding-left: wide ? 24px : 16px;
+                    padding-right: wide ? 40px : 16px;
+                    padding-top: 16px;
+                    padding-bottom: 32px;
+                    spacing: 8px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        if !wide: IconButton {
+                            icon: Icons.back;
+                            tooltip: "Back";
+                            clicked => { SettingsState.back(); }
+                        }
+                        VerticalLayout {
+                            Text {
+                                text: SettingsState.section >= 0 ? SettingsState.sections[SettingsState.section].title : "";
+                                font-size: 24px;
+                                font-weight: 800;
+                                color: Theme.text;
+                            }
+                            Text {
+                                text: SettingsState.section >= 0 ? SettingsState.sections[SettingsState.section].subtitle : "";
+                                color: Theme.muted;
+                                font-size: 13px;
+                            }
+                        }
+                    }
+                    for r[i] in SettingsState.rows: Row {
+                        max-width: 820px;
+                        data: r;
+                        index: i;
+                    }
+                }
+            }
+        }
+    }
+}

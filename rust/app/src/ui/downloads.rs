@@ -327,7 +327,7 @@ impl Downloads {
     }
 }
 
-fn change_folder(app: &Rc<App>, path: &str) {
+pub(super) fn change_folder(app: &Rc<App>, path: &str) {
     if path.is_empty() {
         return;
     }

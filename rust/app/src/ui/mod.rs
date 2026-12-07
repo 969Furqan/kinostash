@@ -10,6 +10,7 @@ mod library;
 mod menus;
 mod party_chat;
 mod player;
+mod settings;
 mod streams;
 
 use std::cell::RefCell;
@@ -78,6 +79,7 @@ pub struct App {
     downloads: Rc<downloads::Downloads>,
     groups: Rc<groups::Groups>,
     party_chat: Rc<party_chat::PartyChat>,
+    settings: Rc<settings::Settings>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
@@ -153,6 +155,7 @@ impl App {
             downloads: downloads::Downloads::new(),
             groups: groups::Groups::new(),
             party_chat: party_chat::PartyChat::new(),
+            settings: settings::Settings::new(),
             menus: Default::default(),
             core,
             window,
@@ -173,6 +176,7 @@ impl App {
         app.downloads.attach(&app);
         app.groups.attach(&app);
         app.party_chat.attach(&app);
+        app.settings.attach(&app);
         menus::Menus::attach(&app);
         app.show_current();
         app
@@ -256,6 +260,7 @@ impl App {
             None if page == "library" => self.library.shown(),
             None if page == "downloads" => self.downloads.render(),
             None if page == "groups" => self.groups.show_list(),
+            None if page == "settings" => self.settings.render(),
             Some(Screen::Group { id }) => self.groups.show_group(id),
             Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
             Some(Screen::Detail { r#type, id }) => self.detail.show(r#type, id),
