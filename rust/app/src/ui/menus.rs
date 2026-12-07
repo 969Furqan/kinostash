@@ -44,6 +44,7 @@ impl Item {
 
 type CountFn = Box<dyn Fn(i32) -> String>;
 type ConfirmFn = Box<dyn FnOnce(&Rc<App>, i32)>;
+type TextFn = Box<dyn FnOnce(&Rc<App>, String)>;
 
 /// The words of a [App::count_dialog].
 pub struct CountTexts<'a> {
@@ -58,7 +59,7 @@ pub struct Menus {
     categories: RefCell<Option<(LibraryItem, Vec<String>)>>,
     count_summary: RefCell<Option<CountFn>>,
     count_confirm: RefCell<Option<ConfirmFn>>,
-    prompt_ok: RefCell<Option<Box<dyn FnOnce(&Rc<App>, String)>>>,
+    prompt_ok: RefCell<Option<TextFn>>,
     prompt_delete: RefCell<Option<Action>>,
 }
 
