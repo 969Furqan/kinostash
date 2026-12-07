@@ -158,7 +158,9 @@ impl Installer for DesktopInstaller {
             let script = dir.join("install.cmd");
             std::fs::write(&script, lines.join("\r\n"))?;
             std::process::Command::new("cmd")
-                .args(["/c", "start", "\"\"", "/min", "cmd", "/c"])
+                // An empty arg reaches cmd as `""` (start's empty title); "\"\"" was escaped to `"\"\""`,
+                // which start read as the program `\\`.
+                .args(["/c", "start", "", "/min", "cmd", "/c"])
                 .arg(&script)
                 .spawn()?;
             std::process::exit(0);
