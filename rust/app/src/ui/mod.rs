@@ -360,6 +360,17 @@ pub fn run(core: Arc<Core>) -> anyhow::Result<()> {
     }
     watch_title(&app);
     auto_update(&app);
+    if let Some(report) = crate::crash::take_last() {
+        app.snackbar_with(
+            "Kinostash closed unexpectedly last time",
+            "Share report",
+            15,
+            move |a| {
+                a.window.invoke_copy_text(report.clone().into());
+                a.core.platform.share_text("Kinostash crash report", &report);
+            },
+        );
+    }
     // Closing the window: stop playback and the streaming server, and install a ready update.
     let w = Rc::downgrade(&app);
     app.window.window().on_close_requested(move || {

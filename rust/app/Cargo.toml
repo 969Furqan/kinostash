@@ -34,6 +34,7 @@ android_logger = "0.14"
 
 [build-dependencies]
 slint-build = "1"
+cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

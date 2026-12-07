@@ -331,6 +331,7 @@ fn android_main(app: AndroidApp) {
         return;
     }
     let platform = AndroidPlatform::new(&app);
+    crate::crash::install(&platform.files, &platform.version, &platform.device_name());
     // The Kotlin app's settings (SharedPreferences) become prefs files, once.
     if let Some(data) = platform.files.parent() {
         let done = kinostash_core::migrate::migrate_shared_prefs(&data.join("shared_prefs"), &platform.files);

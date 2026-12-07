@@ -368,6 +368,13 @@ export component SettingsPage inherits Rectangle {
     property <bool> wide: root.width >= 760px;
     property <bool> show-list: wide || SettingsState.section < 0;
     property <bool> show-page: wide || SettingsState.section >= 0;
+    // Wide: a section is always open (the first one to begin with). Narrow: the list comes first.
+    init => {
+        if wide && SettingsState.section < 0 { SettingsState.section-picked(0); }
+    }
+    changed wide => {
+        if wide && SettingsState.section < 0 { SettingsState.section-picked(0); }
+    }
     HorizontalLayout {
         if show-list: Rectangle {
             width: wide ? 260px : root.width;

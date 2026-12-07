@@ -20,6 +20,10 @@ fn main() -> anyhow::Result<()> {
     {
         kinostash_core::player::mpv::set_search_dirs(vec![dir]);
     }
+    {
+        use kinostash_core::Platform;
+        kinostash_app::crash::install(&platform.files_dir(), &platform.app_version(), &platform.device_name());
+    }
     let core = Core::init(Arc::new(platform), rt.handle().clone()).clone();
     ui::run(core)
 }

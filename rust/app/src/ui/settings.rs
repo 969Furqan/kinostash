@@ -297,8 +297,7 @@ impl Settings {
             .collect();
         s.set_sections(ModelRc::new(VecModel::from(sections)));
         s.set_rows(ModelRc::from(self.rows.clone()));
-        self.section.set(Some(0));
-        s.set_section(0);
+        s.set_section(-1);
         let w = Rc::downgrade(self);
         s.on_section_picked(move |i| {
             if let Some(st) = w.upgrade() {

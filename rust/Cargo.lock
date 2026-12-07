@@ -2890,6 +2890,7 @@ dependencies = [
  "android-activity 0.6.1",
  "android_logger",
  "anyhow",
+ "cc",
  "env_logger",
  "image",
  "jni 0.21.1",

@@ -138,7 +138,7 @@ jobs:
       - name: Android NDK and cargo-ndk
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "platforms;android-35" > /dev/null
           cargo install cargo-ndk --locked
       - uses: gradle/actions/setup-gradle@v4
       - name: Restore signing key (when the repository secrets are set)

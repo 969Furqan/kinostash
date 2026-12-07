@@ -110,9 +110,14 @@ export component AppWindow inherits Window {
     background: Theme.bg;
     default-font-size: Theme.font-body;
     // Sidebar on wide windows, bottom bar on phones.
-    property <bool> wide: root.width >= 720px;
+    property <bool> wide: root.width - inset-left - inset-right >= 720px;
     property <length> rail: wide ? 88px : 0;
     property <length> bar: !wide && Nav.depth == 0 ? 72px : 0;
+    // Room for the phone's status and navigation bars (zero on desktop).
+    property <length> inset-top: root.safe-area-insets.top;
+    property <length> inset-bottom: root.safe-area-insets.bottom;
+    property <length> inset-left: root.safe-area-insets.left;
+    property <length> inset-right: root.safe-area-insets.right;
 
     forward-focus: keys;
     public function focus-player() {
@@ -150,20 +155,22 @@ export component AppWindow inherits Window {
             }
             reject
         }
-        width: root.width;
-        height: root.height;
+        x: inset-left;
+        y: inset-top;
+        width: root.width - inset-left - inset-right;
+        height: root.height - inset-top - inset-bottom;
         if wide: Tabs {
             x: 0;
             y: 0;
             width: rail;
-            height: root.height;
+            height: keys.height;
             vertical: true;
         }
         content := Rectangle {
             x: rail;
             y: 0;
-            width: root.width - rail;
-            height: root.height - bar;
+            width: keys.width - rail;
+            height: keys.height - bar;
             if Nav.page == "home": HomePage { }
             if Nav.page == "catalog": CatalogPage { }
             if Nav.page == "detail": DetailPage { }
@@ -179,28 +186,30 @@ export component AppWindow inherits Window {
         }
         if !wide && Nav.depth == 0: Tabs {
             x: 0;
-            y: root.height - bar;
-            width: root.width;
+            y: keys.height - bar;
+            width: keys.width;
             height: bar;
             vertical: false;
         }
     }
     property <length> chat-width: PlayerState.open && PartyState.open ? min(300px, root.width / 2) : 0;
     player := PlayerPage {
-        x: 0;
-        width: root.width - chat-width;
-        height: root.height;
+        x: inset-left;
+        y: inset-top;
+        width: root.width - chat-width - inset-left - inset-right;
+        height: root.height - inset-top - inset-bottom;
         visible: PlayerState.open;
     }
     if chat-width > 0: PartyChat {
-        x: root.width - chat-width;
+        x: root.width - chat-width - inset-right;
+        y: inset-top;
         width: chat-width;
-        height: root.height;
+        height: root.height - inset-top - inset-bottom;
     }
     if !PlayerState.open: PartyInvite {
         width: min(560px, content.width - 32px);
-        x: content.x + (content.width - self.width) / 2;
-        y: 16px;
+        x: inset-left + content.x + (content.width - self.width) / 2;
+        y: inset-top + 16px;
     }
     Overlays {
         width: root.width;
@@ -211,8 +220,8 @@ export component AppWindow inherits Window {
         height: root.height;
     }
     if Nav.snackbar != "": Snackbar {
-        x: content.x + (content.width - self.width) / 2;
-        y: root.height - bar - self.height - 16px;
+        x: inset-left + content.x + (content.width - self.width) / 2;
+        y: root.height - inset-bottom - bar - self.height - 16px;
         width: min(560px, content.width - 32px);
         text: Nav.snackbar;
         action: Nav.snackbar-action;

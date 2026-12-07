@@ -20,7 +20,7 @@ val abis: List<String> = (propOrEnv("rustAbis") ?: "arm64-v8a,armeabi-v7a").spli
 android {
     namespace = "app.kinostash.rust"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         // The same app as the Kotlin one, so it updates it in place and keeps its data.
@@ -96,7 +96,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
     val sdk = android.sdkDirectory
     environment("ANDROID_HOME", sdk.path)
     environment("ANDROID_SDK_ROOT", sdk.path)
-    environment("ANDROID_NDK_HOME", File(sdk, "ndk/27.2.12479018").path)
+    environment("ANDROID_NDK_HOME", File(sdk, "ndk/29.0.14206865").path)
     environment("ANDROID_JAR", File(sdk, "platforms/android-35/android.jar").path)
     val args = mutableListOf("cargo", "ndk", "--platform", "28")
     abis.forEach { args += listOf("-t", it) }
