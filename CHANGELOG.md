@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.3
+
+- **Smoother player on Windows:** clicks and the controls respond at once while a video plays, and the
+  picture no longer freezes for seconds while the sound goes on.
+- **Less memory:** pictures kept in memory are capped, instead of growing to gigabytes over a long session.
+- **Android player:** hardware-decoded video stays on the graphics chip, which is lighter on the phone.
+- **Linux is no longer supported.** 0.17.2 is the last Linux release; Windows and Android carry on.
+
 ## 0.17.2
 
 - **Windows:** updates install again. Updating to 0.17.0 or 0.17.1 stopped with "Windows cannot find
