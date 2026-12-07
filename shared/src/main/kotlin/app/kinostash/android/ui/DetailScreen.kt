@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -167,12 +168,20 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         return unwatchedOf(ordered.drop(lastWatchedIdx + 1))
     }
 
+    val logo = m.logo ?: m.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/logo/medium/$it/img" }
+    var logoFailed by remember(m.id) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 24.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(260.dp)) {
-                AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Bg))))
+            Box(Modifier.fillMaxWidth().height(320.dp)) {
+                AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x880E0F13), 0.25f to Color.Transparent, 0.6f to Color(0x660E0F13), 1f to Bg)))
+                // The title's logo on the backdrop (its name below stays as text when there's none).
+                if (logo != null && !logoFailed) AsyncImage(
+                    logo, m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                    onError = { logoFailed = true },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 8.dp).height(88.dp).widthIn(max = 280.dp),
+                )
                 IconButton(onClick = onBack, modifier = Modifier.padding(8.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White)
                 }
@@ -183,7 +192,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(m.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { titleMenu = true }))
+                if (logo == null || logoFailed) Text(m.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { titleMenu = true }))
                 Text(
                     listOfNotNull(m.releaseInfo, m.runtime, m.imdbRating?.let { "★ $it IMDb" }, m.genres.take(3).joinToString(", ").ifBlank { null })
                         .joinToString("  ·  "),

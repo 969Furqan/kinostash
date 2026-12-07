@@ -430,7 +430,8 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
     var more by remember(videoId) { mutableStateOf(false) }
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
+    val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
     LaunchedEffect(videoId) {
         // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
         Core.addons.streamsFlow(m.type, videoId).collect { p ->
@@ -480,7 +481,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             items(list.filter { quality == null || it.quality == quality }) { s ->
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
-                val have = OfflineDownloads.completedFileFor(s) != null || downloads.any { it.sourceUrl.contains(s.infoHash ?: "\u0000") }
+                val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (hovered) Surface2 else Color(0x22FFFFFF))
                         .hoverable(hover).clickable { Core.player.play(request(s)) }.padding(12.dp),

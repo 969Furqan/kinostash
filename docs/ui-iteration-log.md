@@ -88,3 +88,20 @@ for a few).
   while you swipe. Details and Library buttons are on the banner.
 - Poster titles take a fixed two-line block, so a one-line title's subtitle sits right under it
   and rows stay aligned.
+
+## Pass 10: speed, sources, player
+
+- Search and stream lists fill in as each addon answers (`fanOut`), with recent results kept and
+  shared between a prefetch and the screen (`ProgressiveCache`). A thin bar shows while slower
+  addons are still answering.
+- Streams from every addon are merged by `StreamAggregator`: one entry per torrent file (credited
+  "Torrentio +1"), every addon's trackers combined, cams hidden, sorted by quality then seeders.
+  TorrentsDB is bundled.
+- Torrents: public trackers plus DHT on every play URL (the server replaces its own peer sources
+  with the `tr` list, so DHT has to be in it), the torrent is created on Play, the server is
+  started when a title opens, and Stremio's Fast torrent profile is the default.
+- Desktop player: one native copy per frame into the bitmap, frames capped at screen size,
+  hardware decoding, and only the video canvas redraws per frame. Android: 1.5 s start buffer.
+- Up next card for series in both players.
+- Title page (phone): taller backdrop with the title's logo, which replaces the plain-text name
+  when there is a logo.
