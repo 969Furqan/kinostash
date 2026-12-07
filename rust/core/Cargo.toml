@@ -1,0 +1,21 @@
+[package]
+name = "kinostash-core"
+description = "Kinostash's shared logic: addons, library, history, Stremio sync, downloads, streaming server, groups"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+log.workspace = true
+urlencoding = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+[dev-dependencies]
+tempfile = "3"

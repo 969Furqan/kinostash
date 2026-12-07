@@ -1,0 +1,89 @@
+# Kinostash → Rust: feature list
+
+The Kotlin app (`shared/`, `app/`, `desktop/`) is being rewritten in Rust, one feature at a time,
+in this order. Each item is ported with its behaviour, its stored-data format (so existing users keep
+their library, history, downloads and settings) and its tests. The Kotlin app stays in place and keeps
+shipping until the Rust app covers everything.
+
+Stack: Rust core (`kinostash-core`: tokio, reqwest/rustls, serde_json), Slint UI shared by Android and
+desktop (`kinostash-app`), libmpv for playback on every platform. The relay (`relay/`, a Cloudflare
+Worker) is server-side and stays in JavaScript.
+
+Legend: `[x]` done · `[~]` in progress · `[ ]` to do
+
+## 0. Foundation
+- [x] 0.1 Cargo workspace (`rust/`), crates `kinostash-core` and `kinostash-app`, CI job (fmt, clippy, tests)
+- [x] 0.2 Platform trait (data/cache/downloads dirs, toast, open URL, share text, online/unmetered, start downloads)
+- [x] 0.3 Prefs store, same `.properties` files as the desktop app (`<data>/prefs/<name>.properties`)
+- [x] 0.4 Shared HTTP client (timeouts, User-Agent), atomic file replace, JSON file helpers
+
+## 1. Core data
+- [ ] 1.1 Models: Addon, CatalogDef, MetaPreview, Video, MetaDetail, StreamItem (seeders, size, quality, key), SubtitleItem
+- [ ] 1.2 Addon protocol client: manifest URL normalising, manifest parsing, catalog (search/genre/skip), meta, streams, subtitles
+- [ ] 1.3 Addon repository: `addons.json`, default addons, install/remove/reorder/replace, home catalogs, search, aggregated meta/streams/subtitles
+- [ ] 1.4 Anime ids (Fribb anime-lists, weekly refresh, `anime_ids.txt`)
+- [ ] 1.5 App settings (every setting and enum: quality, player, seek, swipes, auto-delete, relay, home rows, subtitles, updates…)
+- [ ] 1.6 Library + categories (`library.json`, `library_categories.json`)
+- [ ] 1.7 Watch history: resume points, continue watching, watched marks (`watch_history.json`)
+- [ ] 1.8 Search history (`search_history.json`)
+- [ ] 1.9 Stream picker and quality preference
+- [ ] 1.10 Watched bitfield (stremio-core compatible)
+- [ ] 1.11 Stremio account: login, register, logout, addon collection, library datastore get/put
+- [ ] 1.12 Watch sync with Stremio (two-way, last change wins, first-sync merge, debounced push)
+- [ ] 1.13 After-sign-in sync (addons both ways, library both ways, watched)
+- [ ] 1.14 Upcoming episodes for library series (`series_schedule.json`)
+- [ ] 1.15 Upcoming movies (relay TMDB catalog + installed catalogs, grouped by month)
+- [ ] 1.16 Home rows and tabs: row list, effective types, order, on/off, genres, row loading (up next, new episodes, because you watched, latest, catalogs, genres, anime, library, downloaded)
+- [ ] 1.17 Core: wires everything together at start (library push, account pull on start)
+
+## 2. Streaming server
+- [ ] 2.1 Server URLs (torrent URL with trackers, download flag)
+- [ ] 2.2 Server updater: pinned baseline + SHA-256, Stremio Service version discovery, candidate/good/bad versions, validation
+- [ ] 2.3 Node streaming server process: launch order, pid file, log file, readiness, rollback, restart
+- [ ] 2.4 Node runtime: official Node download with pinned SHA-256 (desktop); nodejs-mobile launcher (Android)
+
+## 3. Downloads
+- [ ] 3.1 Download item + store (`offline_downloads.json`, atomic writes, restart re-queues)
+- [ ] 3.2 Download engine: queue (2 at a time), Wi-Fi only, pause while streaming, range resume, retry with backoff, server speed caps, torrent stats, finish/rename, release torrent
+- [ ] 3.3 Offline downloads API: enqueue, completed file for a stream, pause/resume/delete, position
+- [ ] 3.4 Offline subtitles saved with downloads
+- [ ] 3.5 Auto-clean of watched downloads (delay, movies, only when storage is low)
+- [ ] 3.6 Byte formatting
+
+## 4. Groups and watch parties
+- [ ] 4.1 Group crypto: PBKDF2 derive (id/key/token), AES-256-GCM, invite codes, legacy tokens
+- [ ] 4.2 Relay connection: WebSocket, auth, reconnect with backoff, pending queue, clock offset
+- [ ] 4.3 Groups: create/join/join by code/leave/rename, members, auto-download shared downloads, auto-join parties (`groups.json`)
+- [ ] 4.4 Watch party session: follow/lead sync, rate nudging, buffering hold, chat, reactions, presence
+
+## 5. Player
+- [ ] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
+- [ ] 5.2 libmpv player core (desktop): load URL/file, tracks, subtitles, seek, rate, events
+- [ ] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay
+- [ ] 5.4 libmpv on Android (Surface rendering)
+- [ ] 5.5 External players on Android (VLC, MX, mpv, Just Player, ask every time)
+
+## 6. App updates
+- [ ] 6.1 Release check from GitHub Releases, version compare, frequency
+- [ ] 6.2 Desktop install (MSI / .deb), download once and resume
+- [ ] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check)
+
+## 7. UI (Slint, shared)
+- [ ] 7.1 Theme and components (poster cards, rows, buttons, dialogs, snackbar)
+- [ ] 7.2 Root navigation: tabs with their own stacks, back handling, start page
+- [ ] 7.3 Home: tabs (All/Movies/Series/Anime/Upcoming), rows, search with history and type filter
+- [ ] 7.4 Catalog ("See all") with genre filter and paging
+- [ ] 7.5 Title details: info, seasons/episodes, filters/sort, watched marks, library and categories, next episode
+- [ ] 7.6 Streams: list, quality filters, play, download, play local copy
+- [ ] 7.7 Library: categories, filters, search
+- [ ] 7.8 Downloads: grouped by title/season, progress, pause/resume/delete, Wi-Fi only
+- [ ] 7.9 Groups: list, create/join, members, shared downloads, watch parties, invites banner
+- [ ] 7.10 Settings: general, player, subtitles, downloads, home rows, addons, Stremio account, groups relay, updates, server, about/logs
+- [ ] 7.11 Upcoming calendar (episodes and movies)
+- [ ] 7.12 Desktop layout: sidebar, right-click menus, keyboard shortcuts
+
+## 8. Platform and packaging
+- [ ] 8.1 Desktop app: window, keep awake while playing, background downloads, open file from command line
+- [ ] 8.2 Android app: activity, foreground download service, notifications (downloads, new episodes, updates), crash reporter
+- [ ] 8.3 Data migration from the Kotlin app (Android SharedPreferences → prefs files)
+- [ ] 8.4 Packaging and CI: Android APK, Windows MSI, Linux .deb, release workflow
