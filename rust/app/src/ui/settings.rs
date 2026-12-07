@@ -366,6 +366,16 @@ impl Settings {
         super::watch_state(core, rows::version().subscribe(), |v| *v, refresh);
     }
 
+    /// Show a section ("updates", "addons"…: its title's first word, lower case).
+    pub fn select(&self, name: &str) {
+        let i = SECTIONS
+            .iter()
+            .position(|(_, t, _)| t.to_lowercase().split(' ').any(|w| w == name));
+        if let Some(i) = i {
+            self.section.set(Some(i));
+        }
+    }
+
     fn fire(&self, i: usize, e: Ev) {
         let h = self.handlers.borrow().get(i).cloned().flatten();
         if let (Some(h), Some(app)) = (h, self.app()) {

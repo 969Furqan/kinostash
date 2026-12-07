@@ -82,6 +82,9 @@ pub struct App {
     settings: Rc<settings::Settings>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
+    /// What the snackbar's action button does.
+    snackbar_action: RefCell<Option<menus::Action>>,
+    focus_timer: slint::Timer,
 }
 
 thread_local! {
@@ -164,6 +167,8 @@ impl App {
             start_tab,
             stacks: Default::default(),
             snackbar_timer: slint::Timer::default(),
+            snackbar_action: Default::default(),
+            focus_timer: slint::Timer::default(),
         });
         APP.with(|a| *a.borrow_mut() = Some(app.clone()));
         app.bind();
@@ -196,7 +201,21 @@ impl App {
                 app.back();
             }
         });
-        nav.on_snackbar_action_clicked(|| {});
+        let w = Rc::downgrade(self);
+        nav.on_snackbar_action_clicked(move || {
+            let Some(app) = w.upgrade() else { return };
+            app.window.global::<Nav>().set_snackbar("".into());
+            let action = app.snackbar_action.borrow_mut().take();
+            if let Some(f) = action {
+                f(&app);
+            }
+        });
+        let w = Rc::downgrade(self);
+        nav.on_search(move || {
+            if let Some(app) = w.upgrade() {
+                app.go_to_search();
+            }
+        });
     }
 
     pub fn tab(&self) -> usize {
@@ -269,6 +288,37 @@ impl App {
         }
     }
 
+    /// Home's search field, with the cursor in it.
+    pub fn go_to_search(&self) {
+        if self.player.is_open() {
+            return;
+        }
+        self.stacks.borrow_mut()[0].clear();
+        *self.tab.borrow_mut() = 0;
+        self.show_current();
+        // The page is (re)created on the next frame; focus it then.
+        let w = self.window.as_weak();
+        self.focus_timer
+            .start(slint::TimerMode::SingleShot, Duration::from_millis(60), move || {
+                if let Some(w) = w.upgrade() {
+                    let h = w.global::<crate::HomeState>();
+                    h.set_focus_search(h.get_focus_search() + 1);
+                }
+            });
+    }
+
+    /// A snackbar whose action button runs `f`.
+    pub fn snackbar_with(&self, text: &str, action: &str, seconds: u64, f: impl FnOnce(&Rc<App>) + 'static) {
+        *self.snackbar_action.borrow_mut() = Some(Box::new(f));
+        self.show_snackbar(text, action, seconds);
+    }
+
+    /// Open Settings at a section.
+    pub fn open_settings(&self, section: &str) {
+        self.settings.select(section);
+        self.select_tab(4);
+    }
+
     pub fn show_snackbar(&self, text: &str, action: &str, seconds: u64) {
         let nav = self.window.global::<Nav>();
         nav.set_snackbar(SharedString::from(text));
@@ -288,26 +338,130 @@ pub fn run(core: Arc<Core>) -> anyhow::Result<()> {
     let window = AppWindow::new()?;
     let c = core.clone();
     core.rt.spawn(async move { c.addons.ensure_defaults().await });
+    // Tidy up watched downloads and carry on with unfinished ones.
+    let c = core.clone();
+    core.rt.spawn_blocking(move || {
+        kinostash_core::downloads::autoclean::run(&c, None);
+        c.downloads.kick();
+    });
     let app = App::new(core.clone(), window);
-    // A video file given on the command line ("Open with Kinostash") plays straight away.
-    if let Some(path) = std::env::args_os().nth(1).map(std::path::PathBuf::from) {
-        if path.is_file() {
-            let title = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_default();
-            app.play(kinostash_core::player::PlayRequest {
-                title: title.clone(),
-                meta_name: title,
-                video_id: format!("file:{}", path.display()),
-                file_path: Some(path.to_string_lossy().to_string()),
-                ..Default::default()
-            });
-        }
+    if let Some(arg) = std::env::args().nth(1) {
+        open_argument(&app, &arg);
     }
+    watch_title(&app);
+    auto_update(&app);
+    // Closing the window: stop playback and the streaming server, and install a ready update.
+    let w = Rc::downgrade(&app);
+    app.window.window().on_close_requested(move || {
+        if let Some(app) = w.upgrade() {
+            app.player.close();
+            let core = app.core.clone();
+            let _ = app
+                .core
+                .rt
+                .block_on(async { tokio::time::timeout(Duration::from_secs(3), core.server.stop()).await });
+            app.core.updates.install_on_exit();
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
     app.window.run()?;
     APP.with(|a| a.borrow_mut().take());
     Ok(())
+}
+
+/// "Open with Kinostash" / the command line: a video file or an http(s) link plays straight away.
+fn open_argument(app: &Rc<App>, arg: &str) {
+    use kinostash_core::player::PlayRequest;
+    if arg.starts_with("http://") || arg.starts_with("https://") {
+        let name = arg.rsplit('/').next().unwrap_or(arg).to_string();
+        app.play(PlayRequest {
+            stream: Some(kinostash_core::models::StreamItem {
+                addon_name: "Link".into(),
+                name: "Link".into(),
+                url: Some(arg.to_string()),
+                ..Default::default()
+            }),
+            title: name.clone(),
+            meta_type: "movie".into(),
+            meta_id: format!("url:{arg}"),
+            video_id: format!("url:{arg}"),
+            meta_name: name,
+            ..Default::default()
+        });
+        return;
+    }
+    let path = std::path::PathBuf::from(arg);
+    if path.is_file() {
+        let title = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        app.play(PlayRequest {
+            title: title.clone(),
+            meta_name: title,
+            video_id: format!("file:{}", path.display()),
+            file_path: Some(path.to_string_lossy().to_string()),
+            ..Default::default()
+        });
+    }
+}
+
+/// The window title shows what's downloading: "Kinostash — 2 downloading · 45%".
+fn watch_title(app: &Rc<App>) {
+    fn set(app: &Rc<App>) {
+        let items = app.core.downloads.store.items.get();
+        let active: Vec<_> = items
+            .iter()
+            .filter(|d| d.status == kinostash_core::downloads::DownloadStatus::Downloading)
+            .collect();
+        let title = if active.is_empty() {
+            "Kinostash".to_string()
+        } else {
+            let (done, total) = active
+                .iter()
+                .fold((0i64, 0i64), |(a, b), d| (a + d.bytes_done, b + d.bytes_total.max(0)));
+            let pct = if total > 0 {
+                format!(" · {}%", done * 100 / total)
+            } else {
+                String::new()
+            };
+            format!("Kinostash — {} downloading{pct}", active.len())
+        };
+        app.window.global::<Nav>().set_title(title.into());
+    }
+    set(app);
+    let core = &app.core;
+    watch_state(
+        core,
+        core.downloads.store.items.subscribe(),
+        |l| {
+            l.iter()
+                .map(|d| (d.status, d.bytes_done * 100 / d.bytes_total.max(1)))
+                .collect::<Vec<_>>()
+        },
+        set,
+    );
+}
+
+/// Look for updates at start and every 6 hours (following the update settings); a found update is
+/// offered in a snackbar, and one downloaded in the background installs when the app closes.
+fn auto_update(app: &Rc<App>) {
+    let core = app.core.clone();
+    app.core.rt.spawn(async move {
+        loop {
+            if let Some(rel) = core.updates.check_if_due(&core.settings).await {
+                if core.settings.notify_updates() && core.updates.should_notify(&rel) {
+                    let v = rel.version.clone();
+                    on_ui(move |a| {
+                        a.snackbar_with(&format!("Kinostash {v} is available"), "Details", 10, |a| {
+                            a.open_settings("updates")
+                        });
+                    });
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
 }
 
 /// Build the UI without showing it (screenshots, tests).

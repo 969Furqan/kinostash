@@ -80,10 +80,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.9 Groups: list, create/join (username + password, or an old invite code), your name, relay address, group page (invite copy/share, members, shared downloads with download/play/stop sharing, auto-download, auto-join, rename, leave), party card and join, "started a watch party" banner, auto-join, party chat panel beside the video (messages, reactions, everyone-can-control)
 - [x] 7.10 Settings: general, home rows (genres, order, on/off), player, subtitles (live preview), downloads (folder, auto-delete), app updates, Stremio account (sign in / create, sync), addons (+ recommended catalogs), groups (relay, your name), streaming server (status, log), about — two panes on wide windows (new-episode notifications stay with 8.2)
 - [x] 7.11 Upcoming calendar (episodes and movies) (Library: Upcoming / New episodes; Home: Upcoming movies)
-- [ ] 7.12 Desktop layout: sidebar, right-click menus, keyboard shortcuts
+- [x] 7.12 Desktop layout: sidebar (bottom bar on narrow windows), right-click menus on posters and categories, keyboard shortcuts (Esc / Alt+← back, Ctrl+1…5 tabs, Ctrl+F or / search, player keys)
 
 ## 8. Platform and packaging
-- [ ] 8.1 Desktop app: window, keep awake while playing, background downloads, open file from command line
+- [x] 8.1 Desktop app: window (title shows download progress), keep awake while playing, background downloads (resumed at start, watched ones auto-deleted), open a file or http(s) link from the command line, update check every 6 h with a snackbar, on close: stop player and server, install a ready update
 - [ ] 8.2 Android app: activity, foreground download service, notifications (downloads, new episodes, updates), crash reporter
 - [ ] 8.3 Data migration from the Kotlin app (Android SharedPreferences → prefs files)
 - [ ] 8.4 Packaging and CI: Android APK, Windows MSI, Linux .deb, release workflow

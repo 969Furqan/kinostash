@@ -392,6 +392,9 @@ export component PosterRow inherits VerticalLayout {
 export component SearchField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
+    // Changing this puts the cursor in the field.
+    in property <int> focus-request;
+    changed focus-request => { input.focus(); }
     callback edited(string);
     callback accepted(string);
     height: 48px;

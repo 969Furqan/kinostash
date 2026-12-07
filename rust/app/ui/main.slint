@@ -25,7 +25,10 @@ export global Nav {
     in property <int> depth;
     in property <string> snackbar;
     in property <string> snackbar-action;
+    in property <string> title: "Kinostash";
     callback select-tab(int);
+    // Ctrl+F or "/": go to search.
+    callback search();
     callback back();
     callback snackbar-action-clicked();
 }
@@ -98,7 +101,7 @@ component Tabs inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Kinostash";
+    title: Nav.title;
     icon: @image-url("icons/play.svg");
     preferred-width: 1200px;
     preferred-height: 760px;
@@ -137,41 +140,50 @@ export component AppWindow inherits Window {
                 Nav.back();
                 return accept;
             }
+            if e.modifiers.control && e.text >= "1" && e.text <= "5" && e.text.character-count == 1 {
+                Nav.select-tab(e.text.to-float() - 1);
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "f" || e.text == "F")) || (e.text == "/" && !e.modifiers.control) {
+                Nav.search();
+                return accept;
+            }
             reject
         }
-    }
-
-    if wide: Tabs {
-        x: 0;
-        y: 0;
-        width: rail;
-        height: root.height;
-        vertical: true;
-    }
-    content := Rectangle {
-        x: rail;
-        y: 0;
-        width: root.width - rail;
-        height: root.height - bar;
-        if Nav.page == "home": HomePage { }
-        if Nav.page == "catalog": CatalogPage { }
-        if Nav.page == "detail": DetailPage { }
-        if Nav.page == "streams": StreamsPage { }
-        if Nav.page == "library": LibraryPage { }
-        if Nav.page == "downloads": DownloadsPage { }
-        if Nav.page == "groups": GroupsPage { }
-        if Nav.page == "group": GroupPage { }
-        if Nav.page == "settings": SettingsPage { }
-        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail" && Nav.page != "streams" && Nav.page != "library" && Nav.page != "downloads" && Nav.page != "groups" && Nav.page != "group" && Nav.page != "settings": Message {
-            text: "This page is coming soon.";
-        }
-    }
-    if !wide && Nav.depth == 0: Tabs {
-        x: 0;
-        y: root.height - bar;
         width: root.width;
-        height: bar;
-        vertical: false;
+        height: root.height;
+        if wide: Tabs {
+            x: 0;
+            y: 0;
+            width: rail;
+            height: root.height;
+            vertical: true;
+        }
+        content := Rectangle {
+            x: rail;
+            y: 0;
+            width: root.width - rail;
+            height: root.height - bar;
+            if Nav.page == "home": HomePage { }
+            if Nav.page == "catalog": CatalogPage { }
+            if Nav.page == "detail": DetailPage { }
+            if Nav.page == "streams": StreamsPage { }
+            if Nav.page == "library": LibraryPage { }
+            if Nav.page == "downloads": DownloadsPage { }
+            if Nav.page == "groups": GroupsPage { }
+            if Nav.page == "group": GroupPage { }
+            if Nav.page == "settings": SettingsPage { }
+            if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail" && Nav.page != "streams" && Nav.page != "library" && Nav.page != "downloads" && Nav.page != "groups" && Nav.page != "group" && Nav.page != "settings": Message {
+                text: "This page is coming soon.";
+            }
+        }
+        if !wide && Nav.depth == 0: Tabs {
+            x: 0;
+            y: root.height - bar;
+            width: root.width;
+            height: bar;
+            vertical: false;
+        }
     }
     property <length> chat-width: PlayerState.open && PartyState.open ? min(300px, root.width / 2) : 0;
     player := PlayerPage {

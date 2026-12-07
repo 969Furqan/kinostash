@@ -5,6 +5,7 @@ import { SearchField, ChipRow, PosterRow, Loading, Message, Button } from "compo
 export global HomeState {
     in-out property <string> query;
     in property <string> search-hint: "Search movies and series";
+    in property <int> focus-search;
     in property <[ChipData]> tabs;
     in property <[ChipData]> recent;
     in property <[ChipData]> genres;
@@ -44,6 +45,7 @@ export component HomePage inherits Rectangle {
                 SearchField {
                     text <=> HomeState.query;
                     placeholder: HomeState.search-hint;
+                    focus-request: HomeState.focus-search;
                     edited(t) => { HomeState.query-edited(t); }
                     accepted(t) => { HomeState.query-accepted(t); }
                 }
