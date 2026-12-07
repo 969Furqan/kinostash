@@ -35,6 +35,8 @@
             android:name="app.kinostash.android.ui.MainActivity"
             android:exported="true"
             android:targetActivity=".MainActivity">
+            <!-- NativeActivity reads the library name from the component it was started as. -->
+            <meta-data android:name="android.app.lib_name" android:value="kinostash_app" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -15,6 +15,21 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("packaging/kinostash.ico");
+        // The installer's version (0.x.y is packaged as 1.x.y). The file version must be above the
+        // Kotlin app's Kinostash.exe (1.16.x), or Windows Installer keeps that one and the upgrade
+        // ends up with no program at all.
+        let v: Vec<u64> = env!("CARGO_PKG_VERSION")
+            .split(['.', '-'])
+            .take(3)
+            .map(|p| p.parse().unwrap_or(0))
+            .collect();
+        let major = if v[0] == 0 { 1 } else { v[0] };
+        let packed = (major << 48) | (v[1] << 32) | (v[2] << 16);
+        res.set_version_info(winresource::VersionInfo::FILEVERSION, packed);
+        res.set_version_info(winresource::VersionInfo::PRODUCTVERSION, packed);
+        let text = format!("{major}.{}.{}", v[1], v[2]);
+        res.set("FileVersion", &text);
+        res.set("ProductVersion", &text);
         res.compile().expect("Windows resources");
     }
 }
