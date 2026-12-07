@@ -66,11 +66,14 @@ data class Group(
     }
 }
 
-data class Member(val id: String, val name: String, val seen: Long, val device: String)
+/** [account]: hash of the member device's Stremio account (null if not signed in), see [Groups.myAccount]. */
+data class Member(val id: String, val name: String, val seen: Long, val device: String, val account: String? = null)
 
 /** A download the group host shared: every member's app queues it. */
 data class GroupDownload(
     val id: String, val stream: StreamItem, val meta: DownloadMeta, val addedBy: String, val addedAt: Long,
+    /** Account of the device that shared it ([Groups.myAccount]); null for older shares. */
+    val account: String? = null,
 )
 
 /** The group's current watch party (stored in the group so late joiners can catch up). */
@@ -114,6 +117,20 @@ class Groups(private val platform: Platform) {
 
     /** This device's member id (the same in every group). */
     val myId: String = prefs.getString("member_id", null) ?: b64(random(12)).also { prefs.edit().putString("member_id", it).apply() }
+
+    /**
+     * Who owns this device: a hash of the Stremio account it's signed in to (null when signed out).
+     * Your phone and laptop on the same account are one person, so they don't download each other's
+     * shared downloads: each device keeps its own downloads.
+     */
+    val myAccount: String?
+        get() = Core.account.email.value?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let { sha("kinostash-account:$it").take(16) }
+
+    /** True if [d] was shared by another device signed in to the same account as this one. */
+    fun fromMyOtherDevice(d: GroupDownload) = d.addedBy != myId && d.account != null && d.account == myAccount
+
+    /** True if [m] is another device signed in to the same account as this one. */
+    fun isMyOtherDevice(m: Member) = m.id != myId && m.account != null && m.account == myAccount
 
     var myName: String
         get() = prefs.getString("name", null) ?: Core.account.email.value?.substringBefore('@') ?: "Me"
@@ -233,7 +250,7 @@ class Groups(private val platform: Platform) {
         // Download here too, unless this device already has (or is getting) it.
         if (OfflineDownloads.store.items.value.none { it.videoId == meta.videoId && it.status != DownloadStatus.FAILED }) OfflineDownloads.enqueue(stream, meta)
         val id = sha(meta.videoId + "|" + (stream.infoHash ?: stream.url)).take(20)
-        put(groupId, "d:$id", JSONObject().put("stream", streamJson(stream)).put("meta", metaJson(meta)).put("by", myId).put("at", relayNow()))
+        put(groupId, "d:$id", JSONObject().put("stream", streamJson(stream)).put("meta", metaJson(meta)).put("by", myId).put("acct", myAccount).put("at", relayNow()))
     }
 
     fun unshareDownload(groupId: String, id: String) = del(groupId, "d:$id")
@@ -248,6 +265,8 @@ class Groups(private val platform: Platform) {
         val local = OfflineDownloads.store.items.value
         var queued = 0
         fresh.forEach { d ->
+            // Shared from this person's own other device: that device has it; this one keeps its own downloads.
+            if (fromMyOtherDevice(d)) return@forEach
             val have = local.any { it.videoId == d.meta.videoId && it.status != DownloadStatus.FAILED }
             if (!have && OfflineDownloads.enqueue(d.stream, d.meta) != null) queued++
         }
@@ -286,7 +305,7 @@ class Groups(private val platform: Platform) {
     }
 
     private fun announce(groupId: String) =
-        put(groupId, "m:$myId", JSONObject().put("name", myName).put("seen", relayNow()).put("device", System.getProperty("os.name") ?: "?"))
+        put(groupId, "m:$myId", JSONObject().put("name", myName).put("seen", relayNow()).put("device", System.getProperty("os.name") ?: "?").put("acct", myAccount))
 
     private fun put(groupId: String, key: String, obj: JSONObject) =
         conns[groupId]?.send(JSONObject().put("op", "put").put("key", key).put("val", encrypt(groupId, obj)))
@@ -363,10 +382,10 @@ class Groups(private val platform: Platform) {
         private fun rebuild(connected: Boolean? = null) {
             val snap = synchronized(items) { items.toMap() }
             val meta = snap["meta"]
-            val members = snap.filterKeys { it.startsWith("m:") }.map { (k, v) -> Member(k.removePrefix("m:"), v.optString("name"), v.optLong("seen"), v.optString("device")) }
+            val members = snap.filterKeys { it.startsWith("m:") }.map { (k, v) -> Member(k.removePrefix("m:"), v.optString("name"), v.optLong("seen"), v.optString("device"), v.optString("acct").ifBlank { null }) }
             val downloads = snap.filterKeys { it.startsWith("d:") }.mapNotNull { (k, v) ->
                 runCatching {
-                    GroupDownload(k.removePrefix("d:"), streamFrom(v.getJSONObject("stream")), metaFrom(v.getJSONObject("meta")), v.optString("by"), v.optLong("at"))
+                    GroupDownload(k.removePrefix("d:"), streamFrom(v.getJSONObject("stream")), metaFrom(v.getJSONObject("meta")), v.optString("by"), v.optLong("at"), v.optString("acct").ifBlank { null })
                 }.getOrNull()
             }.sortedBy { it.addedAt }
             update {

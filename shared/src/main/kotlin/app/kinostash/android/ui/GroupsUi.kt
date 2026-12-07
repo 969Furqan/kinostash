@@ -210,15 +210,16 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (now - m.seen < 5 * 60_000) Color(0xFF7CFC9A) else Muted))
                     Spacer(Modifier.width(10.dp))
-                    Text(m.name + (if (m.id == Core.groups.myId) " (you)" else "") + (if (m.id == l?.hostId) " · host" else ""), modifier = Modifier.weight(1f))
+                    Text(m.name + (if (m.id == Core.groups.myId) " (you)" else if (Core.groups.isMyOtherDevice(m)) " (your other device)" else "") + (if (m.id == l?.hostId) " · host" else ""), modifier = Modifier.weight(1f))
                     Text(if (now - m.seen < 5 * 60_000) "online" else "seen ${dayLabel(m.seen)}", color = Muted, fontSize = 12.sp)
                 }
             }
         }
         Section("Shared downloads") {
             Text(
-                if (host) "Use “Download for group” on a title's streams or episodes: it downloads here and on every member's device."
-                else "What the host shares downloads to this device automatically while Kinostash is open.",
+                (if (host) "Use “Download for group” on a title's streams or episodes: it downloads here and on every member's device."
+                else "What the host shares downloads to this device automatically while Kinostash is open.") +
+                    " Your own devices (signed in to the same Stremio account) keep separate downloads: what one shares isn't downloaded on the others.",
                 color = Muted, fontSize = 12.sp,
             )
             ToggleRow("Download what this group shares", "Off: shared items are listed here but not downloaded.", g.autoDownload) { Core.groups.setAutoDownload(g.id, it) }
@@ -231,6 +232,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                         Text(d.meta.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             when {
+                                mine == null && Core.groups.fromMyOtherDevice(d) -> "Shared from your other device · not on this one"
                                 mine == null -> "Not on this device"
                                 mine.status == DownloadStatus.COMPLETED -> "Downloaded here"
                                 else -> "Downloading here · ${(mine.progress * 100).toInt()}%"
