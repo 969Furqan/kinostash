@@ -61,6 +61,8 @@ class PlayerActivity : ComponentActivity() {
         private set
     lateinit var req: PlayRequest
         private set
+    /** Series: the next episode, offered at the end (created once [req] is known). */
+    val upNext by lazy { app.kinostash.android.player.UpNext(req, lifecycleScope) { finish() } }
     private var online = false
     private var torrentWatch: Job? = null
     /** Addon subtitles attached to the player (downloaded). */
@@ -137,7 +139,7 @@ class PlayerActivity : ComponentActivity() {
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                         if (state == Player.STATE_READY) { status.value = null; error.value = null }
-                        if (state == Player.STATE_ENDED) { saveProgress(force = true); finish() }
+                        if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
                     override fun onTracksChanged(tracks: Tracks) { tracksVersion.intValue++; applyPendingSubtitle() }
@@ -151,6 +153,7 @@ class PlayerActivity : ComponentActivity() {
             while (isActive) {
                 player?.let { p ->
                     positionMs.longValue = p.currentPosition
+                    upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
                     durationMs.longValue = p.duration.takeIf { it != C.TIME_UNSET } ?: 0
                     bufferedMs.longValue = p.bufferedPosition
                 }

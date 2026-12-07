@@ -380,6 +380,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 }
             }
         }
+        app.kinostash.android.player.UpNextCard(s.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 110.dp))
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) s.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(s, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }

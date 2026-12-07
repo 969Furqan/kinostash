@@ -53,6 +53,14 @@ object TitleActions {
     private fun entry(meta: MetaDetail, videoId: String, label: String?) =
         WatchEntry(videoId, meta.id, meta.type, meta.name, meta.poster, label, 1, 1, System.currentTimeMillis())
 
+    /** The episode after [videoId] in airing order (specials left out), if it's already out. */
+    fun nextEpisode(meta: MetaDetail, videoId: String): Video? {
+        val ordered = meta.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+        val i = ordered.indexOfFirst { it.id == videoId }
+        if (i < 0) return null
+        return ordered.getOrNull(i + 1)?.takeIf { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
+    }
+
     fun label(v: Video) = listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ")
 
     fun setWatched(meta: MetaDetail, videos: List<Video>, watched: Boolean) =

@@ -325,6 +325,8 @@ fun PlayerUi(a: PlayerActivity) {
                 SeekBar(a) { touch() }
             }
         }
+        // Above the gesture layer so its buttons take taps.
+        app.kinostash.android.player.UpNextCard(a.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp))
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) a.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(a, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }

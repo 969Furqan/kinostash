@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -76,6 +77,19 @@ class ScreenshotTest {
         shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }
         shot("settings-addons", 6) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ADDONS) } }
         shot("settings-server", 3) { androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.SERVER) } }
+        shot("upnext", 6, widthDp = 900, heightDp = 420) {
+            val u = remember {
+                app.kinostash.android.player.UpNext(
+                    app.kinostash.android.player.PlayRequest(null, "x", "movie", "tt0903747", "tt0903747:1:3", "Breaking Bad", null, null),
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default),
+                ).apply {
+                    val v = app.kinostash.android.data.Video("tt0903747:1:4", "Cancer Man", 1, 4, null, "https://episodes.metahub.space/tt0903747/1/4/w780.jpg")
+                    next.value = app.kinostash.android.data.MetaDetail("tt0903747", "series", "Breaking Bad", null, "https://images.metahub.space/background/medium/tt0903747/img", null, null, null, null, emptyList(), null, listOf(v)) to v
+                    countdown.value = 7
+                }
+            }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF203040))) { app.kinostash.android.player.UpNextCard(u, Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(24.dp)) }
+        }
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }
         // Desktop pages, at window size.

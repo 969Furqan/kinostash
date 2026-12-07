@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Up next (series):** in the last 30 seconds of an episode, a card counts down from 10 and plays
+  the next one (your download, or the best stream). Tap **Play now** or **Cancel**. The next
+  episode's streams are fetched a few minutes early so it starts right away. This works in both
+  the phone and the desktop player.
 - **Instant search.** Results show as each addon answers instead of after the slowest one, typing
   waits 0.2 s instead of 0.45 s, and a search from the last few minutes shows at once. The
   previous results stay up while new ones load.

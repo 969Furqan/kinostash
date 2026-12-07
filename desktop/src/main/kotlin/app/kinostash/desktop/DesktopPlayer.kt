@@ -317,7 +317,8 @@ class PlayerSession(initial: PlayRequest) {
             override fun error(mediaPlayer: MediaPlayer) { error.value = "This video couldn't be played. Try another source." }
             override fun finished(mediaPlayer: MediaPlayer) {
                 saveProgress(force = true)
-                scope.launch(Dispatchers.Main) { DesktopPlayer.closeAll() }
+                // A series goes on to the next episode (which replaces this window's video).
+                scope.launch(Dispatchers.Main) { if (!upNext.onEnded()) DesktopPlayer.closeAll() }
             }
         })
     }
@@ -346,6 +347,7 @@ class PlayerSession(initial: PlayRequest) {
                 mp?.let { p ->
                     val t = p.status().time()
                     if (t >= 0) positionMs.longValue = t
+                    upNext.onProgress(t, durationMs.longValue)
                     if (activeCues.isNotEmpty()) cues.value = SubtitleParser.at(activeCues, t - subtitleDelayMs.intValue)
                 }
                 delay(200)
@@ -491,6 +493,8 @@ class PlayerSession(initial: PlayRequest) {
     // --- Watch party -------------------------------------------------------------------------
 
     val party = mutableStateOf<app.kinostash.android.groups.PartySession?>(null)
+    /** Series: the next episode, offered at the end. Playing it replaces this session. */
+    val upNext by lazy { app.kinostash.android.player.UpNext(req, scope) }
 
     private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
         override fun positionMs() = mp?.status()?.time()?.coerceAtLeast(0) ?: 0
