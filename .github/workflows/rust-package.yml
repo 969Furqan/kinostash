@@ -76,9 +76,9 @@ jobs:
       - name: libmpv (from MSYS2)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-mpv
+          install: mingw-w64-ucrt-x86_64-mpv
       - name: Build
         working-directory: rust
         run: cargo build --release -p kinostash-app
@@ -88,9 +88,9 @@ jobs:
           set -e
           mkdir -p bin
           cp rust/target/release/kinostash.exe bin/
-          cp /mingw64/bin/libmpv-2.dll bin/
-          # Every MinGW DLL libmpv loads (system DLLs come with Windows).
-          ldd /mingw64/bin/libmpv-2.dll | awk '/\/mingw64\// { print $3 }' | sort -u | xargs -I{} cp {} bin/
+          cp /ucrt64/bin/libmpv-2.dll bin/
+          # Every UCRT64 DLL libmpv loads (system DLLs come with Windows).
+          ldd /ucrt64/bin/libmpv-2.dll | awk '/\/ucrt64\// { print $3 }' | sort -u | xargs -I{} cp {} bin/
           ls bin | wc -l
           du -sh bin
       - name: Smoke test (the program starts)
