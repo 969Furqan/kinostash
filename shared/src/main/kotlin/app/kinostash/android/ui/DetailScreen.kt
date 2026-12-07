@@ -86,6 +86,8 @@ object MetaCache {
 fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (videoId: String) -> Unit) {
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf(MetaCache.get(type, id)) }
+    // Likely to play something from here: have the streaming server up before Play is pressed.
+    LaunchedEffect(Unit) { Core.server.prewarm() }
     var failed by remember { mutableStateOf(false) }
     // Only this title's history and downloads: other titles' progress ticks don't redraw this page.
     val history by Core.history.entries.collectDerived(id) { all -> all.filter { it.metaId == id } }

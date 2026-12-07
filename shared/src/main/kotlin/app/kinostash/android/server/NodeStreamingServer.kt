@@ -59,6 +59,8 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                     process = p
                     watch(p)
                     if (waitReady(p, 30_000)) {
+                        // Before any torrent starts: the server reads these when it creates one.
+                        withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() } }
                         updater.markGood(version)
                         _state.value = ServerState.Ready(version)
                         scope.launch {
@@ -76,6 +78,40 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 _state.value = ServerState.Failed(t.message ?: t.javaClass.simpleName)
                 throw t
             }
+        }
+    }
+
+    /** Send the chosen [app.kinostash.android.data.TorrentProfile] to the server. */
+    fun applyTorrentProfile() {
+        val body = org.json.JSONObject()
+        Core.settings.torrentProfile.values.forEach { (k, v) -> body.put(k, v) }
+        val c = URL("${ServerUrls.BASE_URL}/settings").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 3_000; c.readTimeout = 5_000
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        c.inputStream.use { it.readBytes() }
+        c.disconnect()
+    }
+
+    /** Torrents already started by [prewarm] (the server keeps them while they're in use). */
+    private val warmed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    override fun prewarm(infoHash: String?, trackers: List<String>) {
+        scope.launch {
+            runCatching { ensureRunning() }.onFailure { return@launch }
+            val hash = infoHash?.lowercase() ?: return@launch
+            if (!warmed.add(hash)) return@launch
+            runCatching {
+                val c = URL(ServerUrls.createUrl(hash)).openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true
+                c.connectTimeout = 3_000; c.readTimeout = 60_000 // answers once the torrent's metadata is in
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(ServerUrls.createBody(hash, trackers).toByteArray()) }
+                c.inputStream.use { it.readBytes() }
+                c.disconnect()
+            }.onFailure { warmed.remove(hash) }
+            // Forget it after a while: the server drops idle torrents and would need asking again.
+            kotlinx.coroutines.delay(5 * 60_000L); warmed.remove(hash)
         }
     }
 

@@ -20,6 +20,29 @@ enum class PlayerChoice(val label: String, val packageName: String?) {
     JUST("Just Player", "com.brouken.player"),
 }
 
+/**
+ * How hard the streaming server pulls from the torrent swarm. These are Stremio's own torrent
+ * profiles (the server's built-in default tops out around 3.5 MB/s, too slow for 4K and remuxes).
+ */
+enum class TorrentProfile(val label: String, val hint: String, val values: Map<String, Number>) {
+    SOFT("Gentle", "Leaves bandwidth for everything else", mapOf(
+        "btMaxConnections" to 35, "btHandshakeTimeout" to 20_000, "btRequestTimeout" to 4_000,
+        "btDownloadSpeedSoftLimit" to 1_677_721, "btDownloadSpeedHardLimit" to 2_621_440, "btMinPeersForStable" to 5,
+    )),
+    DEFAULT("Balanced", "Stremio's default: enough for most 1080p", mapOf(
+        "btMaxConnections" to 55, "btHandshakeTimeout" to 20_000, "btRequestTimeout" to 4_000,
+        "btDownloadSpeedSoftLimit" to 2_621_440, "btDownloadSpeedHardLimit" to 3_670_016, "btMinPeersForStable" to 5,
+    )),
+    FAST("Fast", "Recommended: quick starts, smooth 4K", mapOf(
+        "btMaxConnections" to 200, "btHandshakeTimeout" to 20_000, "btRequestTimeout" to 4_000,
+        "btDownloadSpeedSoftLimit" to 4_194_304, "btDownloadSpeedHardLimit" to 39_321_600, "btMinPeersForStable" to 10,
+    )),
+    ULTRA("Ultra fast", "Most peers and speed; heavy on the network", mapOf(
+        "btMaxConnections" to 400, "btHandshakeTimeout" to 25_000, "btRequestTimeout" to 6_000,
+        "btDownloadSpeedSoftLimit" to 4_194_304, "btDownloadSpeedHardLimit" to 78_643_200, "btMinPeersForStable" to 10,
+    )),
+}
+
 class AppSettings(platform: Platform) {
     private val prefs = platform.prefs("settings")
 
@@ -46,6 +69,10 @@ class AppSettings(platform: Platform) {
     var quality: QualityPref
         get() = runCatching { QualityPref.valueOf(prefs.getString("quality", null)!!) }.getOrDefault(QualityPref.BEST)
         set(v) { prefs.edit().putString("quality", v.name).apply() }
+
+    var torrentProfile: TorrentProfile
+        get() = runCatching { TorrentProfile.valueOf(prefs.getString("torrent_profile", null)!!) }.getOrDefault(TorrentProfile.FAST)
+        set(v) { prefs.edit().putString("torrent_profile", v.name).apply() }
 
     // --- Player ------------------------------------------------------------------------------
 

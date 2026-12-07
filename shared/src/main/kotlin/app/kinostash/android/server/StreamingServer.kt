@@ -17,4 +17,15 @@ interface StreamingServer {
     val pendingUpdate: StateFlow<String?>
     val logFile: File
     suspend fun ensureRunning()
+
+    /**
+     * Start the server if it isn't running, and (given a torrent) start finding its peers right
+     * away, without waiting for the player. Returns at once; failures are ignored.
+     */
+    fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList()) {}
+}
+
+/** [StreamingServer.prewarm] for a stream (only torrents need it). */
+fun StreamingServer.prewarm(stream: app.kinostash.android.data.StreamItem?) {
+    if (stream?.infoHash != null) prewarm(stream.infoHash, stream.trackers)
 }

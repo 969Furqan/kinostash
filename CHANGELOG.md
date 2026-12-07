@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Faster, smoother streaming.**
+  - The streaming server now runs Stremio's **Fast** torrent profile. Its built-in default capped
+    torrents at about 3.5 MB/s, which made 4K and remuxes stall. You can change it in
+    Settings › Streaming server › Torrent speed.
+  - Every torrent also asks big public trackers and DHT for peers. Most addon streams list no
+    trackers, so peers used to come from DHT alone.
+  - The torrent starts the moment you press Play, while the player is still opening, and the
+    server is already running by the time you open a title.
+- **Kinostash's own player is the one used.** Settings from older versions that sent videos to
+  another app move back to it once. On desktop it decodes on the graphics card, copies each frame
+  once at most at screen size, and redraws only the picture, so 4K plays without dropping frames.
+  Android starts playing after 1.5 s of buffer instead of 2.5 s.
 - **New Home banner:** the top of Home shows a large featured title with its backdrop and logo.
   It moves to the next one every few seconds, or you can swipe. Tap it for details, or add it to
   your library from there.

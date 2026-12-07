@@ -55,6 +55,8 @@ private val QUALITY_ORDER = listOf("2160p", "1080p", "720p", "480p")
 fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> Unit, onOpenDownloads: () -> Unit) {
     // Opened straight from a link or notification, the title isn't cached yet: load it for the header.
     var meta by remember(type, metaId) { mutableStateOf(MetaCache.get(type, metaId)) }
+    // Likely to play something from here: have the streaming server up before Play is pressed.
+    LaunchedEffect(Unit) { Core.server.prewarm() }
     LaunchedEffect(type, metaId) { if (meta == null) Core.addons.meta(type, metaId)?.let { MetaCache.put(it); meta = it } }
     val video = meta?.videos?.find { it.id == videoId }
     val label = video?.let { v -> listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ") }

@@ -101,6 +101,8 @@ private val QUALITIES = listOf("2160p", "1080p", "720p", "480p")
 @Composable
 fun DetailPage(nav: DesktopNav, type: String, id: String) {
     var meta by remember(id) { mutableStateOf(MetaCache.get(type, id)) }
+    // Likely to play something from here: have the streaming server up before Play is pressed.
+    LaunchedEffect(Unit) { Core.server.prewarm() }
     var failed by remember(id) { mutableStateOf(false) }
     LaunchedEffect(type, id) {
         if (meta == null) Core.addons.meta(type, id)?.also { MetaCache.put(it); meta = it } ?: run { failed = true }

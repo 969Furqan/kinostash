@@ -6,12 +6,47 @@ import java.net.URLEncoder
 object ServerUrls {
     const val BASE_URL = "http://127.0.0.1:11470"
 
+    /**
+     * Big public trackers, added to every torrent. Most addon streams carry no trackers of their own
+     * (Torrentio: about 1 in 6 does), which leaves the server finding peers through DHT alone: slow.
+     */
+    val PUBLIC_TRACKERS = listOf(
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.demonii.com:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://exodus.desync.com:6969/announce",
+        "udp://explodie.org:6969/announce",
+        "udp://tracker.dler.org:6969/announce",
+    )
+
+    /**
+     * Where the server looks for peers, in its own format ("tracker:<url>", "dht:<hash>"): the
+     * addon's sources, the public trackers and DHT. The server uses this list *instead of* its
+     * default (DHT only), so DHT must be in it.
+     */
+    fun peerSources(infoHash: String, trackers: List<String>): List<String> {
+        val given = trackers.filter { it.isNotBlank() }.map { if (it.startsWith("tracker:") || it.startsWith("dht:")) it else "tracker:$it" }
+        return (given + PUBLIC_TRACKERS.map { "tracker:$it" } + "dht:${infoHash.lowercase()}").distinct()
+    }
+
     fun torrentUrl(infoHash: String, fileIdx: Int?, trackers: List<String>, download: Boolean = false): String {
         val params = buildList {
             if (download) add("download=1")
-            // The addon's trackers let the server find peers much faster than DHT alone.
-            trackers.forEach { add("tr=" + URLEncoder.encode(it, "UTF-8")) }
+            peerSources(infoHash, trackers).forEach { add("tr=" + URLEncoder.encode(it, "UTF-8")) }
         }
-        return "$BASE_URL/$infoHash/${fileIdx ?: -1}" + if (params.isEmpty()) "" else params.joinToString("&", prefix = "?")
+        return "$BASE_URL/$infoHash/${fileIdx ?: -1}" + params.joinToString("&", prefix = "?")
+    }
+
+    /** Stremio's own "start this torrent now" call: metadata and peers before the player asks for data. */
+    fun createUrl(infoHash: String) = "$BASE_URL/${infoHash.lowercase()}/create"
+
+    fun createBody(infoHash: String, trackers: List<String>): String {
+        val sources = org.json.JSONArray(peerSources(infoHash, trackers))
+        return org.json.JSONObject()
+            .put("torrent", org.json.JSONObject().put("infoHash", infoHash.lowercase()))
+            .put("peerSearch", org.json.JSONObject().put("sources", sources).put("min", 40).put("max", 200))
+            .put("guessFileIdx", org.json.JSONObject())
+            .toString()
     }
 }

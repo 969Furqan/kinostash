@@ -310,6 +310,17 @@ private fun ServerCard() {
                 ?: "Kinostash runs Stremio's own streaming server (downloaded from dl.strem.io) and keeps it up to date automatically.",
             color = if (pending != null) Accent else Muted, fontSize = 12.sp,
         )
+        var profile by remember { mutableStateOf(Core.settings.torrentProfile) }
+        Text("Torrent speed", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        app.kinostash.android.data.TorrentProfile.entries.forEach { p ->
+            ChoiceRow("${p.label} · ${p.hint}", profile == p) {
+                profile = p; Core.settings.torrentProfile = p
+                // Applies to torrents started from now on.
+                if (state is ServerState.Ready) (server as? app.kinostash.android.server.NodeStreamingServer)?.let { s ->
+                    Thread { runCatching { s.applyTorrentProfile() } }.start()
+                }
+            }
+        }
         OutlinedButton(onClick = {
             val log = runCatching { server.logFile.readLines().takeLast(200).joinToString("\n") }.getOrDefault("(no log)")
             Core.platform.shareText("Share server log", log)
