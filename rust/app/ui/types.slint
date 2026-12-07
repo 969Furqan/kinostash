@@ -30,3 +30,28 @@ export struct ChipData {
     label: string,
     selected: bool,
 }
+
+// One line of a menu.
+export struct MenuEntry {
+    label: string,
+    enabled: bool,
+    // Shown in bold (the current choice).
+    current: bool,
+}
+
+// A playable entry (movie or episode) in a list.
+export struct EntryData {
+    id: string,
+    thumb-url: string,
+    thumb: image,
+    title: string,
+    subtitle: string,
+    subtitle-accent: bool,
+    // 0..1, or -1 for none
+    progress: float,
+    watched: bool,
+    downloaded: bool,
+    // 0..1 while downloading, else -1
+    downloading: float,
+    selected: bool,
+}

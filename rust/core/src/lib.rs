@@ -22,6 +22,7 @@ pub mod search_history;
 pub mod server;
 pub mod settings;
 pub mod state;
+pub mod title_actions;
 pub mod upcoming;
 pub mod updates;
 pub mod util;

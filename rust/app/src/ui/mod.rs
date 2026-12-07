@@ -2,7 +2,9 @@
 //! work runs on the tokio runtime and comes back with [on_ui].
 
 mod catalog;
+mod detail;
 mod home;
+mod menus;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -59,6 +61,8 @@ pub struct App {
     stacks: RefCell<[Vec<Screen>; 5]>,
     home: Rc<home::Home>,
     catalog: Rc<catalog::Catalog>,
+    detail: Rc<detail::Detail>,
+    menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
 
@@ -126,6 +130,8 @@ impl App {
         let app = Rc::new(App {
             home: home::Home::new(),
             catalog: catalog::Catalog::new(),
+            detail: detail::Detail::new(),
+            menus: Default::default(),
             core,
             window,
             images,
@@ -138,6 +144,8 @@ impl App {
         app.bind();
         app.home.attach(&app);
         app.catalog.attach(&app);
+        app.detail.attach(&app);
+        menus::Menus::attach(&app);
         app.show_current();
         app
     }
@@ -214,6 +222,7 @@ impl App {
         match &screen {
             None if page == "home" => self.home.shown(),
             Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
+            Some(Screen::Detail { r#type, id }) => self.detail.show(r#type, id),
             _ => {}
         }
     }
@@ -275,12 +284,10 @@ pub fn watch_state<T, K>(
 }
 
 impl App {
-    /// The long-press / right-click menu of a poster. Until the menu sheet lands this opens the
-    /// title.
-    pub fn title_menu(&self, t: &str, id: &str, _title: &str, _poster: &str) {
-        self.push(Screen::Detail {
-            r#type: t.into(),
-            id: id.into(),
-        });
+    /// Play a downloaded (or downloading) video.
+    pub fn play_download(&self, d: DownloadItem) {
+        // The player page arrives with 5.3; until then hand the file to an external player.
+        let _ = d;
+        self.show_snackbar("The built-in player isn't ready yet", "", 3);
     }
 }

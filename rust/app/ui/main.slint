@@ -2,9 +2,11 @@ import { Theme, Icons } from "theme.slint";
 import { Icon, Touch, Snackbar, Message } from "components.slint";
 import { HomePage, HomeState } from "home.slint";
 import { CatalogPage, CatalogState } from "catalog.slint";
+import { DetailPage, DetailState } from "detail.slint";
+import { Overlays, MenuState, CategoriesState, CountState } from "overlays.slint";
 
-export { Theme, HomeState, CatalogState }
-export { PosterData, RowData, ChipData } from "types.slint";
+export { Theme, HomeState, CatalogState, DetailState, MenuState, CategoriesState, CountState }
+export { PosterData, RowData, ChipData, MenuEntry, EntryData } from "types.slint";
 
 export global Nav {
     // 0 Home, 1 Library, 2 Downloads, 3 Groups, 4 Settings
@@ -126,7 +128,8 @@ export component AppWindow inherits Window {
         height: root.height - bar;
         if Nav.page == "home": HomePage { }
         if Nav.page == "catalog": CatalogPage { }
-        if Nav.page != "home" && Nav.page != "catalog": Message {
+        if Nav.page == "detail": DetailPage { }
+        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail": Message {
             text: "This page is coming soon.";
         }
     }
@@ -136,6 +139,10 @@ export component AppWindow inherits Window {
         width: root.width;
         height: bar;
         vertical: false;
+    }
+    Overlays {
+        width: root.width;
+        height: root.height;
     }
     if Nav.snackbar != "": Snackbar {
         x: content.x + (content.width - self.width) / 2;

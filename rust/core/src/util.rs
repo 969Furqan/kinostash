@@ -134,6 +134,33 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn local(ms: i64) -> chrono::DateTime<chrono::Local> {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_millis_opt(ms).single().unwrap_or_default()
+}
+
+/// "Today", "Tomorrow", "Yesterday", or e.g. "Mon 30 Nov" (local time).
+pub fn day_label(ms: i64) -> String {
+    let day = local(ms).date_naive();
+    let today = chrono::Local::now().date_naive();
+    match (day - today).num_days() {
+        0 => "Today".into(),
+        1 => "Tomorrow".into(),
+        -1 => "Yesterday".into(),
+        _ => local(ms).format("%a %-d %b").to_string(),
+    }
+}
+
+/// "Mon 30 Nov 2026, 21:00" (local time).
+pub fn format_release(ms: i64) -> String {
+    local(ms).format("%a %-d %b %Y, %H:%M").to_string()
+}
+
+/// "Mon 30 Nov, 21:00" (local time).
+pub fn time_label(ms: i64) -> String {
+    local(ms).format("%a %-d %b, %H:%M").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
