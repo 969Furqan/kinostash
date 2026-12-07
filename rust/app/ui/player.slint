@@ -37,6 +37,9 @@ export global PlayerState {
     in property <float> dim;
     callback close();
     callback toggle-play();
+    // Phones: a tap shows or hides the controls (on desktop a click plays or pauses).
+    in property <bool> touch;
+    callback toggle-controls();
     callback seek-by(int);
     callback seek-to(float);
     callback set-volume(int);
@@ -158,8 +161,9 @@ export component PlayerPage inherits Rectangle {
     // Mouse: click = play/pause, double-click sides = seek, centre = fullscreen; drags = seek / brightness / volume.
     gestures := TouchArea {
         property <bool> dragged;
-        changed mouse-x => { PlayerState.activity(); }
-        changed mouse-y => { PlayerState.activity(); }
+        // Mouse movement shows the controls (on phones a tap does that instead).
+        changed mouse-x => { if !PlayerState.touch { PlayerState.activity(); } }
+        changed mouse-y => { if !PlayerState.touch { PlayerState.activity(); } }
         moved => {
             if self.pressed {
                 if !dragged && (abs(self.mouse-x - self.pressed-x) > 12px || abs(self.mouse-y - self.pressed-y) > 12px) {
@@ -181,8 +185,12 @@ export component PlayerPage inherits Rectangle {
         }
         clicked => {
             if !dragged {
-                PlayerState.toggle-play();
-                PlayerState.activity();
+                if PlayerState.touch {
+                    PlayerState.toggle-controls();
+                } else {
+                    PlayerState.toggle-play();
+                    PlayerState.activity();
+                }
             }
         }
         double-clicked => {

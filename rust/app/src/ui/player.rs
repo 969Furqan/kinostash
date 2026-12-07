@@ -133,6 +133,19 @@ impl Player {
         }
         on!(on_close, |p, _s| p.close());
         on!(on_toggle_play, |p, s| s.toggle_play());
+        s.set_touch(cfg!(target_os = "android"));
+        let w = Rc::downgrade(self);
+        s.on_toggle_controls(move || {
+            let Some(p) = w.upgrade() else { return };
+            let Some(app) = p.app() else { return };
+            let st = app.window.global::<PlayerState>();
+            if st.get_controls() {
+                p.last_activity.set(None);
+                st.set_controls(false);
+            } else {
+                p.activity();
+            }
+        });
         on!(on_seek_by, |p, s, d| p.seek_by(&s, d));
         on!(on_seek_to, |p, s, f| {
             let d = s.duration_ms.get();
