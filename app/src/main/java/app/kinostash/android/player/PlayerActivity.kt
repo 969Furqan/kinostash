@@ -108,7 +108,14 @@ class PlayerActivity : ComponentActivity() {
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(120_000) // torrent pieces can take a while
             .setAllowCrossProtocolRedirects(true)
+        // Start as soon as 1.5 s is buffered (the default waits for 2.5 s), and keep up to 50 s ahead.
+        // Torrent pieces arrive in bursts, so time matters more than a byte budget.
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
         player = ExoPlayer.Builder(this, KinostashRenderers(this))
+            .setLoadControl(load)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
             .build().also { p ->
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {

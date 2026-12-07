@@ -61,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -211,10 +212,12 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             },
     ) {
         // Video frame
-        @Suppress("UNUSED_VARIABLE") val v = s.frameVersion.intValue
-        val img = s.frame.value
+        // The frame is read while drawing, so a new frame only redraws this canvas instead of
+        // recomposing the whole player (controls, subtitles, overlays) 30–60 times a second.
+        val hasFrame by remember(s) { derivedStateOf { s.frame.value != null } }
         Canvas(Modifier.fillMaxSize()) {
-            img ?: return@Canvas
+            @Suppress("UNUSED_VARIABLE") val v = s.frameVersion.intValue
+            val img = s.frame.value ?: return@Canvas
             val iw = img.width.toFloat(); val ih = img.height.toFloat()
             val (dw, dh) = when (fit) {
                 Fit.FIT -> { val k = minOf(size.width / iw, size.height / ih); iw * k to ih * k }
@@ -285,7 +288,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         )
 
         // Before the first frame: artwork, title and progress (above the gesture layer so Cancel works).
-        if (img == null && s.error.value == null) LoadingBackdrop(s, onClose)
+        if (!hasFrame && s.error.value == null) LoadingBackdrop(s, onClose)
 
         // Seek / volume feedback
         seekBubble?.let { Bubble(it) }
@@ -302,9 +305,10 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         when {
             err != null -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
-                TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
+                if (s.engineMissing.value) TextButton(onClick = { DesktopPlayer.playExternally(s.req); onClose() }) { Text("Open in VLC", color = Accent) }
+                else TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
             }
-            s.frame.value == null -> Unit // the loading screen shows the progress
+            !hasFrame -> Unit // the loading screen shows the progress
             s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
                 s.status.value?.let {
@@ -345,7 +349,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         }
 
         // Bottom bar: seek + volume
-        AnimatedVisibility(controls && sheet != Sheet.STYLE && s.frame.value != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(controls && sheet != Sheet.STYLE && hasFrame, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             // (The bars take their own clicks, so clicking them never pauses the video underneath.)
             Column(Modifier.fillMaxWidth().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (s.resumedFrom.longValue > 0) Row(verticalAlignment = Alignment.CenterVertically) {

@@ -143,6 +143,26 @@ object DesktopPlayer : PlayerLauncher {
 
     fun playExternally(req: PlayRequest) { Core.appScope.launch { openExternally(req) } }
 
+    /** The bitmap's own pixel memory as a buffer, or null if its rows aren't tightly packed. */
+    fun pixelMemory(b: Bitmap, w: Int, h: Int): ByteBuffer? = runCatching {
+        val pm = b.peekPixels()!!
+        check(pm.rowBytes == w * 4)
+        com.sun.jna.Pointer(pm.addr).getByteBuffer(0, w.toLong() * h * 4)
+    }.getOrNull()
+
+    /** [w]×[h] shrunk (keeping its shape) to fit the largest screen; never enlarged. */
+    fun frameSize(w: Int, h: Int): Pair<Int, Int> {
+        val screens = runCatching {
+            // Display modes are in physical pixels, whatever the scaling setting.
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { d -> d.displayMode.width to d.displayMode.height }
+        }.getOrNull().orEmpty()
+        val sw = screens.maxOfOrNull { it.first } ?: return w to h
+        val sh = screens.maxOfOrNull { it.second } ?: return w to h
+        val k = minOf(1.0, sw.toDouble() / w, sh.toDouble() / h)
+        // Even sizes: some converters want them.
+        return ((w * k).toInt() and 1.inv()).coerceAtLeast(2) to ((h * k).toInt() and 1.inv()).coerceAtLeast(2)
+    }
+
     internal fun createFactory(): MediaPlayerFactory? {
         if (!vlcAvailable) return null
         val st = Core.settings
@@ -150,6 +170,9 @@ object DesktopPlayer : PlayerLauncher {
         fun rgb(argb: Int) = (argb and 0xFFFFFF).toString()
         return MediaPlayerFactory(
             "--no-video-title-show", "--quiet",
+            // Decode on the graphics card when it can (smooth 4K/HEVC), and start sooner: VLC's
+            // default waits for a full second of network data, and the streaming server is local.
+            "--avcodec-hw=any", "--network-caching=1000", "--file-caching=600",
             "--freetype-rel-fontsize=${(16 * 100 / st.subtitleSizePercent.coerceIn(50, 250)).coerceIn(6, 32)}",
             "--freetype-color=${rgb(st.subtitleTextColor)}",
             "--freetype-background-opacity=${(st.subtitleBackgroundColor ushr 24) and 0xFF}",
@@ -221,13 +244,15 @@ class PlayerSession(initial: PlayRequest) {
 
     // Frame buffer (BGRA) shared with the UI.
     // Three frame buffers in rotation: VLC writes the next frame into one the screen isn't drawing.
-    @Volatile private var buffers: List<Pair<Bitmap, ImageBitmap>> = emptyList()
+    /** libVLC couldn't be loaded, so this window can only offer to open the video elsewhere. */
+    val engineMissing = mutableStateOf(false)
+    /** Frame bitmaps (three, so the screen can draw one while the next is filled) and their pixel memory. */
+    private class FrameBuffer(val bitmap: Bitmap, val image: ImageBitmap, val pixels: ByteBuffer?)
+    @Volatile private var buffers: List<FrameBuffer> = emptyList()
     private var current = 0
     /** Set by the screen while it draws a frame, so that buffer is never overwritten mid-draw. */
     @Volatile var drawing: ImageBitmap? = null
     private var pixels: ByteArray = ByteArray(0)
-    private var fw = 0
-    private var fh = 0
 
     private fun setupEngine() {
         factory = DesktopPlayer.createFactory()
@@ -236,14 +261,20 @@ class PlayerSession(initial: PlayRequest) {
             factory!!.videoSurfaces().newVideoSurface(
                 object : BufferFormatCallback {
                     override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
-                        fw = sourceWidth; fh = sourceHeight
-                        pixels = ByteArray(sourceWidth * sourceHeight * 4)
+                        // Never bigger than the screen: VLC scales while converting colours anyway, and a
+                        // 4K frame on a 1080p screen is four times the memory to copy and upload per frame.
+                        val (w, h) = DesktopPlayer.frameSize(sourceWidth, sourceHeight)
+                        val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
                         // Old buffers are left to the garbage collector: the screen may still be drawing one.
                         buffers = List(3) {
-                            val b = Bitmap().apply { allocPixels(ImageInfo(sourceWidth, sourceHeight, ColorType.BGRA_8888, ColorAlphaType.PREMUL)) }
-                            b to b.asComposeImageBitmap()
+                            val b = Bitmap().apply { allocPixels(info) }
+                            // Write VLC's frame straight into the bitmap's memory (one native copy). If the
+                            // rows are padded, fall back to copying through a byte array.
+                            val direct = DesktopPlayer.pixelMemory(b, w, h)
+                            FrameBuffer(b, b.asComposeImageBitmap(), direct)
                         }
-                        return RV32BufferFormat(sourceWidth, sourceHeight)
+                        if (buffers.any { it.pixels == null }) pixels = ByteArray(w * h * 4)
+                        return RV32BufferFormat(w, h)
                     }
                     override fun allocatedBuffers(buffers: Array<out ByteBuffer>) {}
                 },
@@ -252,13 +283,22 @@ class PlayerSession(initial: PlayRequest) {
                         val bufs = buffers
                         if (bufs.isEmpty()) return
                         val busy = drawing
-                        val next = (1..bufs.size).map { (current + it) % bufs.size }.first { i -> i != current && bufs[i].second !== busy }
-                        val (b, image) = bufs[next]
-                        val buf = nativeBuffers[0]
-                        buf.rewind(); buf.get(pixels, 0, minOf(pixels.size, buf.remaining()))
-                        if (!b.installPixels(pixels)) return
+                        val next = (1..bufs.size).map { (current + it) % bufs.size }.first { i -> i != current && bufs[i].image !== busy }
+                        val fb = bufs[next]
+                        val src = nativeBuffers[0]
+                        src.rewind()
+                        val dst = fb.pixels
+                        if (dst != null) {
+                            dst.clear()
+                            if (src.remaining() > dst.remaining()) src.limit(src.position() + dst.remaining())
+                            dst.put(src)
+                            fb.bitmap.notifyPixelsChanged()
+                        } else {
+                            src.get(pixels, 0, minOf(pixels.size, src.remaining()))
+                            if (!fb.bitmap.installPixels(pixels)) return
+                        }
                         current = next
-                        frame.value = image
+                        frame.value = fb.image
                         frameVersion.intValue++
                     }
                 },
@@ -290,9 +330,9 @@ class PlayerSession(initial: PlayRequest) {
                 if (!isActive) Thread { runCatching { mp?.release(); factory?.release() } }.start()
             }
             if (mp == null) {
-                // No VLC engine: play in an installed VLC instead.
-                withContext(Dispatchers.Main) { DesktopPlayer.closeAll() }
-                DesktopPlayer.playExternally(req)
+                // No video engine: say so here instead of quietly opening another app.
+                engineMissing.value = true
+                error.value = "Kinostash's video engine didn't load. Reinstall Kinostash to fix it, or open this video in VLC for now."
                 return@launch
             }
             start(resumeAt = null)

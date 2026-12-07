@@ -98,8 +98,10 @@ fun PlayerSettings() {
     var resume by remember { mutableStateOf(s.autoResume) }
 
     Section("Play with") {
-        Text("Streams and downloads open in this player. External players get the stream from Kinostash's streaming server.", color = Muted, fontSize = 12.sp)
-        PlayerChoice.entries.forEach { c -> ChoiceRow(c.label, player == c) { player = c; s.player = c } }
+        Text("Streams and downloads open in this player. Kinostash's own player starts fastest and has subtitles, source switching and watch parties.", color = Muted, fontSize = 12.sp)
+        ChoiceRow("Kinostash player (recommended)", player == PlayerChoice.BUILT_IN) { player = PlayerChoice.BUILT_IN; s.player = PlayerChoice.BUILT_IN }
+        Text("Other players", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        PlayerChoice.entries.filter { it != PlayerChoice.BUILT_IN }.forEach { c -> ChoiceRow(c.label, player == c) { player = c; s.player = c } }
     }
     Section("Double-tap to seek") {
         Text("Double-tap the left or right side to skip. Keep tapping to skip further.", color = Muted, fontSize = 12.sp)

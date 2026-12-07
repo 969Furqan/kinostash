@@ -23,6 +23,14 @@ enum class PlayerChoice(val label: String, val packageName: String?) {
 class AppSettings(platform: Platform) {
     private val prefs = platform.prefs("settings")
 
+    init {
+        // Kinostash's own player is the one to use: anyone still set to an external app from an
+        // older version moves back to it, once. Choosing an external player afterwards sticks.
+        if (!prefs.getBoolean("player_migrated", false)) {
+            prefs.edit().remove("player").putBoolean("player_migrated", true).apply()
+        }
+    }
+
     private fun int(key: String, def: Int) = prefs.getInt(key, def)
     private fun setInt(key: String, v: Int) = prefs.edit().putInt(key, v).apply()
     private fun bool(key: String, def: Boolean) = prefs.getBoolean(key, def)
