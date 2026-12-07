@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- **Back to the previous apps.** The 0.17 rewrite is withdrawn: this is Kinostash 0.16.2 again (the
+  Android and desktop apps from before the rewrite), released as 0.18.0 so it installs over 0.17.x
+  like any update. Your library, history, downloads, groups and settings stay where they are.
+
 ## 0.17.4
 
 - **About half the memory.** Home rows from your addons show their first 24 titles (See all has the

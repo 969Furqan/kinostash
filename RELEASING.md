@@ -1,24 +1,12 @@
 # Releasing a new version
 
-1. Put the new version in `VERSION` **and** in `rust/Cargo.toml` (`[workspace.package] version`), for
-   example `0.17.1`. Versions must always increase (the release fails if the two differ).
-2. Add a `## 0.17.1` section at the top of `CHANGELOG.md`; it becomes the release notes the app shows.
+1. Put the new version in `VERSION` (for example `0.3.1`). Versions must always increase.
+2. Add a `## 0.3.1` section at the top of `CHANGELOG.md`; it becomes the release notes the app shows.
 3. Commit and push to `main`.
 
-The **Release** workflow notices that `v0.17.1` hasn't been released yet and builds the Rust apps
-(`rust/`, through `rust-package.yml`): signed APKs (one per CPU type plus universal) and the Windows
-MSI. It collects the sources of the GPL/LGPL libraries in them into
-`kinostash-<version>-gpl-sources.tar`, writes `SHA256SUMS.txt`, and publishes the GitHub Release
-(creating the tag). Installed apps — Rust ones and the Kotlin ones up to 0.16.2 — see it under
-Settings → App updates and in their regular check.
-
-workflow) with **dry run** ticked, on any branch: everything is built and kept as artifacts. Those
-builds (and any other test build) are labelled `<VERSION>-test.<run>`, so installing them never
-blocks the real release of that version: the apps offer it as an update.
-workflow) with **dry run** ticked, on any branch: everything is built and kept as artifacts.
-
-The apps are distributed under the GPL-3.0 (see THIRD_PARTY_NOTICES.md); keep the gpl-sources file on
-every release, and if you add a GPL/LGPL library, make sure it ends up in it.
+The **Release** workflow notices that `v0.3.1` hasn't been released yet, builds signed APKs (one per CPU type
+plus universal), writes `SHA256SUMS.txt`, and publishes the GitHub Release (creating the `v0.3.1` tag).
+Installed apps see it under Settings → App updates and in their daily check.
 
 The version code is derived from the version (`1.2.3` → 10203). Signing uses the repository secrets
 `KINOSTASH_KEYSTORE_BASE64`, `KINOSTASH_KEYSTORE_PASSWORD`, `KINOSTASH_KEY_ALIAS` and `KINOSTASH_KEY_PASSWORD`;

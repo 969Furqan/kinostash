@@ -1,0 +1,226 @@
+package app.kinostash.android.groups
+
+import app.kinostash.android.Core
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.player.PlayRequest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import kotlin.math.abs
+
+/** What a player must offer to take part in a watch party. Called on the player's own thread. */
+interface PartyPlayer {
+    fun positionMs(): Long
+    /** Wants to play (true while buffering too); false only when paused. */
+    fun isPlaying(): Boolean
+    fun isBuffering(): Boolean
+    fun play()
+    fun pause()
+    fun seekTo(ms: Long)
+    fun setRate(rate: Float)
+}
+
+/** Which party a player belongs to (part of [PlayRequest]). */
+data class PartyRef(val groupId: String, val partyId: String, val host: Boolean)
+
+data class ChatLine(val from: String, val name: String, val text: String, val at: Long, val mine: Boolean)
+data class Reaction(val emoji: String, val name: String, val at: Long)
+
+object WatchParties {
+    /** The party this device is in right now (null when not in one). */
+    @Volatile var current: String? = null
+
+    /** Start a party in [groupId] for what's playing (you become the host). */
+    fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true): PartyRef {
+        val g = Core.groups
+        val id = java.util.UUID.randomUUID().toString().take(8)
+        g.putParty(
+            groupId,
+            Party(
+                id, g.myId, g.myName, req.title, req.metaType, req.metaId, req.videoId, req.metaName, req.poster, req.label,
+                req.stream, playing, positionMs, g.relayNow(), 1f, everyone,
+            ),
+        )
+        return PartyRef(groupId, id, host = true)
+    }
+
+    /**
+     * Join a group's party: plays your own downloaded copy when you have it (so nothing is streamed),
+     * otherwise the host's stream.
+     */
+    fun join(groupId: String) {
+        val p = Core.groups.live.value[groupId]?.party ?: return
+        if (current == p.id) return // already watching it
+        val local = OfflineDownloads.store.items.value.firstOrNull { it.videoId == p.videoId && it.status == DownloadStatus.COMPLETED && it.filePath?.let { f -> java.io.File(f).exists() } == true }
+        Core.player.play(
+            PlayRequest(
+                stream = if (local == null) p.stream else null, title = p.title, metaType = p.metaType, metaId = p.metaId, videoId = p.videoId,
+                metaName = p.metaName, poster = p.poster, label = p.label, filePath = local?.filePath, downloadId = local?.id,
+                party = PartyRef(groupId, p.id, host = p.hostId == Core.groups.myId),
+            ),
+        )
+    }
+}
+
+/**
+ * Keeps one player in sync with its group's party. The host's play/pause/seek go to everyone; others
+ * follow: a big difference is fixed by seeking, a small one by playing 5% faster or slower until
+ * caught up. If someone buffers, the host's player pauses everyone until they're ready.
+ */
+class PartySession(
+    val ref: PartyRef, private val player: PartyPlayer, private val scope: CoroutineScope,
+    private val groups: Groups = Core.groups,
+) {
+    private val me = groups.myId
+
+    val chat = MutableStateFlow<List<ChatLine>>(emptyList())
+    val reactions = MutableStateFlow<List<Reaction>>(emptyList())
+    private val _status = MutableStateFlow<String?>(null)
+    /** "Waiting for Sam…" etc. */
+    val status: StateFlow<String?> = _status
+    val watching = MutableStateFlow(1)
+    /** New chat messages / reactions since the chat panel was last open. */
+    val unread = MutableStateFlow(0)
+    fun markRead() { unread.value = 0 }
+
+    private var job: Job? = null
+    private var lastApplied = 0L
+    private var lastSent: Party? = null
+    private var nudging = false
+    private val buffering = mutableMapOf<String, Pair<String, Long>>() // member -> (name, since)
+    private var iBuffer = false
+    private val present = mutableMapOf<String, Long>()
+    // Our player's state at the previous tick, to recognise the user's own play/pause/seek.
+    private var prevPlaying: Boolean? = null
+    private var prevPos = 0L
+    private var prevAt = 0L
+
+    // What we last published, used until the relay echoes it back (so we don't undo our own change).
+    @Volatile private var sentAt = 0L
+    private fun party(): Party? {
+        val live = groups.live.value[ref.groupId]?.party?.takeIf { it.id == ref.partyId }
+        val sent = lastSent
+        if (sent != null && System.currentTimeMillis() - sentAt < 3_000) {
+            if (live == sent) sentAt = 0L else if (live == null || live.id == sent.id) return sent
+        }
+        return live
+    }
+    private fun controller(p: Party) = p.hostId == me || p.everyone
+    val isHost get() = party()?.hostId == me
+
+    fun start() {
+        WatchParties.current = ref.partyId
+        groups.send(ref.groupId, "join")
+        job = scope.launch {
+            launch {
+                groups.events.collect { e ->
+                    if (e.groupId != ref.groupId || e.from == me) return@collect
+                    present[e.from] = System.currentTimeMillis()
+                    when (e.type) {
+                        "chat" -> { chat.value = (chat.value + ChatLine(e.from, e.name, e.data.optString("text"), System.currentTimeMillis(), false)).takeLast(100); unread.value++ }
+                        "react" -> { reactions.value = (reactions.value + Reaction(e.data.optString("emoji"), e.name, System.currentTimeMillis())).takeLast(20); unread.value++ }
+                        "join" -> { chat.value = (chat.value + ChatLine("", "", "${e.name} joined", System.currentTimeMillis(), false)).takeLast(100); groups.send(ref.groupId, "here") }
+                        "leave" -> { present.remove(e.from); buffering.remove(e.from); chat.value = (chat.value + ChatLine("", "", "${e.name} left", System.currentTimeMillis(), false)).takeLast(100) }
+                        "buffer" -> if (e.data.optBoolean("on")) buffering[e.from] = e.name to System.currentTimeMillis() else buffering.remove(e.from)
+                    }
+                }
+            }
+            launch { while (isActive) { delay(15_000); groups.send(ref.groupId, "here") } }
+            while (isActive) {
+                runCatching { tick() }
+                delay(400)
+            }
+        }
+    }
+
+    private fun tick() {
+        val now = System.currentTimeMillis()
+        present.entries.removeAll { now - it.value > 40_000 }
+        watching.value = present.size + 1
+        val p = party() ?: run { _status.value = "The watch party ended"; return }
+        val relayNow = groups.relayNow()
+
+        // Tell others when we're stuck buffering, so the host can wait for us.
+        val buf = player.isBuffering()
+        if (buf != iBuffer) { iBuffer = buf; groups.send(ref.groupId, "buffer", JSONObject().put("on", buf)) }
+
+        // Host: hold everyone while a member buffers (at most 30 s each), then resume.
+        if (p.hostId == me) {
+            buffering.entries.removeAll { now - it.value.second > 30_000 }
+            val waitingFor = buffering.values.firstOrNull()?.first
+            if (waitingFor != null && p.playing && p.holdFor == null) {
+                publish(p.copy(playing = false, positionMs = player.positionMs(), at = relayNow, holdFor = waitingFor)); player.pause()
+                lastApplied = now; prevPlaying = false; prevPos = player.positionMs(); prevAt = now
+                return
+            } else if (waitingFor == null && p.holdFor != null) {
+                publish(p.copy(playing = true, positionMs = player.positionMs(), at = relayNow, holdFor = null)); player.play()
+                lastApplied = now; prevPlaying = true; prevPos = player.positionMs(); prevAt = now
+                return
+            }
+        }
+        _status.value = p.holdFor?.let { "Waiting for $it…" }
+
+        val expected = p.expectedAt(relayNow)
+        val local = player.positionMs()
+        val localPlaying = player.isPlaying()
+
+        // Did the user act on this player since the last tick? (Not a change we applied ourselves.)
+        val prev = prevPlaying
+        val projected = if (prev == true && !buf) prevPos + (now - prevAt) else prevPos
+        val userToggled = prev != null && prev != localPlaying
+        val userSeeked = prev != null && !buf && abs(local - projected) > 3_000
+        prevPlaying = localPlaying; prevPos = local; prevAt = now
+        // (Changes we apply ourselves update prev*, so they never count as the user's.)
+        if ((userToggled || userSeeked) && p.holdFor == null) {
+            if (controller(p)) { publish(p.copy(playing = localPlaying, positionMs = local, at = relayNow)); return }
+            // Not allowed to control: snap back to the party.
+        }
+        // Host keeps the stored position fresh for people who join later.
+        if (p.hostId == me && p.playing && relayNow - p.at > 20_000) publish(p.copy(positionMs = local, at = relayNow))
+
+        // Follow the party.
+        if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing }
+        if (buf) return
+        val diff = expected - local
+        when {
+            abs(diff) > 2_000 -> { player.seekTo(expected); player.setRate(p.rate); nudging = false; lastApplied = now; prevPos = expected }
+            p.playing && abs(diff) > 350 -> { player.setRate(p.rate * if (diff > 0) 1.05f else 0.95f); nudging = true }
+            nudging && abs(diff) < 120 -> { player.setRate(p.rate); nudging = false }
+        }
+    }
+
+    private fun publish(p: Party) {
+        if (p == lastSent) return
+        lastSent = p
+        sentAt = System.currentTimeMillis()
+        groups.putParty(ref.groupId, p)
+    }
+
+    fun sendChat(text: String) {
+        if (text.isBlank()) return
+        groups.send(ref.groupId, "chat", JSONObject().put("text", text.take(500)))
+        chat.value = (chat.value + ChatLine(me, groups.myName, text, System.currentTimeMillis(), true)).takeLast(100)
+    }
+
+    fun react(emoji: String) {
+        groups.send(ref.groupId, "react", JSONObject().put("emoji", emoji))
+        reactions.value = (reactions.value + Reaction(emoji, groups.myName, System.currentTimeMillis())).takeLast(20)
+    }
+
+    fun setEveryoneCanControl(on: Boolean) { party()?.takeIf { it.hostId == me }?.let { publish(it.copy(everyone = on)) } }
+    fun everyoneCanControl() = party()?.everyone == true
+
+    /** Leaving: the host ends the party for everyone. */
+    fun stop() {
+        if (WatchParties.current == ref.partyId) WatchParties.current = null
+        job?.cancel()
+        groups.send(ref.groupId, "leave")
+        if (party()?.hostId == me) groups.endParty(ref.groupId)
+    }
+}

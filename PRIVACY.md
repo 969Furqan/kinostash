@@ -21,6 +21,6 @@ anonymous group id, encrypted messages and the IP address you connect from, and 
 encrypted state of each group so members can catch up.
 
 Your settings, history, library and downloads stay on your device. Uninstalling Kinostash removes the
-app; its data folders (`%APPDATA%\Kinostash` and `%LOCALAPPDATA%\Kinostash` on Windows)
-can be deleted to remove the rest. On
+app; its data folders (`%APPDATA%\Kinostash` and `%LOCALAPPDATA%\Kinostash` on Windows,
+`~/.local/share/kinostash` and `~/.cache/kinostash` on Linux) can be deleted to remove the rest. On
 Android, uninstalling removes everything.
