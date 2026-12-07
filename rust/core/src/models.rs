@@ -9,6 +9,7 @@ use crate::util::parse_iso_ms;
 macro_rules! re {
     ($pat:expr) => {{
         static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        #[allow(clippy::regex_creation_in_loops)]
         RE.get_or_init(|| regex::Regex::new($pat).unwrap())
     }};
 }

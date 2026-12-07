@@ -22,12 +22,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 1.2 Addon protocol client: manifest URL normalising, manifest parsing, catalog (search/genre/skip), meta, streams, subtitles
 - [x] 1.3 Addon repository: `addons.json`, default addons, install/remove/reorder/replace, home catalogs, search, aggregated meta/streams/subtitles
 - [x] 1.4 Anime ids (Fribb anime-lists, weekly refresh, `anime_ids.txt`)
-- [ ] 1.5 App settings (every setting and enum: quality, player, seek, swipes, auto-delete, relay, home rows, subtitles, updates…)
-- [ ] 1.6 Library + categories (`library.json`, `library_categories.json`)
-- [ ] 1.7 Watch history: resume points, continue watching, watched marks (`watch_history.json`)
-- [ ] 1.8 Search history (`search_history.json`)
-- [ ] 1.9 Stream picker and quality preference
-- [ ] 1.10 Watched bitfield (stremio-core compatible)
+- [x] 1.5 App settings (every setting and enum: quality, player, seek, swipes, auto-delete, relay, home rows, subtitles, updates…)
+- [x] 1.6 Library + categories (`library.json`, `library_categories.json`)
+- [x] 1.7 Watch history: resume points, continue watching, watched marks (`watch_history.json`)
+- [x] 1.8 Search history (`search_history.json`)
+- [x] 1.9 Stream picker and quality preference
+- [x] 1.10 Watched bitfield (stremio-core compatible)
 - [ ] 1.11 Stremio account: login, register, logout, addon collection, library datastore get/put
 - [ ] 1.12 Watch sync with Stremio (two-way, last change wins, first-sync merge, debounced push)
 - [ ] 1.13 After-sign-in sync (addons both ways, library both ways, watched)
