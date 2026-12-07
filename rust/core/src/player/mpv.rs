@@ -47,6 +47,7 @@ const RENDER_PARAM_API_TYPE: c_int = 1;
 const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 const RENDER_PARAM_FLIP_Y: c_int = 4;
+const RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
 const RENDER_PARAM_SW_SIZE: c_int = 17;
 const RENDER_PARAM_SW_FORMAT: c_int = 18;
 const RENDER_PARAM_SW_STRIDE: c_int = 19;
@@ -79,6 +80,7 @@ struct Api {
     render_update: unsafe extern "C" fn(*mut c_void) -> u64,
     render_render: unsafe extern "C" fn(*mut c_void, *mut RenderParam) -> c_int,
     render_free: unsafe extern "C" fn(*mut c_void),
+    render_report_swap: unsafe extern "C" fn(*mut c_void),
 }
 
 /// File names libmpv goes by on each system.
@@ -164,6 +166,7 @@ fn load() -> Result<Api> {
         render_update: sym!("mpv_render_context_update"),
         render_render: sym!("mpv_render_context_render"),
         render_free: sym!("mpv_render_context_free"),
+        render_report_swap: sym!("mpv_render_context_report_swap"),
         _lib: lib,
     })
 }
@@ -613,6 +616,9 @@ impl GlRenderer {
             internal_format: 0,
         };
         let mut flip: c_int = flip_y as c_int;
+        // Don't wait for the frame's display time: this runs on the UI thread, and waiting there
+        // stalls input and the rest of the UI (see report_swap).
+        let mut block: c_int = 0;
         let mut params = [
             RenderParam {
                 kind: RENDER_PARAM_OPENGL_FBO,
@@ -623,6 +629,10 @@ impl GlRenderer {
                 data: &mut flip as *mut c_int as *mut c_void,
             },
             RenderParam {
+                kind: RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                data: &mut block as *mut c_int as *mut c_void,
+            },
+            RenderParam {
                 kind: 0,
                 data: ptr::null_mut(),
             },
@@ -630,6 +640,12 @@ impl GlRenderer {
         // SAFETY: every parameter points to live memory of the right type for the call.
         let r = unsafe { (self.mpv.api.render_render)(self.ctx, params.as_mut_ptr()) };
         self.mpv.check(r, "render (opengl)")
+    }
+
+    /// The frame drawn by [Self::render] is on screen (call after the window's buffers swapped).
+    pub fn report_swap(&self) {
+        // SAFETY: valid context.
+        unsafe { (self.mpv.api.render_report_swap)(self.ctx) }
     }
 }
 

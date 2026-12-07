@@ -12,14 +12,16 @@ use slint::{Image, Model, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use crate::PosterData;
 
-/// How many decoded images stay in memory.
-const MEMORY: usize = 600;
+/// How many bytes of decoded images stay in memory (a 1280-wide backdrop is ~3.5 MB, a poster ~0.35 MB).
+const MEMORY: usize = 96 << 20;
 
 pub struct Images {
     rt: tokio::runtime::Handle,
     dir: PathBuf,
     cache: RefCell<HashMap<String, Image>>,
     order: RefCell<VecDeque<String>>,
+    /// Bytes of the images in `cache`.
+    bytes: std::cell::Cell<usize>,
     pending: RefCell<HashSet<String>>,
     models: RefCell<Vec<Weak<VecModel<PosterData>>>>,
     /// Other things waiting for one image (backgrounds, logos).
@@ -31,6 +33,11 @@ type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
 /// Callbacks waiting for one image.
 type Waiters = HashMap<String, Vec<Box<dyn FnOnce(Image)>>>;
+
+fn size_of(img: &Image) -> usize {
+    let s = img.size();
+    s.width as usize * s.height as usize * 4
+}
 
 fn decode(bytes: &[u8], max_w: u32) -> Option<Pixels> {
     let img = image::load_from_memory(bytes).ok()?;
@@ -57,6 +64,7 @@ impl Images {
             dir,
             cache: Default::default(),
             order: Default::default(),
+            bytes: Default::default(),
             pending: Default::default(),
             models: Default::default(),
             waiting: Default::default(),
@@ -182,11 +190,16 @@ impl Images {
         {
             let mut cache = self.cache.borrow_mut();
             let mut order = self.order.borrow_mut();
-            cache.insert(url.clone(), img.clone());
-            order.push_back(url.clone());
-            while order.len() > MEMORY {
-                if let Some(old) = order.pop_front() {
-                    cache.remove(&old);
+            if let Some(old) = cache.insert(url.clone(), img.clone()) {
+                self.bytes.set(self.bytes.get() - size_of(&old));
+            } else {
+                order.push_back(url.clone());
+            }
+            self.bytes.set(self.bytes.get() + size_of(&img));
+            // Oldest first; the one just added stays.
+            while self.bytes.get() > MEMORY && order.len() > 1 {
+                if let Some(old) = order.pop_front().and_then(|u| cache.remove(&u)) {
+                    self.bytes.set(self.bytes.get() - size_of(&old));
                 }
             }
         }

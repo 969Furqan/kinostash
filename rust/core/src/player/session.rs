@@ -216,11 +216,12 @@ impl PlayerSession {
             ("input-vo-keyboard", "no"),
             ("osc", "no"),
             ("ytdl", "no"),
-            // Android: the phone's decoders, copied back for the software renderer.
+            // Android: the phone's decoders, frames kept on the GPU (copied back only where
+            // that interop is missing, or for the software renderer).
             (
                 "hwdec",
                 if cfg!(target_os = "android") {
-                    "mediacodec-copy"
+                    "mediacodec,mediacodec-copy"
                 } else {
                     // Copied back: GPU interop decoding is fragile on some Windows drivers.
                     "auto-copy-safe"

@@ -209,6 +209,11 @@ impl Player {
                 let Some(p) = w.upgrade() else { return };
                 match state {
                     slint::RenderingState::BeforeRendering => p.gl_frame(api),
+                    slint::RenderingState::AfterRendering => {
+                        if let Some(g) = &*p.gl.borrow() {
+                            g.swapped();
+                        }
+                    }
                     slint::RenderingState::RenderingTeardown => {
                         p.gl.borrow_mut().take();
                         p.gl_trash.borrow_mut().take();

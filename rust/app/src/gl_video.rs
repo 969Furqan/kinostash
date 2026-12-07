@@ -190,6 +190,13 @@ impl GlVideo {
         gl.restore(width, height);
     }
 
+    /// The window was drawn: tells mpv's frame timing (render doesn't wait for it any more).
+    pub fn swapped(&self) {
+        if let Some((r, _)) = &self.renderer {
+            r.report_swap();
+        }
+    }
+
     pub fn mpv(&self) -> Arc<Mpv> {
         self.mpv.clone()
     }
