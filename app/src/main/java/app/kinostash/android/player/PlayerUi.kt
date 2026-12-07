@@ -155,34 +155,9 @@ fun PlayerUi(a: PlayerActivity) {
             },
         )
 
-        // Subtitles, full-screen and independent of the video's resize mode.
-        val styleVersion = a.subStyleVersion.intValue
-        val cues = a.cues.value
-        val showSample = sheet == Sheet.STYLE && cues.isEmpty()
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> SubtitleView(ctx) },
-            update = { v ->
-                @Suppress("UNUSED_EXPRESSION") styleVersion
-                v.setApplyEmbeddedStyles(false)
-                v.setApplyEmbeddedFontSizes(false)
-                v.setStyle(
-                    CaptionStyleCompat(
-                        settings.subtitleTextColor, settings.subtitleBackgroundColor, AColor.TRANSPARENT,
-                        if (settings.subtitleOutline) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-                        AColor.BLACK, null,
-                    ),
-                )
-                v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizePercent / 100f)
-                v.setBottomPaddingFraction(settings.subtitlePositionPercent / 100f)
-                v.scaleX = settings.subtitleWidthPercent / 100f
-                v.post { v.pivotX = v.width / 2f; v.translationX = v.width * settings.subtitleOffsetXPercent / 100f }
-                v.setCues(
-                    if (showSample) listOf(androidx.media3.common.text.Cue.Builder().setText("Subtitle preview\nThis is how subtitles look").build())
-                    else cues,
-                )
-            },
-        )
+        // Subtitles, full-screen and independent of the video's resize mode. Its own composable, so a
+        // new subtitle line redraws only the subtitles, not the whole player UI.
+        SubtitleLayer(a, showSampleWhenEmpty = sheet == Sheet.STYLE)
 
         // Gesture layer: tap = controls, double-tap sides = seek, vertical swipe sides = brightness / volume.
         Box(
@@ -581,4 +556,40 @@ private fun PanelSlider(label: String, value: String, v: Float, range: ClosedFlo
             colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF)),
         )
     }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SubtitleLayer(a: PlayerActivity, showSampleWhenEmpty: Boolean) {
+    val settings = Core.settings
+    val styleVersion = a.subStyleVersion.intValue
+    val cues = a.cues.value
+    val showSample = showSampleWhenEmpty && cues.isEmpty()
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx -> SubtitleView(ctx) },
+        update = { v ->
+            // The style only changes when the subtitle settings do (subStyleVersion), not per line.
+            if (v.tag != styleVersion) {
+                v.tag = styleVersion
+                v.setApplyEmbeddedStyles(false)
+                v.setApplyEmbeddedFontSizes(false)
+                v.setStyle(
+                    CaptionStyleCompat(
+                        settings.subtitleTextColor, settings.subtitleBackgroundColor, AColor.TRANSPARENT,
+                        if (settings.subtitleOutline) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
+                        AColor.BLACK, null,
+                    ),
+                )
+                v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subtitleSizePercent / 100f)
+                v.setBottomPaddingFraction(settings.subtitlePositionPercent / 100f)
+                v.scaleX = settings.subtitleWidthPercent / 100f
+            }
+            v.post { v.pivotX = v.width / 2f; v.translationX = v.width * settings.subtitleOffsetXPercent / 100f }
+            v.setCues(
+                if (showSample) listOf(androidx.media3.common.text.Cue.Builder().setText("Subtitle preview\nThis is how subtitles look").build())
+                else cues,
+            )
+        },
+    )
 }

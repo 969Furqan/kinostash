@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -174,7 +175,10 @@ fun Dropdown(label: String, options: List<String>, onPick: (Int) -> Unit) {
 fun LibraryPage(nav: DesktopNav) {
     val library by Core.library.items.collectAsState()
     val cats by Core.library.categories.collectAsState()
-    val history by Core.history.entries.collectAsState()
+    // The library grid needs only the order titles were last watched in and what's watched, which
+    // change far less often than history itself (resume points are saved every few seconds).
+    val watchOrder by Core.history.entries.collectDerived { h -> h.sortedByDescending { it.updatedAt }.map { it.metaId }.distinct() }
+    val watchedIds by Core.history.watchedIds.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
     var type by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
@@ -194,9 +198,11 @@ fun LibraryPage(nav: DesktopNav) {
         }
         Spacer(Modifier.height(12.dp))
         if (tab == 0) {
-            val lastWatched = history.groupBy { it.metaId }.mapValues { (_, l) -> l.maxOf { it.updatedAt } }
-            val list = library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }.let { l ->
-                when (sort) { 1 -> l.sortedByDescending { lastWatched[it.id] ?: 0 }; 2 -> l.sortedBy { it.name.lowercase() }; else -> l.sortedByDescending { it.addedAt } }
+            val list = remember(library, type, category, cats, sort, watchOrder) {
+                val rank = watchOrder.withIndex().associate { (i, id) -> id to i }
+                library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }.let { l ->
+                    when (sort) { 1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }; 2 -> l.sortedBy { it.name.lowercase() }; else -> l.sortedByDescending { it.addedAt } }
+                }
             }
             if (list.isEmpty()) Text("Nothing in your library yet. Right-click any title and choose “Add to library”.", color = Muted, modifier = Modifier.padding(32.dp))
             LazyVerticalGrid(
@@ -205,13 +211,14 @@ fun LibraryPage(nav: DesktopNav) {
             ) {
                 items(list, key = { it.id }) { it ->
                     val next = Core.upcoming.nextFor(it.id)
-                    DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, next?.let { r -> "S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }, watched = it.type == "movie" && Core.history.isWatched(it.id)), width = 160.dp) {
+                    DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, next?.let { r -> "S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }, watched = it.type == "movie" && it.id in watchedIds), width = 160.dp) {
                         nav.openTitle(it.type, it.id)
                     }
                 }
             }
         } else {
-            val entries = history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }
+            val history by Core.history.entries.collectAsState()
+            val entries = remember(history) { history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId } }
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp), Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),

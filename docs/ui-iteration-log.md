@@ -49,3 +49,14 @@ for a few).
   library, no downloads, search with no results (names the query).
 - **Try again** where a load can fail: a title that didn't load (with a back button, which was
   missing) and a stream list that came back empty.
+
+## Pass 5: player and desktop library
+
+- The Android app now builds here too (Android SDK in /opt/android-sdk), so shared changes are
+  checked against both apps; the Android unit tests pass except LaunchTest's update check, which
+  expected no newer release than the build (0.18.1 is out; fixed by merging main's VERSION bump).
+- Android player: subtitles are their own composable, so a new subtitle line redraws only the
+  subtitles instead of the whole player UI (gesture layers, controls); the subtitle style is
+  applied when it changes, not on every line.
+- Desktop Library: the grid collects only the watch order and watched titles, not every resume
+  point save; the History tab collects history itself.
