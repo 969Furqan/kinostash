@@ -13,3 +13,5 @@ captures/
 keystore.properties
 .kotlin/
 desktop/resources/windows/
+# IDE build output (VS Code / Eclipse Java tooling)
+bin/
