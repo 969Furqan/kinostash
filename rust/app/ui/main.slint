@@ -107,7 +107,7 @@ export component AppWindow inherits Window {
     preferred-height: 760px;
     min-width: 360px;
     min-height: 480px;
-    background: Theme.bg;
+    background: PlayerState.open && PlayerState.surface-video ? transparent : Theme.bg;
     default-font-size: Theme.font-body;
     // Sidebar on wide windows, bottom bar on phones.
     property <bool> wide: root.width - inset-left - inset-right >= 720px;
@@ -160,7 +160,7 @@ export component AppWindow inherits Window {
         width: root.width - inset-left - inset-right;
         height: root.height - inset-top - inset-bottom;
         // Hidden while OpenGL video plays underneath (it's drawn before the UI).
-        property <bool> covered: PlayerState.open && PlayerState.gl-video;
+        property <bool> covered: PlayerState.open && (PlayerState.gl-video || PlayerState.surface-video);
         if wide && !covered: Tabs {
             x: 0;
             y: 0;

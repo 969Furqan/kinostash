@@ -246,13 +246,30 @@ impl Player {
             return;
         }
         let use_gl = opengl_video();
+        // Android: mpv draws straight into the video surface behind the UI, when there is one.
+        #[cfg(target_os = "android")]
+        let surface = crate::android::video_surface_wid();
+        #[cfg(not(target_os = "android"))]
+        let surface: Option<i64> = None;
         let mut video: Option<VideoOutput> = None;
         let mut later: Option<Arc<mpv::Mpv>> = None;
+        let mut on_surface: Option<Arc<mpv::Mpv>> = None;
         let opened = PlayerSession::open_with(
             app.core.clone(),
             req.clone(),
-            |m| m.set_option("vo", "libmpv"),
+            |m| match surface {
+                Some(wid) => {
+                    m.set_option("vo", "gpu")?;
+                    m.set_option("gpu-context", "android")?;
+                    m.set_option("wid", &wid.to_string())
+                }
+                None => m.set_option("vo", "libmpv"),
+            },
             |mpv| {
+                if surface.is_some() {
+                    on_surface = Some(mpv.clone());
+                    return Ok(VideoAttach::Ready);
+                }
                 if use_gl {
                     // Made on the window's next frame (see `gl_frame`).
                     later = Some(mpv.clone());
@@ -263,7 +280,7 @@ impl Player {
             },
         );
         let session = match opened {
-            Ok(s) if video.is_some() || later.is_some() => s,
+            Ok(s) if video.is_some() || later.is_some() || on_surface.is_some() => s,
             Ok(s) => {
                 s.close();
                 self.play_externally(&app, req);
@@ -276,6 +293,11 @@ impl Player {
             }
         };
         app.window.global::<PlayerState>().set_gl_video(later.is_some());
+        app.window
+            .global::<PlayerState>()
+            .set_surface_video(on_surface.is_some());
+        #[cfg(target_os = "android")]
+        crate::android::set_surface_mpv(on_surface.clone());
         #[cfg(not(target_os = "android"))]
         if let Some(mpv) = later {
             let window = app.window.as_weak();
@@ -463,6 +485,8 @@ impl Player {
         self.timer.stop();
         // Stop drawing before mpv goes away.
         self.video.borrow_mut().take();
+        #[cfg(target_os = "android")]
+        crate::android::set_surface_mpv(None);
         #[cfg(not(target_os = "android"))]
         if let Some(g) = self.gl.borrow_mut().take() {
             // Freed in the next rendering callback, where the GL context is current.
@@ -621,6 +645,10 @@ impl Player {
         }
         st.set_title(s.title.get().into());
         self.update_margins(&app, &s);
+        // Surface video (Android): no frames come through here; playing means the picture is up.
+        if st.get_surface_video() && !st.get_has_frame() && s.position_ms.get() > 0 {
+            st.set_has_frame(true);
+        }
         #[cfg(not(target_os = "android"))]
         if !st.get_has_frame() && self.gl.borrow().as_ref().is_some_and(|g| g.drew) {
             st.set_has_frame(true);

@@ -27,6 +27,11 @@ import java.security.MessageDigest
 object Bridge {
     private val main = Handler(Looper.getMainLooper())
 
+    /** The surface video is drawn into (see MainActivity), while it exists. */
+    @Volatile @JvmStatic var videoSurface: android.view.Surface? = null
+
+    @JvmStatic fun videoSurface(ctx: Context): android.view.Surface? = videoSurface
+
     @JvmStatic fun filesDir(ctx: Context): String = ctx.filesDir.absolutePath
     @JvmStatic fun cacheDir(ctx: Context): String = ctx.cacheDir.absolutePath
     @JvmStatic fun nativeLibraryDir(ctx: Context): String = ctx.applicationInfo.nativeLibraryDir

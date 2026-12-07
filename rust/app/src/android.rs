@@ -334,6 +334,48 @@ pub fn downloads_active(active: &[kinostash_core::downloads::DownloadItem]) {
     });
 }
 
+/// The video surface (a global reference kept while mpv may use it) and the mpv drawing into it.
+static SURFACE: std::sync::Mutex<Option<GlobalRef>> = std::sync::Mutex::new(None);
+static SURFACE_MPV: std::sync::Mutex<Option<Arc<kinostash_core::player::mpv::Mpv>>> = std::sync::Mutex::new(None);
+
+/// The video surface as mpv's `wid` (a JNI global reference), if it exists now.
+pub fn video_surface_wid() -> Option<i64> {
+    let global = with_env(|env, act| {
+        let o = bridge(
+            env,
+            act,
+            "videoSurface",
+            "(Landroid/content/Context;)Landroid/view/Surface;",
+            &[],
+        )?
+        .l()?;
+        if o.is_null() {
+            return Err(jni::errors::Error::NullPtr("no surface"));
+        }
+        env.new_global_ref(o)
+    })?;
+    let wid = global.as_obj().as_raw() as i64;
+    *SURFACE.lock().unwrap() = Some(global);
+    Some(wid)
+}
+
+/// mpv drawing into the video surface (None when it stops).
+pub fn set_surface_mpv(mpv: Option<Arc<kinostash_core::player::mpv::Mpv>>) {
+    *SURFACE_MPV.lock().unwrap() = mpv;
+}
+
+/// The video surface is going away (app in the background): mpv lets go of it first.
+#[no_mangle]
+pub extern "system" fn Java_app_kinostash_rust_Native_videoSurfaceGone(_env: JNIEnv, _class: JClass) {
+    if let Some(mpv) = SURFACE_MPV.lock().unwrap().take() {
+        let _ = mpv.set_property("vo", "null");
+        let _ = mpv.set_flag("pause", true);
+        // The player closes on the UI thread (mpv no longer touches the surface).
+        crate::ui::on_ui(|app| app.close_player());
+    }
+    SURFACE.lock().unwrap().take();
+}
+
 /// Back on the first screen: leave the app (it keeps running, like other Android apps).
 pub fn move_to_back() {
     call_void("moveToBack", "(Landroid/content/Context;)V", &[], &[]);

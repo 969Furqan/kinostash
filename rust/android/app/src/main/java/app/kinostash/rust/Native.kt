@@ -10,4 +10,7 @@ object Native {
 
     /** New episodes and app updates since the last check: a JSON array of notifications. */
     @JvmStatic external fun backgroundCheck(context: Context): String
+
+    /** The video surface is going away: mpv stops drawing into it (returns when it has). */
+    @JvmStatic external fun videoSurfaceGone()
 }

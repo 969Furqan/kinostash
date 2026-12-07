@@ -532,6 +532,11 @@ impl App {
         }
     }
 
+    /// Close the player (if open).
+    pub fn close_player(&self) {
+        self.player.close();
+    }
+
     /// Play a downloaded (or downloading) video.
     pub fn play_download(&self, d: DownloadItem) {
         self.play(kinostash_core::player::session::request_for_download(&d));

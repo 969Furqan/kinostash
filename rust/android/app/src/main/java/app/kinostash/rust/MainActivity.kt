@@ -4,7 +4,11 @@ import android.Manifest
 import android.app.NativeActivity
 import android.content.pm.PackageManager
 import android.os.Build
+import android.graphics.PixelFormat
 import android.os.Bundle
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
 
 /** The whole app runs in libkinostash_app.so (Rust: the Slint UI and the core). */
 class MainActivity : NativeActivity() {
@@ -23,6 +27,19 @@ class MainActivity : NativeActivity() {
             previous?.uncaughtException(thread, error)
         }
         super.onCreate(savedInstanceState)
+        // Video: mpv draws into this surface, behind the (see-through while playing) UI.
+        window.setFormat(PixelFormat.TRANSLUCENT)
+        val video = SurfaceView(this)
+        video.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) { Bridge.videoSurface = holder.surface }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                // mpv must let go of the surface before it goes away.
+                runCatching { Native.videoSurfaceGone() }
+                Bridge.videoSurface = null
+            }
+        })
+        addContentView(video, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         BackgroundWorker.schedule(applicationContext)
         // Download progress, finished downloads, new episodes and updates are notifications.
         if (Build.VERSION.SDK_INT >= 33 &&
