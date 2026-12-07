@@ -16,22 +16,11 @@ struct Dist {
     sha256: &'static str,
 }
 
+/// Windows only (Android runs nodejs-mobile instead).
 fn dist() -> Dist {
-    if cfg!(windows) {
-        Dist {
-            file: "node-v18.20.4-win-x64.zip",
-            sha256: "a2864d9048fb83cc85e3b2c3d18f5731b69cae8964bb029f5cdecbb0820eccd7",
-        }
-    } else if cfg!(target_arch = "aarch64") {
-        Dist {
-            file: "node-v18.20.4-linux-arm64.tar.gz",
-            sha256: "f4e0b8b1a89e5d6529e517d57b42ac5cbab0562d86e88566d8e90578257e2b16",
-        }
-    } else {
-        Dist {
-            file: "node-v18.20.4-linux-x64.tar.gz",
-            sha256: "c4b0827dc47609d0a8379e6de6c74b3934da0b1312c733b5ebdcac16e3f1e954",
-        }
+    Dist {
+        file: "node-v18.20.4-win-x64.zip",
+        sha256: "a2864d9048fb83cc85e3b2c3d18f5731b69cae8964bb029f5cdecbb0820eccd7",
     }
 }
 
@@ -40,11 +29,7 @@ pub fn ensure(base_dir: &Path) -> Result<PathBuf> {
     static LOCK: Mutex<()> = Mutex::new(());
     let _g = LOCK.lock().unwrap();
     let root = base_dir.join("node").join(VERSION);
-    let exe = if cfg!(windows) {
-        root.join("node.exe")
-    } else {
-        root.join("bin/node")
-    };
+    let exe = root.join("node.exe");
     if exe.exists() {
         return Ok(exe);
     }
@@ -65,11 +50,7 @@ pub fn ensure(base_dir: &Path) -> Result<PathBuf> {
     let tmp = base_dir.join("node/extract");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp)?;
-    if d.file.ends_with(".zip") {
-        unzip(&bytes, &tmp)?;
-    } else {
-        tar::Archive::new(flate2::read::GzDecoder::new(&bytes[..])).unpack(&tmp)?;
-    }
+    unzip(&bytes, &tmp)?;
     let unpacked = std::fs::read_dir(&tmp)?
         .flatten()
         .find(|e| e.path().is_dir())
@@ -79,11 +60,6 @@ pub fn ensure(base_dir: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(root.parent().unwrap())?;
     std::fs::rename(&unpacked, &root).map_err(|e| anyhow!("Couldn't install Node.js: {e}"))?;
     let _ = std::fs::remove_dir_all(&tmp);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))?;
-    }
     Ok(exe)
 }
 

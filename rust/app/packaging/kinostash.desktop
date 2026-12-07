@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Kinostash
-Comment=Movies and series from Stremio addons, with offline downloads
-Exec=kinostash %f
-Icon=kinostash
-Terminal=false
-Categories=AudioVideo;Video;Player;
-MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;

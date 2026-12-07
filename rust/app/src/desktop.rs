@@ -1,4 +1,4 @@
-//! The desktop [Platform] (Windows, Linux): the same folders as the Kotlin desktop app, so its data
+//! The desktop [Platform] (Windows): the same folders as the Kotlin desktop app, so its data
 //! carries over.
 
 use std::path::PathBuf;
@@ -30,14 +30,8 @@ impl DesktopPlatform {
                     .join("Kinostash/cache"),
             )
         } else {
-            (
-                env_dir("XDG_DATA_HOME")
-                    .unwrap_or_else(|| home.join(".local/share"))
-                    .join("kinostash"),
-                env_dir("XDG_CACHE_HOME")
-                    .unwrap_or_else(|| home.join(".cache"))
-                    .join("kinostash"),
-            )
+            // Only Windows is supported; other systems just build (CI) and keep data in one folder.
+            (home.join(".kinostash/files"), home.join(".kinostash/cache"))
         };
         let _ = std::fs::create_dir_all(&files);
         let _ = std::fs::create_dir_all(&cache);
@@ -77,13 +71,7 @@ impl Platform for DesktopPlatform {
         crate::ui::toast(message, long);
     }
     fn open_url(&self, url: &str) {
-        let r = if cfg!(windows) {
-            std::process::Command::new("cmd").args(["/c", "start", "", url]).spawn()
-        } else if cfg!(target_os = "macos") {
-            std::process::Command::new("open").arg(url).spawn()
-        } else {
-            std::process::Command::new("xdg-open").arg(url).spawn()
-        };
+        let r = std::process::Command::new("cmd").args(["/c", "start", "", url]).spawn();
         if let Err(e) = r {
             log::warn!("open {url}: {e}");
         }
@@ -136,13 +124,6 @@ impl Platform for DesktopPlatform {
         crate::keep_awake::set(on);
     }
     fn device_name(&self) -> String {
-        if cfg!(windows) {
-            "Windows"
-        } else if cfg!(target_os = "macos") {
-            "macOS"
-        } else {
-            "Linux"
-        }
-        .to_string()
+        "Windows".to_string()
     }
 }

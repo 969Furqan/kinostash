@@ -355,7 +355,7 @@ impl NodeLauncher for AndroidNodeLauncher {
     }
 }
 
-/// Windows and Linux: the official Node.js, downloaded on first use (see node_runtime).
+/// Windows: the official Node.js, downloaded on first use (see node_runtime).
 pub struct DesktopNodeLauncher {
     pub files_dir: PathBuf,
 }

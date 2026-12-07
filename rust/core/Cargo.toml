@@ -18,7 +18,6 @@ base64.workspace = true
 futures.workspace = true
 indexmap.workspace = true
 sha2.workspace = true
-tar.workspace = true
 zip.workspace = true
 libc.workspace = true
 getrandom.workspace = true

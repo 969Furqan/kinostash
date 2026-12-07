@@ -29,7 +29,7 @@ pub trait Platform: Send + Sync + 'static {
     fn open_in_player(&self, p: &crate::player::external::ExternalPlay) -> bool {
         crate::player::external::open_on_desktop(self, p)
     }
-    /// How app updates are installed (None: the desktop installer, MSI / .deb).
+    /// How app updates are installed (None: the desktop installer, the MSI).
     fn update_installer(&self) -> Option<Arc<dyn crate::updates::Installer>> {
         None
     }
@@ -39,7 +39,7 @@ pub trait Platform: Send + Sync + 'static {
     }
     /// Keep the screen on (and the computer awake) while a video plays.
     fn keep_awake(&self, _on: bool) {}
-    /// Shown to other group members ("Linux", "Windows 11", "Android 15"…).
+    /// Shown to other group members ("Windows", "Android 15"…).
     fn device_name(&self) -> String {
         std::env::consts::OS.to_string()
     }
@@ -67,7 +67,9 @@ impl Platform for TestPlatform {
     }
     fn app_version(&self) -> String {
         // Test builds are labelled (e.g. 0.17.1-test.12) so the release replaces them.
-        option_env!("KINOSTASH_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
+        option_env!("KINOSTASH_VERSION")
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .to_string()
     }
     fn toast(&self, message: &str, _long: bool) {
         log::info!("toast: {message}");

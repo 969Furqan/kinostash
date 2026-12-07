@@ -1,6 +1,6 @@
 name: Rust packages
 
-# Builds the Rust desktop app's installers (Linux .deb, per-user Windows MSI) with the file names
+# Builds the Rust app's packages (per-user Windows MSI, Android APKs) with the file names
 # the in-app updater looks for. Run by hand, when packaging changes, or from a release workflow
 # (workflow_call). The packages are uploaded as artifacts; publishing stays in release.yml.
 on:
@@ -41,35 +41,6 @@ jobs:
           if [ "${{ inputs.release }}" != "true" ]; then V="$V-test.${{ github.run_number }}"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "package=$P" >> "$GITHUB_OUTPUT"
-
-  linux:
-    needs: version
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          key: package
-      - name: System libraries
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libmpv-dev libfontconfig1-dev libxkbcommon-dev
-      - run: cargo install cargo-deb --locked
-      - name: Build the .deb
-        env:
-          V: ${{ needs.version.outputs.version }}
-          P: ${{ needs.version.outputs.package }}
-        run: |
-          mkdir -p dist
-          KINOSTASH_VERSION="$V" cargo deb -p kinostash-app --deb-version "$P" -o "dist/kinostash-${V}-linux-amd64.deb"
-          dpkg-deb -I dist/*.deb
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rust-linux
-          path: rust/dist/*
 
   windows:
     needs: version
