@@ -159,7 +159,9 @@ export component AppWindow inherits Window {
         y: inset-top;
         width: root.width - inset-left - inset-right;
         height: root.height - inset-top - inset-bottom;
-        if wide: Tabs {
+        // Hidden while OpenGL video plays underneath (it's drawn before the UI).
+        property <bool> covered: PlayerState.open && PlayerState.gl-video;
+        if wide && !covered: Tabs {
             x: 0;
             y: 0;
             width: rail;
@@ -167,6 +169,7 @@ export component AppWindow inherits Window {
             vertical: true;
         }
         content := Rectangle {
+            visible: !covered;
             x: rail;
             y: 0;
             width: keys.width - rail;
@@ -184,7 +187,7 @@ export component AppWindow inherits Window {
                 text: "This page is coming soon.";
             }
         }
-        if !wide && Nav.depth == 0: Tabs {
+        if !wide && Nav.depth == 0 && !covered: Tabs {
             x: 0;
             y: keys.height - bar;
             width: keys.width;

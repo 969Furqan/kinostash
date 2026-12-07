@@ -7,6 +7,8 @@ export global PlayerState {
     in property <bool> open;
     in property <image> frame;
     in property <bool> has-frame;
+    // The video is drawn with OpenGL under the UI: leave the picture area see-through.
+    in property <bool> gl-video;
     in property <string> title;
     in property <string> party-label;
     in property <int> party-unread;
@@ -94,7 +96,7 @@ component Bubble inherits Rectangle {
 }
 
 export component PlayerPage inherits Rectangle {
-    background: black;
+    background: PlayerState.gl-video ? transparent : black;
     // Phones (portrait): fewer words and no volume slider (they have volume keys).
     property <bool> compact: root.width < 600px;
     public function grab() {

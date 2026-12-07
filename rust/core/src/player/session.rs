@@ -181,12 +181,22 @@ pub struct PlayerSession {
     /// Played to the end.
     pub finished: State<bool>,
     pub party: State<Option<Arc<PartySession>>>,
+    /// The video output exists (see [VideoAttach::Later]); nothing loads before.
+    video_ready: State<bool>,
+}
+
+/// What `attach` did about the video output.
+pub enum VideoAttach {
+    /// It exists (or isn't needed).
+    Ready,
+    /// It's made later (e.g. on the UI's next frame): call [PlayerSession::video_attached] then.
+    Later,
 }
 
 impl PlayerSession {
     /// Create mpv (`configure` sets platform options such as `vo`), and start playing `req`.
     pub fn open(core: Arc<Core>, req: PlayRequest, configure: impl FnOnce(&Mpv) -> Result<()>) -> Result<Arc<Self>> {
-        Self::open_with(core, req, configure, |_| Ok(()))
+        Self::open_with(core, req, configure, |_| Ok(VideoAttach::Ready))
     }
 
     /// [Self::open], with `attach` called once mpv is initialized and before anything loads (to
@@ -195,7 +205,7 @@ impl PlayerSession {
         core: Arc<Core>,
         req: PlayRequest,
         configure: impl FnOnce(&Mpv) -> Result<()>,
-        attach: impl FnOnce(&Arc<Mpv>) -> Result<()>,
+        attach: impl FnOnce(&Arc<Mpv>) -> Result<VideoAttach>,
     ) -> Result<Arc<Self>> {
         let mpv = Mpv::create()?;
         for (k, v) in [
@@ -249,7 +259,7 @@ impl PlayerSession {
         let delay = core.settings.subtitle_delay_ms() as i64;
         let _ = mpv.set_double("sub-delay", delay as f64 / 1000.0);
         let mpv = Arc::new(mpv);
-        attach(&mpv)?;
+        let video_now = matches!(attach(&mpv)?, VideoAttach::Ready);
         let s = Arc::new(Self {
             title: State::new(req.title.clone()),
             core,
@@ -276,6 +286,7 @@ impl PlayerSession {
             loading_subs: State::default(),
             finished: State::default(),
             party: State::default(),
+            video_ready: State::new(video_now),
         });
         s.spawn_event_loop();
         let me = s.clone();
@@ -291,6 +302,11 @@ impl PlayerSession {
             s.attach_party(r);
         }
         Ok(s)
+    }
+
+    /// The video output promised by [VideoAttach::Later] exists now.
+    pub fn video_attached(&self) {
+        self.video_ready.set(true);
     }
 
     pub fn request(&self) -> PlayRequest {
@@ -466,6 +482,11 @@ impl PlayerSession {
                 .set_property("start", &format!("{:.3}", resume as f64 / 1000.0));
         }
         let _ = self.mpv.set_flag("pause", !self.wants_play.get());
+        // The video output must exist before the file loads, or mpv has nowhere to draw.
+        if !self.video_ready.get() {
+            let mut rx = self.video_ready.subscribe();
+            let _ = tokio::time::timeout(Duration::from_secs(5), rx.wait_for(|r| *r)).await;
+        }
         if let Err(e) = self.mpv.command(&["loadfile", &url, "replace"]) {
             log::warn!("loadfile: {e}");
             self.error.set(Some(ERR_PLAYBACK.into()));

@@ -7,13 +7,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kinostash_core::player::external::ExternalPlay;
-use kinostash_core::player::session::PlayerSession;
+use kinostash_core::player::session::{PlayerSession, VideoAttach};
 use kinostash_core::player::{language_display_name, mpv, PlayRequest};
 use kinostash_core::settings::PlayerChoice;
 use slint::{ComponentHandle, Image};
 
 use super::menus::Item;
 use super::App;
+#[cfg(not(target_os = "android"))]
+use crate::gl_video::{GlVideo, Setup};
 use crate::video::VideoOutput;
 use crate::PlayerState;
 
@@ -78,6 +80,18 @@ pub struct Player {
     dim: Cell<f32>,
     drag: Cell<Drag>,
     size: Cell<(u32, u32)>,
+    /// OpenGL video (desktop), and one closed but not yet freed (that needs the GL context).
+    #[cfg(not(target_os = "android"))]
+    gl: RefCell<Option<GlVideo>>,
+    #[cfg(not(target_os = "android"))]
+    gl_trash: RefCell<Option<GlVideo>>,
+    /// mpv's margins (right, bottom), so the video stays in the player's area of the window.
+    margins: Cell<(i32, i32)>,
+}
+
+/// Draw video with OpenGL (desktop) unless KINOSTASH_VIDEO=sw.
+fn opengl_video() -> bool {
+    !cfg!(target_os = "android") && std::env::var("KINOSTASH_VIDEO").as_deref() != Ok("sw")
 }
 
 impl Player {
@@ -159,6 +173,22 @@ impl Player {
             (w, h),
             end
         ));
+        // OpenGL video is drawn by the window's rendering callback, before the UI.
+        #[cfg(not(target_os = "android"))]
+        {
+            let w = Rc::downgrade(self);
+            let _ = app.window.window().set_rendering_notifier(move |state, api| {
+                let Some(p) = w.upgrade() else { return };
+                match state {
+                    slint::RenderingState::BeforeRendering => p.gl_frame(api),
+                    slint::RenderingState::RenderingTeardown => {
+                        p.gl.borrow_mut().take();
+                        p.gl_trash.borrow_mut().take();
+                    }
+                    _ => {}
+                }
+            });
+        }
         let w = Rc::downgrade(self);
         s.on_resized(move |width, height| {
             if let Some(p) = w.upgrade() {
@@ -202,47 +232,56 @@ impl Player {
             self.play_externally(&app, req);
             return;
         }
-        let window = app.window.as_weak();
+        let use_gl = opengl_video();
         let mut video: Option<VideoOutput> = None;
+        let mut later: Option<Arc<mpv::Mpv>> = None;
         let opened = PlayerSession::open_with(
             app.core.clone(),
             req.clone(),
             |m| m.set_option("vo", "libmpv"),
             |mpv| {
-                video = Some(VideoOutput::start(mpv, move |frame| {
-                    let window = window.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = window.upgrade() {
-                            let s = w.global::<PlayerState>();
-                            s.set_frame(Image::from_rgba8(frame));
-                            s.set_has_frame(true);
-                        }
-                        super::on_ui(|app| {
-                            if let Some(v) = &*app.player.video.borrow() {
-                                v.shown();
-                            }
-                        });
-                    });
-                })?);
-                Ok(())
+                if use_gl {
+                    // Made on the window's next frame (see `gl_frame`).
+                    later = Some(mpv.clone());
+                    return Ok(VideoAttach::Later);
+                }
+                video = Some(self.software_video(&app, mpv)?);
+                Ok(VideoAttach::Ready)
             },
         );
-        let (session, video) = match (opened, video) {
-            (Ok(s), Some(v)) => (s, v),
-            (Ok(s), None) => {
+        let session = match opened {
+            Ok(s) if video.is_some() || later.is_some() => s,
+            Ok(s) => {
                 s.close();
                 self.play_externally(&app, req);
                 return;
             }
-            (Err(e), _) => {
+            Err(e) => {
                 log::warn!("player: {e:#}");
                 self.play_externally(&app, req);
                 return;
             }
         };
-        let (w, h) = self.size.get();
-        video.resize(w, h);
-        *self.video.borrow_mut() = Some(video);
+        app.window.global::<PlayerState>().set_gl_video(later.is_some());
+        #[cfg(not(target_os = "android"))]
+        if let Some(mpv) = later {
+            let window = app.window.as_weak();
+            *self.gl.borrow_mut() = Some(GlVideo::new(mpv, move || {
+                let window = window.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = window.upgrade() {
+                        w.window().request_redraw();
+                    }
+                });
+            }));
+            self.margins.set((-1, -1));
+            app.window.window().request_redraw();
+        }
+        if let Some(video) = video {
+            let (w, h) = self.size.get();
+            video.resize(w, h);
+            *self.video.borrow_mut() = Some(video);
+        }
         *self.session.borrow_mut() = Some(session.clone());
         self.fit.set(Some(Fit::Fit));
         self.dim.set(0.0);
@@ -291,6 +330,89 @@ impl Player {
         self.tick();
     }
 
+    /// Video drawn in software into an image the UI shows (Android, or when OpenGL isn't there).
+    fn software_video(&self, app: &Rc<App>, mpv: &Arc<mpv::Mpv>) -> anyhow::Result<VideoOutput> {
+        let window = app.window.as_weak();
+        VideoOutput::start(mpv, move |frame| {
+            let window = window.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(w) = window.upgrade() {
+                    let s = w.global::<PlayerState>();
+                    s.set_frame(Image::from_rgba8(frame));
+                    s.set_has_frame(true);
+                }
+                super::on_ui(|app| {
+                    if let Some(v) = &*app.player.video.borrow() {
+                        v.shown();
+                    }
+                });
+            });
+        })
+    }
+
+    /// The window's rendering callback, before the UI is drawn: set up and draw OpenGL video.
+    #[cfg(not(target_os = "android"))]
+    fn gl_frame(&self, api: &slint::GraphicsAPI) {
+        // Free a closed player's renderer now that the GL context is current.
+        self.gl_trash.borrow_mut().take();
+        let Some(app) = self.app() else { return };
+        let mut gl = self.gl.borrow_mut();
+        let Some(g) = gl.as_mut() else { return };
+        let setup = match api {
+            slint::GraphicsAPI::NativeOpenGL { get_proc_address } => g.setup(get_proc_address),
+            _ => Setup::Failed,
+        };
+        match setup {
+            Setup::Ready => {
+                if let Some(s) = self.session() {
+                    s.video_attached();
+                }
+            }
+            Setup::Failed => {
+                // Fall back to drawing in software.
+                let mpv = g.mpv();
+                *gl = None;
+                drop(gl);
+                app.window.global::<PlayerState>().set_gl_video(false);
+                if let Ok(v) = self.software_video(&app, &mpv) {
+                    let (w, h) = self.size.get();
+                    v.resize(w, h);
+                    *self.video.borrow_mut() = Some(v);
+                }
+                if let Some(s) = self.session() {
+                    s.video_attached();
+                }
+                return;
+            }
+            Setup::Idle => {}
+        }
+        let size = app.window.window().size();
+        g.draw(size.width as i32, size.height as i32);
+    }
+
+    /// Keep OpenGL video inside the player's area (the party chat can take the right side).
+    fn update_margins(&self, app: &Rc<App>, s: &Arc<PlayerSession>) {
+        if !app.window.global::<PlayerState>().get_gl_video() {
+            return;
+        }
+        let win = app.window.window().size();
+        let (w, h) = self.size.get();
+        let right = win.width.saturating_sub(w) as i32;
+        let bottom = win.height.saturating_sub(h) as i32;
+        if self.margins.get() == (right, bottom) || win.width == 0 || win.height == 0 {
+            return;
+        }
+        self.margins.set((right, bottom));
+        let _ = s.mpv.set_property(
+            "video-margin-ratio-right",
+            &format!("{:.4}", right as f64 / win.width as f64),
+        );
+        let _ = s.mpv.set_property(
+            "video-margin-ratio-bottom",
+            &format!("{:.4}", bottom as f64 / win.height as f64),
+        );
+    }
+
     fn play_externally(&self, app: &Rc<App>, req: PlayRequest) {
         let core = app.core.clone();
         app.core.rt.spawn(async move {
@@ -328,6 +450,14 @@ impl Player {
         self.timer.stop();
         // Stop drawing before mpv goes away.
         self.video.borrow_mut().take();
+        #[cfg(not(target_os = "android"))]
+        if let Some(g) = self.gl.borrow_mut().take() {
+            // Freed in the next rendering callback, where the GL context is current.
+            *self.gl_trash.borrow_mut() = Some(g);
+            if let Some(app) = self.app() {
+                app.window.window().request_redraw();
+            }
+        }
         if let Some(s) = self.session.borrow_mut().take() {
             s.close();
         }
@@ -477,6 +607,11 @@ impl Player {
             return;
         }
         st.set_title(s.title.get().into());
+        self.update_margins(&app, &s);
+        #[cfg(not(target_os = "android"))]
+        if !st.get_has_frame() && self.gl.borrow().as_ref().is_some_and(|g| g.drew) {
+            st.set_has_frame(true);
+        }
         st.set_status(s.status.get().unwrap_or_default().into());
         st.set_error(s.error.get().unwrap_or_default().into());
         st.set_buffering(s.is_buffering.get());

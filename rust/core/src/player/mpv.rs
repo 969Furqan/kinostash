@@ -44,6 +44,9 @@ const FORMAT_INT64: c_int = 4;
 const FORMAT_DOUBLE: c_int = 5;
 
 const RENDER_PARAM_API_TYPE: c_int = 1;
+const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
+const RENDER_PARAM_OPENGL_FBO: c_int = 3;
+const RENDER_PARAM_FLIP_Y: c_int = 4;
 const RENDER_PARAM_SW_SIZE: c_int = 17;
 const RENDER_PARAM_SW_FORMAT: c_int = 18;
 const RENDER_PARAM_SW_STRIDE: c_int = 19;
@@ -513,6 +516,131 @@ impl Mpv {
             ctx,
             callback: cb_ptr,
         })
+    }
+}
+
+impl Mpv {
+    /// An OpenGL renderer for this instance (needs `vo=libmpv`), made while the UI's OpenGL
+    /// context is current. `get_proc_address` resolves GL functions (only during this call).
+    /// `on_update` is called (from an mpv thread) when a new frame may be ready.
+    pub fn opengl_renderer(
+        self: &Arc<Self>,
+        get_proc_address: &dyn Fn(&std::ffi::CStr) -> *const c_void,
+        on_update: impl Fn() + Send + Sync + 'static,
+    ) -> Result<GlRenderer> {
+        #[repr(C)]
+        struct InitParams {
+            get_proc_address: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
+            ctx: *mut c_void,
+            // Older libmpv (client API 1.x) reads this; newer ones ignore it.
+            extra_exts: *const c_char,
+        }
+        type Resolve<'a> = &'a dyn Fn(&std::ffi::CStr) -> *const c_void;
+        unsafe extern "C" fn resolve(ctx: *mut c_void, name: *const c_char) -> *mut c_void {
+            // SAFETY: ctx points at the resolver for the duration of mpv_render_context_create.
+            let f = unsafe { &*(ctx as *const Resolve) };
+            f(unsafe { std::ffi::CStr::from_ptr(name) }) as *mut c_void
+        }
+        let mut resolver: Resolve = get_proc_address;
+        let mut init = InitParams {
+            get_proc_address: resolve,
+            ctx: &mut resolver as *mut Resolve as *mut c_void,
+            extra_exts: ptr::null(),
+        };
+        let api_type = cstr("opengl");
+        let mut params = [
+            RenderParam {
+                kind: RENDER_PARAM_API_TYPE,
+                data: api_type.as_ptr() as *mut c_void,
+            },
+            RenderParam {
+                kind: RENDER_PARAM_OPENGL_INIT_PARAMS,
+                data: &mut init as *mut InitParams as *mut c_void,
+            },
+            RenderParam {
+                kind: 0,
+                data: ptr::null_mut(),
+            },
+        ];
+        let mut ctx: *mut c_void = ptr::null_mut();
+        // SAFETY: params is a 0-terminated array of live values for the call.
+        let r = unsafe { (self.api.render_create)(&mut ctx, self.handle, params.as_mut_ptr()) };
+        self.check(r, "mpv_render_context_create (opengl)")?;
+        let cb: Box<Box<dyn Fn() + Send + Sync>> = Box::new(Box::new(on_update));
+        let cb_ptr = Box::into_raw(cb);
+        unsafe extern "C" fn trampoline(data: *mut c_void) {
+            // SAFETY: data is the boxed callback, alive until the renderer is freed.
+            let f = unsafe { &*(data as *const Box<dyn Fn() + Send + Sync>) };
+            f();
+        }
+        // SAFETY: ctx is valid; the callback data lives until `GlRenderer::drop`.
+        unsafe { (self.api.render_set_update_callback)(ctx, Some(trampoline), cb_ptr as *mut c_void) };
+        Ok(GlRenderer {
+            mpv: self.clone(),
+            ctx,
+            callback: cb_ptr,
+        })
+    }
+}
+
+/// Draws video frames with OpenGL into a framebuffer (on the UI thread, its context current).
+pub struct GlRenderer {
+    mpv: Arc<Mpv>,
+    ctx: *mut c_void,
+    callback: *mut Box<dyn Fn() + Send + Sync>,
+}
+
+impl GlRenderer {
+    /// Whether a new frame should be drawn (call after the update callback fired).
+    pub fn needs_frame(&self) -> bool {
+        // SAFETY: valid context.
+        unsafe { (self.mpv.api.render_update)(self.ctx) & RENDER_UPDATE_FRAME != 0 }
+    }
+
+    /// Draw the current frame into framebuffer `fbo` (`width` × `height` pixels; 0 is the window).
+    pub fn render(&mut self, fbo: i32, width: i32, height: i32, flip_y: bool) -> Result<()> {
+        #[repr(C)]
+        struct Fbo {
+            fbo: c_int,
+            w: c_int,
+            h: c_int,
+            internal_format: c_int,
+        }
+        let mut target = Fbo {
+            fbo,
+            w: width,
+            h: height,
+            internal_format: 0,
+        };
+        let mut flip: c_int = flip_y as c_int;
+        let mut params = [
+            RenderParam {
+                kind: RENDER_PARAM_OPENGL_FBO,
+                data: &mut target as *mut Fbo as *mut c_void,
+            },
+            RenderParam {
+                kind: RENDER_PARAM_FLIP_Y,
+                data: &mut flip as *mut c_int as *mut c_void,
+            },
+            RenderParam {
+                kind: 0,
+                data: ptr::null_mut(),
+            },
+        ];
+        // SAFETY: every parameter points to live memory of the right type for the call.
+        let r = unsafe { (self.mpv.api.render_render)(self.ctx, params.as_mut_ptr()) };
+        self.mpv.check(r, "render (opengl)")
+    }
+}
+
+impl Drop for GlRenderer {
+    fn drop(&mut self) {
+        // SAFETY: as for SwRenderer; the UI's GL context must be current (it is during rendering
+        // callbacks, where this is dropped).
+        unsafe {
+            (self.mpv.api.render_free)(self.ctx);
+            drop(Box::from_raw(self.callback));
+        }
     }
 }
 
