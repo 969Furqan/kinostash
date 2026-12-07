@@ -60,3 +60,9 @@ for a few).
   applied when it changes, not on every line.
 - Desktop Library: the grid collects only the watch order and watched titles, not every resume
   point save; the History tab collects history itself.
+
+## Pass 6: Continue watching
+
+- **Remove from Continue watching (new):** long-press a Continue watching poster on Android
+  (Remove / Open) or right-click it on desktop. Only the resume points go; watched episodes stay
+  watched (`WatchHistory.dismissContinue`, tested in `WatchHistoryTest`).

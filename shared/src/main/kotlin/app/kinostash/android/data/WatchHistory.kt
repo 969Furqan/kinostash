@@ -97,6 +97,13 @@ class WatchHistory(platform: Platform) {
         if (notify) items.map { it.metaId }.distinct().forEach { onChange?.invoke(it) }
     }
 
+    /** Take a title off "Continue watching": drops its resume points, keeps what's marked watched. */
+    @Synchronized
+    fun dismissContinue(metaId: String) {
+        publish(_entries.value.filterNot { it.metaId == metaId && !it.finished })
+        save()
+    }
+
     @Synchronized
     fun remove(metaId: String) {
         publish(_entries.value.filterNot { it.metaId == metaId })

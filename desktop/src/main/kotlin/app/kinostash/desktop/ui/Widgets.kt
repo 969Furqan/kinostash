@@ -74,7 +74,7 @@ data class PosterData(
 
 /** Right-click menu for a title (library, categories, watched, download). */
 @Composable
-fun TitleContextMenu(type: String, id: String, name: String, poster: String?, content: @Composable () -> Unit) {
+fun TitleContextMenu(type: String, id: String, name: String, poster: String?, extra: List<ContextMenuItem> = emptyList(), content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf(false) }
     var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -87,6 +87,7 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, co
             if (m == null) Core.platform.toast("Couldn't load details") else block(m)
         }
         buildList {
+            addAll(extra)
             add(ContextMenuItem(if (inLib) "Remove from library" else "Add to library") { if (inLib) Core.library.remove(id) else Core.library.add(item) })
             add(ContextMenuItem("Add to category…") { categories = true })
             add(ContextMenuItem("Mark as watched") {
@@ -109,11 +110,11 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, co
 
 /** A poster card that lifts on hover; click opens, right-click shows the title menu. */
 @Composable
-fun DesktopPoster(p: PosterData, width: Dp = 150.dp, onOpen: () -> Unit) {
+fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenuItem> = emptyList(), onOpen: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val scale by animateFloatAsState(if (hovered) 1.05f else 1f)
-    TitleContextMenu(p.type, p.id, p.name, p.poster) {
+    TitleContextMenu(p.type, p.id, p.name, p.poster, menuExtra) {
         Column(Modifier.width(width).hoverable(hover).clickable(onClick = onOpen)) {
             Box(
                 Modifier.fillMaxWidth().height(width * 1.5f).graphicsLayer { scaleX = scale; scaleY = scale }

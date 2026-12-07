@@ -88,6 +88,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
     var results by remember { mutableStateOf<List<AddonRepository.SearchSection>?>(emptyList()) }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
+    var dismissCw by remember { mutableStateOf<app.kinostash.android.data.WatchEntry?>(null) }
     val focus = LocalFocusManager.current
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
@@ -180,7 +181,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 item(key = "cw") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
-                            Poster(e.poster, e.name, e.label, progress = e.progress) { onOpen(e.type, e.metaId) }
+                            Poster(e.poster, e.name, e.label, progress = e.progress, onLongClick = { dismissCw = e }) { onOpen(e.type, e.metaId) }
                         }
                     }
                 }
@@ -213,6 +214,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
+    dismissCw?.let { e ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dismissCw = null },
+            title = { Text(e.name) },
+            text = { Text("Remove it from Continue watching? Episodes you've watched stay marked as watched.") },
+            confirmButton = { TextButton(onClick = { Core.history.dismissContinue(e.metaId); dismissCw = null }) { Text("Remove", color = Accent) } },
+            dismissButton = { TextButton(onClick = { dismissCw = null; onOpen(e.type, e.metaId) }) { Text("Open") } },
+        )
+    }
 }
 
 /** A catalog to open full screen, with what to filter it by ("anime", or a tab that leaves anime out). */

@@ -136,7 +136,10 @@ fun BoardPage(nav: DesktopNav) {
         if (continueWatching.isNotEmpty()) item(key = "cw") {
             ScrollRow("Continue watching") {
                 items(continueWatching, key = { it.metaId }) { e ->
-                    DesktopPoster(PosterData(e.type, e.metaId, e.name, e.poster, e.label, progress = e.progress)) { nav.openTitle(e.type, e.metaId) }
+                    DesktopPoster(
+                        PosterData(e.type, e.metaId, e.name, e.poster, e.label, progress = e.progress),
+                        menuExtra = listOf(androidx.compose.foundation.ContextMenuItem("Remove from Continue watching") { Core.history.dismissContinue(e.metaId) }),
+                    ) { nav.openTitle(e.type, e.metaId) }
                 }
             }
         }

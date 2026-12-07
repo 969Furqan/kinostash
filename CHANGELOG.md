@@ -17,6 +17,8 @@
 - **Try again** when a title or its streams don't load (a dropped connection no longer means going
   back and opening it again), and clearer empty screens.
 - **Groups** page fits on phones: your name no longer wraps letter by letter beside the buttons.
+- **Remove from Continue watching:** long-press (Android) or right-click (Windows) a title in
+  Continue watching. Episodes you watched stay marked.
 
 ## 0.18.0
 
