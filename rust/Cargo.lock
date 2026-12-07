@@ -2895,6 +2895,7 @@ dependencies = [
  "image",
  "jni 0.21.1",
  "kinostash-core",
+ "libloading",
  "log",
  "ndk-context",
  "reqwest",

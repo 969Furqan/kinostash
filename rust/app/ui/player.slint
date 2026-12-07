@@ -95,6 +95,8 @@ component Bubble inherits Rectangle {
 
 export component PlayerPage inherits Rectangle {
     background: black;
+    // Phones (portrait): fewer words and no volume slider (they have volume keys).
+    property <bool> compact: root.width < 600px;
     public function grab() {
         keys.focus();
     }
@@ -419,13 +421,22 @@ export component PlayerPage inherits Rectangle {
                     }
                 }
             }
-            VerticalLayout {
+            if !compact: VerticalLayout {
                 alignment: center;
                 Button {
                     kind: "text";
                     has-icon: true;
                     icon: Icons.aspect;
                     text: PlayerState.fit-label;
+                    clicked => { PlayerState.fit(); }
+                }
+            }
+            if compact: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.aspect;
+                    tint: Theme.accent;
+                    tooltip: PlayerState.fit-label;
                     clicked => { PlayerState.fit(); }
                 }
             }
@@ -497,7 +508,7 @@ export component PlayerPage inherits Rectangle {
                     font-size: 13px;
                     vertical-alignment: center;
                 }
-                VerticalLayout {
+                if !compact: VerticalLayout {
                     alignment: center;
                     IconButton {
                         icon: PlayerState.muted ? Icons.volume-off : Icons.audio;
@@ -506,7 +517,7 @@ export component PlayerPage inherits Rectangle {
                         clicked => { PlayerState.toggle-mute(); }
                     }
                 }
-                SeekBar {
+                if !compact: SeekBar {
                     width: 120px;
                     y: (parent.height - self.height) / 2;
                     fill: white;

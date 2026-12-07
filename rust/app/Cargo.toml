@@ -31,6 +31,7 @@ android-activity = { version = "0.6", features = ["native-activity"] }
 jni = "0.21"
 ndk-context = "0.1"
 android_logger = "0.14"
+libloading.workspace = true
 
 [build-dependencies]
 slint-build = "1"

@@ -19,7 +19,27 @@ const BRIDGE: &str = "app.kinostash.rust.Bridge";
 static JAVA: RwLock<Option<(jni::JavaVM, GlobalRef)>> = RwLock::new(None);
 
 fn set_java(vm: jni::JavaVM, context: GlobalRef) {
+    enable_mediacodec(&vm);
     *JAVA.write().unwrap() = Some((vm, context));
+}
+
+/// FFmpeg needs the Java VM to use the phone's hardware video decoders (MediaCodec); without it
+/// libmpv decodes in software.
+fn enable_mediacodec(vm: &jni::JavaVM) {
+    static DONE: OnceLock<()> = OnceLock::new();
+    DONE.get_or_init(|| unsafe {
+        type SetVm = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
+        match libloading::Library::new("libavcodec.so") {
+            Ok(lib) => {
+                if let Ok(f) = lib.get::<SetVm>(b"av_jni_set_java_vm\0") {
+                    f(vm.get_java_vm_pointer().cast(), std::ptr::null_mut());
+                }
+                // Keep FFmpeg loaded for the life of the process.
+                std::mem::forget(lib);
+            }
+            Err(e) => log::warn!("libavcodec: {e}"),
+        }
+    });
 }
 
 /// Run `f` with a JNI environment for this thread and the Context.

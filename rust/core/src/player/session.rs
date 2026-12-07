@@ -206,7 +206,15 @@ impl PlayerSession {
             ("input-vo-keyboard", "no"),
             ("osc", "no"),
             ("ytdl", "no"),
-            ("hwdec", "auto-safe"),
+            // Android: the phone's decoders, copied back for the software renderer.
+            (
+                "hwdec",
+                if cfg!(target_os = "android") {
+                    "mediacodec-copy"
+                } else {
+                    "auto-safe"
+                },
+            ),
             ("volume-max", "200"),
             ("cache", "yes"),
             ("demuxer-max-bytes", "150MiB"),
