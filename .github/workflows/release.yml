@@ -185,7 +185,7 @@ jobs:
       - name: Collect the release files (the signed installer when there is one)
         run: |
           mkdir dist
-          cp artifacts/rust-android/*.apk artifacts/rust-linux/*.deb artifacts/gpl-sources/*.tar dist/
+          cp artifacts/rust-android/*.apk artifacts/gpl-sources/*.tar dist/
           cp artifacts/windows/*.msi dist/
           ls -la dist
       - name: Checksums

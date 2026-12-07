@@ -1,10 +1,9 @@
 //! Keeps the display on (and the computer from sleeping) while a video plays. Windows:
 //! SetThreadExecutionState from one dedicated thread (the request belongs to the thread that makes
-//! it). Linux: tells the screensaver there's activity every 30 seconds.
+//! it). Other systems: nothing (only Windows is supported).
 
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
 
 fn worker() -> &'static Mutex<Sender<bool>> {
     static TX: OnceLock<Mutex<Sender<bool>>> = OnceLock::new();
@@ -13,20 +12,8 @@ fn worker() -> &'static Mutex<Sender<bool>> {
         std::thread::Builder::new()
             .name("keep-awake".into())
             .spawn(move || {
-                let mut on = false;
-                loop {
-                    match rx.recv_timeout(Duration::from_secs(30)) {
-                        Ok(v) => {
-                            on = v;
-                            apply(on);
-                        }
-                        Err(RecvTimeoutError::Timeout) => {
-                            if on && !cfg!(windows) {
-                                apply(true);
-                            }
-                        }
-                        Err(RecvTimeoutError::Disconnected) => return,
-                    }
+                while let Ok(on) = rx.recv() {
+                    apply(on);
                 }
             })
             .expect("keep-awake thread");
@@ -58,12 +45,4 @@ fn apply(on: bool) {
 }
 
 #[cfg(not(windows))]
-fn apply(on: bool) {
-    if on {
-        let _ = std::process::Command::new("xdg-screensaver")
-            .arg("reset")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    }
-}
+fn apply(_on: bool) {}

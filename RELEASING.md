@@ -6,8 +6,8 @@
 3. Commit and push to `main`.
 
 The **Release** workflow notices that `v0.17.1` hasn't been released yet and builds the Rust apps
-(`rust/`, through `rust-package.yml`): signed APKs (one per CPU type plus universal), the Windows MSI
-and the Linux .deb. It collects the sources of the GPL/LGPL libraries in them into
+(`rust/`, through `rust-package.yml`): signed APKs (one per CPU type plus universal) and the Windows
+MSI. It collects the sources of the GPL/LGPL libraries in them into
 `kinostash-<version>-gpl-sources.tar`, writes `SHA256SUMS.txt`, and publishes the GitHub Release
 (creating the tag). Installed apps — Rust ones and the Kotlin ones up to 0.16.2 — see it under
 Settings → App updates and in their regular check.

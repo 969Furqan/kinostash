@@ -21,15 +21,15 @@ start and buffer like the official app, and adds what the official app lacks: **
 - **Stremio account import** (optional): sign in once to import the addons you installed in Stremio.
 - **Self-updating streaming server**: Kinostash follows the server version Stremio ships and rolls back automatically if an update fails.
 
-## Desktop (Windows and Linux)
+## Desktop (Windows)
 
 The desktop app has the same features with a mouse-and-keyboard layout (sidebar, right-click menus,
-keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi` or
-`kinostash-<version>-linux-amd64.deb` from the [latest release](../../releases/latest).
+keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi` from the
+[latest release](../../releases/latest). Linux is no longer supported (the last .deb is 0.17.2).
 
 - On first play, Kinostash downloads the official Node.js runtime (checked against pinned SHA-256
   hashes) to run Stremio's streaming server, the same way the Android app does.
-- The Windows installer includes libmpv for playback. On Linux the .deb depends on libmpv.
+- The Windows installer includes libmpv for playback.
 - Windows installer signing: see the [code signing policy](CODE_SIGNING.md). Free code signing
   provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
@@ -41,7 +41,7 @@ Both apps are one Rust program (`rust/`) with a [Slint](https://slint.dev) inter
 rust/
  ├─ core/      Stremio addon client, addon list, account import, history, downloads, groups,
  │             the streaming server (Stremio's server.js on Node, auto-updated), libmpv player
- ├─ app/       Slint UI for desktop and Android; packaging (MSI, .deb)
+ ├─ app/       Slint UI for desktop and Android; packaging (MSI)
  └─ android/   Android shell (Gradle): NativeActivity, services, libmpv, nodejs-mobile,
                node-launcher/ (tiny C launcher that runs libnode.so as a process)
 relay/         Watch-party relay server

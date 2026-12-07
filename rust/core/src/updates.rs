@@ -1,6 +1,6 @@
 //! In-app updates from this project's GitHub Releases. The release lookup, version check,
 //! resumable download, checksum and cached download are shared; each platform installs its own
-//! package type (Android: APK, Windows: MSI, Linux: .deb) through an [Installer].
+//! package type (Android: APK, Windows: MSI) through an [Installer].
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -24,7 +24,7 @@ pub const UPDATE_REPO: &str = "969Furqan/kinostash";
 pub struct AppRelease {
     pub version: String,
     pub notes: String,
-    /// The package to download (APK, MSI or .deb).
+    /// The package to download (APK or MSI).
     pub url: String,
     pub name: String,
     pub sha256: Option<String>,
@@ -103,13 +103,9 @@ pub trait Installer: Send + Sync {
     fn install(&self, file: &Path, relaunch: bool) -> Result<()>;
 }
 
-/// Desktop packages: the per-user MSI on Windows, the .deb on Linux.
+/// Desktop packages: the per-user Windows MSI.
 pub fn desktop_asset_names(version: &str) -> Vec<String> {
-    if cfg!(windows) {
-        vec![format!("kinostash-{version}-windows-x64.msi")]
-    } else {
-        vec![format!("kinostash-{version}-linux-amd64.deb")]
-    }
+    vec![format!("kinostash-{version}-windows-x64.msi")]
 }
 
 /// Android packages: the device's ABI first, then the universal APK.
@@ -127,7 +123,7 @@ pub fn android_asset_names(version: &str, abis: &[&str]) -> Vec<String> {
 }
 
 /// Desktop installs: on Windows the per-user MSI installs silently (no admin rights) after the app
-/// exits, then the new version starts; on Linux the .deb opens in the software installer.
+/// exits, then the new version starts. Elsewhere the package is only opened.
 pub struct DesktopInstaller {
     pub platform: Arc<dyn Platform>,
 }
@@ -166,8 +162,7 @@ impl Installer for DesktopInstaller {
             std::process::exit(0);
         }
         self.platform.open_url(&crate::downloads::subtitles::file_url(file));
-        self.platform
-            .toast("Opening the update in your software installer…", true);
+        self.platform.toast("Opening the update…", true);
         Ok(())
     }
 }
@@ -666,9 +661,9 @@ mod tests {
 
     #[test]
     fn sums_and_notes() {
-        let s = parse_sums("ABC123  kinostash-1.0-universal.apk\nfff *kinostash-1.0-linux-amd64.deb\n\nbad\n");
+        let s = parse_sums("ABC123  kinostash-1.0-universal.apk\nfff *kinostash-1.0-windows-x64.msi\n\nbad\n");
         assert_eq!(s[0], ("kinostash-1.0-universal.apk".into(), "abc123".into()));
-        assert_eq!(s[1].0, "kinostash-1.0-linux-amd64.deb");
+        assert_eq!(s[1].0, "kinostash-1.0-windows-x64.msi");
         assert_eq!(s.len(), 2);
         let log = "# Changelog\n\n## 0.16.3\n- Fix A\n- Fix B\n\n## 0.16.2\n- Old\n";
         assert_eq!(changelog_notes(log, "0.16.3"), "- Fix A\n- Fix B");
@@ -684,7 +679,7 @@ mod tests {
     struct FakeInstaller(AtomicUsize);
     impl Installer for FakeInstaller {
         fn asset_names(&self, v: &str) -> Vec<String> {
-            vec![format!("kinostash-{v}-linux-amd64.deb")]
+            vec![format!("kinostash-{v}-windows-x64.msi")]
         }
         fn install(&self, _file: &Path, _relaunch: bool) -> Result<()> {
             self.0.fetch_add(1, Ordering::SeqCst);
@@ -721,7 +716,7 @@ mod tests {
                 let _ = s.write_all(body).await;
             }
         });
-        format!("http://{addr}/pkg.deb")
+        format!("http://{addr}/pkg.msi")
     }
 
     #[tokio::test]
@@ -740,7 +735,7 @@ mod tests {
             version: "99.0".into(),
             notes: String::new(),
             url,
-            name: "kinostash-99.0-linux-amd64.deb".into(),
+            name: "kinostash-99.0-windows-x64.msi".into(),
             sha256: Some(sha),
             size_bytes: data.len() as i64,
             page_url: String::new(),
@@ -754,13 +749,13 @@ mod tests {
         // A partial file from an earlier attempt continues with a Range request.
         std::fs::create_dir_all(&upd_dir).unwrap();
         std::fs::write(upd_dir.join(format!("{}.part", rel.name)), &data[..120_000]).unwrap();
-        std::fs::write(upd_dir.join("old-version.deb"), b"x").unwrap();
+        std::fs::write(upd_dir.join("old-version.msi"), b"x").unwrap();
         assert!(u.prepare(&rel).await);
         let UpdateState::ReadyToInstall(_, f, None) = u.state.get() else {
             panic!("{:?}", u.state.get())
         };
         assert_eq!(std::fs::read(&f).unwrap(), *data);
-        assert!(!upd_dir.join("old-version.deb").exists());
+        assert!(!upd_dir.join("old-version.msi").exists());
 
         // After a restart, the verified download is found again.
         let u2 = Updates::new(platform.clone(), prefs.clone(), installer.clone(), upd_dir.clone());
