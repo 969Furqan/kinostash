@@ -39,3 +39,13 @@ for a few).
   Play S1E1** above the seasons. The button shows "Finding a stream…" while it looks.
 - Horizontally scrolling chip rows (Home tabs, seasons, Library tabs) fade out at the edge instead
   of cutting a chip in half (`Modifier.fadeEnd`).
+
+## Pass 4: Groups and empty states
+
+- Groups: "Your name" was squeezed beside the Create/Join buttons and wrapped a few letters per
+  line on phones. It's now its own row (initial, name, Edit); Create and Join share the width. A
+  running party's "Join party" button sits under the group's details instead of squeezing them.
+- Empty and error screens use one `EmptyState` (icon, what's missing, what to do): no groups, empty
+  library, no downloads, search with no results (names the query).
+- **Try again** where a load can fail: a title that didn't load (with a back button, which was
+  missing) and a stream list that came back empty.

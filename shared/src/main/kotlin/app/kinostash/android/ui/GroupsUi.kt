@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,13 +104,30 @@ fun GroupsScreen(wide: Boolean = false) {
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { dialog = "create" }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Create a group", fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = { dialog = "join" }) { Text("Join a group", color = Color.White) }
-            TextButton(onClick = { dialog = "name" }) { Text("Your name: ${Core.groups.myName}", color = Muted) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 560.dp)) {
+            Button(onClick = { dialog = "create" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Create a group", fontWeight = FontWeight.Bold, maxLines = 1) }
+            OutlinedButton(onClick = { dialog = "join" }, modifier = Modifier.weight(1f)) { Text("Join a group", color = Color.White, maxLines = 1) }
+        }
+        // How you appear to your groups, on its own row (it was squeezed beside the buttons).
+        Row(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { dialog = "name" }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(AccentDim), contentAlignment = Alignment.Center) {
+                Text(Core.groups.myName.take(1).uppercase(), fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(Core.groups.myName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Your name in groups", color = Muted, fontSize = 12.sp)
+            }
+            Text("Edit", color = Accent, fontSize = 14.sp)
         }
         val live by Core.groups.live.collectAsState()
-        if (groups.isEmpty()) Text("You're not in any group yet.", color = Muted)
+        if (groups.isEmpty()) EmptyState(
+            Icons.Outlined.Groups, "No groups yet",
+            "Create one for friends or family (pick a group username and password), or join one with its username and password.",
+        )
         groups.forEach { g ->
             val l = live[g.id]
             Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth().widthIn(max = 900.dp).clickable { open = g.id }) {
@@ -128,12 +146,16 @@ fun GroupsScreen(wide: Boolean = false) {
                             ).joinToString(" · "),
                             color = Muted, fontSize = 12.sp,
                         )
-                    }
-                    l?.party?.let { p ->
-                        Button(onClick = { WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
-                            Icon(Icons.Outlined.Celebration, null); Spacer(Modifier.width(6.dp)); Text("Join party: ${p.title}".take(40), maxLines = 1)
+                        // Under the details, so a long title doesn't squeeze them.
+                        l?.party?.let { p ->
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = { WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
+                                Icon(Icons.Outlined.Celebration, null); Spacer(Modifier.width(6.dp))
+                                Text("Join party: ${p.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted)
                 }
             }
         }

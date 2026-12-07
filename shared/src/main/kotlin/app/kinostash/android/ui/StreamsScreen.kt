@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
@@ -66,7 +67,9 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         // Pair -> finished? (recomposes when one finishes, so "downloaded" shows up)
         all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
     }
-    LaunchedEffect(type, videoId) {
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(type, videoId, attempt) {
+        streams = null
         streams = Core.addons.streams(type, videoId).filter { it.isPlayable }
             .sortedWith(compareBy<StreamItem>({ QUALITY_ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
     }
@@ -86,7 +89,11 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         }
         val list = streams
         if (list == null) { Loading(); return@Column }
-        if (list.isEmpty()) { Message("No streams found. Add a stream addon (e.g. Torrentio) in Settings."); return@Column }
+        if (list.isEmpty()) {
+            EmptyState(Icons.Outlined.CloudOff, "No streams found", "Your stream addons had nothing for this. Try again, or add a stream addon (e.g. Torrentio) in Settings → Addons.",
+                action = { androidx.compose.material3.OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } })
+            return@Column
+        }
         val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
         if (best != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

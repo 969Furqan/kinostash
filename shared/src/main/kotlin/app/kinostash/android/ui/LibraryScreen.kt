@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.VideoLibrary
 import app.kinostash.android.Core
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
@@ -84,7 +85,10 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
         Spacer(Modifier.height(8.dp))
         when (tab) {
             LibTab.LIBRARY -> {
-                if (items.isEmpty()) { Message("Your library is empty.\nOpen a movie or series and tap \"Add to library\"."); return@Column }
+                if (items.isEmpty()) {
+                    EmptyState(androidx.compose.material.icons.Icons.Outlined.VideoLibrary, "Your library is empty", "Open a movie or series and tap “Add to library”. New episodes of series in your library show up under Upcoming and New episodes.")
+                    return@Column
+                }
                 // Filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf(null to "All", "movie" to "Movies", "series" to "Series") + categories.keys.map { "cat:$it" to it }) { (v, l) ->

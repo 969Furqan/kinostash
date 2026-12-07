@@ -14,6 +14,9 @@
 - **Play in one tap:** movies have a **Play** button (your download, or the best stream for your
   quality setting) beside **Choose stream**; series have **Resume** / **Next episode** at the top.
 - Posters fade in, are kept on disk so they show at once next time, and use less memory.
+- **Try again** when a title or its streams don't load (a dropped connection no longer means going
+  back and opening it again), and clearer empty screens.
+- **Groups** page fits on phones: your name no longer wraps letter by letter beside the buttons.
 
 ## 0.18.0
 

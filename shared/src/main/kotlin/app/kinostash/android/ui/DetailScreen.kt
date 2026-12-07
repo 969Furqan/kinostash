@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -102,14 +103,24 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     var epSort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(Core.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
     val preparing by TitleActions.preparing.collectAsState()
 
-    LaunchedEffect(type, id) {
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(type, id, attempt) {
         if (meta == null) {
+            failed = false
             val m = Core.addons.meta(type, id)
             if (m != null) { MetaCache.put(m); meta = m } else failed = true
         }
     }
     val m = meta
-    if (m == null) { if (failed) Message("Couldn't load details") else Loading(); return }
+    if (m == null) {
+        if (!failed) { Loading(); return }
+        Column(Modifier.fillMaxSize()) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            EmptyState(Icons.Outlined.CloudOff, "Couldn't load this title", "Check your connection, or your addons may be down.",
+                action = { androidx.compose.material3.OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } })
+        }
+        return
+    }
 
     val isSeries = m.videos.any { it.season != null } || type == "series"
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }

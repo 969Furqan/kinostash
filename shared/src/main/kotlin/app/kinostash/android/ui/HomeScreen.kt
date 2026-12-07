@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -201,7 +202,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             val r = results
             when {
                 r == null -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
-                r.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing found") } }
+                r.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "Nothing found for “${query.trim()}”", "Check the spelling, or try another tab (Movies, Series, Anime).") }
                 else -> items(r, key = { it.key }) { section ->
                     SectionTitle(section.title)
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
