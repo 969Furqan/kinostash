@@ -38,7 +38,10 @@ class MainActivity : NativeActivity() {
         val video = SurfaceView(this)
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) { Bridge.videoSurface = holder.surface }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                // Rotated or resized: mpv draws at the new size.
+                runCatching { Native.videoSurfaceChanged(width, height) }
+            }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 // mpv must let go of the surface before it goes away.
                 runCatching { Native.videoSurfaceGone() }

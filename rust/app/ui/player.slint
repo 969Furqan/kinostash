@@ -64,6 +64,7 @@ export global PlayerState {
     // A drag on the picture: from (sx, sy), by (dx, dy), in a w × h area. end = released.
     callback drag(length, length, length, length, length, length, bool);
     callback double-clicked(length, length);
+    callback tapped(length, length);
 }
 
 component Round inherits Rectangle {
@@ -188,7 +189,7 @@ export component PlayerPage inherits Rectangle {
         clicked => {
             if !dragged {
                 if PlayerState.touch {
-                    PlayerState.toggle-controls();
+                    PlayerState.tapped(self.mouse-x, self.width);
                 } else {
                     PlayerState.toggle-play();
                     PlayerState.activity();
@@ -196,7 +197,10 @@ export component PlayerPage inherits Rectangle {
             }
         }
         double-clicked => {
-            PlayerState.double-clicked(self.mouse-x, self.width);
+            // Touch: quick taps are handled by `tapped`.
+            if !PlayerState.touch {
+                PlayerState.double-clicked(self.mouse-x, self.width);
+            }
         }
         scroll-event(e) => {
             PlayerState.set-volume(PlayerState.volume + (e.delta-y > 0 ? 5 : -5));
@@ -216,14 +220,17 @@ export component PlayerPage inherits Rectangle {
             background: @linear-gradient(180deg, #000000CC 0%, #00000099 50%, #000000EE 100%);
         }
         VerticalLayout {
-            x: 48px;
-            y: parent.height - self.height - 48px;
-            width: min(720px, parent.width - 96px);
+            padding: parent.width < 600px ? 24px : 48px;
+            alignment: end;
+            HorizontalLayout {
+            alignment: start;
+            VerticalLayout {
+            max-width: 720px;
             spacing: 6px;
             Text {
                 text: PlayerState.meta-name;
                 color: white;
-                font-size: 36px;
+                font-size: root.width < 600px ? 26px : 36px;
                 font-weight: 900;
                 wrap: word-wrap;
             }
@@ -254,6 +261,8 @@ export component PlayerPage inherits Rectangle {
                     text: "Cancel";
                     clicked => { PlayerState.close(); }
                 }
+            }
+            }
             }
         }
     }

@@ -376,6 +376,43 @@ pub extern "system" fn Java_app_kinostash_rust_Native_videoSurfaceGone(_env: JNI
     SURFACE.lock().unwrap().take();
 }
 
+/// The video surface was resized (rotation): mpv draws at the new size.
+#[no_mangle]
+pub extern "system" fn Java_app_kinostash_rust_Native_videoSurfaceChanged(
+    _env: JNIEnv,
+    _class: JClass,
+    width: jni::sys::jint,
+    height: jni::sys::jint,
+) {
+    if let Some(mpv) = SURFACE_MPV.lock().unwrap().as_ref() {
+        let _ = mpv.set_property("android-surface-size", &format!("{width}x{height}"));
+    }
+}
+
+/// Playing: landscape and full screen; off: back to normal (and the system's brightness).
+pub fn player_mode(on: bool) {
+    call_void("playerMode", "(Landroid/content/Context;Z)V", &[], &[on]);
+}
+
+/// The window's screen brightness, 0..1 (below 0: the system's).
+pub fn set_brightness(v: f32) {
+    with_env(|env, act| {
+        bridge(
+            env,
+            act,
+            "setBrightness",
+            "(Landroid/content/Context;F)V",
+            &[JValue::Float(v)],
+        )
+        .map(|_| ())
+    });
+}
+
+/// The screen brightness now, 0..1.
+pub fn brightness() -> f32 {
+    with_env(|env, act| bridge(env, act, "brightness", "(Landroid/content/Context;)F", &[])?.f()).unwrap_or(0.5)
+}
+
 /// A link the app was opened with (e.g. stremio://…/manifest.json), once.
 pub fn take_link() -> Option<String> {
     call_string("takeLink").filter(|s| !s.is_empty())

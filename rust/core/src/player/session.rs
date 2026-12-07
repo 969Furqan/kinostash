@@ -817,8 +817,12 @@ impl PlayerSession {
 
     pub fn set_volume(&self, v: i32) {
         let v = v.clamp(0, 200);
+        if self.volume.get() == v {
+            return;
+        }
         self.volume.set(v);
-        let _ = self.mpv.set_double("volume", v as f64);
+        // Asynchronous: a drag sets it many times a second, and mpv may be busy (buffering, seeking).
+        let _ = self.mpv.command_async(0, &["set", "volume", &v.to_string()]);
     }
 
     pub fn toggle_mute(&self) {

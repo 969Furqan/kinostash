@@ -13,4 +13,7 @@ object Native {
 
     /** The video surface is going away: mpv stops drawing into it (returns when it has). */
     @JvmStatic external fun videoSurfaceGone()
+
+    /** The video surface has a new size (rotation). */
+    @JvmStatic external fun videoSurfaceChanged(width: Int, height: Int)
 }

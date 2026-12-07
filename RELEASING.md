@@ -12,7 +12,9 @@ and the Linux .deb. It collects the sources of the GPL/LGPL libraries in them in
 (creating the tag). Installed apps — Rust ones and the Kotlin ones up to 0.16.2 — see it under
 Settings → App updates and in their regular check.
 
-To try a release without publishing it, run the Release workflow by hand (Actions → Release → Run
+workflow) with **dry run** ticked, on any branch: everything is built and kept as artifacts. Those
+builds (and any other test build) are labelled `<VERSION>-test.<run>`, so installing them never
+blocks the real release of that version: the apps offer it as an update.
 workflow) with **dry run** ticked, on any branch: everything is built and kept as artifacts.
 
 The apps are distributed under the GPL-3.0 (see THIRD_PARTY_NOTICES.md); keep the gpl-sources file on

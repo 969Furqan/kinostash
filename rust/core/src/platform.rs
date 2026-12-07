@@ -66,7 +66,8 @@ impl Platform for TestPlatform {
         self.root.join("cache")
     }
     fn app_version(&self) -> String {
-        env!("CARGO_PKG_VERSION").to_string()
+        // Test builds are labelled (e.g. 0.17.1-test.12) so the release replaces them.
+        option_env!("KINOSTASH_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
     }
     fn toast(&self, message: &str, _long: bool) {
         log::info!("toast: {message}");

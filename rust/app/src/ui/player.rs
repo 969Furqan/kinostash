@@ -64,7 +64,17 @@ struct Drag {
     mode: u8,
     start_pos: i64,
     start_val: f32,
+    /// The value last applied (brightness / volume), so unchanged steps aren't applied again.
+    shown: f32,
     target: i64,
+}
+
+/// The screen brightness (Android), 0..1.
+fn screen_brightness() -> f32 {
+    #[cfg(target_os = "android")]
+    return crate::android::brightness();
+    #[cfg(not(target_os = "android"))]
+    1.0
 }
 
 #[derive(Default)]
@@ -87,6 +97,10 @@ pub struct Player {
     gl_trash: RefCell<Option<GlVideo>>,
     /// mpv's margins (right, bottom), so the video stays in the player's area of the window.
     margins: Cell<(i32, i32)>,
+    /// The last tap on the picture (touch) and which third it was in, and whether quick taps
+    /// are seeking.
+    last_tap: Cell<Option<(Instant, i32)>>,
+    tap_streak: Cell<bool>,
 }
 
 /// Draw video with OpenGL (desktop) unless KINOSTASH_VIDEO=sw.
@@ -168,6 +182,7 @@ impl Player {
         on!(on_external, |p, s| p.external(&s));
         on!(on_toggle_fullscreen, |p, _s| p.toggle_fullscreen());
         on!(on_activity, |p, _s| p.activity());
+        on!(on_tapped, |p, s, x, w| p.tapped(&s, x, w));
         on!(on_double_clicked, |p, s, x, w| {
             // The first click already toggled play: undo that, then act on the side clicked.
             s.toggle_play();
@@ -240,7 +255,7 @@ impl Player {
     /// Play `req` in the built-in player (or the external one, if chosen or libmpv is missing).
     pub fn play(self: &Rc<Self>, req: PlayRequest) {
         let Some(app) = self.app() else { return };
-        self.close();
+        self.stop();
         if app.core.settings.player() != PlayerChoice::BuiltIn || !mpv::available() {
             self.play_externally(&app, req);
             return;
@@ -297,7 +312,10 @@ impl Player {
             .global::<PlayerState>()
             .set_surface_video(on_surface.is_some());
         #[cfg(target_os = "android")]
-        crate::android::set_surface_mpv(on_surface.clone());
+        {
+            crate::android::set_surface_mpv(on_surface.clone());
+            crate::android::player_mode(true);
+        }
         #[cfg(not(target_os = "android"))]
         if let Some(mpv) = later {
             let window = app.window.as_weak();
@@ -482,6 +500,18 @@ impl Player {
     }
 
     pub fn close(&self) {
+        let playing = self.session.borrow().is_some();
+        self.stop();
+        #[cfg(target_os = "android")]
+        if playing {
+            crate::android::player_mode(false);
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = playing;
+    }
+
+    /// Stop playing (the next video may start at once: the phone stays in landscape).
+    fn stop(&self) {
         self.timer.stop();
         // Stop drawing before mpv goes away.
         self.video.borrow_mut().take();
@@ -523,6 +553,53 @@ impl Player {
         if let Some(app) = self.app() {
             app.window.global::<PlayerState>().set_bubble(text.into());
             self.bubble_until.set(Some(Instant::now() + Duration::from_millis(700)));
+        }
+    }
+
+    /// A tap on the picture (touch): shows or hides the controls; a second tap within a moment
+    /// on the left or right third seeks back or forward instead (and each further quick tap
+    /// seeks again).
+    fn tapped(&self, s: &Arc<PlayerSession>, x: f32, w: f32) {
+        let Some(app) = self.app() else { return };
+        let st = app.window.global::<PlayerState>();
+        let side = if x < w / 3.0 {
+            -1
+        } else if x > w * 2.0 / 3.0 {
+            1
+        } else {
+            0
+        };
+        let now = Instant::now();
+        let quick = self
+            .last_tap
+            .get()
+            .is_some_and(|(t, last)| now.duration_since(t) < Duration::from_millis(350) && last == side);
+        if quick && side != 0 {
+            if !self.tap_streak.get() {
+                // The first tap toggled the controls: put them back.
+                self.tap_streak.set(true);
+                self.toggle_controls(&st);
+            }
+            self.seek_by(s, side);
+            let step = app.core.settings.seek_step_sec();
+            self.show_hud(&if side < 0 {
+                format!("« {step} s")
+            } else {
+                format!("{step} s »")
+            });
+        } else {
+            self.tap_streak.set(false);
+            self.toggle_controls(&st);
+        }
+        self.last_tap.set(Some((now, side)));
+    }
+
+    fn toggle_controls(&self, st: &PlayerState) {
+        if st.get_controls() {
+            self.last_activity.set(None);
+            st.set_controls(false);
+        } else {
+            self.activity();
         }
     }
 
@@ -570,7 +647,11 @@ impl Player {
             };
             g.start_pos = s.position_ms.get();
             g.start_val = if g.mode == 2 {
-                1.0 - self.dim.get() / 0.85
+                if cfg!(target_os = "android") {
+                    screen_brightness()
+                } else {
+                    1.0 - self.dim.get() / 0.85
+                }
             } else {
                 s.volume.get() as f32 / 200.0
             };
@@ -595,15 +676,30 @@ impl Player {
                 self.bubble_until.set(None);
             }
             2 if settings.swipe_brightness() => {
-                let v = (g.start_val - d.1 / area.1.max(1.0) * 1.3).clamp(0.15, 1.0);
-                self.dim.set((1.0 - v) * 0.85);
-                st.set_dim(self.dim.get());
-                self.show_hud(&format!("Brightness {}%", (v * 100.0).round()));
+                let v = (g.start_val - d.1 / area.1.max(1.0) * 1.3)
+                    .clamp(if cfg!(target_os = "android") { 0.01 } else { 0.15 }, 1.0);
+                let pct = (v * 100.0).round();
+                // Only when it changes by a step: each change redraws the screen.
+                if pct != (g.shown * 100.0).round() {
+                    g.shown = v;
+                    #[cfg(target_os = "android")]
+                    crate::android::set_brightness(v);
+                    #[cfg(not(target_os = "android"))]
+                    {
+                        self.dim.set((1.0 - v) * 0.85);
+                        st.set_dim(self.dim.get());
+                    }
+                    self.show_hud(&format!("Brightness {pct}%"));
+                }
             }
             3 if settings.swipe_volume() => {
                 let v = (g.start_val - d.1 / area.1.max(1.0) * 1.3).clamp(0.0, 1.0);
-                s.set_volume((v * 200.0).round() as i32);
-                self.show_hud(&format!("Volume {}%", (v * 100.0).round()));
+                let pct = (v * 100.0).round();
+                if pct != (g.shown * 100.0).round() {
+                    g.shown = v;
+                    s.set_volume((v * 200.0).round() as i32);
+                    self.show_hud(&format!("Volume {pct}%"));
+                }
             }
             _ => {}
         }

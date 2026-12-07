@@ -52,7 +52,8 @@ jobs:
     if: needs.check.outputs.skip == 'false'
     uses: ./.github/workflows/rust-package.yml
     with:
-      release: true
+      # A dry run builds test-labelled packages (0.x.y-test.N), which the release then updates.
+      release: ${{ inputs.dry_run != true }}
     secrets: inherit
 
   # Code signing via SignPath Foundation (see CODE_SIGNING.md). Skipped until the

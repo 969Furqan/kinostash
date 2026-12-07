@@ -75,6 +75,48 @@ object Bridge {
         }
     }
 
+    /**
+     * Playing: landscape (either way round, following the sensor) and full screen, with the system
+     * bars back on a swipe. Off: the orientation follows the phone again and the bars come back.
+     */
+    @JvmStatic fun playerMode(ctx: Context, on: Boolean) {
+        val a = ctx as? Activity ?: return
+        a.runOnUiThread {
+            a.requestedOrientation =
+                if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val c = androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView)
+            if (on) {
+                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else {
+                c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+            if (!on) setWindowBrightness(a, -1f)
+        }
+    }
+
+    /** The screen's brightness for this window, 0..1; below 0 = the system's. */
+    @JvmStatic fun setBrightness(ctx: Context, value: Float) {
+        val a = ctx as? Activity ?: return
+        a.runOnUiThread { setWindowBrightness(a, value) }
+    }
+
+    @JvmStatic fun brightness(ctx: Context): Float {
+        val a = ctx as? Activity ?: return -1f
+        val v = a.window.attributes.screenBrightness
+        if (v >= 0f) return v
+        return runCatching {
+            android.provider.Settings.System.getInt(a.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrDefault(0.5f)
+    }
+
+    private fun setWindowBrightness(a: Activity, value: Float) {
+        val lp = a.window.attributes
+        lp.screenBrightness = if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(0.01f, 1f)
+        a.window.attributes = lp
+    }
+
     /** A link the app was opened with (stremio://…), once; "" when there's none. */
     @JvmStatic fun takeLink(ctx: Context): String {
         val a = ctx as? Activity ?: return ""

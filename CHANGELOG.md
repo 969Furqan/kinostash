@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.1
+
+- **Android player:**
+  - Videos play in landscape and full screen; the phone goes back to normal when you close the player.
+  - Turning the phone while a video plays no longer leaves the picture in a corner.
+  - Double-tap on the left or right of the picture skips back or forward again (tap more to skip further).
+  - Swiping for brightness or volume is smooth: brightness now changes the screen's brightness.
+  - The title on the loading screen no longer runs under the status bar.
+- Test builds are labelled (e.g. 0.17.1-test.12), so the release of that version is offered as an
+  update to them instead of looking like the version already installed.
+
 ## 0.17.0
 
 Kinostash has been rewritten in Rust, on Windows, Linux and Android. This update installs over the

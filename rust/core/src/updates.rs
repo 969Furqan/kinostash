@@ -46,7 +46,8 @@ pub enum UpdateState {
     Failed(String),
 }
 
-/// "0.10.1" > "0.9.3"; ignores pre-release suffixes after '-'.
+/// "0.10.1" > "0.9.3". With the same numbers, a release is newer than a test build of it
+/// ("0.17.1" > "0.17.1-test.12"); otherwise suffixes after '-' are ignored.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
     let parts = |v: &str| -> Vec<i64> {
         v.split('-')
@@ -63,7 +64,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
             return x > y;
         }
     }
-    false
+    !candidate.contains('-') && current.contains('-')
 }
 
 /// `SHA256SUMS.txt` → file name → lowercase hex.
@@ -655,6 +656,8 @@ mod tests {
         assert!(is_newer("0.16.3", "0.16.2"));
         assert!(!is_newer("0.16.2", "0.16.2"));
         assert!(!is_newer("0.16.2-beta", "0.16.2"));
+        assert!(is_newer("0.17.1", "0.17.1-test.12"));
+        assert!(!is_newer("0.17.1-test.13", "0.17.1-test.12"));
         assert!(!is_newer("0.9", "0.10"));
         assert!(is_newer("0.16.2.1", "0.16.2"));
     }

@@ -36,6 +36,9 @@ jobs:
           fi
           # Installers need a version >= 1.0.0: 0.x.y is packaged as 1.x.y (as the Kotlin app did).
           P=$(echo "$V" | cut -d- -f1 | awk -F. '{ if ($1 == "0") print "1."$2"."$3; else print $0 }')
+          # Test builds (not a release) are labelled 0.x.y-test.<run>: the release of 0.x.y is then
+          # offered as an update to them, instead of looking like the same version.
+          if [ "${{ inputs.release }}" != "true" ]; then V="$V-test.${{ github.run_number }}"; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "package=$P" >> "$GITHUB_OUTPUT"
 
@@ -61,7 +64,7 @@ jobs:
           P: ${{ needs.version.outputs.package }}
         run: |
           mkdir -p dist
-          cargo deb -p kinostash-app --deb-version "$P" -o "dist/kinostash-${V}-linux-amd64.deb"
+          KINOSTASH_VERSION="$V" cargo deb -p kinostash-app --deb-version "$P" -o "dist/kinostash-${V}-linux-amd64.deb"
           dpkg-deb -I dist/*.deb
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +89,8 @@ jobs:
           install: mingw-w64-ucrt-x86_64-mpv
       - name: Build
         working-directory: rust
+        env:
+          KINOSTASH_VERSION: ${{ needs.version.outputs.version }}
         run: cargo build --release -p kinostash-app
       - name: Collect the program and libmpv with the DLLs it needs
         shell: msys2 {0}
@@ -189,6 +194,7 @@ jobs:
           KINOSTASH_KEYSTORE_PASSWORD: ${{ secrets.KINOSTASH_KEYSTORE_PASSWORD }}
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.version.outputs.version }}
         run: ./rust/android/gradlew -p rust/android :app:assembleRelease --no-daemon
       - name: Collect
         env:
