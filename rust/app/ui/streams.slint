@@ -18,6 +18,8 @@ export global StreamsState {
     callback play(int);
     callback download(int);
     callback share(int);
+    // Scrolled near the end of the rows shown: add more.
+    callback more();
 }
 
 component StreamCard inherits Rectangle {
@@ -138,6 +140,13 @@ export component StreamsPage inherits Rectangle {
             Flickable {
                 vertical-stretch: 1;
                 content-height: list.preferred-height;
+                property <bool> at-end: -self.content-y + self.height * 2 >= self.content-height;
+                changed at-end => {
+                    if at-end { StreamsState.more(); }
+                }
+                changed content-height => {
+                    if at-end { StreamsState.more(); }
+                }
                 list := VerticalLayout {
                     padding: 12px;
                     padding-left: Theme.pad;

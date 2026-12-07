@@ -189,7 +189,7 @@ jobs:
           KINOSTASH_KEYSTORE_PASSWORD: ${{ secrets.KINOSTASH_KEYSTORE_PASSWORD }}
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
-        run: ./gradlew -p rust/android :app:assembleRelease --no-daemon
+        run: ./rust/android/gradlew -p rust/android :app:assembleRelease --no-daemon
       - name: Collect
         env:
           V: ${{ needs.version.outputs.version }}

@@ -2,7 +2,7 @@
 
 **Watch and download your Stremio addon streams on Android, including torrents, and keep them for offline viewing.**
 
-Kinostash is an independent, open-source Android player for the [Stremio addon](https://github.com/Stremio/stremio-addon-sdk)
+Kinostash is an independent, open-source Android and desktop player for the [Stremio addon](https://github.com/Stremio/stremio-addon-sdk)
 ecosystem (Cinemeta, Torrentio, OpenSubtitles, …). It plays streams through **Stremio's own streaming server**, so streams
 start and buffer like the official app, and adds what the official app lacks: **real offline downloads**.
 
@@ -29,24 +29,22 @@ keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi
 
 - On first play, Kinostash downloads the official Node.js runtime (checked against pinned SHA-256
   hashes) to run Stremio's streaming server, the same way the Android app does.
-- The Windows installer includes libVLC for playback. On Linux, install VLC (`sudo apt install vlc`).
+- The Windows installer includes libmpv for playback. On Linux the .deb depends on libmpv.
 - Windows installer signing: see the [code signing policy](CODE_SIGNING.md). Free code signing
   provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-- Run from source: `./gradlew :desktop:run` (add `-PrunArgs=/path/to/video.mkv` to open a file).
-
-Code layout: `shared/` holds everything both apps use (data, sync, downloads, screens);
-`app/` is Android, `desktop/` is the desktop app.
 
 ## How it works
 
+Both apps are one Rust program (`rust/`) with a [Slint](https://slint.dev) interface:
+
 ```
-Kinostash (Kotlin, Jetpack Compose, Media3)
- ├─ data/       Stremio addon protocol client, addon list, Stremio account import, watch history
- ├─ server/     Runs Stremio's server.js on nodejs-mobile in its own process; auto-updates it
- ├─ downloads/  Download queue: reads the torrent through the local server into a file (Wi-Fi only, resume)
- ├─ player/     Media3 ExoPlayer: torrents via 127.0.0.1:11470, direct links, local files
- └─ ui/         Home, Search, Details, Streams, Downloads, Settings
-node-launcher/  Tiny C launcher that runs libnode.so as a process (built with the Android NDK)
+rust/
+ ├─ core/      Stremio addon client, addon list, account import, history, downloads, groups,
+ │             the streaming server (Stremio's server.js on Node, auto-updated), libmpv player
+ ├─ app/       Slint UI for desktop and Android; packaging (MSI, .deb)
+ └─ android/   Android shell (Gradle): NativeActivity, services, libmpv, nodejs-mobile,
+               node-launcher/ (tiny C launcher that runs libnode.so as a process)
+relay/         Watch-party relay server
 ```
 
 `server.js` is **not** in this repository: the app downloads it from Stremio's download server on first use
@@ -54,11 +52,17 @@ node-launcher/  Tiny C launcher that runs libnode.so as a process (built with th
 
 ## Build
 
-Requirements: JDK 17+, Android SDK (platform 35).
+Desktop (Rust stable, libmpv development files):
 
 ```bash
-./gradlew assembleDebug          # debug APK (app/build/outputs/apk/debug)
-./gradlew assembleRelease        # release APKs; unsigned unless signing variables are set
+cd rust && cargo run --release -p kinostash-app
+```
+
+Android (JDK 17, Android SDK platform 35, NDK 29.0.14206865, `cargo install cargo-ndk`, Rust targets
+`aarch64-linux-android armv7-linux-androideabi`):
+
+```bash
+rust/android/gradlew -p rust/android :app:assembleRelease   # unsigned unless signing variables are set
 ```
 
 `libnode.so` (nodejs-mobile v18.20.4) is downloaded and checksum-verified automatically during the build.
@@ -70,10 +74,11 @@ Release signing uses a private keystore passed through environment variables (ne
 | `KINOSTASH_KEYSTORE` | path to the `.jks` file |
 | `KINOSTASH_KEYSTORE_PASSWORD`, `KINOSTASH_KEY_ALIAS`, `KINOSTASH_KEY_PASSWORD` | keystore credentials |
 
-On GitHub, set repository secrets `KINOSTASH_KEYSTORE_BASE64` (base64 of the `.jks`) and the three variables above;
-the **Build** workflow then publishes signed APKs as artifacts.
+On GitHub, set repository secrets `KINOSTASH_KEYSTORE_BASE64` (base64 of the `.jks`) and the three variables above.
+Releases are published by the **Release** workflow (see [RELEASING.md](RELEASING.md)).
 
-Rebuild the launcher (optional, binaries are committed): `NDK=… NODE_LIBS=… node-launcher/build.sh app/src/main/jniLibs`.
+Rebuild the launcher (optional, binaries are committed):
+`NDK=… NODE_LIBS=… rust/android/node-launcher/build.sh rust/android/app/src/main/jniLibs`.
 
 ## Code signing policy
 

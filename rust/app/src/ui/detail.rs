@@ -15,6 +15,9 @@ use super::menus::{CountTexts, Item};
 use super::{on_ui, App, Screen};
 use crate::{ChipData, DetailState, EntryData};
 
+/// Episode rows added at a time.
+const EPISODE_PAGE: usize = 30;
+
 #[derive(Default)]
 pub struct Detail {
     app: RefCell<Weak<App>>,
@@ -28,6 +31,8 @@ pub struct Detail {
     /// The episodes listed, in order (for the row callbacks).
     shown: RefCell<Vec<Video>>,
     episodes: Rc<VecModel<EntryData>>,
+    /// Episode rows not shown yet: added as you scroll (a long season at once is slow).
+    pending: RefCell<std::collections::VecDeque<EntryData>>,
     generation: Cell<u64>,
 }
 
@@ -48,6 +53,12 @@ impl Detail {
         *self.app.borrow_mut() = Rc::downgrade(app);
         let s = app.window.global::<DetailState>();
         s.set_episodes(ModelRc::from(self.episodes.clone()));
+        let w = Rc::downgrade(self);
+        s.on_more(move || {
+            if let Some(d) = w.upgrade() {
+                d.more();
+            }
+        });
         macro_rules! on {
             ($setter:ident, |$d:ident, $a:ident $(, $arg:ident)*| $body:expr) => {{
                 let w = Rc::downgrade(self);
@@ -83,6 +94,7 @@ impl Detail {
             if let Some(s) = d.seasons.borrow().get(i as usize).copied() {
                 d.season.set(s);
             }
+            d.episodes.set_vec(Vec::new());
             d.render();
         });
         on!(on_download_menu, |d, a| d.download_menu(&a));
@@ -470,8 +482,13 @@ impl Detail {
                 }
             })
             .collect();
-        self.fill_thumbs(&app, &rows);
-        self.episodes.set_vec(rows);
+        // Keep what was already scrolled into view when the list is redrawn.
+        let keep = self.episodes.row_count().max(EPISODE_PAGE);
+        let mut rows: std::collections::VecDeque<EntryData> = rows.into();
+        let first: Vec<EntryData> = rows.drain(..rows.len().min(keep)).collect();
+        self.fill_thumbs(&app, &first);
+        self.episodes.set_vec(first);
+        *self.pending.borrow_mut() = rows;
         *self.shown.borrow_mut() = shown;
 
         s.set_selecting(!selected.is_empty());
@@ -482,6 +499,23 @@ impl Detail {
     }
 
     /// Load the thumbnails not in memory yet; each fills in the rows showing it when it arrives.
+    /// Scrolled near the end: add the next episodes.
+    pub fn more(&self) {
+        let Some(app) = self.app() else { return };
+        let next: Vec<EntryData> = {
+            let mut p = self.pending.borrow_mut();
+            let n = p.len().min(EPISODE_PAGE);
+            p.drain(..n).collect()
+        };
+        if next.is_empty() {
+            return;
+        }
+        for r in &next {
+            self.episodes.push(r.clone());
+        }
+        self.fill_thumbs(&app, &next);
+    }
+
     fn fill_thumbs(&self, app: &Rc<App>, rows: &[EntryData]) {
         for r in rows {
             if r.thumb_url.is_empty() || r.thumb.size().width > 0 {

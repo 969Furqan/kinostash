@@ -222,7 +222,8 @@ impl PlayerSession {
                 if cfg!(target_os = "android") {
                     "mediacodec-copy"
                 } else {
-                    "auto-safe"
+                    // Copied back: GPU interop decoding is fragile on some Windows drivers.
+                    "auto-copy-safe"
                 },
             ),
             ("volume-max", "200"),

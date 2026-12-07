@@ -46,6 +46,8 @@ export global DetailState {
     callback select-season();
     callback cancel-select();
     callback download-selected();
+    // Scrolled near the end of the episodes shown: add more.
+    callback more();
 }
 
 // One playable entry: thumbnail, progress, watched / downloaded state.
@@ -162,30 +164,9 @@ export component EntryRow inherits Rectangle {
     }
 }
 
-export component DetailPage inherits Rectangle {
-    background: Theme.bg;
-    property <length> hero: min(320px, root.width * 0.5);
-    if DetailState.loading: Loading { }
-    if !DetailState.loading && DetailState.error != "": Message {
-        text: DetailState.error;
-    }
-    if !DetailState.loading && DetailState.error == "": Flickable {
-        content-height: col.preferred-height;
-        col := VerticalLayout {
-            padding-bottom: DetailState.selecting ? 96px : 24px;
-            Rectangle {
-                height: hero;
-                clip: true;
-                Image {
-                    width: parent.width;
-                    height: parent.height;
-                    source: DetailState.background;
-                    image-fit: cover;
-                }
-                Rectangle {
-                    background: @linear-gradient(180deg, #0E0F1300 40%, Theme.bg 100%);
-                }
-            }
+
+// Title, info and buttons (and, for a movie, its play button and entry).
+component DetailInfo inherits VerticalLayout {
             HorizontalLayout {
                 padding-left: Theme.pad;
                 padding-right: Theme.pad;
@@ -277,7 +258,11 @@ export component DetailPage inherits Rectangle {
                     }
                 }
             }
-            if DetailState.is-series: VerticalLayout {
+}
+
+// A series' seasons, filters and episodes.
+component DetailEpisodes inherits VerticalLayout {
+
                 padding-top: 8px;
                 HorizontalLayout {
                     padding-right: 8px;
@@ -352,7 +337,90 @@ export component DetailPage inherits Rectangle {
                     }
                 }
             }
+
+export component DetailPage inherits Rectangle {
+    background: Theme.bg;
+    property <length> hero: min(320px, root.width * 0.5);
+    // Wide windows: the backdrop fills the page, the info is on the left and the episodes in a
+    // panel on the right (as on the desktop before). Narrow: one scrolling page.
+    property <bool> wide: root.width >= 1100px;
+    if DetailState.loading: Loading { }
+    if !DetailState.loading && DetailState.error != "": Message {
+        text: DetailState.error;
+    }
+    if !DetailState.loading && DetailState.error == "" && !wide: Flickable {
+        property <bool> at-end: -self.content-y + self.height * 2 >= self.content-height;
+        changed at-end => {
+            if at-end { DetailState.more(); }
         }
+        changed content-height => {
+            if at-end { DetailState.more(); }
+        }
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            padding-bottom: DetailState.selecting ? 96px : 24px;
+            Rectangle {
+                height: hero;
+                clip: true;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: DetailState.background;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    background: @linear-gradient(180deg, #0E0F1300 40%, Theme.bg 100%);
+                }
+            }
+            DetailInfo { }
+            if DetailState.is-series: DetailEpisodes { }
+        }
+    }
+    if !DetailState.loading && DetailState.error == "" && wide: Rectangle {
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: DetailState.background;
+            image-fit: cover;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, #0E0F13F2 0%, #0E0F13CC 45%, #0E0F1340 100%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, #0E0F1300 50%, #0E0F13E6 100%);
+        }
+        Flickable {
+                x: 0;
+                width: DetailState.is-series ? parent.width - 460px : parent.width;
+                content-height: info.preferred-height;
+                info := VerticalLayout {
+                    // The title starts a third of the way down, over the picture.
+                    padding-top: max(56px, root.height * 0.3);
+                    padding-bottom: 32px;
+                    padding-right: 24px;
+                    DetailInfo { }
+                }
+            }
+        if DetailState.is-series: Rectangle {
+                x: parent.width - 460px;
+                width: 460px;
+                background: #17191FE6;
+                Flickable {
+                    property <bool> at-end: -self.content-y + self.height * 2 >= self.content-height;
+                    changed at-end => {
+                        if at-end { DetailState.more(); }
+                    }
+                    changed content-height => {
+                        if at-end { DetailState.more(); }
+                    }
+                    content-height: eps.preferred-height;
+                    eps := VerticalLayout {
+                        padding-top: 8px;
+                        padding-bottom: DetailState.selecting ? 96px : 16px;
+                        DetailEpisodes { }
+                    }
+                }
+            }
     }
     Rectangle {
         x: 8px;

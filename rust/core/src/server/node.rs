@@ -175,34 +175,46 @@ impl NodeStreamingServer {
             *g
         };
         *self.child.lock().unwrap() = Some(child.clone());
-        // Log both streams to server.log (capped at 2 MB).
+        // Log both streams to server.log (capped at 2 MB). Each is read to its end, whatever it
+        // contains: a pipe nobody reads fills up and the server then blocks on every log line,
+        // stalling playback.
         let log_file = self.log_file();
         let launcher = self.launcher.clone();
-        tokio::spawn(async move {
-            let Ok(mut log) = tokio::fs::File::create(&log_file).await else {
-                return;
-            };
-            let mut written = 0usize;
-            let mut lines_out = out.map(|o| BufReader::new(o).lines());
-            let mut lines_err = err.map(|e| BufReader::new(e).lines());
-            loop {
-                let line = tokio::select! {
-                    l = async { match lines_out.as_mut() { Some(r) => r.next_line().await, None => std::future::pending().await } } => l,
-                    l = async { match lines_err.as_mut() { Some(r) => r.next_line().await, None => std::future::pending().await } } => l,
-                };
-                match line {
-                    Ok(Some(l)) => {
-                        launcher.log(&l);
-                        if written < 2_000_000 {
-                            written += l.len() + 1;
-                            let _ = log.write_all(format!("{l}\n").as_bytes()).await;
-                            let _ = log.flush().await;
+        let log = Arc::new(tokio::sync::Mutex::new((
+            std::fs::File::create(&log_file).ok().map(tokio::fs::File::from_std),
+            0usize,
+        )));
+        fn drain<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+            stream: Option<R>,
+            log: Arc<tokio::sync::Mutex<(Option<tokio::fs::File>, usize)>>,
+            launcher: Arc<dyn NodeLauncher>,
+        ) {
+            let Some(stream) = stream else { return };
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stream);
+                let mut buf = Vec::new();
+                loop {
+                    buf.clear();
+                    match reader.read_until(b'\n', &mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {
+                            let line = String::from_utf8_lossy(&buf);
+                            let line = line.trim_end();
+                            launcher.log(line);
+                            let mut l = log.lock().await;
+                            if l.1 < 2_000_000 {
+                                l.1 += line.len() + 1;
+                                if let Some(f) = l.0.as_mut() {
+                                    let _ = f.write_all(format!("{line}\n").as_bytes()).await;
+                                }
+                            }
                         }
                     }
-                    _ => break,
                 }
-            }
-        });
+            });
+        }
+        drain(out, log.clone(), launcher.clone());
+        drain(err, log, launcher);
         // Watch for exit: the next ensure_running() starts it again.
         let me = self.clone();
         let watched = child.clone();
@@ -306,7 +318,7 @@ pub fn kill_pid(pid: u32) {
 }
 
 /// Android: Node is nodejs-mobile's `libnode.so`, started by a tiny launcher (`libstremionode.so`,
-/// see node-launcher/) from the app's native library directory.
+/// see rust/android/node-launcher/) from the app's native library directory.
 pub struct AndroidNodeLauncher {
     pub native_dir: PathBuf,
     pub files_dir: PathBuf,

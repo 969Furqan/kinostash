@@ -8,7 +8,7 @@ use kinostash_core::downloads::DownloadMeta;
 use kinostash_core::player::PlayRequest;
 use kinostash_core::title_actions as ta;
 use kinostash_core::{picker, MetaDetail, StreamItem};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{on_ui, App};
 use crate::{ChipData, StreamData, StreamsState};
@@ -31,7 +31,14 @@ pub struct Streams {
     qualities: RefCell<Vec<String>>,
     shown: RefCell<Vec<StreamItem>>,
     generation: Cell<u64>,
+    /// The rows on screen, and the rest, added as you scroll (hundreds of rows at once take
+    /// seconds to lay out).
+    rows: Rc<VecModel<StreamData>>,
+    pending: RefCell<std::collections::VecDeque<StreamData>>,
 }
+
+/// Rows added at a time.
+const PAGE: usize = 40;
 
 impl Streams {
     pub fn new() -> Rc<Self> {
@@ -45,6 +52,13 @@ impl Streams {
     pub fn attach(self: &Rc<Self>, app: &Rc<App>) {
         *self.app.borrow_mut() = Rc::downgrade(app);
         let s = app.window.global::<StreamsState>();
+        s.set_streams(ModelRc::from(self.rows.clone()));
+        let w = Rc::downgrade(self);
+        s.on_more(move || {
+            if let Some(st) = w.upgrade() {
+                st.more();
+            }
+        });
         macro_rules! on {
             ($setter:ident, |$d:ident, $a:ident $(, $arg:ident)*| $body:expr) => {{
                 let w = Rc::downgrade(self);
@@ -80,6 +94,7 @@ impl Streams {
                 d.qualities.borrow().get(i as usize - 1).cloned()
             };
             *d.quality.borrow_mut() = q;
+            d.rows.set_vec(Vec::new());
             d.render();
         });
         on!(on_play, |d, a, i| {
@@ -120,12 +135,18 @@ impl Streams {
         *self.meta.borrow_mut() = app.core.meta_cache.get(t, id);
         self.all.borrow_mut().take();
         self.quality.borrow_mut().take();
+        self.rows.set_vec(Vec::new());
         self.generation.set(self.generation.get() + 1);
         let gen = self.generation.get();
         let s = app.window.global::<StreamsState>();
         s.set_title(self.title().into());
         s.set_loading(true);
         s.set_message("".into());
+        // Start the streaming server now: by the time a stream is picked it's ready.
+        let server = app.core.server.clone();
+        app.core.rt.spawn(async move {
+            let _ = server.ensure_running().await;
+        });
         let core = app.core.clone();
         let (t, video_id) = (t.to_string(), video_id.to_string());
         app.core.rt.spawn(async move {
@@ -299,7 +320,21 @@ impl Streams {
                 }
             })
             .collect();
-        s.set_streams(ModelRc::new(VecModel::from(rows)));
+        let mut rows: std::collections::VecDeque<StreamData> = rows.into();
+        // Keep what was already scrolled into view when the list is redrawn.
+        let keep = self.rows.row_count().max(PAGE);
+        let first: Vec<StreamData> = rows.drain(..rows.len().min(keep)).collect();
+        self.rows.set_vec(first);
+        *self.pending.borrow_mut() = rows;
         *self.shown.borrow_mut() = shown;
+    }
+
+    /// Scrolled near the end: add the next rows.
+    fn more(&self) {
+        let mut pending = self.pending.borrow_mut();
+        for _ in 0..PAGE {
+            let Some(r) = pending.pop_front() else { break };
+            self.rows.push(r);
+        }
     }
 }

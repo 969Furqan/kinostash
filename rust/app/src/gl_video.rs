@@ -23,6 +23,11 @@ const GL_CULL_FACE: u32 = 0x0B44;
 const GL_BLEND: u32 = 0x0BE2;
 const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
 const GL_PACK_ALIGNMENT: u32 = 0x0D05;
+const GL_UNPACK_ROW_LENGTH: u32 = 0x0CF2;
+const GL_UNPACK_SKIP_ROWS: u32 = 0x0CF3;
+const GL_UNPACK_SKIP_PIXELS: u32 = 0x0CF4;
+const GL_PIXEL_UNPACK_BUFFER: u32 = 0x88EC;
+const GL_PIXEL_PACK_BUFFER: u32 = 0x88EB;
 
 type Fn4I = unsafe extern "C" fn(i32, i32, i32, i32);
 type Fn2U = unsafe extern "C" fn(u32, u32);
@@ -71,8 +76,24 @@ impl Gl {
         })
     }
 
+    /// Texture uploads as GL's defaults: the UI's renderer can leave a row length or an unpack
+    /// buffer set, which makes mpv upload video planes with the wrong stride (scrambled lines).
+    fn reset_pixel_store(&self) {
+        // SAFETY: called on the UI thread with its GL context current.
+        unsafe {
+            (self.bind_buffer)(GL_PIXEL_UNPACK_BUFFER, 0);
+            (self.bind_buffer)(GL_PIXEL_PACK_BUFFER, 0);
+            (self.pixel_storei)(GL_UNPACK_ROW_LENGTH, 0);
+            (self.pixel_storei)(GL_UNPACK_SKIP_ROWS, 0);
+            (self.pixel_storei)(GL_UNPACK_SKIP_PIXELS, 0);
+            (self.pixel_storei)(GL_UNPACK_ALIGNMENT, 4);
+            (self.pixel_storei)(GL_PACK_ALIGNMENT, 4);
+        }
+    }
+
     /// Undo what mpv's renderer leaves bound or enabled.
     fn restore(&self, width: i32, height: i32) {
+        self.reset_pixel_store();
         // SAFETY: called on the UI thread with its GL context current.
         unsafe {
             (self.bind_framebuffer)(GL_FRAMEBUFFER, 0);
@@ -161,6 +182,7 @@ impl GlVideo {
     pub fn draw(&mut self, width: i32, height: i32) {
         self.pending.store(false, Ordering::SeqCst);
         let Some((r, gl)) = self.renderer.as_mut() else { return };
+        gl.reset_pixel_store();
         let _ = r.needs_frame();
         if r.render(0, width, height, true).is_ok() {
             self.drew = true;

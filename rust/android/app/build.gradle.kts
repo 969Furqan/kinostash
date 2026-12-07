@@ -116,8 +116,6 @@ val copyLicenses = tasks.register<Copy>("copyLicenses") {
 android.sourceSets.getByName("main").assets.srcDir(licensesDir.get().asFile)
 tasks.named("preBuild") { dependsOn(copyLicenses) }
 
-// The Node launcher (libstremionode.so) built for the Kotlin app.
-android.sourceSets.getByName("main").jniLibs.srcDir(File(repoRoot, "app/src/main/jniLibs"))
 
 // ---------------------------------------------------------------------------------------------
 // nodejs-mobile runtime (libnode.so, MIT) that runs Stremio's streaming server. Too large for git
