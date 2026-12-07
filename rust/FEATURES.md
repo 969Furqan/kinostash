@@ -60,7 +60,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
 - [x] 5.2 libmpv player core (desktop and Android): load URL/file, tracks, subtitles, seek, rate, events, software rendering, player session (resume, progress, torrent status, switch source, party)
 - [~] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay — desktop done (software rendering, controls, keys, mouse gestures, menus for tracks/delay/style/speed/sources, fit, fullscreen, VLC hand-off, party start/label, chat panel); touch tuning with 8.2
-- [~] 5.4 libmpv on Android: libmpv (dev.jdtech.mpv 0.5.1, GPL) packaged and loaded; video drawn with the same software renderer as desktop — Surface rendering for speed still to do
+- [~] 5.4 libmpv on Android: libmpv (dev.jdtech.mpv 0.5.1, GPL) packaged, loaded and playing (verified on an emulator) through the same software renderer as desktop — Surface rendering for speed on phones still to do
 - [x] 5.5 External players (VLC, MX, mpv, Just Player, ask every time): shared request, desktop VLC, Android intent (FileProvider for downloads) and keep-alive service
 
 ## 6. App updates
@@ -84,6 +84,6 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 
 ## 8. Platform and packaging
 - [x] 8.1 Desktop app: window (title shows download progress), keep awake while playing, background downloads (resumed at start, watched ones auto-deleted), open a file or http(s) link from the command line, update check every 6 h with a snackbar, on close: stop player and server, install a ready update
-- [~] 8.2 Android app: NativeActivity + Slint (rust/android), JNI bridge (toasts, links, share, network, keep screen on), foreground download service with progress notification, back button, settings migration on first start — still to do: new-episode and update notifications, crash reporter, running on a device
+- [~] 8.2 Android app: NativeActivity + Slint (rust/android), JNI bridge (toasts, links, share, network, keep screen on), foreground download service with progress notification, back button, settings migration on first start, crash reports, system bar insets, phone layouts; runs on an emulator (UI, touch, Downloads, playback) — still to do: new-episode and update notifications, trying it on a real phone
 - [x] 8.3 Data migration from the Kotlin app: desktop needs none (same folders and formats); Android SharedPreferences XML → prefs files (core/src/migrate.rs), run at first start; the APK keeps the package name app.kinostash.android
 - [~] 8.4 Packaging and CI: .github/workflows/rust-package.yml builds the Linux .deb, the per-user Windows MSI (same UpgradeCode as the Kotlin one, libmpv from MSYS2) and the Android APKs; release.yml still publishes the Kotlin app until the Rust Android app is tried on a device

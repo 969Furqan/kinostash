@@ -6,6 +6,8 @@ export global DownloadsState {
     in property <string> summary;
     in property <[DownloadRowData]> rows;
     in property <bool> empty;
+    // Folders can be opened (desktop).
+    in property <bool> has-folders: true;
     callback open-folder();
     callback change-folder();
     callback delete-group(int);
@@ -140,7 +142,7 @@ component DownloadRow inherits VerticalLayout {
                             clicked => { DownloadsState.resume(index); }
                         }
                     }
-                    if data.state == "done": VerticalLayout {
+                    if data.state == "done" && DownloadsState.has-folders: VerticalLayout {
                         alignment: center;
                         IconButton {
                             icon: Icons.folder;
@@ -167,7 +169,8 @@ component DownloadRow inherits VerticalLayout {
 
 export component DownloadsPage inherits Rectangle {
     VerticalLayout {
-        HorizontalLayout {
+        // Wide: title, summary and folder buttons in a row. Narrow (phones): title and summary only.
+        if root.width >= 640px: HorizontalLayout {
             padding-left: Theme.pad;
             padding-right: Theme.pad;
             padding-top: 16px;
@@ -204,6 +207,24 @@ export component DownloadsPage inherits Rectangle {
                     text: "Change folder…";
                     clicked => { DownloadsState.change-folder(); }
                 }
+            }
+        }
+        if root.width < 640px: VerticalLayout {
+            padding-left: Theme.pad;
+            padding-right: Theme.pad;
+            padding-top: 16px;
+            padding-bottom: 12px;
+            spacing: 2px;
+            Text {
+                text: "Downloads";
+                font-size: 24px;
+                font-weight: 800;
+                color: Theme.text;
+            }
+            Text {
+                text: DownloadsState.summary;
+                color: Theme.muted;
+                font-size: 13px;
             }
         }
         if DownloadsState.empty: Message {

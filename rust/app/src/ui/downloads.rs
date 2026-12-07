@@ -167,6 +167,7 @@ impl Downloads {
         *self.app.borrow_mut() = Rc::downgrade(app);
         let s = app.window.global::<DownloadsState>();
         s.set_rows(ModelRc::from(self.rows.clone()));
+        s.set_has_folders(!cfg!(target_os = "android"));
         macro_rules! on {
             ($setter:ident, |$d:ident, $a:ident $(, $arg:ident)*| $body:expr) => {{
                 let w = Rc::downgrade(self);
