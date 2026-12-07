@@ -72,9 +72,12 @@ import kotlinx.coroutines.launch
 
 /** Metadata shown on the detail screen, kept so the streams screen can label what it plays. */
 object MetaCache {
-    private val map = mutableMapOf<String, MetaDetail>()
-    fun put(m: MetaDetail) { map["${m.type}/${m.id}"] = m }
-    fun get(type: String, id: String) = map["$type/$id"]
+    // The 48 titles opened last (series carry every episode, so an unbounded cache grows big).
+    private val map = object : LinkedHashMap<String, MetaDetail>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MetaDetail>?) = size > 48
+    }
+    fun put(m: MetaDetail) = synchronized(map) { map["${m.type}/${m.id}"] = m }
+    fun get(type: String, id: String) = synchronized(map) { map["$type/$id"] }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

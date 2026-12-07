@@ -87,7 +87,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                 TABS.forEach { (t, label, icon) ->
                     NavigationBarItem(
                         selected = tab == t, onClick = { selectTab(t) },
-                        icon = { Icon(icon, null) }, label = { Text(label) },
+                        icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = AccentDim),
                     )
                 }

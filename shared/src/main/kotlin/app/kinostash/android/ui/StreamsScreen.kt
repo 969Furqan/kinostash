@@ -52,7 +52,9 @@ private val QUALITY_ORDER = listOf("2160p", "1080p", "720p", "480p")
 
 @Composable
 fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> Unit, onOpenDownloads: () -> Unit) {
-    val meta = MetaCache.get(type, metaId)
+    // Opened straight from a link or notification, the title isn't cached yet: load it for the header.
+    var meta by remember(type, metaId) { mutableStateOf(MetaCache.get(type, metaId)) }
+    LaunchedEffect(type, metaId) { if (meta == null) Core.addons.meta(type, metaId)?.let { MetaCache.put(it); meta = it } }
     val video = meta?.videos?.find { it.id == videoId }
     val label = video?.let { v -> listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ") }
     val title = listOfNotNull(meta?.name, label).joinToString(" · ").ifBlank { videoId }
@@ -92,7 +94,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                     modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play best · ${best.quality ?: "auto"}") }
+                ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${best.quality ?: "best"}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
                         OfflineDownloads.enqueue(best,
@@ -104,7 +106,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                         Core.platform.toast("Downloading ${best.quality ?: ""} · ${best.seeders ?: 0} seeders")
                     },
                     modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download best") }
+                ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
             }
             if (Core.groups.hostedGroups().isNotEmpty()) {
                 var pick by remember { mutableStateOf(false) }
@@ -128,7 +130,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list.filter { quality == null || it.quality == quality }) { s ->
+            val shown = list.filter { quality == null || it.quality == quality }
+            items(shown, contentType = { "stream" }) { s ->
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
                 Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
@@ -136,16 +139,18 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                         Modifier.fillMaxWidth().clickable { Core.player.play(request(s)) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.PlayArrow, null, tint = Accent)
-                        Spacer(Modifier.width(10.dp))
+                        // The whole card plays; no separate play icon, so the text gets the width.
                         Column(Modifier.weight(1f)) {
                             Text(
-                                listOfNotNull(s.quality?.uppercase(), s.addonName).joinToString(" · ") + (if (downloaded) " · on phone" else ""),
+                                // Size and seeders up top: the description below is cut to two lines.
+                                listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "$it seeders" }, s.addonName).joinToString(" · ") +
+                                    (if (downloaded) " · on phone" else if (inQueue) " · downloading" else ""),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontSize = 12.sp, color = Accent, fontWeight = FontWeight.SemiBold,
                             )
                             Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(2.dp))
-                            Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
                         }
                         Spacer(Modifier.width(8.dp))
                         ShareStreamButton(

@@ -94,13 +94,21 @@ data class StreamItem(
 ) {
     val isTorrent get() = infoHash != null
     val isPlayable get() = infoHash != null || (url?.startsWith("http") == true)
-    val seeders: Int? get() = Regex("""👤\s*(\d+)""").find(description)?.groupValues?.get(1)?.toIntOrNull()
-    val sizeLabel: String? get() = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""").find(description)?.groupValues?.get(1)
-    val quality: String? get() = Regex("""(?i)\b(2160p|4k|1080p|720p|480p)\b""").find("$name $description")?.value?.lowercase()
-        ?.let { if (it == "4k") "2160p" else it }
+    // Parsed once per stream (lists sort and redraw by these), with patterns compiled once.
+    val seeders: Int? by lazy(LazyThreadSafetyMode.PUBLICATION) { SEEDERS.find(description)?.groupValues?.get(1)?.toIntOrNull() }
+    val sizeLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { SIZE.find(description)?.groupValues?.get(1) }
+    val quality: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        QUALITY.find("$name $description")?.value?.lowercase()?.let { if (it == "4k") "2160p" else it }
+    }
 
     /** Stable key for "is this exact stream already downloaded". */
     val key: String get() = infoHash?.let { "$it/${fileIdx ?: -1}" } ?: url.orEmpty()
+
+    private companion object {
+        val SEEDERS = Regex("""👤\s*(\d+)""")
+        val SIZE = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""")
+        val QUALITY = Regex("""(?i)\b(2160p|4k|1080p|720p|480p)\b""")
+    }
 }
 
 data class SubtitleItem(val id: String, val url: String, val lang: String)

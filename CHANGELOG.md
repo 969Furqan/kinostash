@@ -7,6 +7,10 @@
   other people in the group still get it. The group page marks your other devices.
 - **Snappier while downloading:** Home, Library, title pages and stream lists no longer redraw on
   every download progress update, which made scrolling stutter while something downloaded.
+- **Downloads:** what's downloading now is at the top (failed ones at the bottom), the header shows
+  the speed and free space, and **Pause all / Resume all** stops or restarts everything at once.
+- **Streams:** size and seeders always visible, more streams fit on screen, and the list opens
+  faster with many streams.
 
 ## 0.18.0
 

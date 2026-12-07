@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,56 +79,58 @@ fun DownloadsScreen() {
         items.groupBy { it.groupKey }.map { (key, list) ->
             val newest = list.maxBy { it.addedAt }
             DownloadGroup(key, newest.groupName, list.firstNotNullOfOrNull { it.poster }, list)
-        }.sortedByDescending { g -> g.items.maxOf { it.addedAt } }
+        }.sortedWith(
+            // What's downloading now first, then newest; titles where everything failed last.
+            compareBy<DownloadGroup>(
+                { g -> if (g.items.any { it.status.isActive }) 0 else if (g.items.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
+                { g -> -g.items.maxOf { it.addedAt } },
+            ),
+        )
     }
     val open = groups.find { it.key == openKey }
     LaunchedEffect(open == null, openKey) { if (open == null && openKey != null) openKey = null } // group emptied
     PlatformBackHandler(enabled = open != null) { openKey = null }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+    // Lazy, so a long downloads list only lays out what's on screen.
+    androidx.compose.foundation.lazy.LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (open == null) {
-            val completed = items.filter { it.status == DownloadStatus.COMPLETED }
-            Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                "${completed.size} available offline · ${formatBytes(completed.sumOf { it.bytesTotal })}",
-                color = Muted, fontSize = 13.sp,
-            )
-            WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(it) }
-            if (groups.isEmpty()) {
-                Text(
-                    "Nothing downloaded yet.\n\nOpen a movie or episode, and in the stream list tap the download " +
-                        "button next to a stream. Downloads keep going in the background and can be watched with no internet.",
-                    color = Muted, fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 12.dp),
+            item(key = "header") { DownloadsHeader(items) }
+            item(key = "wifi") { WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(it) } }
+            if (groups.isEmpty()) item(key = "empty") {
+                EmptyState(
+                    Icons.Outlined.Download, "Nothing downloaded yet",
+                    "Open a movie or episode and tap the download button next to a stream. Downloads keep going " +
+                        "in the background and play with no internet.",
                 )
             }
-            groups.forEach { g -> GroupCard(g) { openKey = g.key } }
+            items(groups, key = { "g:" + it.key }, contentType = { "group" }) { g -> GroupCard(g) { openKey = g.key } }
         } else {
-            GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items })
+            item(key = "gh:" + open.key) { GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items }) }
             val sorted = open.items.sortedWith(
                 compareBy<DownloadItem>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE }, { it.addedAt }),
             )
-            var lastSeason: Int? = -1
-            sorted.forEach { item ->
-                if (open.isSeries && item.season != lastSeason) {
-                    lastSeason = item.season
+            sorted.forEachIndexed { i, item ->
+                if (open.isSeries && (i == 0 || sorted[i - 1].season != item.season)) item(key = "s:${item.season}", contentType = "season") {
                     Text(
                         item.season?.let { if (it == 0) "Specials" else "Season $it" } ?: "Other",
                         color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                DownloadRow(
-                    item = item,
-                    label = if (open.isSeries) episodeLabel(item) else item.title,
-                    onPlay = { onPlay(item) },
-                    onPause = { OfflineDownloads.pause(item.id) },
-                    onResume = { OfflineDownloads.resume(item.id) },
-                    onDelete = { confirmDelete = listOf(item) },
-                )
+                item(key = item.id, contentType = "download") {
+                    DownloadRow(
+                        item = item,
+                        label = if (open.isSeries) episodeLabel(item) else item.title,
+                        onPlay = { onPlay(item) },
+                        onPause = { OfflineDownloads.pause(item.id) },
+                        onResume = { OfflineDownloads.resume(item.id) },
+                        onDelete = { confirmDelete = listOf(item) },
+                    )
+                }
             }
         }
     }
@@ -145,6 +150,36 @@ fun DownloadsScreen() {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Title, what's offline, live speed, free space, and pause/resume everything. */
+@Composable
+private fun DownloadsHeader(items: List<DownloadItem>) {
+    val completed = items.filter { it.status == DownloadStatus.COMPLETED }
+    val active = items.filter { it.status.isActive }
+    val paused = items.count { it.status == DownloadStatus.PAUSED }
+    val free = remember(completed.size) { app.kinostash.android.downloads.AutoClean.freeBytes() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                buildList {
+                    add("${completed.size} offline · ${formatBytes(completed.sumOf { it.bytesTotal })}")
+                    if (active.isNotEmpty()) add("${active.size} downloading" + active.sumOf { it.speed }.let { if (it > 0) " · ${formatBytes(it)}/s" else "" })
+                    if (free != Long.MAX_VALUE) add("${formatBytes(free)} free")
+                }.joinToString(" · "),
+                color = Muted, fontSize = 13.sp,
+            )
+        }
+        when {
+            active.isNotEmpty() -> TextButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) {
+                Icon(Icons.Outlined.Pause, null, tint = Accent); Text(" Pause all", color = Accent)
+            }
+            paused > 0 -> TextButton(onClick = { items.filter { it.status == DownloadStatus.PAUSED }.forEach { OfflineDownloads.resume(it.id) } }) {
+                Icon(Icons.Outlined.PlayArrow, null, tint = Accent); Text(" Resume all", color = Accent)
+            }
+        }
     }
 }
 

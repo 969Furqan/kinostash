@@ -142,3 +142,21 @@ fun rememberDownloadedMetaIds(): androidx.compose.runtime.State<Set<String>> =
     app.kinostash.android.downloads.OfflineDownloads.store.items.collectDerived { list ->
         list.asSequence().filter { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }.mapNotNull { it.metaId }.toHashSet()
     }
+
+/** A friendly empty screen: a big icon, what's missing, and how to fill it. */
+@Composable
+fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, hint: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(icon, null, tint = Accent, modifier = Modifier.size(34.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(hint, fontSize = 13.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (action != null) { Spacer(Modifier.height(14.dp)); action() }
+    }
+}

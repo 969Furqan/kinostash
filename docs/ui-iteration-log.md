@@ -16,3 +16,15 @@ for a few).
 - Addon catalog rows on Home no longer collect history at all.
 - Auto-delete settings no longer read file sizes from disk on every progress tick.
 - Library looks up each title's next episode once per refresh instead of a scan per poster.
+
+## Pass 2: Downloads and Streams
+
+- Downloads is a lazy list (only what's on screen is laid out), with titles downloading now first
+  and titles where everything failed last. The header shows live speed and free space, and has
+  **Pause all / Resume all**. A proper empty state (`EmptyState`, reusable).
+- Streams: the title loads when the page is opened directly; cards are denser (no separate play
+  icon, two description lines) with size and seeders always in the top line; "Play · 1080p" no
+  longer wraps. Stream quality/size/seeders are parsed once per stream with precompiled patterns
+  (they were re-parsed, and the regex recompiled, on every sort comparison and redraw).
+- Bottom navigation labels never wrap.
+- The title-details cache keeps the 48 latest titles and is thread-safe (it grew without limit).
