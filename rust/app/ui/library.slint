@@ -1,0 +1,215 @@
+import { Theme, Icons } from "theme.slint";
+import { PosterData, ChipData, ListRowData } from "types.slint";
+import { ChipRow, Chip, PosterGrid, Message, Icon, IconButton, Button, Touch, SectionTitle } from "components.slint";
+
+export global LibraryState {
+    in property <[ChipData]> tabs;
+    in property <int> tab;
+    in property <[ChipData]> filters;
+    in property <[PosterData]> items;
+    in property <[ListRowData]> rows;
+    in property <string> message;
+    callback tab-picked(int);
+    callback filter-picked(int);
+    callback filter-menu(int);
+    callback new-category();
+    callback open(PosterData);
+    callback menu(PosterData);
+    callback row-clicked(int);
+    callback row-removed(int);
+    callback row-action(int);
+}
+
+// A row of a plain list (headers, history, releases).
+export component ListRow inherits Rectangle {
+    in property <ListRowData> data;
+    callback clicked();
+    callback removed();
+    callback action();
+    height: data.kind == "header" ? 48px : data.kind == "item" ? 84px : data.kind == "search" ? 44px : 36px;
+    property <bool> clickable: data.kind == "item" || data.kind == "search";
+    background: clickable && ta.has-hover ? #FFFFFF08 : transparent;
+    ta := Touch {
+        enabled: clickable;
+        mouse-cursor: clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    if data.kind == "header": HorizontalLayout {
+        padding-left: Theme.pad;
+        padding-right: 8px;
+        SectionTitle {
+            horizontal-stretch: 1;
+            text: data.title;
+        }
+        if data.action != "": VerticalLayout {
+            alignment: center;
+            Button {
+                kind: "text";
+                text: data.action;
+                clicked => { root.action(); }
+            }
+        }
+    }
+    if data.kind == "day": HorizontalLayout {
+        padding-left: Theme.pad;
+        padding-top: 10px;
+        Text {
+            text: data.title;
+            color: Theme.accent;
+            font-weight: 700;
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+    }
+    if data.kind == "empty": HorizontalLayout {
+        padding-left: Theme.pad;
+        Text {
+            text: data.title;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+    if data.kind == "search": HorizontalLayout {
+        padding-left: Theme.pad;
+        padding-right: 8px;
+        spacing: 12px;
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: Icons.history;
+            tint: Theme.muted;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: data.title;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.close;
+                tint: Theme.muted;
+                size: 36px;
+                tooltip: "Remove";
+                clicked => { root.removed(); }
+            }
+        }
+    }
+    if data.kind == "item": HorizontalLayout {
+        padding-left: Theme.pad;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 12px;
+        Rectangle {
+            width: 48px;
+            border-radius: 6px;
+            clip: true;
+            background: Theme.surface2;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: data.thumb;
+                image-fit: cover;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: data.title;
+                color: Theme.text;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if data.line2 != "": Text {
+                text: data.line2;
+                color: Theme.text;
+                font-size: 13px;
+                overflow: elide;
+            }
+            if data.line3 != "": Text {
+                text: data.line3;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        if data.removable: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.close;
+                tint: Theme.muted;
+                size: 36px;
+                tooltip: "Remove";
+                clicked => { root.removed(); }
+            }
+        }
+    }
+}
+
+export component LibraryPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.pad;
+            padding-top: 16px;
+            padding-bottom: 8px;
+            Text {
+                text: "Library";
+                font-size: 24px;
+                font-weight: 800;
+                color: Theme.text;
+            }
+        }
+        ChipRow {
+            chips: LibraryState.tabs;
+            picked(i) => { LibraryState.tab-picked(i); }
+        }
+        if LibraryState.tab == 0 && LibraryState.message == "": HorizontalLayout {
+            ChipRow {
+                horizontal-stretch: 1;
+                chips: LibraryState.filters;
+                picked(i) => { LibraryState.filter-picked(i); }
+                menu(i) => { LibraryState.filter-menu(i); }
+            }
+            HorizontalLayout {
+                padding-right: Theme.pad;
+                Chip {
+                    y: (parent.height - self.height) / 2;
+                    text: "+ Category";
+                    kind: "suggestion";
+                    clicked => { LibraryState.new-category(); }
+                }
+            }
+        }
+        if LibraryState.message != "": Message {
+            vertical-stretch: 1;
+            text: LibraryState.message;
+        }
+        if LibraryState.message == "" && LibraryState.tab == 0: PosterGrid {
+            vertical-stretch: 1;
+            items: LibraryState.items;
+            open(p) => { LibraryState.open(p); }
+            menu(p) => { LibraryState.menu(p); }
+        }
+        if LibraryState.message == "" && LibraryState.tab != 0: Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    padding-bottom: 24px;
+                    alignment: start;
+                    for r[i] in LibraryState.rows: ListRow {
+                        data: r;
+                        clicked => { LibraryState.row-clicked(i); }
+                        removed => { LibraryState.row-removed(i); }
+                        action => { LibraryState.row-action(i); }
+                    }
+                }
+            }
+        }
+    }
+}

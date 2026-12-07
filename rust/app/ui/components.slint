@@ -89,6 +89,8 @@ export component Chip inherits Rectangle {
     in property <string> kind: "filter";
     callback clicked();
     callback close();
+    // Right-click.
+    callback menu();
     height: 32px;
     border-radius: 8px;
     background: selected ? Theme.accent-dim : kind == "suggestion" ? Theme.surface2 : (ta.has-hover ? #FFFFFF0C : transparent);
@@ -126,6 +128,11 @@ export component Chip inherits Rectangle {
     }
     ta := Touch {
         clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                root.menu();
+            }
+        }
     }
 }
 
@@ -137,6 +144,7 @@ export component ChipRow inherits Flickable {
     in property <bool> history-icon;
     callback picked(int);
     callback closed(int);
+    callback menu(int);
     height: 40px;
     content-width: max(self.width, row.preferred-width);
     interactive: true;
@@ -155,6 +163,7 @@ export component ChipRow inherits Flickable {
             icon: Icons.history;
             clicked => { root.picked(i); }
             close => { root.closed(i); }
+            menu => { root.menu(i); }
         }
     }
 }

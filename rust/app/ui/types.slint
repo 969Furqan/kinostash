@@ -64,3 +64,17 @@ export struct StreamData {
     // Downloaded or in the queue.
     taken: bool,
 }
+
+// A row in a plain list: "header" (a section title, maybe with an action), "item" (thumbnail and
+// three lines), "search" (a past search), "empty" (a muted note).
+export struct ListRowData {
+    kind: string,
+    title: string,
+    line2: string,
+    line3: string,
+    thumb-url: string,
+    thumb: image,
+    // Header button ("Clear"); for items, show a remove button.
+    action: string,
+    removable: bool,
+}

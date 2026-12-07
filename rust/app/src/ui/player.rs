@@ -23,7 +23,6 @@ const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 #[allow(clippy::enum_variant_names)]
 enum Fit {
     // Fit is "whole picture, black bars"; the names are what the button shows.
-
     Fit,
     Crop,
     Stretch,

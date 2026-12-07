@@ -259,6 +259,11 @@ impl Home {
         }
     }
 
+    /// Search for `q` (the query field already shows it).
+    pub fn search(self: &Rc<Self>, q: String) {
+        self.query_changed(q);
+    }
+
     fn query_changed(self: &Rc<Self>, q: String) {
         *self.query.borrow_mut() = q.clone();
         if q.trim().is_empty() {

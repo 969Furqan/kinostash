@@ -75,11 +75,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.4 Catalog ("See all") with genre filter and paging
 - [x] 7.5 Title details: info, seasons/episodes, filters/sort, watched marks, library and categories, next episode
 - [x] 7.6 Streams: list, quality filters, play, download, play local copy
-- [ ] 7.7 Library: categories, filters, search
+- [x] 7.7 Library: categories, filters, search
 - [ ] 7.8 Downloads: grouped by title/season, progress, pause/resume/delete, Wi-Fi only
 - [ ] 7.9 Groups: list, create/join, members, shared downloads, watch parties, invites banner
 - [ ] 7.10 Settings: general, player, subtitles, downloads, home rows, addons, Stremio account, groups relay, updates, server, about/logs
-- [ ] 7.11 Upcoming calendar (episodes and movies)
+- [x] 7.11 Upcoming calendar (episodes and movies) (Library: Upcoming / New episodes; Home: Upcoming movies)
 - [ ] 7.12 Desktop layout: sidebar, right-click menus, keyboard shortcuts
 
 ## 8. Platform and packaging

@@ -830,21 +830,24 @@ impl PlayerSession {
         }
         let pos = self.current_position_ms();
         let req = self.request();
-        self.core.history.update(
-            WatchEntry {
-                video_id: req.video_id.clone(),
-                meta_id: req.meta_id.clone(),
-                r#type: req.meta_type.clone(),
-                name: req.meta_name.clone(),
-                poster: req.poster.clone(),
-                label: req.label.clone(),
-                position_ms: pos,
-                duration_ms: dur,
-                updated_at: now_ms(),
-            },
-            force,
-            true,
-        );
+        // A loose file (opened from the command line) has no title to remember it under.
+        if !req.meta_id.is_empty() {
+            self.core.history.update(
+                WatchEntry {
+                    video_id: req.video_id.clone(),
+                    meta_id: req.meta_id.clone(),
+                    r#type: req.meta_type.clone(),
+                    name: req.meta_name.clone(),
+                    poster: req.poster.clone(),
+                    label: req.label.clone(),
+                    position_ms: pos,
+                    duration_ms: dur,
+                    updated_at: now_ms(),
+                },
+                force,
+                true,
+            );
+        }
         if let Some(id) = &req.download_id {
             self.core
                 .downloads

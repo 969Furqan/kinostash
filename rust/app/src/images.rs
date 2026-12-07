@@ -91,6 +91,41 @@ impl Images {
         }
     }
 
+    /// Fill in images of any model: `url` reads a row's image URL, `set` stores the image in it.
+    pub fn fill_with<T: Clone + 'static>(
+        self: &Rc<Self>,
+        model: &Rc<VecModel<T>>,
+        max_w: u32,
+        url: fn(&T) -> slint::SharedString,
+        set: fn(&mut T, Image),
+    ) {
+        for i in 0..model.row_count() {
+            let Some(row) = model.row_data(i) else { continue };
+            let u = url(&row).to_string();
+            if u.is_empty() {
+                continue;
+            }
+            if let Some(img) = self.get(&u) {
+                let mut row = row;
+                set(&mut row, img);
+                model.set_row_data(i, row);
+                continue;
+            }
+            let weak = Rc::downgrade(model);
+            self.with(&u.clone(), max_w, move |img| {
+                let Some(model) = weak.upgrade() else { return };
+                for i in 0..model.row_count() {
+                    if let Some(mut row) = model.row_data(i) {
+                        if url(&row) == u.as_str() {
+                            set(&mut row, img.clone());
+                            model.set_row_data(i, row);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     /// Call `f` with the image at `url` (maybe straight away).
     pub fn with(self: &Rc<Self>, url: &str, max_w: u32, f: impl FnOnce(Image) + 'static) {
         if url.is_empty() {

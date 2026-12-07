@@ -11,9 +11,9 @@ use kinostash_core::util::now_ms;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{on_ui, App};
-use crate::{CategoriesState, ChipData, CountState, MenuEntry, MenuState};
+use crate::{CategoriesState, ChipData, CountState, MenuEntry, MenuState, PromptState};
 
-type Action = Box<dyn FnOnce(&Rc<App>)>;
+pub type Action = Box<dyn FnOnce(&Rc<App>)>;
 
 /// One line of a menu.
 pub struct Item {
@@ -58,6 +58,8 @@ pub struct Menus {
     categories: RefCell<Option<(LibraryItem, Vec<String>)>>,
     count_summary: RefCell<Option<CountFn>>,
     count_confirm: RefCell<Option<ConfirmFn>>,
+    prompt_ok: RefCell<Option<Box<dyn FnOnce(&Rc<App>, String)>>>,
+    prompt_delete: RefCell<Option<Action>>,
 }
 
 impl Menus {
@@ -139,6 +141,42 @@ impl Menus {
             if let Some(app) = w.upgrade() {
                 app.window.global::<CategoriesState>().set_open(false);
                 app.menus.categories.borrow_mut().take();
+            }
+        });
+
+        let p = app.window.global::<PromptState>();
+        let w = Rc::downgrade(app);
+        p.on_confirmed(move |text| {
+            if let Some(app) = w.upgrade() {
+                let text = text.trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                app.window.global::<PromptState>().set_open(false);
+                app.menus.prompt_delete.borrow_mut().take();
+                let f = app.menus.prompt_ok.borrow_mut().take();
+                if let Some(f) = f {
+                    f(&app, text);
+                }
+            }
+        });
+        let w = Rc::downgrade(app);
+        p.on_deleted(move || {
+            if let Some(app) = w.upgrade() {
+                app.window.global::<PromptState>().set_open(false);
+                app.menus.prompt_ok.borrow_mut().take();
+                let f = app.menus.prompt_delete.borrow_mut().take();
+                if let Some(f) = f {
+                    f(&app);
+                }
+            }
+        });
+        let w = Rc::downgrade(app);
+        p.on_cancel(move || {
+            if let Some(app) = w.upgrade() {
+                app.window.global::<PromptState>().set_open(false);
+                app.menus.prompt_ok.borrow_mut().take();
+                app.menus.prompt_delete.borrow_mut().take();
             }
         });
 
@@ -244,6 +282,25 @@ impl App {
         s.set_summary(summary(start).into());
         *self.menus.count_summary.borrow_mut() = Some(Box::new(summary));
         *self.menus.count_confirm.borrow_mut() = Some(Box::new(on_confirm));
+        s.set_open(true);
+    }
+
+    /// Ask for a line of text; `on_delete` adds a Delete button.
+    pub fn prompt(
+        &self,
+        title: &str,
+        initial: &str,
+        placeholder: &str,
+        on_ok: impl FnOnce(&Rc<App>, String) + 'static,
+        on_delete: Option<Action>,
+    ) {
+        let s = self.window.global::<PromptState>();
+        s.set_title(title.into());
+        s.set_text(initial.into());
+        s.set_placeholder(placeholder.into());
+        s.set_can_delete(on_delete.is_some());
+        *self.menus.prompt_ok.borrow_mut() = Some(Box::new(on_ok));
+        *self.menus.prompt_delete.borrow_mut() = on_delete;
         s.set_open(true);
     }
 

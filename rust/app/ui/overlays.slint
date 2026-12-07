@@ -23,6 +23,19 @@ export global CategoriesState {
     callback cancel();
 }
 
+// Ask for a line of text (e.g. a category name); optionally offer Delete.
+export global PromptState {
+    in property <bool> open;
+    in property <string> title;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> confirm: "Save";
+    in property <bool> can-delete;
+    callback confirmed(string);
+    callback deleted();
+    callback cancel();
+}
+
 // Pick a number (e.g. how many episodes to download).
 export global CountState {
     in property <bool> open;
@@ -144,6 +157,33 @@ export component Overlays inherits Rectangle {
                     text: "Add";
                     enabled: CategoriesState.new-name != "";
                     clicked => { CategoriesState.add(CategoriesState.new-name); }
+                }
+            }
+        }
+    }
+    if PromptState.open: Dialog {
+        width: root.width;
+        height: root.height;
+        title: PromptState.title;
+        confirm: PromptState.text != "" ? PromptState.confirm : "";
+        dismiss: "Cancel";
+        confirmed => { PromptState.confirmed(PromptState.text); }
+        dismissed => { PromptState.cancel(); }
+        VerticalLayout {
+            spacing: 8px;
+            LineEdit {
+                placeholder-text: PromptState.placeholder;
+                text <=> PromptState.text;
+                accepted(t) => {
+                    if t != "" { PromptState.confirmed(t); }
+                }
+            }
+            if PromptState.can-delete: HorizontalLayout {
+                alignment: start;
+                Button {
+                    kind: "text";
+                    text: "Delete";
+                    clicked => { PromptState.deleted(); }
                 }
             }
         }
