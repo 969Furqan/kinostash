@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.4
+
+- **About half the memory.** Home rows from your addons show their first 24 titles (See all has the
+  rest), instead of keeping every poster of every catalog in memory; the player keeps a smaller
+  buffer, since the streaming server already buffers on disk. On Windows, Home with many addons went
+  from about 1.2 GB to under 600 MB, and playing from about 2 GB to under 1 GB.
+
 ## 0.17.3
 
 - **Smoother player on Windows:** clicks and the controls respond at once while a video plays, and the

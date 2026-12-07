@@ -229,7 +229,9 @@ impl PlayerSession {
             ),
             ("volume-max", "200"),
             ("cache", "yes"),
-            ("demuxer-max-bytes", "150MiB"),
+            // The streaming server buffers on disk already: a minute or so ahead is plenty here.
+            ("demuxer-max-bytes", "64MiB"),
+            ("demuxer-max-back-bytes", "16MiB"),
             ("network-timeout", "60"),
             // No sound device (or a busy one): play the picture rather than fail.
             ("audio-fallback-to-null", "yes"),

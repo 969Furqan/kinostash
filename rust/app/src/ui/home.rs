@@ -395,8 +395,7 @@ impl Home {
     }
 
     fn push_row(&self, app: &Rc<App>, row: &Row, tab: &str, l: &Loaded, loading: bool) {
-        let items: Vec<PosterData> = l.items.iter().map(|i| poster_of_item(&app.core, i)).collect();
-        let model = Rc::new(VecModel::from(items));
+        let model = Rc::new(VecModel::from(row_posters(app, row, l)));
         app.images.fill(&model);
         self.rows.push(RowData {
             key: row.key.clone().into(),
@@ -432,8 +431,7 @@ impl Home {
             self.core_rows.borrow_mut().retain(|r| r.key != row.key);
             return;
         }
-        let items: Vec<PosterData> = l.items.iter().map(|it| poster_of_item(&app.core, it)).collect();
-        let model = Rc::new(VecModel::from(items));
+        let model = Rc::new(VecModel::from(row_posters(&app, row, &l)));
         app.images.fill(&model);
         let mut r = self.rows.row_data(i).unwrap();
         r.items = ModelRc::from(model);
@@ -566,4 +564,13 @@ fn needs_load(row: &Row) -> bool {
         row.kind,
         home::Kind::NewEpisodes | home::Kind::Library | home::Kind::Downloaded
     )
+}
+
+/// Posters shown in a Home row: catalog rows show their first ones ("See all" has the rest), as
+/// every poster in a row stays decoded in memory while Home is built.
+const ROW_POSTERS: usize = 24;
+
+fn row_posters(app: &Rc<App>, row: &Row, l: &Loaded) -> Vec<PosterData> {
+    let n = if row.browsable() { ROW_POSTERS } else { usize::MAX };
+    l.items.iter().take(n).map(|i| poster_of_item(&app.core, i)).collect()
 }
