@@ -76,7 +76,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.5 Title details: info, seasons/episodes, filters/sort, watched marks, library and categories, next episode
 - [x] 7.6 Streams: list, quality filters, play, download, play local copy
 - [x] 7.7 Library: categories, filters, search
-- [ ] 7.8 Downloads: grouped by title/season, progress, pause/resume/delete, Wi-Fi only
+- [x] 7.8 Downloads: grouped by title (episode order), live progress and status, play/watch now, pause/resume/retry, delete (all, with confirmation), show in folder, open/change the downloads folder, free space (Wi-Fi only stays a mobile setting, with 8.2)
 - [ ] 7.9 Groups: list, create/join, members, shared downloads, watch parties, invites banner
 - [ ] 7.10 Settings: general, player, subtitles, downloads, home rows, addons, Stremio account, groups relay, updates, server, about/logs
 - [x] 7.11 Upcoming calendar (episodes and movies) (Library: Upcoming / New episodes; Home: Upcoming movies)

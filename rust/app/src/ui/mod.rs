@@ -3,6 +3,7 @@
 
 mod catalog;
 mod detail;
+mod downloads;
 mod home;
 mod library;
 mod menus;
@@ -68,6 +69,7 @@ pub struct App {
     streams: Rc<streams::Streams>,
     player: Rc<player::Player>,
     library: Rc<library::Library>,
+    downloads: Rc<downloads::Downloads>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
@@ -140,6 +142,7 @@ impl App {
             streams: streams::Streams::new(),
             player: player::Player::new(),
             library: library::Library::new(),
+            downloads: downloads::Downloads::new(),
             menus: Default::default(),
             core,
             window,
@@ -157,6 +160,7 @@ impl App {
         app.streams.attach(&app);
         app.player.attach(&app);
         app.library.attach(&app);
+        app.downloads.attach(&app);
         menus::Menus::attach(&app);
         app.show_current();
         app
@@ -238,6 +242,7 @@ impl App {
         match &screen {
             None if page == "home" => self.home.shown(),
             None if page == "library" => self.library.shown(),
+            None if page == "downloads" => self.downloads.render(),
             Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
             Some(Screen::Detail { r#type, id }) => self.detail.show(r#type, id),
             Some(Screen::Streams { r#type, id, video_id }) => self.streams.show(r#type, id, video_id),

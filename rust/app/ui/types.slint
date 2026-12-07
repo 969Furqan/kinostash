@@ -78,3 +78,16 @@ export struct ListRowData {
     action: string,
     removable: bool,
 }
+
+// A row of the Downloads page: "group" (a title's card header) or "item" (one download in it).
+// `state` is "done", "active", "paused" or "failed".
+export struct DownloadRowData {
+    kind: string,
+    title: string,
+    line: string,
+    poster-url: string,
+    poster: image,
+    progress: float,
+    state: string,
+    last: bool,
+}

@@ -1,0 +1,228 @@
+import { Theme, Icons } from "theme.slint";
+import { DownloadRowData } from "types.slint";
+import { Message, Icon, IconButton, Button, Touch, ProgressBar } from "components.slint";
+
+export global DownloadsState {
+    in property <string> summary;
+    in property <[DownloadRowData]> rows;
+    in property <bool> empty;
+    callback open-folder();
+    callback change-folder();
+    callback delete-group(int);
+    callback play(int);
+    callback pause(int);
+    callback resume(int);
+    callback show-file(int);
+    callback delete(int);
+}
+
+// A card is drawn as a run of rows: the group header (rounded on top) and its downloads (the last
+// one rounded at the bottom), with a gap after each card.
+component DownloadRow inherits VerticalLayout {
+    in property <DownloadRowData> data;
+    in property <int> index;
+    padding-left: Theme.pad;
+    padding-right: Theme.pad;
+    padding-bottom: data.last ? 16px : 0;
+    Rectangle {
+        background: Theme.surface1;
+        border-top-left-radius: data.kind == "group" ? 14px : 0;
+        border-top-right-radius: self.border-top-left-radius;
+        border-bottom-left-radius: data.last ? 14px : 0;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        VerticalLayout {
+        if data.kind == "group": HorizontalLayout {
+            padding: 16px;
+            padding-bottom: 8px;
+            spacing: 14px;
+            Rectangle {
+                width: 48px;
+                height: 72px;
+                border-radius: 6px;
+                clip: true;
+                background: Theme.surface2;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: data.poster;
+                    image-fit: cover;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: data.title;
+                    color: Theme.text;
+                    font-size: 17px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: data.line;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "text";
+                    text: "Delete all";
+                    clicked => { DownloadsState.delete-group(index); }
+                }
+            }
+        }
+        if data.kind == "item": HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-bottom: data.last ? 10px : 0;
+            Rectangle {
+                border-radius: 8px;
+                background: ta.has-hover && data.state != "failed" ? Theme.surface2 : transparent;
+                ta := Touch {
+                    enabled: data.state != "failed";
+                    mouse-cursor: data.state != "failed" ? pointer : default;
+                    clicked => { DownloadsState.play(index); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 4px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 4px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: data.title;
+                            color: Theme.text;
+                            font-size: 14px;
+                            overflow: elide;
+                        }
+                        if data.state != "done": ProgressBar {
+                            height: 4px;
+                            progress: data.progress;
+                            track: Theme.surface3;
+                        }
+                        Text {
+                            text: data.line;
+                            color: data.state == "failed" ? #FF8A80 : Theme.muted;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                    if data.state != "failed": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.play;
+                            tint: data.state == "done" ? Theme.accent : Theme.text;
+                            tooltip: data.state == "done" ? "Play" : "Watch now";
+                            clicked => { DownloadsState.play(index); }
+                        }
+                    }
+                    if data.state == "active": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.pause;
+                            tooltip: "Pause";
+                            clicked => { DownloadsState.pause(index); }
+                        }
+                    }
+                    if data.state == "paused" || data.state == "failed": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.refresh;
+                            tooltip: data.state == "failed" ? "Retry" : "Resume";
+                            clicked => { DownloadsState.resume(index); }
+                        }
+                    }
+                    if data.state == "done": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.folder;
+                            tint: Theme.muted;
+                            tooltip: "Show in folder";
+                            clicked => { DownloadsState.show-file(index); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.delete;
+                            tint: Theme.muted;
+                            tooltip: "Delete";
+                            clicked => { DownloadsState.delete(index); }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+export component DownloadsPage inherits Rectangle {
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.pad;
+            padding-right: Theme.pad;
+            padding-top: 16px;
+            padding-bottom: 12px;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Downloads";
+                font-size: 24px;
+                font-weight: 800;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            Text {
+                text: DownloadsState.summary;
+                color: Theme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "tonal";
+                    text: "Open folder";
+                    has-icon: true;
+                    icon: Icons.folder;
+                    clicked => { DownloadsState.open-folder(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "tonal";
+                    text: "Change folder…";
+                    clicked => { DownloadsState.change-folder(); }
+                }
+            }
+        }
+        if DownloadsState.empty: Message {
+            vertical-stretch: 1;
+            text: "No downloads yet. Open a title and use the download button to save episodes or movies for offline viewing.";
+        }
+        if !DownloadsState.empty: Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    padding-bottom: 16px;
+                    alignment: start;
+                    for r[i] in DownloadsState.rows: DownloadRow {
+                        data: r;
+                        index: i;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -211,6 +211,8 @@ impl PlayerSession {
             ("cache", "yes"),
             ("demuxer-max-bytes", "150MiB"),
             ("network-timeout", "60"),
+            // No sound device (or a busy one): play the picture rather than fail.
+            ("audio-fallback-to-null", "yes"),
         ] {
             mpv.set_option(k, v)?;
         }
