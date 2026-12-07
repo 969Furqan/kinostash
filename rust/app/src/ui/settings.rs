@@ -1325,5 +1325,38 @@ fn about(app: &Rc<App>, b: &mut Build) {
         a.core.platform.open_url(&a.core.platform.files_dir().to_string_lossy())
     });
     b.header("Licences");
-    b.text("Kinostash is open source (MIT). Not affiliated with Stremio. It uses Stremio addons and Stremio's streaming server (downloaded from Stremio at runtime), libmpv and the Slint UI toolkit (see THIRD_PARTY_NOTICES.md for their licences). Only stream and download content you have the right to.");
+    b.text("Kinostash's source code is under the MIT licence. The app itself includes libmpv and FFmpeg (GPL) and the Slint UI toolkit (used under the GPL-3.0), so this app is distributed under the GNU GPL version 3. Its complete source, the third-party libraries included, is attached to each release. Not affiliated with Stremio; it uses Stremio addons and Stremio's streaming server (downloaded from Stremio at runtime). Only stream and download content you have the right to.");
+    let version = app.core.platform.app_version();
+    let tag = format!("https://github.com/{UPDATE_REPO}/blob/v{version}");
+    let notices = format!("{tag}/THIRD_PARTY_NOTICES.md");
+    b.button("Licences and third-party components", false, true, move |a| {
+        a.core.platform.open_url(&notices)
+    });
+    let source = format!("https://github.com/{UPDATE_REPO}/releases/tag/v{version}");
+    b.button("Source code of this version", false, true, move |a| {
+        a.core.platform.open_url(&source)
+    });
+    b.button("GNU General Public License v3", false, true, |a| {
+        a.core.platform.open_url("https://www.gnu.org/licenses/gpl-3.0.html")
+    });
+    // The same texts are installed with the app.
+    if let Some(dir) = licence_dir() {
+        b.button("Open the licence files", false, true, move |a| {
+            a.core.platform.open_url(&dir.to_string_lossy())
+        });
+    }
+}
+
+/// Where the installed app keeps its licence texts (desktop).
+fn licence_dir() -> Option<std::path::PathBuf> {
+    if cfg!(target_os = "android") {
+        return None;
+    }
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [
+        exe_dir.join("licenses"),
+        std::path::PathBuf::from("/usr/share/doc/kinostash"),
+    ]
+    .into_iter()
+    .find(|d| d.join("COPYING-GPL-3.0.txt").is_file())
 }

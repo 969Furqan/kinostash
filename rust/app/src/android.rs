@@ -376,6 +376,11 @@ pub extern "system" fn Java_app_kinostash_rust_Native_videoSurfaceGone(_env: JNI
     SURFACE.lock().unwrap().take();
 }
 
+/// A link the app was opened with (e.g. stremio://…/manifest.json), once.
+pub fn take_link() -> Option<String> {
+    call_string("takeLink").filter(|s| !s.is_empty())
+}
+
 /// Back on the first screen: leave the app (it keeps running, like other Android apps).
 pub fn move_to_back() {
     call_void("moveToBack", "(Landroid/content/Context;)V", &[], &[]);

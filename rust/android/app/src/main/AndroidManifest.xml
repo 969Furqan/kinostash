@@ -27,11 +27,26 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|density|uiMode"
             android:windowSoftInputMode="adjustResize">
             <meta-data android:name="android.app.lib_name" android:value="kinostash_app" />
+        </activity>
+
+        <!-- The launcher entry keeps the Kotlin app's component name, so home-screen icons and
+             shortcuts survive the update from it. -->
+        <activity-alias
+            android:name="app.kinostash.android.ui.MainActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+            <!-- stremio://…/manifest.json addon links (as before) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="stremio" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Keeps downloads going while the app is in the background. -->
         <service

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.17.0
+
+Kinostash has been rewritten in Rust, on Windows, Linux and Android. This update installs over the
+previous version like any other: your library, history, downloads, groups, addons and settings
+carry over.
+
+- **Faster and lighter.** The new player draws video with the graphics card (desktop) or straight
+  into the screen (Android), with hardware decoding on phones; the app starts faster and uses less
+  memory than before.
+- **Everything you had:** Home with its rows and tabs, search, titles and episodes, streams,
+  downloads, your library and calendar, groups and watch parties (with the chat beside the video),
+  Settings, the Stremio account, addons, and automatic updates.
+- **Desktop:** keyboard shortcuts (Ctrl+1…5 for the tabs, Ctrl+F or / to search), the download
+  progress in the window title, and a link or video file given on the command line plays at once.
+- **Android:** new episodes and app updates are notified twice a day even when the app is closed;
+  addon links (stremio://…) offer to install the addon.
+- If Kinostash ever crashes, the next start offers to share what happened (nothing is sent by itself).
+- **Licence:** the source code stays MIT. The apps now include libmpv, FFmpeg and Slint under the
+  GPL, so they are distributed under the GNU GPL v3; the full source, the libraries included, comes
+  with every release (see THIRD_PARTY_NOTICES.md).
+
 ## 0.16.2
 
 - Home no longer jumps while you scroll, most noticeably on the Anime tab:

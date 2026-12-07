@@ -360,6 +360,8 @@ pub fn run(core: Arc<Core>) -> anyhow::Result<()> {
     }
     watch_title(&app);
     auto_update(&app);
+    #[cfg(target_os = "android")]
+    watch_links(&app);
     if let Some(report) = crate::crash::take_last() {
         app.snackbar_with(
             "Kinostash closed unexpectedly last time",
@@ -425,6 +427,35 @@ fn open_argument(app: &Rc<App>, arg: &str) {
             ..Default::default()
         });
     }
+}
+
+/// Android: addon links (stremio://…) the app is opened with offer to install the addon.
+#[cfg(target_os = "android")]
+fn watch_links(app: &Rc<App>) {
+    let w = Rc::downgrade(app);
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+        let (Some(app), Some(link)) = (w.upgrade(), crate::android::take_link()) else {
+            return;
+        };
+        if !(link.starts_with("stremio://") || link.ends_with("manifest.json")) {
+            return;
+        }
+        app.menu(
+            &format!("Install this addon?\n{link}"),
+            vec![menus::Item::new("Install", move |a| {
+                let core = a.core.clone();
+                a.core.rt.spawn(async move {
+                    match core.addons.install(&link).await {
+                        Ok(addon) => toast(&format!("Installed {}", addon.name), false),
+                        Err(e) => toast(&format!("Couldn't install: {e}"), true),
+                    }
+                });
+            })],
+        );
+    });
+    // The timer lives as long as the app.
+    std::mem::forget(timer);
 }
 
 /// The window title shows what's downloading: "Kinostash — 2 downloading · 45%".

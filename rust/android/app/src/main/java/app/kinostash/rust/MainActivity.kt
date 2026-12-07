@@ -12,6 +12,12 @@ import android.view.ViewGroup
 
 /** The whole app runs in libkinostash_app.so (Rust: the Slint UI and the core). */
 class MainActivity : NativeActivity() {
+    // A link opened while the app runs (singleTask): the Rust side picks it up (Bridge.takeLink).
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Java-side crashes go to the same report file as Rust panics (shown on the next start).
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -40,6 +46,11 @@ class MainActivity : NativeActivity() {
             }
         })
         addContentView(video, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // The Kotlin app's background jobs (their classes are gone): this app's job replaces them.
+        androidx.work.WorkManager.getInstance(applicationContext).apply {
+            cancelUniqueWork("episode-notifier")
+            cancelUniqueWork("app-update-check")
+        }
         BackgroundWorker.schedule(applicationContext)
         // Download progress, finished downloads, new episodes and updates are notifications.
         if (Build.VERSION.SDK_INT >= 33 &&

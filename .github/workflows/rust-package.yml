@@ -6,6 +6,11 @@ name: Rust packages
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        description: Building a release (the APKs must be signed with the app's key)
+        type: boolean
+        default: false
   push:
     branches: ["**"]
     paths: ["rust/app/packaging/**", "rust/app/Cargo.toml", "rust/android/**", ".github/workflows/rust-package.yml"]
@@ -93,6 +98,32 @@ jobs:
           ldd /ucrt64/bin/libmpv-2.dll | awk '/\/ucrt64\// { print $3 }' | sort -u | xargs -I{} cp {} bin/
           ls bin | wc -l
           du -sh bin
+      - name: Licences, and where each bundled library's source is
+        shell: msys2 {0}
+        run: |
+          set -e
+          mkdir -p bin/licenses
+          cp rust/COPYING-GPL-3.0.txt THIRD_PARTY_NOTICES.md rust/THIRD_PARTY_CRATES.txt bin/licenses/
+          # The MSYS2 package of every bundled DLL: version, licence and source package.
+          out=bin/licenses/windows-libraries.txt
+          echo "MSYS2 (UCRT64) packages of the DLLs in this installer: package version, licence, source." > "$out"
+          : > windows-gpl-sources.txt
+          for dll in bin/*.dll; do pacman -Qoq "/ucrt64/bin/$(basename "$dll")"; done | sort -u > pkgs.txt
+          while read -r p; do
+            ver=$(pacman -Q "$p" | cut -d' ' -f2)
+            desc="/var/lib/pacman/local/$p-$ver/desc"
+            base=$(awk '/^%BASE%/ { getline; print; exit }' "$desc")
+            lic=$(awk '/^%LICENSE%/ { f = 1; next } /^$/ { f = 0 } f' "$desc" | paste -sd' ')
+            url="https://repo.msys2.org/mingw/sources/${base:-$p}-$ver.src.tar.zst"
+            printf '%s %s\t%s\t%s\n' "$p" "$ver" "$lic" "$url" >> "$out"
+            case "$lic" in *GPL*) echo "$url" >> windows-gpl-sources.txt ;; esac
+          done < pkgs.txt
+          sort -u -o windows-gpl-sources.txt windows-gpl-sources.txt
+          cat "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows-sources
+          path: windows-gpl-sources.txt
       - name: Smoke test (the program starts)
         # A runner without a display may not open windows; the package is still worth having.
         continue-on-error: true
@@ -148,6 +179,10 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "KINOSTASH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ "${{ inputs.release }}" = "true" ]; then
+            # Installed apps only accept updates signed with the same key.
+            echo "::error::Set the KINOSTASH_KEYSTORE_BASE64 secret (and the password secrets) to publish signed releases."
+            exit 1
           fi
       - name: Build the APKs
         env:

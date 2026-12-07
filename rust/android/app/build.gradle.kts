@@ -107,6 +107,15 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
 }
 android.sourceSets.getByName("main").jniLibs.srcDir(rustJniDir.get().asFile)
 
+// Licences shipped in the APK (assets/licenses/), also shown from Settings → About.
+val licensesDir = layout.buildDirectory.dir("generated/licenses")
+val copyLicenses = tasks.register<Copy>("copyLicenses") {
+    from(File(repoRoot, "rust/COPYING-GPL-3.0.txt"), File(repoRoot, "THIRD_PARTY_NOTICES.md"), File(repoRoot, "rust/THIRD_PARTY_CRATES.txt"))
+    into(licensesDir.map { it.dir("licenses") })
+}
+android.sourceSets.getByName("main").assets.srcDir(licensesDir.get().asFile)
+tasks.named("preBuild") { dependsOn(copyLicenses) }
+
 // The Node launcher (libstremionode.so) built for the Kotlin app.
 android.sourceSets.getByName("main").jniLibs.srcDir(File(repoRoot, "app/src/main/jniLibs"))
 

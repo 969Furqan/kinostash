@@ -83,4 +83,4 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 ## License
 
-[MIT](LICENSE) © 2026 Furqan Azhar. Third-party components: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The source code is [MIT](LICENSE) © 2026 Furqan Azhar. The released apps include GPL components (libmpv, FFmpeg, Slint under GPL-3.0) and are distributed under the [GPL-3.0](rust/COPYING-GPL-3.0.txt); their full source, third-party libraries included, is attached to each release. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

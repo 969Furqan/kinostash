@@ -75,6 +75,14 @@ object Bridge {
         }
     }
 
+    /** A link the app was opened with (stremio://…), once; "" when there's none. */
+    @JvmStatic fun takeLink(ctx: Context): String {
+        val a = ctx as? Activity ?: return ""
+        val data = a.intent?.data?.toString() ?: return ""
+        a.intent = Intent(a.intent).setData(null)
+        return data
+    }
+
     @JvmStatic fun abis(ctx: Context): String = Build.SUPPORTED_ABIS.joinToString(",")
 
     /** Hand a stream or a downloaded file to another player app (VLC, MX Player, mpv, …). */
