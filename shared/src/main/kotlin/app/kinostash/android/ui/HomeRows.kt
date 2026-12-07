@@ -390,17 +390,17 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
     when (row.kind) {
         HomeRows.Kind.NEW_EPISODES -> {
             val releases by Core.upcoming.releases.collectAsState()
-            val history by Core.history.entries.collectAsState()
-            return remember(releases, history) {
+            val watched by Core.history.watchedIds.collectAsState()
+            return remember(releases, watched) {
                 HomeRows.Loaded(HomeTabs.newEpisodes(releases).map { HomeRows.Item("series", it.metaId, it.showName, it.poster, HomeTabs.episodeLabel(it)) })
             }
         }
         HomeRows.Kind.LIBRARY -> {
             val library by Core.library.items.collectAsState()
-            val history by Core.history.entries.collectAsState()
+            val started by Core.history.entries.collectDerived { h -> h.mapTo(HashSet()) { it.metaId } }
+            val watched by Core.history.watchedIds.collectAsState()
             val animeVersion by AnimeIds.version.collectAsState()
-            return remember(library, history, row.type, animeVersion) {
-                val started = history.map { it.metaId }.toSet()
+            return remember(library, started, watched, row.type, animeVersion) {
                 HomeRows.Loaded(
                     library.filter { HomeTabs.accepts(row.type, it.type, it.id) && it.id !in started && !Core.history.isWatched(it.id) }
                         .sortedByDescending { it.addedAt }
@@ -409,21 +409,21 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
             }
         }
         HomeRows.Kind.DOWNLOADED -> {
-            val downloads by OfflineDownloads.store.items.collectAsState()
-            return remember(downloads, tab) {
+            val loaded by OfflineDownloads.store.items.collectDerived { downloads ->
                 HomeRows.Loaded(
                     downloads.filter { it.status == DownloadStatus.COMPLETED && it.metaId != null }
                         .sortedByDescending { it.addedAt }.distinctBy { it.metaId }
                         .map { HomeRows.Item(it.metaType ?: "movie", it.metaId!!, it.showName ?: it.title, it.poster) },
                 )
             }
+            return loaded
         }
         else -> {
             // Because-you-watched and up-next depend on what you've watched; reload when that changes.
-            val history by Core.history.entries.collectAsState()
+            // Addon catalog rows don't depend on history at all: they don't collect it.
             val dep: Any = when (row.kind) {
-                HomeRows.Kind.BECAUSE -> HomeRows.becauseSeed(row.type)?.metaId ?: ""
-                HomeRows.Kind.UP_NEXT -> history.filter { it.type == "series" && it.finished }.size
+                HomeRows.Kind.BECAUSE -> Core.history.entries.collectDerived(row.type) { HomeRows.becauseSeed(row.type)?.metaId ?: "" }.value
+                HomeRows.Kind.UP_NEXT -> Core.history.watchedIds.collectAsState().value.size
                 else -> Unit
             }
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }

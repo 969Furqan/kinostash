@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.collectDerived
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,11 +77,13 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun posterOf(m: MetaPreview): PosterData {
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Sets that change only when a download finishes or something is watched: posters don't redraw on progress ticks.
+    val downloaded by app.kinostash.android.ui.rememberDownloadedMetaIds()
+    val watched by Core.history.watchedIds.collectAsState()
     return PosterData(
         m.type, m.id, m.name, m.poster, m.releaseInfo, m.imdbRating,
-        downloaded = downloads.any { it.metaId == m.id && it.status == DownloadStatus.COMPLETED },
-        watched = m.type == "movie" && Core.history.isWatched(m.id),
+        downloaded = m.id in downloaded,
+        watched = m.type == "movie" && m.id in watched,
     )
 }
 
@@ -88,12 +91,11 @@ fun posterOf(m: MetaPreview): PosterData {
 @Composable
 fun BoardPage(nav: DesktopNav) {
     val addons by Core.addons.addons.collectAsState()
-    val history by Core.history.entries.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
     val allCatalogs = remember(addons) { Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) } }
     val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
-    val continueWatching = remember(history, tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
+    val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }

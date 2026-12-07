@@ -31,7 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -119,3 +122,23 @@ fun Message(text: String, modifier: Modifier = Modifier) {
 /** "Mon 30 Nov, 09:00" in the phone's time zone and locale. */
 fun formatRelease(epochMs: Long): String =
     java.text.SimpleDateFormat("EEE d MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
+
+/**
+ * Collect only the part of [this] flow a screen uses: recomposes when [f]'s result changes, not on
+ * every update (download progress ticks and resume-point saves update their flows several times a
+ * second). [keys] are whatever [f] reads besides the flow's value.
+ */
+@Composable
+fun <T, R> kotlinx.coroutines.flow.StateFlow<T>.collectDerived(vararg keys: Any?, f: (T) -> R): androidx.compose.runtime.State<R> {
+    val flow = androidx.compose.runtime.remember(this, *keys) {
+        this.map { f(it) }.distinctUntilChanged()
+    }
+    return flow.collectAsState(androidx.compose.runtime.remember(this, *keys) { f(value) })
+}
+
+/** Titles (meta ids) with a finished download; changes only when a download finishes or is deleted. */
+@Composable
+fun rememberDownloadedMetaIds(): androidx.compose.runtime.State<Set<String>> =
+    app.kinostash.android.downloads.OfflineDownloads.store.items.collectDerived { list ->
+        list.asSequence().filter { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }.mapNotNull { it.metaId }.toHashSet()
+    }

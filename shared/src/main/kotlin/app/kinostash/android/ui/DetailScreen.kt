@@ -83,8 +83,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf(MetaCache.get(type, id)) }
     var failed by remember { mutableStateOf(false) }
-    val history by Core.history.entries.collectAsState()
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Only this title's history and downloads: other titles' progress ticks don't redraw this page.
+    val history by Core.history.entries.collectDerived(id) { all -> all.filter { it.metaId == id } }
+    val downloads by OfflineDownloads.store.items.collectDerived(id) { all -> all.filter { it.metaId == id || it.videoId?.startsWith(id) == true } }
     val library by Core.library.items.collectAsState()
     var episodeMenu by remember { mutableStateOf<Video?>(null) }
     var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }

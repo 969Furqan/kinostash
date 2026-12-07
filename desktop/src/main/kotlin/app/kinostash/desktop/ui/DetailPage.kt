@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
@@ -136,7 +137,7 @@ private fun playOrPick(m: MetaDetail, v: Video?, pick: (Video) -> Unit) {
 @Composable
 private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, onShowStreams: (Video) -> Unit) {
     val library by Core.library.items.collectAsState()
-    val history by Core.history.entries.collectAsState()
+    val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
     val inLib = library.any { it.id == m.id }
     var categories by remember { mutableStateOf(false) }
     val lastWatched = history.filter { it.metaId == m.id }.maxByOrNull { it.updatedAt }
@@ -203,8 +204,9 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
 
 @Composable
 private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Video) -> Unit) {
-    val history by Core.history.entries.collectAsState()
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Only this title's history and downloads.
+    val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
+    val downloads by OfflineDownloads.store.items.collectDerived(m.id) { all -> all.filter { it.metaId == m.id || it.videoId?.startsWith(m.id) == true } }
     val preparing by TitleActions.preparing.collectAsState()
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet() }

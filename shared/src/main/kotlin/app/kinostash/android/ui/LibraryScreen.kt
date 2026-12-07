@@ -57,8 +57,8 @@ private enum class LibTab(val label: String) { LIBRARY("Library"), UPCOMING("Upc
 fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String) -> Unit = {}) {
     val items by Core.library.items.collectAsState()
     val categories by Core.library.categories.collectAsState()
-    val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
-    val historyEntries by Core.history.entries.collectAsState()
+    val downloadedIds by rememberDownloadedMetaIds()
+    val watchedIds by Core.history.watchedIds.collectAsState()
     var menuFor by remember { mutableStateOf<app.kinostash.android.data.LibraryItem?>(null) }
     var newCategory by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf<String?>(null) }
@@ -94,7 +94,11 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     }
                     item { androidx.compose.material3.AssistChip(onClick = { newCategory = true }, label = { Text("+ Category") }) }
                 }
-                val now = System.currentTimeMillis()
+                // Next upcoming episode per title, looked up once instead of a scan per poster.
+                val nextRelease = remember(releases) {
+                    val now = System.currentTimeMillis()
+                    releases.filter { it.releasedAt > now }.sortedBy { it.releasedAt }.groupBy { it.metaId }.mapValues { it.value.first() }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
                     contentPadding = PaddingValues(16.dp),
@@ -107,12 +111,12 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         f.startsWith("cat:") -> items.filter { it.id in (categories[f.removePrefix("cat:")] ?: emptySet()) }
                         else -> items.filter { it.type == f }
                     }
-                    items(shown, key = { it.id }) { item ->
-                        val next = releases.firstOrNull { it.metaId == item.id && it.releasedAt > now }
+                    items(shown, key = { it.id }, contentType = { "poster" }) { item ->
+                        val next = nextRelease[item.id]
                         Poster(
                             item.poster, item.name, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }, width = 108.dp,
-                            downloaded = downloads.any { it.metaId == item.id && it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED },
-                            watched = item.type == "movie" && historyEntries.any { it.videoId == item.id && it.finished },
+                            downloaded = item.id in downloadedIds,
+                            watched = item.type == "movie" && item.id in watchedIds,
                             onLongClick = { menuFor = item },
                         ) { onOpen(item.type, item.id) }
                     }

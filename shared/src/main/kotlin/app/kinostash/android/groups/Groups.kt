@@ -110,7 +110,11 @@ data class GroupEvent(val groupId: String, val type: String, val from: String, v
  * (name, members, shared downloads, watch party) lives encrypted on the relay; the relay only sees
  * ciphertext. While the app is open, groups stay connected and shared downloads are queued.
  */
-class Groups(private val platform: Platform) {
+class Groups(
+    private val platform: Platform,
+    /** The Stremio account this device is signed in to (a parameter so tests can be two people or one). */
+    private val accountEmail: () -> String? = { Core.account.email.value },
+) {
     private val prefs = platform.prefs("groups")
     private val file = File(platform.filesDir, "groups.json")
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
@@ -124,7 +128,7 @@ class Groups(private val platform: Platform) {
      * shared downloads: each device keeps its own downloads.
      */
     val myAccount: String?
-        get() = Core.account.email.value?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let { sha("kinostash-account:$it").take(16) }
+        get() = accountEmail()?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let { sha("kinostash-account:$it").take(16) }
 
     /** True if [d] was shared by another device signed in to the same account as this one. */
     fun fromMyOtherDevice(d: GroupDownload) = d.addedBy != myId && d.account != null && d.account == myAccount

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Your devices keep their own downloads.** With the same Stremio account on your phone and your
+  laptop (and both in a group), a download shared from one is no longer downloaded on the other;
+  other people in the group still get it. The group page marks your other devices.
+- **Snappier while downloading:** Home, Library, title pages and stream lists no longer redraw on
+  every download progress update, which made scrolling stutter while something downloaded.
+
 ## 0.18.0
 
 - **Back to the previous apps.** The 0.17 rewrite is withdrawn: this is Kinostash 0.16.2 again (the

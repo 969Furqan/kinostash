@@ -1,0 +1,91 @@
+package app.kinostash.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import app.kinostash.android.Core
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.player.PlayRequest
+import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.ui.Bg
+import app.kinostash.android.ui.KinostashTheme
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Renders the shared (Android) screens to PNGs at phone size, headless, with real addon data and
+ * some sample downloads and history. For looking at UI changes without a phone.
+ * Opt-in: KS_SHOTS=/some/dir ./gradlew :desktop:test --tests '*ScreenshotTest*'
+ * (KS_SHOTS_ONLY=home,detail limits which screens are drawn).
+ */
+class ScreenshotTest {
+    private val out = System.getenv("KS_SHOTS")?.let(::File)
+    private val only = System.getenv("KS_SHOTS_ONLY")?.split(',')?.map { it.trim() }?.toSet()
+
+    private fun shot(name: String, seconds: Int = 8, widthDp: Int = 412, heightDp: Int = 900, content: @Composable () -> Unit) {
+        if (only != null && name !in only) return
+        val density = 2f
+        val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
+            // Like the app's Scaffold: background colour and the light content colour.
+            KinostashTheme { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Bg) { content() } }
+        }
+        val start = System.nanoTime()
+        // Let loads finish: render frames for a while (network results, images, animations).
+        repeat(seconds * 10) { scene.render(System.nanoTime() - start); Thread.sleep(100) }
+        val img = scene.render(System.nanoTime() - start)
+        File(out, "$name.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+        println("shot: $name")
+    }
+
+    @Test fun screens() {
+        assumeTrue("set KS_SHOTS to a folder to draw screenshots", out != null)
+        out!!.mkdirs()
+        val platform = TestPlatform("shots")
+        seed(platform.filesDir)
+        Core.init(platform)
+        Core.player = object : PlayerLauncher {
+            override fun play(req: PlayRequest) {}
+            override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) {}
+        }
+        OfflineDownloads.init()
+        kotlinx.coroutines.runBlocking { runCatching { Core.addons.ensureDefaults() } }
+
+        shot("home", 12) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("detail-series", 10) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
+        shot("detail-movie", 10) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
+        shot("streams", 15) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
+        shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("library", 6) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
+        shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }
+        shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
+        shot("root", 10) { app.kinostash.android.ui.Root() }
+    }
+
+    /** Sample downloads, history and library, written where the app reads them. */
+    private fun seed(dir: File) {
+        val now = System.currentTimeMillis()
+        fun poster(id: String) = "https://images.metahub.space/poster/medium/$id/img"
+        File(dir, "offline_downloads.json").writeText(
+            """[
+            {"id":"d1","title":"Breaking Bad · S1E1","subtitle":"1080P · 1.4 GB · Torrentio","poster":"${poster("tt0903747")}","metaType":"series","metaId":"tt0903747","videoId":"tt0903747:1:1","sourceUrl":"http://127.0.0.1:11470/a/1","infoHash":"a","fileIdx":1,"showName":"Breaking Bad","season":1,"episode":1,"episodeTitle":"Pilot","status":"COMPLETED","bytesDone":1400000000,"bytesTotal":1400000000,"addedAt":${now - 5000}},
+            {"id":"d2","title":"Breaking Bad · S1E2","subtitle":"1080P · 1.3 GB · Torrentio","poster":"${poster("tt0903747")}","metaType":"series","metaId":"tt0903747","videoId":"tt0903747:1:2","sourceUrl":"http://127.0.0.1:11470/a/2","infoHash":"a","fileIdx":2,"showName":"Breaking Bad","season":1,"episode":2,"episodeTitle":"Cat's in the Bag...","status":"DOWNLOADING","bytesDone":600000000,"bytesTotal":1300000000,"addedAt":${now - 4000}},
+            {"id":"d3","title":"The Shawshank Redemption","subtitle":"2160P · 12 GB · Torrentio","poster":"${poster("tt0111161")}","metaType":"movie","metaId":"tt0111161","videoId":"tt0111161","sourceUrl":"http://127.0.0.1:11470/b/0","infoHash":"b","fileIdx":0,"showName":"The Shawshank Redemption","status":"PAUSED","bytesDone":3000000000,"bytesTotal":12000000000,"addedAt":${now - 3000}},
+            {"id":"d4","title":"Inception","subtitle":"720P · 1 GB","poster":"${poster("tt1375666")}","metaType":"movie","metaId":"tt1375666","videoId":"tt1375666","sourceUrl":"http://127.0.0.1:11470/c/0","infoHash":"c","fileIdx":0,"showName":"Inception","status":"FAILED","error":"No peers","bytesDone":0,"bytesTotal":0,"addedAt":${now - 2000}}
+            ]""",
+        )
+        File(dir, "watch_history.json").writeText(
+            """[
+            {"videoId":"tt0903747:1:3","metaId":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","label":"S1E3","positionMs":1200000,"durationMs":2800000,"updatedAt":${now - 1000}},
+            {"videoId":"tt0903747:1:1","metaId":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","label":"S1E1","positionMs":1,"durationMs":1,"updatedAt":${now - 9000}},
+            {"videoId":"tt0468569","metaId":"tt0468569","type":"movie","name":"The Dark Knight","poster":"${poster("tt0468569")}","label":null,"positionMs":3000000,"durationMs":9000000,"updatedAt":${now - 2000}}
+            ]""",
+        )
+    }
+}

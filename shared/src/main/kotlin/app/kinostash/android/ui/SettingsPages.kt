@@ -217,10 +217,12 @@ private fun AutoDeleteSection() {
     var movies by remember { mutableStateOf(s.autoDeleteMovies) }
     var onlyLow by remember { mutableStateOf(s.autoDeleteOnlyWhenLow) }
     var confirm by remember { mutableStateOf(false) }
-    val items by OfflineDownloads.store.items.collectAsState()
-    @Suppress("UNUSED_VARIABLE") val h by Core.history.entries.collectAsState()
-    val watched = remember(items, h) { app.kinostash.android.downloads.AutoClean.watchedDownloads() }
-    val watchedSize = watched.sumOf { app.kinostash.android.downloads.AutoClean.sizeOf(it) }
+    // Recount only when a download finishes/goes or something is watched, not on progress ticks
+    // (sizes come from the disk).
+    val done by OfflineDownloads.store.items.collectDerived { all -> all.filter { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }.map { it.id }.toSet() }
+    val h by Core.history.watchedIds.collectAsState()
+    val watched = remember(done, h) { app.kinostash.android.downloads.AutoClean.watchedDownloads() }
+    val watchedSize = remember(watched) { watched.sumOf { app.kinostash.android.downloads.AutoClean.sizeOf(it) } }
 
     Section("Auto-delete watched") {
         Text("Free up space by removing downloads you've finished watching. Unwatched and half-watched downloads are never touched.", color = Muted, fontSize = 12.sp)

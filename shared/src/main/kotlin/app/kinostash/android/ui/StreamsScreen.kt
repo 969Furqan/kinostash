@@ -59,7 +59,11 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
 
     var streams by remember { mutableStateOf<List<StreamItem>?>(null) }
     var quality by remember { mutableStateOf<String?>(null) }
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Which torrent files are queued or downloading (not their progress).
+    val queued by OfflineDownloads.store.items.collectDerived { all ->
+        // Pair -> finished? (recomposes when one finishes, so "downloaded" shows up)
+        all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
+    }
     LaunchedEffect(type, videoId) {
         streams = Core.addons.streams(type, videoId).filter { it.isPlayable }
             .sortedWith(compareBy<StreamItem>({ QUALITY_ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
@@ -126,7 +130,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list.filter { quality == null || it.quality == quality }) { s ->
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
-                val inQueue = !downloaded && downloads.any { d -> d.infoHash == s.infoHash && d.fileIdx == s.fileIdx && s.infoHash != null && d.status != DownloadStatus.FAILED }
+                val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
                 Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
                         Modifier.fillMaxWidth().clickable { Core.player.play(request(s)) }.padding(12.dp),

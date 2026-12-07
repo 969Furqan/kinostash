@@ -115,6 +115,28 @@ class GroupsRelayTest {
         waitFor(8_000) { host.playing && a.live.value[g.id]?.party?.holdFor == null }
         scope.cancel()
     }
+
+    /** Your own devices (same Stremio account) keep separate downloads; other people still get shares. */
+    @Test fun sameAccountDevicesDontShareDownloads() {
+        val phone = Groups(TestPlatform("phone")) { "Me@Example.com" }
+        val laptop = Groups(TestPlatform("laptop")) { "me@example.com " }
+        val friend = Groups(TestPlatform("friend")) { "friend@example.com" }
+        phone.start(); laptop.start(); friend.start()
+        val g = (kotlinx.coroutines.runBlocking { phone.create("my-devices", "correct horse battery", "Mine") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { laptop.join("my-devices", "correct horse battery") } is Groups.Access.Ok)
+        assertTrue(kotlinx.coroutines.runBlocking { friend.join("my-devices", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { (phone.live.value[g.id]?.members?.size ?: 0) == 3 && laptop.live.value[g.id]?.members?.size == 3 }
+
+        val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234567", 0, null, emptyList(), "m.mkv")
+        phone.shareDownload(g.id, stream, DownloadMeta("Film", null, "movie", "tt9", "tt9", "Film"))
+        waitFor { laptop.live.value[g.id]?.downloads?.size == 1 && friend.live.value[g.id]?.downloads?.size == 1 }
+        assertTrue("laptop is the same account", laptop.fromMyOtherDevice(laptop.live.value[g.id]!!.downloads.single()))
+        assertTrue("the friend still gets it", !friend.fromMyOtherDevice(friend.live.value[g.id]!!.downloads.single()))
+        assertTrue("the phone's own share", !phone.fromMyOtherDevice(phone.live.value[g.id]!!.downloads.single()))
+        val laptopSeesPhone = laptop.live.value[g.id]!!.members.single { it.id == phone.myId }
+        assertTrue(laptop.isMyOtherDevice(laptopSeesPhone))
+        assertTrue(!friend.isMyOtherDevice(friend.live.value[g.id]!!.members.single { it.id == phone.myId }))
+    }
 }
 
 /** A player that just advances a clock while "playing". */

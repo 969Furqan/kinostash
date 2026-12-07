@@ -76,12 +76,13 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }) {
     val addons by Core.addons.addons.collectAsState()
-    val history by Core.history.entries.collectAsState()
-    val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
+    // Only the parts Home shows: not every download progress tick or resume-point save.
+    val downloadedIds by rememberDownloadedMetaIds()
+    val watchedIds by Core.history.watchedIds.collectAsState()
     val recentSearches by Core.searches.items.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
-    val continueWatching = remember(history, tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
+    val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
     var results by remember { mutableStateOf<List<AddonRepository.SearchSection>?>(emptyList()) }
@@ -106,8 +107,8 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
-            downloaded = downloads.any { it.metaId == m.id && it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED },
-            watched = m.type == "movie" && Core.history.isWatched(m.id),
+            downloaded = m.id in downloadedIds,
+            watched = m.type == "movie" && m.id in watchedIds,
             onLongClick = { menuFor = m },
         ) { onOpen(m.type, m.id) }
     }
@@ -281,7 +282,8 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
     var end by remember(current) { mutableStateOf(false) }
     val grid = androidx.compose.runtime.key(current) { rememberLazyGridState() }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
-    val downloads by app.kinostash.android.downloads.OfflineDownloads.store.items.collectAsState()
+    val downloadedIds by rememberDownloadedMetaIds()
+    val watchedIds by Core.history.watchedIds.collectAsState()
 
     suspend fun more() {
         val (a, c) = source ?: return
@@ -340,8 +342,8 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             items(items, key = { it.type + it.id }) { m ->
                 Poster(
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
-                    downloaded = downloads.any { it.metaId == m.id && it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED },
-                    watched = m.type == "movie" && Core.history.isWatched(m.id), onLongClick = { menuFor = m },
+                    downloaded = m.id in downloadedIds,
+                    watched = m.type == "movie" && m.id in watchedIds, onLongClick = { menuFor = m },
                 ) { onOpen(m.type, m.id) }
             }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp)) { Loading() } }

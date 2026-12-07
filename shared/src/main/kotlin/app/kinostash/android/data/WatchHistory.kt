@@ -29,6 +29,20 @@ class WatchHistory(platform: Platform) {
     private val file = File(platform.filesDir, "watch_history.json")
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
+
+    /** Video ids marked watched: [isWatched] is a lookup instead of a scan (it runs once per poster). */
+    @Volatile private var watched: Set<String> = finishedIds(_entries.value)
+    private val _watchedIds = MutableStateFlow(watched)
+    /** Changes only when something becomes watched or unwatched, not on every resume-point save. */
+    val watchedIds: StateFlow<Set<String>> = _watchedIds
+
+    private fun finishedIds(list: List<WatchEntry>) = list.asSequence().filter { it.finished }.map { it.videoId }.toHashSet()
+
+    private fun publish(list: List<WatchEntry>) {
+        _entries.value = list
+        watched = finishedIds(list)
+        _watchedIds.value = watched // StateFlow skips equal sets
+    }
     private var lastSave = 0L
 
     private fun load(): List<WatchEntry> = runCatching {
@@ -51,7 +65,7 @@ class WatchHistory(platform: Platform) {
     @Synchronized
     fun update(entry: WatchEntry, force: Boolean = false, notify: Boolean = true) {
         val before = _entries.value.firstOrNull { it.videoId == entry.videoId }
-        _entries.value = trim(_entries.value.filterNot { it.videoId == entry.videoId } + entry)
+        publish(trim(_entries.value.filterNot { it.videoId == entry.videoId } + entry))
         val now = System.currentTimeMillis()
         if (force || now - lastSave > 10_000) { lastSave = now; save() }
         // Sync on player exit (force) and when an episode becomes watched, not on every progress tick.
@@ -68,7 +82,7 @@ class WatchHistory(platform: Platform) {
         return sorted.filter { it.finished || it in unfinished }
     }
 
-    fun isWatched(videoId: String) = _entries.value.any { it.videoId == videoId && it.finished }
+    fun isWatched(videoId: String) = videoId in watched
 
     /** Mark videos as watched (a finished history entry) or not watched (entry removed). */
     @Synchronized
@@ -76,16 +90,16 @@ class WatchHistory(platform: Platform) {
         val ids = items.map { it.videoId }.toSet()
         val now = System.currentTimeMillis()
         val rest = _entries.value.filterNot { it.videoId in ids }
-        _entries.value = if (watched) {
+        publish(if (watched) {
             (rest + items.mapIndexed { i, e -> e.copy(positionMs = 1, durationMs = 1, updatedAt = now - i) }).sortedByDescending { it.updatedAt }
-        } else rest
+        } else rest)
         save()
         if (notify) items.map { it.metaId }.distinct().forEach { onChange?.invoke(it) }
     }
 
     @Synchronized
     fun remove(metaId: String) {
-        _entries.value = _entries.value.filterNot { it.metaId == metaId }
+        publish(_entries.value.filterNot { it.metaId == metaId })
         save()
     }
 
