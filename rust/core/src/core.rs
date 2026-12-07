@@ -8,12 +8,14 @@ use tokio::runtime::Handle;
 use crate::account::StremioAccount;
 use crate::addons::{AddonRepository, DEFAULT_ADDONS};
 use crate::anime_ids;
+use crate::downloads::Downloads;
 use crate::history::WatchHistory;
 use crate::library::Library;
 use crate::models::MetaDetail;
 use crate::platform::Platform;
 use crate::prefs::PrefsStore;
 use crate::search_history::SearchHistory;
+use crate::server::NodeStreamingServer;
 use crate::settings::AppSettings;
 use crate::upcoming::Upcoming;
 use crate::watch_sync::WatchSync;
@@ -48,6 +50,9 @@ pub struct Core {
     pub searches: Arc<SearchHistory>,
     pub watch_sync: Arc<WatchSync>,
     pub meta_cache: MetaCache,
+    /// Stremio's streaming server (server.js on Node).
+    pub server: Arc<NodeStreamingServer>,
+    pub downloads: Arc<Downloads>,
 }
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
@@ -89,7 +94,15 @@ impl Core {
             library.clone(),
             rt.clone(),
         );
+        let server = NodeStreamingServer::new(
+            files.join("stremio-server"),
+            prefs.get("stremio_server_updates"),
+            platform.node_launcher(),
+        );
+        let downloads = Arc::new(Downloads::new(platform.clone(), prefs.get("downloads")));
         let core = Arc::new(Core {
+            server,
+            downloads,
             platform,
             rt,
             prefs,

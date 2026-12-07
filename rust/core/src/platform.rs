@@ -1,6 +1,9 @@
 //! What the shared code needs from the operating system. Implemented once per app (Android, desktop).
 
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::server::NodeLauncher;
 
 pub trait Platform: Send + Sync + 'static {
     /// Private app data (library, history, settings…).
@@ -20,6 +23,8 @@ pub trait Platform: Send + Sync + 'static {
     fn downloads_dir(&self) -> PathBuf;
     /// Make sure the background downloader is running (a foreground service on Android).
     fn start_downloads(&self);
+    /// How this platform starts Node for Stremio's streaming server.
+    fn node_launcher(&self) -> Arc<dyn NodeLauncher>;
     /// Shown to other group members ("Linux", "Windows 11", "Android 15"…).
     fn device_name(&self) -> String {
         std::env::consts::OS.to_string()
@@ -68,4 +73,9 @@ impl Platform for TestPlatform {
         self.root.join("downloads")
     }
     fn start_downloads(&self) {}
+    fn node_launcher(&self) -> Arc<dyn NodeLauncher> {
+        Arc::new(crate::server::node::DesktopNodeLauncher {
+            files_dir: self.files_dir(),
+        })
+    }
 }

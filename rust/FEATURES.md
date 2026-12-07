@@ -33,7 +33,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 1.13 After-sign-in sync (addons both ways, library both ways, watched)
 - [x] 1.14 Upcoming episodes for library series (`series_schedule.json`)
 - [x] 1.15 Upcoming movies (relay TMDB catalog + installed catalogs, grouped by month)
-- [x] 1.16 Home rows and tabs: row list, effective types, order, on/off, genres, row loading (up next, new episodes, because you watched, latest, catalogs, genres, anime, library, downloaded — content of "Downloaded" comes with 3.3)
+- [x] 1.16 Home rows and tabs: row list, effective types, order, on/off, genres, row loading (up next, new episodes, because you watched, latest, catalogs, genres, anime, library, downloaded)
 - [x] 1.17 Core: wires everything together at start (library push, account pull on start)
 
 ## 2. Streaming server
@@ -43,12 +43,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 2.4 Node runtime: official Node download with pinned SHA-256 (desktop); nodejs-mobile launcher (Android)
 
 ## 3. Downloads
-- [ ] 3.1 Download item + store (`offline_downloads.json`, atomic writes, restart re-queues)
-- [ ] 3.2 Download engine: queue (2 at a time), Wi-Fi only, pause while streaming, range resume, retry with backoff, server speed caps, torrent stats, finish/rename, release torrent
-- [ ] 3.3 Offline downloads API: enqueue, completed file for a stream, pause/resume/delete, position
-- [ ] 3.4 Offline subtitles saved with downloads
-- [ ] 3.5 Auto-clean of watched downloads (delay, movies, only when storage is low)
-- [ ] 3.6 Byte formatting
+- [x] 3.1 Download item + store (`offline_downloads.json`, atomic writes, restart re-queues)
+- [x] 3.2 Download engine: queue (2 at a time), Wi-Fi only, pause while streaming, range resume, retry with backoff, server speed caps, torrent stats, finish/rename, release torrent
+- [x] 3.3 Offline downloads API: enqueue, completed file for a stream, pause/resume/delete, position
+- [x] 3.4 Offline subtitles saved with downloads
+- [x] 3.5 Auto-clean of watched downloads (delay, movies, only when storage is low)
+- [x] 3.6 Byte formatting
 
 ## 4. Groups and watch parties
 - [ ] 4.1 Group crypto: PBKDF2 derive (id/key/token), AES-256-GCM, invite codes, legacy tokens

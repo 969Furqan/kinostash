@@ -25,3 +25,4 @@ sha2 = "0.10"
 tar = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 libc = "0.2"
+getrandom = "0.3"

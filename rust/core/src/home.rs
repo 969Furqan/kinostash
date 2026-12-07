@@ -781,9 +781,7 @@ pub fn local(core: &Core, row: &Row) -> Loaded {
 
 /// Completed downloads, one per title, newest first.
 pub fn downloaded_items(core: &Core) -> Vec<Item> {
-    let _ = core;
-    // Filled in once offline downloads are part of the core (see downloads::home_items).
-    Vec::new()
+    core.downloads.home_items()
 }
 
 /// Contents of a row that comes from the network (catalogs, because-you-watched, up next), or of a
