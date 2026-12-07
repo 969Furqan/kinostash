@@ -1,0 +1,120 @@
+name: Rust packages
+
+# Builds the Rust desktop app's installers (Linux .deb, per-user Windows MSI) with the file names
+# the in-app updater looks for. Run by hand, when packaging changes, or from a release workflow
+# (workflow_call). The packages are uploaded as artifacts; publishing stays in release.yml.
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths: ["rust/app/packaging/**", "rust/app/Cargo.toml", ".github/workflows/rust-package.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      package: ${{ steps.v.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          C=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          if [ "$V" != "$C" ]; then
+            echo "::error::VERSION ($V) and rust/Cargo.toml ($C) differ: the app would report the wrong version."
+            exit 1
+          fi
+          # Installers need a version >= 1.0.0: 0.x.y is packaged as 1.x.y (as the Kotlin app did).
+          P=$(echo "$V" | cut -d- -f1 | awk -F. '{ if ($1 == "0") print "1."$2"."$3; else print $0 }')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "package=$P" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: package
+      - name: System libraries
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libmpv-dev libfontconfig1-dev libxkbcommon-dev
+      - run: cargo install cargo-deb --locked
+      - name: Build the .deb
+        env:
+          V: ${{ needs.version.outputs.version }}
+          P: ${{ needs.version.outputs.package }}
+        run: |
+          mkdir -p dist
+          cargo deb -p kinostash-app --deb-version "$P" -o "dist/kinostash-${V}-linux-amd64.deb"
+          dpkg-deb -I dist/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux
+          path: rust/dist/*
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: package
+      - name: libmpv (from MSYS2)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-mpv
+      - name: Build
+        working-directory: rust
+        run: cargo build --release -p kinostash-app
+      - name: Collect the program and libmpv with the DLLs it needs
+        shell: msys2 {0}
+        run: |
+          set -e
+          mkdir -p bin
+          cp rust/target/release/kinostash.exe bin/
+          cp /mingw64/bin/libmpv-2.dll bin/
+          # Every MinGW DLL libmpv loads (system DLLs come with Windows).
+          ldd /mingw64/bin/libmpv-2.dll | awk '/\/mingw64\// { print $3 }' | sort -u | xargs -I{} cp {} bin/
+          ls bin | wc -l
+          du -sh bin
+      - name: Smoke test (the program starts)
+        # A runner without a display may not open windows; the package is still worth having.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath bin\kinostash.exe -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw "kinostash.exe exited with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+      - name: Build the installer
+        shell: pwsh
+        env:
+          V: ${{ needs.version.outputs.version }}
+          P: ${{ needs.version.outputs.package }}
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          New-Item -ItemType Directory -Force dist | Out-Null
+          wix build rust\app\packaging\wix\kinostash.wxs -arch x64 `
+            -d Version=$env:P -d BinDir="$PWD\bin" -d IconFile="$PWD\rust\app\packaging\kinostash.ico" `
+            -o "dist\kinostash-$env:V-windows-x64.msi"
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows
+          path: dist/*.msi

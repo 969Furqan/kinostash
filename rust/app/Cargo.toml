@@ -1,6 +1,6 @@
 [package]
 name = "kinostash-app"
-description = "Kinostash: the Slint app for desktop (Windows, Linux) and Android"
+description = "Movies and series from Stremio addons, with offline downloads"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -23,3 +23,21 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 
 [build-dependencies]
 slint-build = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+# Linux package (cargo deb -p kinostash-app). libmpv comes from the system; the streaming server's
+# Node runtime is downloaded on first use.
+[package.metadata.deb]
+name = "kinostash"
+maintainer = "Furqan Azhar"
+copyright = "2026 Furqan Azhar. MIT licence."
+extended-description = "Movies and series from Stremio addons, with offline downloads, groups and watch parties."
+section = "video"
+depends = "$auto, libmpv2 | libmpv1"
+assets = [
+    ["target/release/kinostash", "usr/bin/", "755"],
+    ["packaging/kinostash.desktop", "usr/share/applications/", "644"],
+    ["packaging/kinostash.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+]
