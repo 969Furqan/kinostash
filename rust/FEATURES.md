@@ -18,10 +18,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 0.4 Shared HTTP client (timeouts, User-Agent), atomic file replace, JSON file helpers
 
 ## 1. Core data
-- [ ] 1.1 Models: Addon, CatalogDef, MetaPreview, Video, MetaDetail, StreamItem (seeders, size, quality, key), SubtitleItem
-- [ ] 1.2 Addon protocol client: manifest URL normalising, manifest parsing, catalog (search/genre/skip), meta, streams, subtitles
-- [ ] 1.3 Addon repository: `addons.json`, default addons, install/remove/reorder/replace, home catalogs, search, aggregated meta/streams/subtitles
-- [ ] 1.4 Anime ids (Fribb anime-lists, weekly refresh, `anime_ids.txt`)
+- [x] 1.1 Models: Addon, CatalogDef, MetaPreview, Video, MetaDetail, StreamItem (seeders, size, quality, key), SubtitleItem
+- [x] 1.2 Addon protocol client: manifest URL normalising, manifest parsing, catalog (search/genre/skip), meta, streams, subtitles
+- [x] 1.3 Addon repository: `addons.json`, default addons, install/remove/reorder/replace, home catalogs, search, aggregated meta/streams/subtitles
+- [x] 1.4 Anime ids (Fribb anime-lists, weekly refresh, `anime_ids.txt`)
 - [ ] 1.5 App settings (every setting and enum: quality, player, seek, swipes, auto-delete, relay, home rows, subtitles, updates…)
 - [ ] 1.6 Library + categories (`library.json`, `library_categories.json`)
 - [ ] 1.7 Watch history: resume points, continue watching, watched marks (`watch_history.json`)
