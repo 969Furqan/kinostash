@@ -25,6 +25,18 @@ pub trait Platform: Send + Sync + 'static {
     fn start_downloads(&self);
     /// How this platform starts Node for Stremio's streaming server.
     fn node_launcher(&self) -> Arc<dyn NodeLauncher>;
+    /// Hand a video to another player app (desktop: VLC). True if it opened.
+    fn open_in_player(&self, p: &crate::player::external::ExternalPlay) -> bool {
+        crate::player::external::open_on_desktop(self, p)
+    }
+    /// How app updates are installed (None: the desktop installer, MSI / .deb).
+    fn update_installer(&self) -> Option<Arc<dyn crate::updates::Installer>> {
+        None
+    }
+    /// Where a downloaded app update waits until it's installed.
+    fn updates_dir(&self) -> PathBuf {
+        self.cache_dir().join("updates")
+    }
     /// Keep the screen on (and the computer awake) while a video plays.
     fn keep_awake(&self, _on: bool) {}
     /// Shown to other group members ("Linux", "Windows 11", "Android 15"…).

@@ -23,6 +23,7 @@ pub mod server;
 pub mod settings;
 pub mod state;
 pub mod upcoming;
+pub mod updates;
 pub mod util;
 pub mod watch_sync;
 

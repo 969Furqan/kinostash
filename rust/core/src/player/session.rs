@@ -958,26 +958,10 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        // A seekable 10 s video.
-        let video = dir.path().join("v.mkv");
-        let made = std::process::Command::new("ffmpeg")
-            .args([
-                "-v",
-                "quiet",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc=duration=10:size=160x120:rate=10",
-                "-c:v",
-                "mpeg4",
-            ])
-            .arg(&video)
-            .status()
-            .is_ok_and(|s| s.success());
-        if !made {
+        let Some(video) = super::super::test_video(dir.path()) else {
             eprintln!("skipped: no ffmpeg");
             return;
-        }
+        };
         let core = Core::new(
             Arc::new(TestPlatform::new(dir.path())),
             tokio::runtime::Handle::current(),

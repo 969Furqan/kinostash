@@ -600,6 +600,11 @@ mod tests {
             eprintln!("skipped: no libmpv");
             return;
         }
+        let dir = tempfile::tempdir().unwrap();
+        let Some(video) = super::super::test_video(dir.path()) else {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        };
         let mpv = Arc::new(Mpv::create().unwrap());
         for (k, v) in [("vo", "libmpv"), ("ao", "null"), ("idle", "yes"), ("terminal", "no")] {
             mpv.set_option(k, v).unwrap();
@@ -614,8 +619,7 @@ mod tests {
             .unwrap();
         mpv.observe(1, "duration", Format::Double).unwrap();
         mpv.observe(2, "pause", Format::Flag).unwrap();
-        mpv.command(&["loadfile", "av://lavfi:testsrc=duration=3:size=160x120:rate=10"])
-            .unwrap();
+        mpv.command(&["loadfile", &video.to_string_lossy()]).unwrap();
         let (mut loaded, mut duration, mut restarted) = (false, None, false);
         let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while std::time::Instant::now() < end && !(loaded && restarted && duration.is_some()) {
@@ -628,7 +632,7 @@ mod tests {
             }
         }
         assert!(loaded && restarted, "loaded={loaded} restarted={restarted}");
-        assert!(duration.unwrap() > 0.0, "{duration:?}");
+        assert!((duration.unwrap() - 10.0).abs() < 0.5, "{duration:?}");
         let mut px = vec![0u8; 160 * 120 * 4];
         r.needs_frame();
         r.render(160, 120, &mut px).unwrap();

@@ -1,5 +1,6 @@
 //! Playback requests and what the player needs from the core (the player itself is per platform).
 
+pub mod external;
 pub mod mpv;
 pub mod session;
 pub mod subtitles;
@@ -66,4 +67,26 @@ impl PlayRequest {
             party: Some(t.party_ref),
         }
     }
+}
+
+/// A seekable 10 s test video made with ffmpeg (None when ffmpeg isn't installed).
+#[cfg(test)]
+pub(crate) fn test_video(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let video = dir.join("v.mkv");
+    let ok = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "quiet",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=10:size=160x120:rate=10",
+            "-c:v",
+            "mpeg4",
+        ])
+        .arg(&video)
+        .status()
+        .is_ok_and(|s| s.success());
+    ok.then_some(video)
 }

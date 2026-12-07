@@ -19,6 +19,7 @@ use crate::search_history::SearchHistory;
 use crate::server::NodeStreamingServer;
 use crate::settings::AppSettings;
 use crate::upcoming::Upcoming;
+use crate::updates::{DesktopInstaller, Updates};
 use crate::watch_sync::WatchSync;
 
 /// Title details already loaded this session (opening a title again is instant).
@@ -56,6 +57,8 @@ pub struct Core {
     pub downloads: Arc<Downloads>,
     /// Groups, shared downloads and watch parties (through the relay).
     pub groups: Arc<Groups>,
+    /// App updates from GitHub Releases.
+    pub updates: Arc<Updates>,
 }
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
@@ -123,7 +126,19 @@ impl Core {
             downloads: Some(downloads.clone()),
             rt: rt.clone(),
         });
+        let installer = platform.update_installer().unwrap_or_else(|| {
+            Arc::new(DesktopInstaller {
+                platform: platform.clone(),
+            })
+        });
+        let updates = Arc::new(Updates::new(
+            platform.clone(),
+            prefs.get("updater"),
+            installer,
+            platform.updates_dir(),
+        ));
         let core = Arc::new(Core {
+            updates,
             groups,
             server,
             downloads,

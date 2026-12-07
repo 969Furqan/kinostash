@@ -61,12 +61,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 5.2 libmpv player core (desktop and Android): load URL/file, tracks, subtitles, seek, rate, events, software rendering, player session (resume, progress, torrent status, switch source, party)
 - [ ] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay
 - [ ] 5.4 libmpv on Android (Surface rendering)
-- [ ] 5.5 External players on Android (VLC, MX, mpv, Just Player, ask every time)
+- [~] 5.5 External players (VLC, MX, mpv, Just Player, ask every time): shared request + desktop VLC done; Android intent and keep-alive service in 8.2
 
 ## 6. App updates
-- [ ] 6.1 Release check from GitHub Releases, version compare, frequency
-- [ ] 6.2 Desktop install (MSI / .deb), download once and resume
-- [ ] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check)
+- [x] 6.1 Release check from GitHub Releases, version compare, frequency
+- [x] 6.2 Desktop install (MSI / .deb), download once and resume
+- [~] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check): shared download/verify/check done; PackageInstaller, signature check and WorkManager job in 8.2
 
 ## 7. UI (Slint, shared)
 - [ ] 7.1 Theme and components (poster cards, rows, buttons, dialogs, snackbar)
