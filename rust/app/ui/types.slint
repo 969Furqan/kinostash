@@ -1,0 +1,32 @@
+// Data the Rust side hands to the UI.
+
+// A poster in a row or grid.
+export struct PosterData {
+    type: string,
+    id: string,
+    title: string,
+    subtitle: string,
+    poster-url: string,
+    poster: image,
+    rating: string,
+    // 0..1, or -1 for none
+    progress: float,
+    downloaded: bool,
+    watched: bool,
+}
+
+// A row of posters on Home (and search results, upcoming months…).
+export struct RowData {
+    key: string,
+    title: string,
+    items: [PosterData],
+    loading: bool,
+    // Has a full catalog behind it ("See all").
+    browsable: bool,
+}
+
+export struct ChipData {
+    key: string,
+    label: string,
+    selected: bool,
+}

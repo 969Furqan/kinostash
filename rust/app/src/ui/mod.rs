@@ -1,0 +1,275 @@
+//! The app's controller: connects the core to the Slint UI. Lives on the UI thread; background
+//! work runs on the tokio runtime and comes back with [on_ui].
+
+mod home;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use kinostash_core::downloads::engine::{DownloadEngine, DownloadHost};
+use kinostash_core::downloads::store::DownloadItem;
+use kinostash_core::Core;
+use slint::{ComponentHandle, SharedString};
+
+use crate::images::Images;
+use crate::{AppWindow, Nav};
+
+pub use home::poster_of;
+
+/// One screen pushed on a tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Screen {
+    /// A full catalog ("See all"): row key with an optional "#filter", and a genre.
+    Catalog {
+        key: String,
+        genre: String,
+    },
+    Detail {
+        r#type: String,
+        id: String,
+    },
+    Streams {
+        r#type: String,
+        id: String,
+        video_id: String,
+    },
+}
+
+impl Screen {
+    fn page(&self) -> &'static str {
+        match self {
+            Screen::Catalog { .. } => "catalog",
+            Screen::Detail { .. } => "detail",
+            Screen::Streams { .. } => "streams",
+        }
+    }
+}
+
+pub const TAB_PAGES: [&str; 5] = ["home", "library", "downloads", "groups", "settings"];
+
+pub struct App {
+    pub core: Arc<Core>,
+    pub window: AppWindow,
+    pub images: Rc<Images>,
+    tab: RefCell<usize>,
+    start_tab: usize,
+    stacks: RefCell<[Vec<Screen>; 5]>,
+    home: Rc<home::Home>,
+    snackbar_timer: slint::Timer,
+}
+
+thread_local! {
+    static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Run `f` on the UI thread with the app (from any thread). Dropped if the UI is gone.
+pub fn on_ui(f: impl FnOnce(&Rc<App>) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(app) = APP.with(|a| a.borrow().clone()) {
+            f(&app);
+        }
+    });
+}
+
+/// Lowercase hex.
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// A short message at the bottom of the window.
+pub fn toast(message: &str, long: bool) {
+    let m = message.to_string();
+    on_ui(move |app| app.show_snackbar(&m, "", if long { 6 } else { 3 }));
+}
+
+// --- Background downloads -------------------------------------------------------------------------
+
+struct DesktopHost;
+
+impl DownloadHost for DesktopHost {
+    fn on_idle(&self) -> bool {
+        true
+    }
+    fn on_active(&self, _active: &[DownloadItem]) {}
+    fn on_finished(&self, title: &str) {
+        toast(&format!("Downloaded {title}"), false);
+    }
+}
+
+fn engine() -> &'static Mutex<Option<Arc<DownloadEngine>>> {
+    static E: OnceLock<Mutex<Option<Arc<DownloadEngine>>>> = OnceLock::new();
+    E.get_or_init(Default::default)
+}
+
+/// Make sure the download engine runs (the platform's `start_downloads`).
+pub fn start_downloads() {
+    let Some(core) = kinostash_core::core::try_core() else {
+        return;
+    };
+    let mut e = engine().lock().unwrap();
+    let eng = e.get_or_insert_with(|| DownloadEngine::new(core.clone(), Arc::new(DesktopHost)));
+    eng.ensure_running();
+}
+
+impl App {
+    fn new(core: Arc<Core>, window: AppWindow) -> Rc<Self> {
+        let images = Images::new(core.rt.clone(), core.platform.cache_dir());
+        let start_tab = match core.settings.start_page().as_str() {
+            "library" => 1,
+            "downloads" => 2,
+            _ => 0,
+        };
+        let app = Rc::new(App {
+            home: home::Home::new(),
+            core,
+            window,
+            images,
+            tab: RefCell::new(start_tab),
+            start_tab,
+            stacks: Default::default(),
+            snackbar_timer: slint::Timer::default(),
+        });
+        APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+        app.bind();
+        app.home.attach(&app);
+        app.show_current();
+        app
+    }
+
+    fn bind(self: &Rc<Self>) {
+        let nav = self.window.global::<Nav>();
+        let w = Rc::downgrade(self);
+        nav.on_select_tab(move |t| {
+            if let Some(app) = w.upgrade() {
+                app.select_tab(t as usize);
+            }
+        });
+        let w = Rc::downgrade(self);
+        nav.on_back(move || {
+            if let Some(app) = w.upgrade() {
+                app.back();
+            }
+        });
+        nav.on_snackbar_action_clicked(|| {});
+    }
+
+    pub fn tab(&self) -> usize {
+        *self.tab.borrow()
+    }
+
+    /// Switch tab; selecting the current tab again goes back to its top.
+    pub fn select_tab(&self, t: usize) {
+        if t == self.tab() {
+            self.stacks.borrow_mut()[t].clear();
+        } else {
+            *self.tab.borrow_mut() = t.min(4);
+        }
+        self.show_current();
+    }
+
+    pub fn push(&self, s: Screen) {
+        self.stacks.borrow_mut()[self.tab()].push(s);
+        self.show_current();
+    }
+
+    /// Back: pop the tab's stack, else return to the start tab. False if there's nowhere to go.
+    pub fn back(&self) -> bool {
+        let t = self.tab();
+        if self.stacks.borrow_mut()[t].pop().is_some() {
+            self.show_current();
+            return true;
+        }
+        if t != self.start_tab {
+            *self.tab.borrow_mut() = self.start_tab;
+            self.show_current();
+            return true;
+        }
+        false
+    }
+
+    fn current(&self) -> Option<Screen> {
+        self.stacks.borrow()[self.tab()].last().cloned()
+    }
+
+    fn show_current(&self) {
+        let t = self.tab();
+        let depth = self.stacks.borrow()[t].len();
+        let screen = self.current();
+        let page = screen.as_ref().map_or(TAB_PAGES[t], Screen::page);
+        let nav = self.window.global::<Nav>();
+        nav.set_tab(t as i32);
+        nav.set_depth(depth as i32);
+        nav.set_page(page.into());
+        if page == "home" {
+            self.home.shown();
+        }
+    }
+
+    pub fn show_snackbar(&self, text: &str, action: &str, seconds: u64) {
+        let nav = self.window.global::<Nav>();
+        nav.set_snackbar(SharedString::from(text));
+        nav.set_snackbar_action(SharedString::from(action));
+        let w = self.window.as_weak();
+        self.snackbar_timer
+            .start(slint::TimerMode::SingleShot, Duration::from_secs(seconds), move || {
+                if let Some(w) = w.upgrade() {
+                    w.global::<Nav>().set_snackbar("".into());
+                }
+            });
+    }
+}
+
+/// Start the app: core, window, controller; returns when the window closes.
+pub fn run(core: Arc<Core>) -> anyhow::Result<()> {
+    let window = AppWindow::new()?;
+    let c = core.clone();
+    core.rt.spawn(async move { c.addons.ensure_defaults().await });
+    let app = App::new(core.clone(), window);
+    app.window.run()?;
+    APP.with(|a| a.borrow_mut().take());
+    Ok(())
+}
+
+/// Build the UI without showing it (screenshots, tests).
+pub fn build(core: Arc<Core>) -> anyhow::Result<Rc<App>> {
+    let window = AppWindow::new()?;
+    Ok(App::new(core, window))
+}
+
+/// Call `f` on the UI thread whenever `key` of a core state changes (ignoring repeats; coalesced
+/// so a burst of changes refreshes once).
+pub fn watch_state<T, K>(
+    core: &Core,
+    mut rx: tokio::sync::watch::Receiver<T>,
+    key: impl Fn(&T) -> K + Send + 'static,
+    f: impl Fn(&Rc<App>) + Clone + Send + 'static,
+) where
+    T: Send + Sync + 'static,
+    K: PartialEq + Send + 'static,
+{
+    let mut last = key(&rx.borrow_and_update());
+    core.rt.spawn(async move {
+        while rx.changed().await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let k = key(&rx.borrow_and_update());
+            if k != last {
+                last = k;
+                let f = f.clone();
+                on_ui(move |app| f(app));
+            }
+        }
+    });
+}
+
+impl App {
+    /// The long-press / right-click menu of a poster. Until the menu sheet lands this opens the
+    /// title.
+    pub fn title_menu(&self, t: &str, id: &str, _title: &str, _poster: &str) {
+        self.push(Screen::Detail {
+            r#type: t.into(),
+            id: id.into(),
+        });
+    }
+}

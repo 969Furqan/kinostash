@@ -69,9 +69,9 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [~] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check): shared download/verify/check done; PackageInstaller, signature check and WorkManager job in 8.2
 
 ## 7. UI (Slint, shared)
-- [ ] 7.1 Theme and components (poster cards, rows, buttons, dialogs, snackbar)
-- [ ] 7.2 Root navigation: tabs with their own stacks, back handling, start page
-- [ ] 7.3 Home: tabs (All/Movies/Series/Anime/Upcoming), rows, search with history and type filter
+- [x] 7.1 Theme and components (poster cards, rows, buttons, dialogs, snackbar)
+- [x] 7.2 Root navigation: tabs with their own stacks, back handling, start page
+- [x] 7.3 Home: tabs (All/Movies/Series/Anime/Upcoming), rows, search with history and type filter (poster menu opens the title until the menu sheet lands with 7.5)
 - [ ] 7.4 Catalog ("See all") with genre filter and paging
 - [ ] 7.5 Title details: info, seasons/episodes, filters/sort, watched marks, library and categories, next episode
 - [ ] 7.6 Streams: list, quality filters, play, download, play local copy

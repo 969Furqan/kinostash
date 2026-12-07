@@ -1,0 +1,24 @@
+[package]
+name = "kinostash-app"
+description = "Kinostash: the Slint app for desktop (Windows, Linux) and Android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kinostash"
+path = "src/main.rs"
+
+[dependencies]
+kinostash-core = { path = "../core" }
+slint = "1"
+tokio.workspace = true
+log.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[build-dependencies]
+slint-build = "1"

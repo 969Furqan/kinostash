@@ -68,6 +68,11 @@ pub fn core() -> &'static Arc<Core> {
     CORE.get().expect("Core::init not called")
 }
 
+/// The app's [Core], if [Core::init] ran.
+pub fn try_core() -> Option<&'static Arc<Core>> {
+    CORE.get()
+}
+
 /// What happened after signing in or creating a Stremio account.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SignInResult {
