@@ -46,6 +46,7 @@ object Core {
 
     fun init(platform: Platform) {
         this.platform = platform
+        app.kinostash.android.ui.Images.install(platform.cacheDir)
         addons = AddonRepository(platform)
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)

@@ -135,7 +135,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 tabScroll.animateScrollTo(if (i >= HomeTabs.TABS.size / 2) max else 0)
             }
             Row(
-                Modifier.fillMaxWidth().background(Bg).horizontalScroll(tabScroll).padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().background(Bg).fadeEnd().horizontalScroll(tabScroll).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 HomeTabs.TABS.forEach { (t, label) ->

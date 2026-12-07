@@ -101,6 +101,33 @@ object TitleActions {
         }
     }
 
+    /**
+     * One tap to watch: your downloaded copy if there is one, otherwise the best stream by your
+     * quality setting (the same pick as Download). Returns a message when nothing could play.
+     */
+    suspend fun playBest(meta: MetaDetail, video: Video?): String? {
+        val videoId = video?.id ?: meta.id
+        if (playIfDownloaded(videoId)) return null
+        if (videoId in preparing.value) return null
+        preparing.value = preparing.value + videoId
+        try {
+            val streams = Core.addons.streams(meta.type, videoId)
+            val best = StreamPicker.pick(streams, Core.settings.quality) ?: return "No streams found"
+            val label = video?.let { label(it) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Core.player.play(
+                    app.kinostash.android.player.PlayRequest(
+                        stream = best, title = listOfNotNull(meta.name, label).joinToString(" · "), metaType = meta.type, metaId = meta.id,
+                        videoId = videoId, metaName = meta.name, poster = meta.poster, label = label,
+                    ),
+                )
+            }
+            return null
+        } finally {
+            preparing.value = preparing.value - videoId
+        }
+    }
+
     /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
     suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id

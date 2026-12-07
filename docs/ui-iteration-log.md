@@ -28,3 +28,14 @@ for a few).
   (they were re-parsed, and the regex recompiled, on every sort comparison and redraw).
 - Bottom navigation labels never wrap.
 - The title-details cache keeps the 48 latest titles and is thread-safe (it grew without limit).
+
+## Pass 3: images and title pages
+
+- One image setup for both apps (`Images.install`): posters fade in (150 ms) instead of popping,
+  memory for pictures is capped at 15% of the app's memory, and a 256 MB disk cache keeps posters
+  across restarts. Before, each platform used Coil's defaults.
+- **Play in one tap (new):** movie pages have **Play** (your downloaded copy, or the best stream by
+  your quality setting) next to **Choose stream**; series pages have **Resume S1E3 / Next: S1E4 /
+  Play S1E1** above the seasons. The button shows "Finding a stream…" while it looks.
+- Horizontally scrolling chip rows (Home tabs, seasons, Library tabs) fade out at the edge instead
+  of cutting a chip in half (`Modifier.fadeEnd`).

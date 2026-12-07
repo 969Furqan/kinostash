@@ -209,20 +209,31 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 val busy = TitleActions.downloading(m.id, downloads)
                 val h = history.find { it.videoId == m.id }
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { open(m.id) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            when {
-                                d != null -> "Play downloaded copy"
-                                h != null && !h.finished && h.positionMs > 30_000 -> "Resume · choose stream"
-                                else -> "Watch · choose stream"
-                            },
-                        )
+                    // Play: the downloaded copy or the best stream at once. Choose stream: the full list.
+                    val starting = m.id in preparing
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { scope.launch { TitleActions.playBest(m, null)?.let(::toast) } },
+                            enabled = !starting,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        ) {
+                            if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
+                            else Icon(Icons.Outlined.PlayArrow, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    starting -> "Finding a stream…"
+                                    d != null -> "Play downloaded"
+                                    h != null && !h.finished && h.positionMs > 30_000 -> "Resume"
+                                    else -> "Play"
+                                },
+                                maxLines = 1,
+                            )
+                        }
+                        androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(m.id) }, modifier = Modifier.weight(1f)) {
+                            Text("Choose stream", color = Accent, maxLines = 1)
+                        }
                     }
                     EntryRow(
                         thumbnail = m.background ?: m.poster,
@@ -244,6 +255,45 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             }
         }
         if (isSeries) {
+            // Continue: the episode in progress, else the next after the last watched, else the first.
+            item(key = "continue") {
+                val ordered = remember(m) { m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 })) }
+                val resume = lastWatched?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { e -> m.videos.find { it.id == e.videoId } }
+                val target = resume ?: remember(ordered, watchedIds) {
+                    val now = System.currentTimeMillis()
+                    val lastIdx = ordered.indexOfLast { it.id in watchedIds }
+                    ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now }
+                        ?: ordered.firstOrNull { (it.releasedAt ?: 0) <= now }.takeIf { lastIdx < 0 }
+                }
+                if (target != null) {
+                    val code = listOfNotNull(target.season?.let { "S$it" }, target.episode?.let { "E$it" }).joinToString("")
+                    val starting = target.id in preparing
+                    Row(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { scope.launch { TitleActions.playBest(m, target)?.let(::toast) } },
+                            enabled = !starting,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        ) {
+                            if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
+                            else Icon(Icons.Outlined.PlayArrow, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    starting -> "Finding a stream…"
+                                    target == resume -> "Resume $code"
+                                    target.id in watchedIds || watchedIds.isEmpty() -> "Play $code"
+                                    else -> "Next: $code"
+                                },
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(target.id) }) {
+                            Text("Streams", color = Accent, maxLines = 1)
+                        }
+                    }
+                }
+            }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val seasonRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -251,7 +301,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     LazyRow(
                         state = seasonRow,
                         contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fadeEnd(),
                     ) {
                         items(seasons) { s ->
                             val (done, total) = seasonProgress[s] ?: (0 to 0)

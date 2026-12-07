@@ -11,6 +11,9 @@
   the speed and free space, and **Pause all / Resume all** stops or restarts everything at once.
 - **Streams:** size and seeders always visible, more streams fit on screen, and the list opens
   faster with many streams.
+- **Play in one tap:** movies have a **Play** button (your download, or the best stream for your
+  quality setting) beside **Choose stream**; series have **Resume** / **Next episode** at the top.
+- Posters fade in, are kept on disk so they show at once next time, and use less memory.
 
 ## 0.18.0
 
