@@ -23,7 +23,8 @@ class MainActivity : NativeActivity() {
             previous?.uncaughtException(thread, error)
         }
         super.onCreate(savedInstanceState)
-        // Download progress and finished downloads are notifications.
+        BackgroundWorker.schedule(applicationContext)
+        // Download progress, finished downloads, new episodes and updates are notifications.
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

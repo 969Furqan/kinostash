@@ -66,7 +66,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 ## 6. App updates
 - [x] 6.1 Release check from GitHub Releases, version compare, frequency
 - [x] 6.2 Desktop install (MSI / .deb), download once and resume
-- [~] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check): download/verify/check, ABI asset choice, same-key signature check and PackageInstaller done; checks while the app is closed (WorkManager) still to do
+- [x] 6.3 Android install (APK download, SHA-256 verify, installer hand-off, background check): download/verify/check, ABI asset choice, same-key signature check, PackageInstaller, and a check twice a day while the app is closed (WorkManager → Rust) with a notification
 
 ## 7. UI (Slint, shared)
 - [x] 7.1 Theme and components (poster cards, rows, buttons, dialogs, snackbar)
@@ -84,6 +84,6 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 
 ## 8. Platform and packaging
 - [x] 8.1 Desktop app: window (title shows download progress), keep awake while playing, background downloads (resumed at start, watched ones auto-deleted), open a file or http(s) link from the command line, update check every 6 h with a snackbar, on close: stop player and server, install a ready update
-- [~] 8.2 Android app: NativeActivity + Slint (rust/android), JNI bridge (toasts, links, share, network, keep screen on), foreground download service with progress notification, back button, settings migration on first start, crash reports, system bar insets, phone layouts; runs on an emulator (UI, touch, Downloads, playback) — still to do: new-episode and update notifications, trying it on a real phone
+- [~] 8.2 Android app: NativeActivity + Slint (rust/android), JNI bridge (toasts, links, share, network, keep screen on), foreground download service with progress notification, back button, settings migration on first start, crash reports, system bar insets, phone layouts; new-episode and update notifications twice a day while closed (core/src/background.rs via WorkManager); runs on an emulator (UI, touch, Downloads, playback) — still to do: trying it on a real phone
 - [x] 8.3 Data migration from the Kotlin app: desktop needs none (same folders and formats); Android SharedPreferences XML → prefs files (core/src/migrate.rs), run at first start; the APK keeps the package name app.kinostash.android
 - [~] 8.4 Packaging and CI: .github/workflows/rust-package.yml builds the Linux .deb, the per-user Windows MSI (same UpgradeCode as the Kotlin one, libmpv from MSYS2) and the Android APKs; release.yml still publishes the Kotlin app until the Rust Android app is tried on a device

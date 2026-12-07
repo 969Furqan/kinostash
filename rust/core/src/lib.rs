@@ -4,6 +4,7 @@ pub mod account;
 pub mod addon_client;
 pub mod addons;
 pub mod anime_ids;
+pub mod background;
 pub mod bitfield;
 pub mod core;
 pub mod downloads;

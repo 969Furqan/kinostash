@@ -3,9 +3,10 @@
 //! on) goes through the small `app.kinostash.rust.Bridge` class in the Android project.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
-use jni::objects::{JObject, JValue};
+use jni::objects::{GlobalRef, JClass, JObject, JValue};
+use jni::sys::jstring;
 use jni::JNIEnv;
 use kinostash_core::server::NodeLauncher;
 use kinostash_core::Platform;
@@ -13,13 +14,20 @@ use slint::android::AndroidApp;
 
 const BRIDGE: &str = "app.kinostash.rust.Bridge";
 
-/// Run `f` with a JNI environment for this thread and the activity (as a Context).
+/// The Java VM and the Context the Bridge gets: the activity while it runs, else (a background
+/// job) the application.
+static JAVA: RwLock<Option<(jni::JavaVM, GlobalRef)>> = RwLock::new(None);
+
+fn set_java(vm: jni::JavaVM, context: GlobalRef) {
+    *JAVA.write().unwrap() = Some((vm, context));
+}
+
+/// Run `f` with a JNI environment for this thread and the Context.
 fn with_env<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> Option<T> {
-    let ctx = ndk_context::android_context();
-    let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.ok()?;
+    let guard = JAVA.read().unwrap();
+    let (vm, ctx) = guard.as_ref()?;
     let mut env = vm.attach_current_thread().ok()?;
-    let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
-    let r = f(&mut env, &activity);
+    let r = f(&mut env, ctx.as_obj());
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_describe();
         let _ = env.exception_clear();
@@ -85,10 +93,10 @@ pub struct AndroidPlatform {
 }
 
 impl AndroidPlatform {
-    fn new(app: &AndroidApp) -> Self {
-        let files = app
-            .internal_data_path()
-            .or_else(|| call_string("filesDir").map(PathBuf::from))
+    /// From the Context set with [set_java].
+    fn new() -> Self {
+        let files = call_string("filesDir")
+            .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/data/local/tmp/kinostash"));
         let cache = call_string("cacheDir")
             .map(PathBuf::from)
@@ -318,19 +326,21 @@ pub fn downloads_idle() {
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
-/// Started by the NativeActivity on its own thread; returns when the activity is destroyed.
-#[no_mangle]
-fn android_main(app: AndroidApp) {
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
-            .with_tag("Kinostash"),
-    );
-    if let Err(e) = slint::android::init(app.clone()) {
-        log::error!("slint: {e}");
-        return;
+fn runtime() -> &'static tokio::runtime::Runtime {
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime")
+    })
+}
+
+/// The core for this process (made once: by the activity or by a background job).
+fn core() -> Arc<kinostash_core::core::Core> {
+    if let Some(c) = kinostash_core::core::try_core() {
+        return c.clone();
     }
-    let platform = AndroidPlatform::new(&app);
+    let platform = AndroidPlatform::new();
     crate::crash::install(&platform.files, &platform.version, &platform.device_name());
     // The Kotlin app's settings (SharedPreferences) become prefs files, once.
     if let Some(data) = platform.files.parent() {
@@ -341,14 +351,60 @@ fn android_main(app: AndroidApp) {
     }
     // libmpv ships in the APK's native libraries.
     kinostash_core::player::mpv::set_search_dirs(vec![platform.native_dir.clone()]);
-    let rt = RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("tokio runtime")
-    });
-    let core = kinostash_core::core::Core::init(Arc::new(platform), rt.handle().clone()).clone();
-    if let Err(e) = crate::ui::run(core) {
+    kinostash_core::core::Core::init(Arc::new(platform), runtime().handle().clone()).clone()
+}
+
+fn init_logging() {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("Kinostash"),
+    );
+}
+
+/// The periodic background job (`Native.backgroundCheck`): new episodes and app updates while the
+/// app is closed. Returns the notifications to show, as a JSON array.
+#[no_mangle]
+pub extern "system" fn Java_app_kinostash_rust_Native_backgroundCheck(
+    env: JNIEnv,
+    _class: JClass,
+    context: JObject,
+) -> jstring {
+    init_logging();
+    if JAVA.read().unwrap().is_none() {
+        if let (Ok(vm), Ok(ctx)) = (env.get_java_vm(), env.new_global_ref(&context)) {
+            set_java(vm, ctx);
+        }
+    }
+    let core = core();
+    let notices = runtime().block_on(kinostash_core::background::check(&core));
+    let json = serde_json::Value::Array(notices.iter().map(|n| n.to_json()).collect()).to_string();
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// Started by the NativeActivity on its own thread; returns when the activity is destroyed.
+#[no_mangle]
+fn android_main(app: AndroidApp) {
+    init_logging();
+    // The activity is the Bridge's Context from now on.
+    {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) };
+        if let Ok(vm) = vm {
+            let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+            let global = vm.attach_current_thread().and_then(|env| env.new_global_ref(&activity));
+            if let Ok(global) = global {
+                set_java(vm, global);
+            }
+        }
+    }
+    if let Err(e) = slint::android::init(app) {
+        log::error!("slint: {e}");
+        return;
+    }
+    if let Err(e) = crate::ui::run(core()) {
         log::error!("ui: {e:#}");
     }
 }

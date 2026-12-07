@@ -81,6 +81,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.work:work-runtime:2.10.0")
     // libmpv with FFmpeg for Android (GPL-3.0-or-later), loaded by the Rust player with dlopen.
     // 0.5.1: later releases need compileSdk 36+ (a newer Android Gradle plugin).
     implementation("dev.jdtech.mpv:libmpv:0.5.1")
