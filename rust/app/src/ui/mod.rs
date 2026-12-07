@@ -203,7 +203,12 @@ impl App {
         let w = Rc::downgrade(self);
         nav.on_back(move || {
             if let Some(app) = w.upgrade() {
-                app.back();
+                // Nowhere left to go back to: on Android the app goes to the background.
+                let _went_back = app.back();
+                #[cfg(target_os = "android")]
+                if !_went_back {
+                    crate::android::move_to_back();
+                }
             }
         });
         let w = Rc::downgrade(self);

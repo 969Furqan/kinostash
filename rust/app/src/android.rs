@@ -167,6 +167,83 @@ impl Platform for AndroidPlatform {
     fn device_name(&self) -> String {
         call_string("deviceName").unwrap_or_else(|| "Android".into())
     }
+    fn open_in_player(&self, p: &kinostash_core::player::external::ExternalPlay) -> bool {
+        with_env(|env, act| {
+            let url = env.new_string(&p.url)?;
+            let title = env.new_string(&p.title)?;
+            let package = env.new_string(p.package.as_deref().unwrap_or(""))?;
+            let name = env.new_string(&p.player_name)?;
+            bridge(
+                env,
+                act,
+                "openInPlayer",
+                &format!("(Landroid/content/Context;{STRING}{STRING}J{STRING}ZZ{STRING})Z"),
+                &[
+                    JValue::Object(&url),
+                    JValue::Object(&title),
+                    JValue::Long(p.position_ms),
+                    JValue::Object(&package),
+                    JValue::Bool(p.chooser as u8),
+                    JValue::Bool(p.uses_server as u8),
+                    JValue::Object(&name),
+                ],
+            )?
+            .z()
+        })
+        .unwrap_or(false)
+    }
+    /// Not the cache folder: Android may empty it, and the update should stay until it's installed.
+    fn updates_dir(&self) -> PathBuf {
+        self.files
+            .parent()
+            .map(|d| d.join("no_backup/updates"))
+            .unwrap_or_else(|| self.files.join("updates"))
+    }
+    fn update_installer(&self) -> Option<Arc<dyn kinostash_core::updates::Installer>> {
+        Some(Arc::new(AndroidInstaller))
+    }
+}
+
+/// Updates: the APK for this device's CPU (else the universal one), checked to be this app signed
+/// with the same key, installed with the system's package installer.
+struct AndroidInstaller;
+
+fn call_with_path(name: &str, path: &std::path::Path) -> Option<String> {
+    with_env(|env, act| {
+        let p = env.new_string(path.to_string_lossy())?;
+        let o = bridge(
+            env,
+            act,
+            name,
+            &format!("(Landroid/content/Context;{STRING}){STRING}"),
+            &[JValue::Object(&p)],
+        )?
+        .l()?;
+        let s: String = env.get_string(&o.into())?.into();
+        Ok(s)
+    })
+}
+
+impl kinostash_core::updates::Installer for AndroidInstaller {
+    fn asset_names(&self, version: &str) -> Vec<String> {
+        let abis = call_string("abis").unwrap_or_default();
+        let abis: Vec<&str> = abis.split(',').filter(|a| !a.is_empty()).collect();
+        kinostash_core::updates::android_asset_names(version, &abis)
+    }
+    fn verify(&self, file: &std::path::Path) -> anyhow::Result<()> {
+        match call_with_path("verifyApk", file) {
+            Some(e) if e.is_empty() => Ok(()),
+            Some(e) => anyhow::bail!(e),
+            None => anyhow::bail!("Couldn't check the update"),
+        }
+    }
+    fn install(&self, file: &std::path::Path, _relaunch: bool) -> anyhow::Result<()> {
+        match call_with_path("installApk", file) {
+            Some(e) if e.is_empty() => Ok(()),
+            Some(e) => anyhow::bail!(e),
+            None => anyhow::bail!("Couldn't start the installer"),
+        }
+    }
 }
 
 /// Node is nodejs-mobile's `libnode.so`, started by the tiny `libstremionode.so` launcher, both in
@@ -227,6 +304,11 @@ pub fn downloads_active(active: &[kinostash_core::downloads::DownloadItem]) {
         )
         .map(|_| ())
     });
+}
+
+/// Back on the first screen: leave the app (it keeps running, like other Android apps).
+pub fn move_to_back() {
+    call_void("moveToBack", "(Landroid/content/Context;)V", &[], &[]);
 }
 
 /// Nothing left to download: the service stops.

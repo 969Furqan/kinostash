@@ -39,6 +39,17 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps the streaming server running while another app plays from it. -->
+        <service
+            android:name=".ServeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- The package installer's answer when installing an update. -->
+        <receiver
+            android:name=".InstallResultReceiver"
+            android:exported="false" />
+
         <!-- Shares downloaded files with external players and the installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

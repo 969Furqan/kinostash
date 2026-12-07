@@ -11,8 +11,14 @@ import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * What the Rust app needs from Java, called through JNI (see rust/app/src/android.rs). Every
@@ -62,6 +68,73 @@ object Bridge {
             if (on) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+    }
+
+    @JvmStatic fun abis(ctx: Context): String = Build.SUPPORTED_ABIS.joinToString(",")
+
+    /** Hand a stream or a downloaded file to another player app (VLC, MX Player, mpv, …). */
+    @JvmStatic fun openInPlayer(
+        ctx: Context, url: String, title: String, positionMs: Long, pkg: String,
+        chooser: Boolean, usesServer: Boolean, playerName: String,
+    ): Boolean {
+        val uri = if (url.startsWith("/")) FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(url)) else Uri.parse(url)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "video/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("title", title) // VLC, MX, Just Player
+            .putExtra("position", positionMs.toInt()) // MX Player (ms, int)
+            .putExtra("from_start", positionMs <= 0) // VLC
+        if (pkg.isNotEmpty()) intent.setPackage(pkg)
+        if (usesServer) ServeService.start(ctx, title) // keep the streaming server alive meanwhile
+        return try {
+            ctx.startActivity(if (chooser) Intent.createChooser(intent, "Play with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            toast(ctx, "$playerName isn't installed", true)
+            false
+        }
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** "" when [path] is this app, signed with the same key as the installed version; else why not. */
+    @JvmStatic fun verifyApk(ctx: Context, path: String): String = runCatching {
+        val pm = ctx.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = pm.getPackageArchiveInfo(path, flags) ?: return "Not a valid APK"
+        if (archive.packageName != ctx.packageName) return "The update is for a different app"
+        val installed = pm.getPackageInfo(ctx.packageName, flags)
+        fun certs(info: android.content.pm.PackageInfo) =
+            info.signingInfo?.apkContentsSigners?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        val mine = certs(installed)
+        val theirs = certs(archive)
+        if (mine.isEmpty() || theirs.isEmpty() || mine != theirs) "The update is not signed with the Kinostash key" else ""
+    }.getOrElse { it.message ?: "Couldn't check the update" }
+
+    /** Start the system installer for [path]; "" when started, else why not. */
+    @JvmStatic fun installApk(ctx: Context, path: String): String = runCatching {
+        val file = File(path)
+        val installer = ctx.packageManager.packageInstaller
+        // Drop sessions left over from an earlier attempt whose dialog was dismissed.
+        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(ctx.packageName)
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            file.inputStream().use { input ->
+                session.openWrite("kinostash.apk", 0, file.length()).use { out -> input.copyTo(out); session.fsync(out) }
+            }
+            val intent = Intent(ctx, InstallResultReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(ctx, id, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            session.commit(pi.intentSender)
+        }
+        ""
+    }.getOrElse { it.message ?: "Couldn't start the installer" }
+
+    @JvmStatic fun moveToBack(ctx: Context) {
+        (ctx as? Activity)?.runOnUiThread { ctx.moveTaskToBack(true) }
     }
 
     @JvmStatic fun startDownloadService(ctx: Context) {
