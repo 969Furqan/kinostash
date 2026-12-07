@@ -37,10 +37,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 1.17 Core: wires everything together at start (library push, account pull on start)
 
 ## 2. Streaming server
-- [ ] 2.1 Server URLs (torrent URL with trackers, download flag)
-- [ ] 2.2 Server updater: pinned baseline + SHA-256, Stremio Service version discovery, candidate/good/bad versions, validation
-- [ ] 2.3 Node streaming server process: launch order, pid file, log file, readiness, rollback, restart
-- [ ] 2.4 Node runtime: official Node download with pinned SHA-256 (desktop); nodejs-mobile launcher (Android)
+- [x] 2.1 Server URLs (torrent URL with trackers, download flag)
+- [x] 2.2 Server updater: pinned baseline + SHA-256, Stremio Service version discovery, candidate/good/bad versions, validation
+- [x] 2.3 Node streaming server process: launch order, pid file, log file, readiness, rollback, restart
+- [x] 2.4 Node runtime: official Node download with pinned SHA-256 (desktop); nodejs-mobile launcher (Android)
 
 ## 3. Downloads
 - [ ] 3.1 Download item + store (`offline_downloads.json`, atomic writes, restart re-queues)

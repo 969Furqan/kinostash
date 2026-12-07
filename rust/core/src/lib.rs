@@ -15,6 +15,7 @@ pub mod picker;
 pub mod platform;
 pub mod prefs;
 pub mod search_history;
+pub mod server;
 pub mod settings;
 pub mod state;
 pub mod upcoming;
