@@ -66,6 +66,8 @@ class ScreenshotTest {
         shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }
+        // Desktop pages, at window size.
+        shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
     }
 
     /** Sample downloads, history and library, written where the app reads them. */

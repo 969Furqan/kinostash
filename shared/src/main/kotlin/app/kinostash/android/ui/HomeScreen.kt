@@ -195,7 +195,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 rows.isEmpty() -> item {
                     Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
                 }
-                else -> items(rows, key = { it.key }) { row ->
+                else -> items(rows, key = { it.key }, contentType = { "row" }) { row ->
                     HomeRowView(row, tab, poster, onSeeAll = { onCatalog(catalogLink(HomeTabs.rowKey(row.addon!!, row.catalog!!), row.seeAllFilter(tab)), row.genre) })
                 }
             }
@@ -273,7 +273,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
         return
     }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(content.items, key = { it.type + it.id }) { m ->
+        items(content.items, key = { it.type + it.id }, contentType = { "poster" }) { m ->
             poster(m.preview())
         }
     }

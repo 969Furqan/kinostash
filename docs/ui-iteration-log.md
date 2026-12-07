@@ -66,3 +66,11 @@ for a few).
 - **Remove from Continue watching (new):** long-press a Continue watching poster on Android
   (Remove / Open) or right-click it on desktop. Only the resume points go; watched episodes stay
   watched (`WatchHistory.dismissContinue`, tested in `WatchHistoryTest`).
+
+## Pass 7: Home rows and desktop Downloads
+
+- Home rows declare a `contentType`, so scrolling reuses row compositions. (Row scroll positions
+  were already kept: `LazyRow`'s default state is saveable inside a keyed lazy list.)
+- Desktop Downloads matches the phone: downloading first, failed last, live speed, **Pause all /
+  Resume all**, and free space is read from the disk when a download finishes, not on every tick.
+- The screenshot harness also draws the desktop Downloads page (`desktop-downloads`).

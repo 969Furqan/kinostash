@@ -292,15 +292,37 @@ private fun dayKey(ms: Long) = java.text.SimpleDateFormat("yyyyMMdd").format(jav
 fun DownloadsPage() {
     val items by OfflineDownloads.store.items.collectAsState()
     var confirm by remember { mutableStateOf<List<DownloadItem>?>(null) }
-    val groups = items.groupBy { it.groupKey }.values.sortedByDescending { g -> g.maxOf { it.addedAt } }
+    // Downloading now first, then newest; titles where everything failed last.
+    val groups = remember(items) {
+        items.groupBy { it.groupKey }.values.sortedWith(
+            compareBy<List<DownloadItem>>(
+                { g -> if (g.any { it.status.isActive }) 0 else if (g.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
+                { g -> -g.maxOf { it.addedAt } },
+            ),
+        )
+    }
     val dir = OfflineDownloads.rootDir()
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 32.dp)) {
             PageTitle("Downloads")
             Spacer(Modifier.weight(1f))
             val done = items.filter { it.status == DownloadStatus.COMPLETED }
-            Text("${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })} · ${formatBytes(dir.usableSpace)} free", color = Muted, fontSize = 13.sp)
+            val active = items.filter { it.status.isActive }
+            val paused = items.filter { it.status == DownloadStatus.PAUSED }
+            val free = remember(done.size) { dir.usableSpace } // a disk call: not on every progress tick
+            val speed = active.sumOf { it.speed }
+            Text(
+                listOfNotNull(
+                    "${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })}",
+                    if (active.isNotEmpty()) "${active.size} downloading" + (if (speed > 0) " · ${formatBytes(speed)}/s" else "") else null,
+                    "${formatBytes(free)} free",
+                ).joinToString(" · "),
+                color = Muted, fontSize = 13.sp,
+            )
             Spacer(Modifier.width(12.dp))
+            if (active.isNotEmpty()) OutlinedButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) { Text("Pause all", color = Color.White) }
+            else if (paused.isNotEmpty()) OutlinedButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume all", color = Color.White) }
+            if (active.isNotEmpty() || paused.isNotEmpty()) Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { runCatching { Desktop.getDesktop().open(dir.apply { mkdirs() }) } }) {
                 Icon(Icons.Outlined.Folder, null, tint = Accent); Text("  Open folder", color = Color.White)
             }
