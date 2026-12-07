@@ -594,3 +594,89 @@ export component SwitchItem inherits ListItem {
         }
     }
 }
+
+// A page's top bar: back, title and a line under it, and room for actions on the right.
+export component PageHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> show-back: true;
+    callback back();
+    height: 60px;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 8px;
+        spacing: 4px;
+        alignment: start;
+        if show-back: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.back;
+                tooltip: "Back";
+                clicked => { root.back(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-left: show-back ? 0 : 12px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 18px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        @children
+    }
+}
+
+// Posters in a grid that fills the width. `near-end` fires when the last rows come into view.
+export component PosterGrid inherits Flickable {
+    in property <[PosterData]> items;
+    in property <bool> loading;
+    in property <string> empty-text: "Nothing here.";
+    in property <length> cell-width: 120px;
+    in property <length> gap: 12px;
+    callback open(PosterData);
+    callback menu(PosterData);
+    callback near-end();
+    property <length> pad: Theme.pad;
+    property <int> columns: max(1, floor((self.width - 2 * pad + gap) / (cell-width + gap)));
+    property <length> poster-w: (self.width - 2 * pad - (columns - 1) * gap) / columns;
+    property <length> cell-h: poster-w * 1.5 + 6px + 36px + 16px + gap;
+    property <int> rows: ceil(items.length / columns);
+    content-height: pad + rows * cell-h + (loading ? 80px : 0) + pad;
+    // Ask for more when within two screens of the end.
+    property <bool> at-end: -self.content-y + self.height * 3 >= self.content-height;
+    changed at-end => {
+        if at-end { root.near-end(); }
+    }
+    changed rows => {
+        if at-end { root.near-end(); }
+    }
+    for p[i] in items: Poster {
+        x: pad + mod(i, columns) * (poster-w + gap);
+        y: pad + floor(i / columns) * cell-h;
+        poster-width: poster-w;
+        data: p;
+        clicked => { root.open(p); }
+        menu => { root.menu(p); }
+    }
+    if loading: Spinner {
+        x: (root.width - self.width) / 2;
+        y: pad + rows * cell-h + 20px;
+    }
+    if !loading && items.length == 0: Message {
+        y: 0;
+        height: 200px;
+        width: root.width;
+        text: empty-text;
+    }
+}

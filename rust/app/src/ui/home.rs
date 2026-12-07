@@ -67,7 +67,7 @@ fn poster_of_item(core: &Core, i: &Item) -> PosterData {
     p
 }
 
-fn poster_of_meta(core: &Core, m: &MetaPreview) -> PosterData {
+pub(super) fn poster_of_meta(core: &Core, m: &MetaPreview) -> PosterData {
     let mut p = poster_of(
         core,
         &m.r#type,

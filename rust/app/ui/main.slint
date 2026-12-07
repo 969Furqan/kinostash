@@ -1,8 +1,9 @@
 import { Theme, Icons } from "theme.slint";
 import { Icon, Touch, Snackbar, Message } from "components.slint";
 import { HomePage, HomeState } from "home.slint";
+import { CatalogPage, CatalogState } from "catalog.slint";
 
-export { Theme, HomeState }
+export { Theme, HomeState, CatalogState }
 export { PosterData, RowData, ChipData } from "types.slint";
 
 export global Nav {
@@ -124,7 +125,8 @@ export component AppWindow inherits Window {
         width: root.width - rail;
         height: root.height - bar;
         if Nav.page == "home": HomePage { }
-        if Nav.page != "home": Message {
+        if Nav.page == "catalog": CatalogPage { }
+        if Nav.page != "home" && Nav.page != "catalog": Message {
             text: "This page is coming soon.";
         }
     }

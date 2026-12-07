@@ -1,6 +1,7 @@
 //! The app's controller: connects the core to the Slint UI. Lives on the UI thread; background
 //! work runs on the tokio runtime and comes back with [on_ui].
 
+mod catalog;
 mod home;
 
 use std::cell::RefCell;
@@ -57,6 +58,7 @@ pub struct App {
     start_tab: usize,
     stacks: RefCell<[Vec<Screen>; 5]>,
     home: Rc<home::Home>,
+    catalog: Rc<catalog::Catalog>,
     snackbar_timer: slint::Timer,
 }
 
@@ -123,6 +125,7 @@ impl App {
         };
         let app = Rc::new(App {
             home: home::Home::new(),
+            catalog: catalog::Catalog::new(),
             core,
             window,
             images,
@@ -134,6 +137,7 @@ impl App {
         APP.with(|a| *a.borrow_mut() = Some(app.clone()));
         app.bind();
         app.home.attach(&app);
+        app.catalog.attach(&app);
         app.show_current();
         app
     }
@@ -163,6 +167,7 @@ impl App {
     pub fn select_tab(&self, t: usize) {
         if t == self.tab() {
             self.stacks.borrow_mut()[t].clear();
+            self.catalog.forget();
         } else {
             *self.tab.borrow_mut() = t.min(4);
         }
@@ -177,7 +182,11 @@ impl App {
     /// Back: pop the tab's stack, else return to the start tab. False if there's nowhere to go.
     pub fn back(&self) -> bool {
         let t = self.tab();
-        if self.stacks.borrow_mut()[t].pop().is_some() {
+        let popped = self.stacks.borrow_mut()[t].pop();
+        if let Some(popped) = popped {
+            if matches!(popped, Screen::Catalog { .. }) {
+                self.catalog.forget();
+            }
             self.show_current();
             return true;
         }
@@ -202,8 +211,10 @@ impl App {
         nav.set_tab(t as i32);
         nav.set_depth(depth as i32);
         nav.set_page(page.into());
-        if page == "home" {
-            self.home.shown();
+        match &screen {
+            None if page == "home" => self.home.shown(),
+            Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
+            _ => {}
         }
     }
 
