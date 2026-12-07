@@ -10,19 +10,17 @@ import java.net.NetworkInterface
 import java.net.URI
 import java.util.Properties
 
-/** [Platform] on Windows and Linux. */
+/** [Platform] on Windows. */
 class DesktopPlatform(override val appVersion: String) : Platform {
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
     private val home = File(System.getProperty("user.home"))
 
     override val filesDir: File = (
-        if (isWindows) File(System.getenv("APPDATA") ?: "$home/AppData/Roaming", "Kinostash")
-        else File(System.getenv("XDG_DATA_HOME") ?: "$home/.local/share", "kinostash")
+        File(System.getenv("APPDATA") ?: "$home/AppData/Roaming", "Kinostash")
         ).apply { mkdirs() }
 
     override val cacheDir: File = (
-        if (isWindows) File(System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local", "Kinostash/cache")
-        else File(System.getenv("XDG_CACHE_HOME") ?: "$home/.cache", "kinostash")
+        File(System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local", "Kinostash/cache")
         ).apply { mkdirs() }
 
     private val prefsCache = mutableMapOf<String, Prefs>()
@@ -34,7 +32,7 @@ class DesktopPlatform(override val appVersion: String) : Platform {
 
     override fun openUrl(url: String) {
         runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure {
-            runCatching { ProcessBuilder(if (isWindows) listOf("cmd", "/c", "start", "", url) else listOf("xdg-open", url)).start() }
+            runCatching { ProcessBuilder("cmd", "/c", "start", "", url).start() }
         }
     }
 

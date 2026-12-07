@@ -45,7 +45,7 @@ compose.desktop {
         jvmArgs += listOf("-Dkinostash.version=$appVersion", "-Xmx1g")
         (project.findProperty("runArgs") as String?)?.let { args(it) }
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
+            targetFormats(TargetFormat.Msi)
             packageName = "Kinostash"
             description = "Movies and series from Stremio addons, with offline downloads"
             vendor = "Furqan Azhar"
@@ -63,12 +63,6 @@ compose.desktop {
                 shortcut = true
                 perUserInstall = true
                 dirChooser = true
-            }
-            linux {
-                packageName = "kinostash"
-                debMaintainer = "Furqan Azhar"
-                menuGroup = "AudioVideo"
-                shortcut = true
             }
         }
     }

@@ -4,7 +4,7 @@ import app.kinostash.android.Core
 import app.kinostash.android.server.NodeStreamingServer
 import java.io.File
 
-/** Stremio's streaming server on Windows/Linux, run with the official Node.js. */
+/** Stremio's streaming server on Windows, run with the official Node.js. */
 class DesktopServer : NodeStreamingServer(File(Core.platform.filesDir, "stremio-server")) {
     override fun nodeCommand(script: File): List<String> = listOf(NodeRuntime.ensure(Core.platform.filesDir).absolutePath)
 

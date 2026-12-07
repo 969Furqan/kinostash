@@ -15,13 +15,11 @@ import java.util.zip.ZipInputStream
 object NodeRuntime {
     private const val VERSION = "v18.20.4"
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
-    private val arch = System.getProperty("os.arch").lowercase()
 
     private data class Dist(val file: String, val sha256: String)
     private val dist: Dist get() = when {
         isWindows -> Dist("node-$VERSION-win-x64.zip", "a2864d9048fb83cc85e3b2c3d18f5731b69cae8964bb029f5cdecbb0820eccd7")
-        arch == "aarch64" || arch == "arm64" -> Dist("node-$VERSION-linux-arm64.tar.gz", "f4e0b8b1a89e5d6529e517d57b42ac5cbab0562d86e88566d8e90578257e2b16")
-        else -> Dist("node-$VERSION-linux-x64.tar.gz", "c4b0827dc47609d0a8379e6de6c74b3934da0b1312c733b5ebdcac16e3f1e954")
+        else -> error("Only Windows is supported")
     }
 
     /** Path to the node executable, downloading it first if needed (blocking). */

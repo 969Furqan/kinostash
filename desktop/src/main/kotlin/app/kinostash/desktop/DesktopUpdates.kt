@@ -20,7 +20,7 @@ import kotlin.system.exitProcess
 
 /**
  * Updates for the desktop app from the same GitHub Releases as Android: the Windows installer
- * (.msi) or the Linux package (.deb), checked against the release's SHA256SUMS.txt.
+ * (.msi), checked against the release's SHA256SUMS.txt.
  */
 class DesktopUpdates : AppUpdates {
     private val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
@@ -80,7 +80,7 @@ class DesktopUpdates : AppUpdates {
         val version = tag.removePrefix("v")
         val sums = runCatching { text("$repo/releases/download/$tag/SHA256SUMS.txt") }.getOrDefault("")
             .lines().map { it.trim().split(Regex("\\s+")) }.filter { it.size >= 2 }.associate { it.last().trimStart('*') to it.first().lowercase() }
-        val suffix = if (isWindows) "-windows-x64.msi" else "-linux-amd64.deb"
+        val suffix = "-windows-x64.msi"
         val name = sums.keys.firstOrNull { it.startsWith("kinostash-$version") && it.endsWith(suffix) } ?: return@withContext null
         val notes = runCatching {
             text("https://raw.githubusercontent.com/$UPDATE_REPO/main/CHANGELOG.md").substringAfter("## $version", "").substringBefore("\n## ").trim()
@@ -164,7 +164,7 @@ class DesktopUpdates : AppUpdates {
 
     /**
      * Windows: install silently (no wizard) and, if [relaunch], start the new version afterwards.
-     * The per-user installer needs no admin rights. Linux: hand the .deb to the software installer.
+     * The per-user installer needs no admin rights.
      */
     fun install(ready: UpdateState.ReadyToInstall, relaunch: Boolean) {
         _state.value = UpdateState.Installing(ready.release, ready.file)
