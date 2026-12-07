@@ -59,7 +59,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 ## 5. Player
 - [x] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
 - [x] 5.2 libmpv player core (desktop and Android): load URL/file, tracks, subtitles, seek, rate, events, software rendering, player session (resume, progress, torrent status, switch source, party)
-- [~] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay — desktop done (software rendering, controls, keys, mouse gestures, menus for tracks/delay/style/speed/sources, fit, fullscreen, VLC hand-off, party start/label); party chat panel with 7.9, touch tuning with 8.2
+- [~] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay — desktop done (software rendering, controls, keys, mouse gestures, menus for tracks/delay/style/speed/sources, fit, fullscreen, VLC hand-off, party start/label, chat panel); touch tuning with 8.2
 - [ ] 5.4 libmpv on Android (Surface rendering)
 - [~] 5.5 External players (VLC, MX, mpv, Just Player, ask every time): shared request + desktop VLC done; Android intent and keep-alive service in 8.2
 
@@ -77,7 +77,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.6 Streams: list, quality filters, play, download, play local copy
 - [x] 7.7 Library: categories, filters, search
 - [x] 7.8 Downloads: grouped by title (episode order), live progress and status, play/watch now, pause/resume/retry, delete (all, with confirmation), show in folder, open/change the downloads folder, free space (Wi-Fi only stays a mobile setting, with 8.2)
-- [ ] 7.9 Groups: list, create/join, members, shared downloads, watch parties, invites banner
+- [x] 7.9 Groups: list, create/join (username + password, or an old invite code), your name, relay address, group page (invite copy/share, members, shared downloads with download/play/stop sharing, auto-download, auto-join, rename, leave), party card and join, "started a watch party" banner, auto-join, party chat panel beside the video (messages, reactions, everyone-can-control)
 - [ ] 7.10 Settings: general, player, subtitles, downloads, home rows, addons, Stremio account, groups relay, updates, server, about/logs
 - [x] 7.11 Upcoming calendar (episodes and movies) (Library: Upcoming / New episodes; Home: Upcoming movies)
 - [ ] 7.12 Desktop layout: sidebar, right-click menus, keyboard shortcuts

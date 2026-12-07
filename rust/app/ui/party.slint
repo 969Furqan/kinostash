@@ -1,0 +1,180 @@
+// The watch party's chat, reactions and settings, beside the video (never on top of it).
+
+import { Theme, Icons } from "theme.slint";
+import { Icon, IconButton, Button, Touch, Toggle } from "components.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct ChatData {
+    name: string,
+    text: string,
+    mine: bool,
+}
+
+export struct ReactionData {
+    emoji: string,
+    name: string,
+}
+
+export global PartyState {
+    in property <bool> open;
+    in property <string> label;
+    in property <bool> host;
+    in property <bool> everyone-controls;
+    in property <[ChatData]> chat;
+    in property <[ReactionData]> reactions;
+    in property <[string]> emojis;
+    in-out property <string> text;
+    callback send(string);
+    callback react(string);
+    callback hide();
+    callback everyone-controls-changed(bool);
+}
+
+component Bubble inherits Rectangle {
+    in property <ChatData> data;
+    border-radius: 10px;
+    background: data.name == "" ? transparent : data.mine ? Theme.accent-dim : #20232BCC;
+    VerticalLayout {
+        padding-left: data.name == "" ? 0 : 10px;
+        padding-right: self.padding-left;
+        padding-top: data.name == "" ? 0 : 6px;
+        padding-bottom: self.padding-top;
+        if data.name != "": Text {
+            text: data.name;
+            color: Theme.accent;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        Text {
+            text: data.text;
+            color: data.name == "" ? Theme.muted : white;
+            font-size: data.name == "" ? 12px : 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component PartyChat inherits Rectangle {
+    background: #101218;
+    Touch { }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 6px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.party;
+                tint: Theme.accent;
+                width: 18px;
+                height: 18px;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: PartyState.label;
+                color: white;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "text";
+                    text: "Hide";
+                    clicked => { PartyState.hide(); }
+                }
+            }
+        }
+        if PartyState.host: HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: "Everyone can control playback";
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            Toggle {
+                checked: PartyState.everyone-controls;
+                toggled(v) => { PartyState.everyone-controls-changed(v); }
+            }
+        }
+        if PartyState.reactions.length > 0: HorizontalLayout {
+            height: 52px;
+            spacing: 6px;
+            alignment: start;
+            for r in PartyState.reactions: VerticalLayout {
+                Text {
+                    text: r.emoji;
+                    font-size: 26px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: r.name;
+                    color: Theme.muted;
+                    font-size: 9px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            list := Flickable {
+                content-height: lines.preferred-height;
+                // Keep the newest message in view.
+                changed content-height => {
+                    self.content-y = min(0px, self.height - self.content-height);
+                }
+                lines := VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for c in PartyState.chat: HorizontalLayout {
+                        alignment: c.mine ? end : start;
+                        Bubble {
+                            max-width: list.width - 24px;
+                            data: c;
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 2px;
+            for e in PartyState.emojis: Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: ta.has-hover ? #FFFFFF14 : transparent;
+                Text {
+                    text: e;
+                    font-size: 20px;
+                }
+                ta := Touch {
+                    clicked => { PartyState.react(e); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Message";
+                text <=> PartyState.text;
+                accepted(t) => {
+                    if t != "" { PartyState.send(t); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.chat;
+                    tint: Theme.accent;
+                    tooltip: "Send";
+                    enabled: PartyState.text != "";
+                    clicked => { PartyState.send(PartyState.text); }
+                }
+            }
+        }
+    }
+}

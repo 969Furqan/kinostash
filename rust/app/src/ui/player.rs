@@ -93,6 +93,11 @@ impl Player {
         self.session.borrow().clone()
     }
 
+    /// The session playing now.
+    pub fn current(&self) -> Option<Arc<PlayerSession>> {
+        self.session()
+    }
+
     pub fn is_open(&self) -> bool {
         self.session.borrow().is_some()
     }
@@ -327,6 +332,7 @@ impl Player {
             s.close();
         }
         let Some(app) = self.app() else { return };
+        app.window.global::<crate::PartyState>().set_open(false);
         let st = app.window.global::<PlayerState>();
         if st.get_open() {
             st.set_open(false);
@@ -509,6 +515,7 @@ impl Player {
                 st.set_in_party(true);
                 st.set_party_label(label.into());
                 st.set_party_unread(p.unread.get() as i32);
+                app.party_chat.update(&s);
             }
             None => {
                 st.set_in_party(false);
@@ -811,8 +818,7 @@ impl Player {
     fn party(&self, s: &Arc<PlayerSession>) {
         let Some(app) = self.app() else { return };
         if s.party.get().is_some() {
-            // The chat panel comes with the Groups page (7.9).
-            app.show_snackbar("Party chat is on its way", "", 3);
+            app.party_chat.set_open(!app.party_chat.is_open());
             return;
         }
         let s = s.clone();

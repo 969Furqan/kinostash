@@ -1,0 +1,570 @@
+// Groups: the list of your groups, one group's page, creating/joining, and party invites.
+
+import { Theme, Icons } from "theme.slint";
+import { Message, Icon, IconButton, Button, Touch, PageHeader, SectionTitle, SwitchItem, Dialog } from "components.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct GroupCardData {
+    name: string,
+    line: string,
+    party: string,
+}
+
+export struct MemberData {
+    name: string,
+    line: string,
+    online: bool,
+}
+
+export struct ShareData {
+    title: string,
+    line: string,
+    here: bool,
+    can-download: bool,
+    can-play: bool,
+}
+
+export global GroupsState {
+    // The list.
+    in property <bool> needs-relay;
+    in property <string> my-name;
+    in property <[GroupCardData]> groups;
+    callback create();
+    callback join();
+    callback set-name();
+    callback set-relay();
+    callback open(int);
+    callback join-party-of(int);
+
+    // One group.
+    in property <string> name;
+    in property <bool> connected;
+    in property <string> error;
+    in property <bool> host;
+    in property <string> party-title;
+    in property <string> party-line;
+    in property <string> invite-hint;
+    in property <string> invite-label;
+    in property <string> invite-value;
+    in property <[MemberData]> members;
+    in property <string> shares-hint;
+    in property <[ShareData]> shares;
+    in property <bool> auto-download;
+    in property <bool> auto-join;
+    callback back();
+    callback rename();
+    callback join-party();
+    callback copied();
+    callback share-invite();
+    callback auto-download-changed(bool);
+    callback auto-join-changed(bool);
+    callback share-download(int);
+    callback share-play(int);
+    callback share-remove(int);
+    callback leave();
+
+    // Party invite banner ("Sam started a watch party").
+    in property <string> invite-title;
+    in property <string> invite-line;
+    callback invite-later();
+    callback invite-join();
+}
+
+// Create or join a group with its username and password.
+export global CredentialsState {
+    in property <bool> open;
+    in property <bool> create;
+    in-out property <string> handle;
+    in-out property <string> name;
+    in-out property <string> pass;
+    in-out property <string> pass2;
+    in property <bool> busy;
+    in property <string> error;
+    callback submit();
+    callback cancel();
+    callback use-code();
+}
+
+component Card inherits Rectangle {
+    in property <length> pad: 16px;
+    background: Theme.surface1;
+    border-radius: 14px;
+    VerticalLayout {
+        padding: pad;
+        spacing: 8px;
+        @children
+    }
+}
+
+component Hint inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component GroupCard inherits Rectangle {
+    in property <GroupCardData> data;
+    callback clicked();
+    callback join-party();
+    background: ta.has-hover ? Theme.surface2 : Theme.surface1;
+    border-radius: 14px;
+    ta := Touch {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: Icons.groups;
+            tint: Theme.accent;
+            width: 32px;
+            height: 32px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: data.name;
+                color: Theme.text;
+                font-size: 16px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: data.line;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        if data.party != "": VerticalLayout {
+            alignment: center;
+            Button {
+                max-width: 320px;
+                text: "Join party: " + data.party;
+                has-icon: true;
+                icon: Icons.party;
+                clicked => { root.join-party(); }
+            }
+        }
+    }
+}
+
+export component GroupsPage inherits Rectangle {
+    Flickable {
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            padding: Theme.pad;
+            padding-top: 16px;
+            spacing: 12px;
+            alignment: start;
+            Text {
+                text: "Groups";
+                font-size: 24px;
+                font-weight: 800;
+                color: Theme.text;
+            }
+            Text {
+                max-width: 760px;
+                text: "Watch together and share downloads. When a group's host downloads something, it downloads on every member's device too, so watch parties can play everyone's own copy. Everything is end-to-end encrypted with the group's key.";
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if GroupsState.needs-relay: Card {
+                Text {
+                    text: "Groups need a relay server";
+                    color: Theme.text;
+                    font-weight: 700;
+                }
+                Hint {
+                    text: "The Kinostash relay isn't set up yet. If you run your own (see relay/ in the source), enter its address.";
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        kind: "text";
+                        text: "Set relay address";
+                        clicked => { GroupsState.set-relay(); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                Button {
+                    text: "Create a group";
+                    clicked => { GroupsState.create(); }
+                }
+                Button {
+                    kind: "tonal";
+                    text: "Join a group";
+                    clicked => { GroupsState.join(); }
+                }
+                Button {
+                    kind: "text";
+                    text: "Your name: " + GroupsState.my-name;
+                    clicked => { GroupsState.set-name(); }
+                }
+            }
+            if GroupsState.groups.length == 0: Text {
+                text: "You're not in any group yet.";
+                color: Theme.muted;
+            }
+            for g[i] in GroupsState.groups: GroupCard {
+                max-width: 900px;
+                data: g;
+                clicked => { GroupsState.open(i); }
+                join-party => { GroupsState.join-party-of(i); }
+            }
+        }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 6px;
+    SectionTitle {
+        text: root.title;
+    }
+    @children
+}
+
+export component GroupPage inherits Rectangle {
+    VerticalLayout {
+        PageHeader {
+            title: GroupsState.name;
+            back => { GroupsState.back(); }
+            if GroupsState.host: VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "text";
+                    text: "Rename";
+                    clicked => { GroupsState.rename(); }
+                }
+            }
+            Text {
+                text: GroupsState.connected ? "● connected" : "○ connecting…";
+                color: GroupsState.connected ? Theme.accent : Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                content-height: col.preferred-height;
+                col := VerticalLayout {
+                    padding: Theme.pad;
+                    padding-top: 4px;
+                    spacing: 18px;
+                    alignment: start;
+                    if GroupsState.error != "": Text {
+                        text: GroupsState.error;
+                        color: #FF8A80;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if GroupsState.party-title != "": Rectangle {
+                        background: Theme.accent-dim;
+                        border-radius: 14px;
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+                            Icon {
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.party;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: "Watch party: " + GroupsState.party-title;
+                                    color: Theme.text;
+                                    font-weight: 700;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: GroupsState.party-line;
+                                    color: Theme.text;
+                                    font-size: 12px;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    text: "Join";
+                                    clicked => { GroupsState.join-party(); }
+                                }
+                            }
+                        }
+                    }
+                    Section {
+                        title: "Invite";
+                        Hint {
+                            text: GroupsState.invite-hint;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Rectangle {
+                                background: Theme.surface2;
+                                border-radius: 8px;
+                                HorizontalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: GroupsState.invite-label;
+                                        color: Theme.text;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: GroupsState.invite-value;
+                                        color: Theme.text;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 4px;
+                            Button {
+                                kind: "text";
+                                text: "Copy";
+                                clicked => { GroupsState.copied(); }
+                            }
+                            Button {
+                                kind: "text";
+                                text: "Share";
+                                clicked => { GroupsState.share-invite(); }
+                            }
+                        }
+                    }
+                    Section {
+                        title: "Members";
+                        for m in GroupsState.members: HorizontalLayout {
+                            spacing: 10px;
+                            height: 28px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: m.online ? #7CFC9A : Theme.muted;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: m.name;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: m.line;
+                                color: Theme.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if GroupsState.members.length == 0: Hint {
+                            text: "No one is here yet.";
+                        }
+                    }
+                    Section {
+                        title: "Shared downloads";
+                        Hint {
+                            text: GroupsState.shares-hint;
+                        }
+                        SwitchItem {
+                            title: "Download what this group shares";
+                            description: "Off: shared items are listed here but not downloaded.";
+                            checked: GroupsState.auto-download;
+                            toggled(v) => { GroupsState.auto-download-changed(v); }
+                        }
+                        if GroupsState.shares.length == 0: Hint {
+                            text: "Nothing shared yet.";
+                        }
+                        for s[i] in GroupsState.shares: HorizontalLayout {
+                            spacing: 4px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: s.title;
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: s.line;
+                                    color: s.here ? Theme.accent : Theme.muted;
+                                    font-size: 12px;
+                                }
+                            }
+                            if s.can-download: VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    kind: "text";
+                                    text: "Download";
+                                    clicked => { GroupsState.share-download(i); }
+                                }
+                            }
+                            if s.can-play: VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: Icons.play;
+                                    tint: Theme.accent;
+                                    tooltip: "Play";
+                                    clicked => { GroupsState.share-play(i); }
+                                }
+                            }
+                            if GroupsState.host: VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: Icons.delete;
+                                    tint: Theme.muted;
+                                    tooltip: "Stop sharing";
+                                    clicked => { GroupsState.share-remove(i); }
+                                }
+                            }
+                        }
+                    }
+                    Section {
+                        title: "Watch party";
+                        SwitchItem {
+                            title: "Join watch parties automatically";
+                            description: "When someone starts a party in this group (or one is running when you open Kinostash), you join right away.";
+                            checked: GroupsState.auto-join;
+                            toggled(v) => { GroupsState.auto-join-changed(v); }
+                        }
+                        Hint {
+                            text: "Start one from the player: open anything, then use the party button at the top. Everyone in the group can join; people who downloaded it play their own copy, others stream it.";
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            kind: "text";
+                            text: "Leave group";
+                            clicked => { GroupsState.leave(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// "Sam started a watch party" with Later / Join, over any page.
+export component PartyInvite inherits Rectangle {
+    visible: GroupsState.invite-title != "";
+    height: self.visible ? 72px : 0;
+    background: Theme.accent-dim;
+    border-radius: 14px;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000080;
+    Touch { }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: Icons.party;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: GroupsState.invite-title;
+                color: Theme.text;
+                font-weight: 700;
+                font-size: 14px;
+                overflow: elide;
+            }
+            Text {
+                text: GroupsState.invite-line;
+                color: Theme.text;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                kind: "text";
+                text: "Later";
+                clicked => { GroupsState.invite-later(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Join";
+                clicked => { GroupsState.invite-join(); }
+            }
+        }
+    }
+}
+
+export component CredentialsDialog inherits Dialog {
+    title: CredentialsState.create ? "Create a group" : "Join a group";
+    confirm: CredentialsState.busy ? "" : CredentialsState.create ? "Create" : "Join";
+    dismiss: "Cancel";
+    confirmed => { CredentialsState.submit(); }
+    dismissed => { CredentialsState.cancel(); }
+    VerticalLayout {
+        spacing: 8px;
+        LineEdit {
+            placeholder-text: "Group username";
+            text <=> CredentialsState.handle;
+        }
+        if CredentialsState.create: Hint {
+            text: "Unique, like movie-night. Members join with this.";
+        }
+        if CredentialsState.create: LineEdit {
+            placeholder-text: "Display name (optional)";
+            text <=> CredentialsState.name;
+        }
+        LineEdit {
+            placeholder-text: "Password";
+            input-type: password;
+            text <=> CredentialsState.pass;
+            accepted => {
+                if !CredentialsState.create { CredentialsState.submit(); }
+            }
+        }
+        if CredentialsState.create: Hint {
+            text: "At least 8 characters. It also encrypts the group, so it can't be reset: keep it safe.";
+        }
+        if CredentialsState.create: LineEdit {
+            placeholder-text: "Repeat password";
+            input-type: password;
+            text <=> CredentialsState.pass2;
+            accepted => { CredentialsState.submit(); }
+        }
+        if CredentialsState.busy: Text {
+            text: CredentialsState.create ? "Creating…" : "Checking…";
+            color: Theme.accent;
+            font-size: 13px;
+        }
+        if CredentialsState.error != "": Text {
+            text: CredentialsState.error;
+            color: #FF8A80;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if !CredentialsState.create: HorizontalLayout {
+            alignment: start;
+            Button {
+                kind: "text";
+                text: "Have an old invite code instead?";
+                clicked => { CredentialsState.use-code(); }
+            }
+        }
+    }
+}

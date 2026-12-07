@@ -4,9 +4,11 @@
 mod catalog;
 mod detail;
 mod downloads;
+mod groups;
 mod home;
 mod library;
 mod menus;
+mod party_chat;
 mod player;
 mod streams;
 
@@ -42,6 +44,9 @@ pub enum Screen {
         id: String,
         video_id: String,
     },
+    Group {
+        id: String,
+    },
 }
 
 impl Screen {
@@ -50,6 +55,7 @@ impl Screen {
             Screen::Catalog { .. } => "catalog",
             Screen::Detail { .. } => "detail",
             Screen::Streams { .. } => "streams",
+            Screen::Group { .. } => "group",
         }
     }
 }
@@ -70,6 +76,8 @@ pub struct App {
     player: Rc<player::Player>,
     library: Rc<library::Library>,
     downloads: Rc<downloads::Downloads>,
+    groups: Rc<groups::Groups>,
+    party_chat: Rc<party_chat::PartyChat>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
@@ -143,6 +151,8 @@ impl App {
             player: player::Player::new(),
             library: library::Library::new(),
             downloads: downloads::Downloads::new(),
+            groups: groups::Groups::new(),
+            party_chat: party_chat::PartyChat::new(),
             menus: Default::default(),
             core,
             window,
@@ -161,6 +171,8 @@ impl App {
         app.player.attach(&app);
         app.library.attach(&app);
         app.downloads.attach(&app);
+        app.groups.attach(&app);
+        app.party_chat.attach(&app);
         menus::Menus::attach(&app);
         app.show_current();
         app
@@ -243,6 +255,8 @@ impl App {
             None if page == "home" => self.home.shown(),
             None if page == "library" => self.library.shown(),
             None if page == "downloads" => self.downloads.render(),
+            None if page == "groups" => self.groups.show_list(),
+            Some(Screen::Group { id }) => self.groups.show_group(id),
             Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
             Some(Screen::Detail { r#type, id }) => self.detail.show(r#type, id),
             Some(Screen::Streams { r#type, id, video_id }) => self.streams.show(r#type, id, video_id),
@@ -326,6 +340,16 @@ impl App {
     /// Play a stream (or a downloaded file).
     pub fn play(&self, req: kinostash_core::player::PlayRequest) {
         self.player.play(req);
+    }
+
+    /// Join the watch party running in a group (your own copy if you downloaded it).
+    pub fn join_party(&self, group_id: &str) {
+        let core = &self.core;
+        match kinostash_core::groups::party::join_target(&core.groups, Some(&core.downloads), group_id) {
+            Some(t) => self.play(kinostash_core::player::PlayRequest::from_party(t)),
+            None if core.groups.live_of(group_id).party.is_none() => toast("That party has ended", false),
+            None => {}
+        }
     }
 
     /// Play a downloaded (or downloading) video.

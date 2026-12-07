@@ -7,10 +7,13 @@ import { StreamsPage, StreamsState } from "streams.slint";
 import { PlayerPage, PlayerState } from "player.slint";
 import { LibraryPage, LibraryState } from "library.slint";
 import { DownloadsPage, DownloadsState } from "downloads.slint";
+import { PartyChat, PartyState, ChatData, ReactionData } from "party.slint";
+import { GroupsPage, GroupPage, PartyInvite, CredentialsDialog, GroupsState, CredentialsState, GroupCardData, MemberData, ShareData } from "groups.slint";
 import { Overlays, MenuState, CategoriesState, CountState, PromptState } from "overlays.slint";
 
-export { Theme, HomeState, CatalogState, DetailState, StreamsState, PlayerState, LibraryState, DownloadsState, MenuState, CategoriesState, CountState, PromptState }
+export { Theme, HomeState, CatalogState, DetailState, StreamsState, PlayerState, LibraryState, DownloadsState, GroupsState, CredentialsState, PartyState, MenuState, CategoriesState, CountState, PromptState }
 export { PosterData, RowData, ChipData, MenuEntry, EntryData, StreamData, ListRowData, DownloadRowData } from "types.slint";
+export { GroupCardData, MemberData, ShareData, ChatData, ReactionData }
 
 export global Nav {
     // 0 Home, 1 Library, 2 Downloads, 3 Groups, 4 Settings
@@ -114,6 +117,19 @@ export component AppWindow inherits Window {
     public function focus-main() {
         keys.focus();
     }
+    // Put text on the clipboard.
+    public function copy-text(t: string) {
+        clip.text = t;
+        clip.select-all();
+        clip.copy();
+        clip.clear-selection();
+    }
+    clip := TextInput {
+        width: 0;
+        height: 0;
+        opacity: 0;
+        read-only: true;
+    }
     keys := FocusScope {
         key-pressed(e) => {
             if e.text == Key.Escape || (e.modifiers.alt && e.text == Key.LeftArrow) || e.text == Key.Back {
@@ -142,7 +158,9 @@ export component AppWindow inherits Window {
         if Nav.page == "streams": StreamsPage { }
         if Nav.page == "library": LibraryPage { }
         if Nav.page == "downloads": DownloadsPage { }
-        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail" && Nav.page != "streams" && Nav.page != "library" && Nav.page != "downloads": Message {
+        if Nav.page == "groups": GroupsPage { }
+        if Nav.page == "group": GroupPage { }
+        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail" && Nav.page != "streams" && Nav.page != "library" && Nav.page != "downloads" && Nav.page != "groups" && Nav.page != "group": Message {
             text: "This page is coming soon.";
         }
     }
@@ -153,12 +171,28 @@ export component AppWindow inherits Window {
         height: bar;
         vertical: false;
     }
+    property <length> chat-width: PlayerState.open && PartyState.open ? min(300px, root.width / 2) : 0;
     player := PlayerPage {
-        width: root.width;
+        x: 0;
+        width: root.width - chat-width;
         height: root.height;
         visible: PlayerState.open;
     }
+    if chat-width > 0: PartyChat {
+        x: root.width - chat-width;
+        width: chat-width;
+        height: root.height;
+    }
+    if !PlayerState.open: PartyInvite {
+        width: min(560px, content.width - 32px);
+        x: content.x + (content.width - self.width) / 2;
+        y: 16px;
+    }
     Overlays {
+        width: root.width;
+        height: root.height;
+    }
+    if CredentialsState.open: CredentialsDialog {
         width: root.width;
         height: root.height;
     }
