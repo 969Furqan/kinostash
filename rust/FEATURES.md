@@ -85,5 +85,5 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 ## 8. Platform and packaging
 - [x] 8.1 Desktop app: window (title shows download progress), keep awake while playing, background downloads (resumed at start, watched ones auto-deleted), open a file or http(s) link from the command line, update check every 6 h with a snackbar, on close: stop player and server, install a ready update
 - [ ] 8.2 Android app: activity, foreground download service, notifications (downloads, new episodes, updates), crash reporter
-- [ ] 8.3 Data migration from the Kotlin app (Android SharedPreferences → prefs files)
+- [~] 8.3 Data migration from the Kotlin app: desktop needs none (same folders and formats); Android SharedPreferences XML → prefs files converter done and tested (core/src/migrate.rs), run at first start with 8.2
 - [ ] 8.4 Packaging and CI: Android APK, Windows MSI, Linux .deb, release workflow

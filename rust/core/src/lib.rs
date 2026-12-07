@@ -13,6 +13,7 @@ pub mod home;
 pub mod http;
 pub mod lang;
 pub mod library;
+pub mod migrate;
 pub mod models;
 pub mod picker;
 pub mod platform;
