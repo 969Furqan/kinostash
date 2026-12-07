@@ -5,6 +5,7 @@
 - **Back to the previous apps.** The 0.17 rewrite is withdrawn: this is Kinostash 0.16.2 again (the
   Android and desktop apps from before the rewrite), released as 0.18.0 so it installs over 0.17.x
   like any update. Your library, history, downloads, groups and settings stay where they are.
+- **Linux is no longer supported** (Windows and Android only). 0.16.2 is the last Linux release.
 
 ## 0.17.4
 
