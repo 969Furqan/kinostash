@@ -1,0 +1,179 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.Core
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.downloads.DownloadMeta
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.groups.Group
+import app.kinostash.android.groups.Groups
+import app.kinostash.android.groups.PartyPlayer
+import app.kinostash.android.groups.PartyRef
+import app.kinostash.android.groups.PartySession
+import app.kinostash.android.groups.WatchParties
+import app.kinostash.android.platform.Platform
+import app.kinostash.android.platform.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.BeforeClass
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import kotlin.math.abs
+
+/** Two app instances talking through a real relay (relay/server.mjs on Node). */
+class GroupsRelayTest {
+    companion object {
+        private var relay: Process? = null
+        private const val PORT = 18799
+
+        @BeforeClass @JvmStatic fun startRelay() {
+            val dir = File("../relay").canonicalFile
+            val node = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
+            assumeTrue("needs Node and relay/node_modules", node && File(dir, "node_modules/ws").exists())
+            relay = ProcessBuilder("node", "server.mjs").directory(dir)
+                .apply { environment()["PORT"] = "$PORT"; environment()["DATA_DIR"] = Files.createTempDirectory("relay").toString() }
+                .redirectErrorStream(true).start()
+            Thread.sleep(800)
+            Core.init(TestPlatform("a"))
+            Core.settings.relayUrl = "http://127.0.0.1:$PORT"
+            OfflineDownloads.init()
+        }
+
+        @AfterClass @JvmStatic fun stop() { relay?.destroy() }
+    }
+
+    private fun waitFor(ms: Long = 5_000, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!cond()) { check(System.currentTimeMillis() < end) { "timed out" }; Thread.sleep(50) }
+    }
+
+    @Test fun groupsDownloadsAndWatchParty() {
+        val a = Core.groups
+        val b = Groups(TestPlatform("b"))
+        a.myName = "Alice"; b.myName = "Bob"
+        a.start(); b.start()
+
+        // Create and join with the invite code; both see the name, the host and each other.
+        val g = (kotlinx.coroutines.runBlocking { a.create("movie-night", "correct horse battery", "Movie night") } as Groups.Access.Ok).group
+        assertNull(Group.parseInvite("KS-garbage"))
+        // Taken name / wrong password / unknown group are all refused.
+        assertTrue(kotlinx.coroutines.runBlocking { b.create("movie-night", "another password", "x") } is Groups.Access.Error)
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("movie-night", "wrong password!") } is Groups.Access.Error)
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("no-such-group", "whatever123") } is Groups.Access.Error)
+        val joined = (kotlinx.coroutines.runBlocking { b.join("Movie-Night", "correct horse battery") } as Groups.Access.Ok).group
+        assertEquals(g.id, joined.id)
+        runCatching { waitFor { b.live.value[g.id]?.name == "Movie night" && (a.live.value[g.id]?.members?.size ?: 0) == 2 } }
+            .onFailure { error("A=${a.live.value[g.id]} B=${b.live.value[g.id]}") }
+        assertTrue(a.isHost(g.id)); assertTrue(!b.isHost(g.id))
+        assertEquals(setOf("Alice", "Bob"), b.live.value[g.id]!!.members.map { it.name }.toSet())
+
+        // The relay only ever stores ciphertext.
+        val stored = (java.net.URL("http://127.0.0.1:$PORT/g/${g.id}").openConnection() as java.net.HttpURLConnection)
+            .apply { setRequestProperty("Authorization", "Bearer ${g.token}") }.inputStream.bufferedReader().readText()
+        assertTrue("names must not be readable on the relay", "Movie night" !in stored && "Alice" !in stored)
+
+        // Host shares a download: members receive it.
+        val stream = StreamItem("Torrentio", "1080p", "👤 50", "abcdef0123456789abcdef0123456789abcdef01", 2, null, listOf("udp://tracker:1337"), "ep1.mkv")
+        a.shareDownload(g.id, stream, DownloadMeta("Show · S1E1", null, "series", "tt1", "tt1:1:1", "Show", 1, 1, "Pilot"))
+        waitFor { b.live.value[g.id]?.downloads?.size == 1 }
+        val d = b.live.value[g.id]!!.downloads.single()
+        assertEquals("tt1:1:1", d.meta.videoId); assertEquals(stream.infoHash, d.stream.infoHash); assertEquals(2, d.stream.fileIdx)
+
+        // Watch party: host plays and seeks; the member's player follows.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val host = FakePlayer(); val guest = FakePlayer()
+        val req = app.kinostash.android.player.PlayRequest(stream, "Show · S1E1", "series", "tt1", "tt1:1:1", "Show", null, "S1E1")
+        val ref = WatchParties.start(g.id, req, 0, playing = true)
+        waitFor { b.live.value[g.id]?.party?.id == ref.partyId }
+        PartySession(ref, host, scope).start()
+        // The guest uses its own Groups instance: wire it in through Core for the session.
+        val guestSession = GuestSession(b, PartyRef(g.id, ref.partyId, host = false), guest, scope)
+        guestSession.start()
+        runCatching { waitFor(8_000) { guest.playing && abs(guest.pos - host.pos) < 800 } }.onFailure {
+            error("guest playing=${guest.playing} pos=${guest.pos} host playing=${host.playing} pos=${host.pos} party=${b.live.value[g.id]?.party}")
+        }
+        host.seekTo(600_000) // the host jumps ahead
+        runCatching { waitFor(8_000) { abs(guest.pos - host.pos) < 2_500 } }.onFailure {
+            error("after seek: guest playing=${guest.playing} pos=${guest.pos} host playing=${host.playing} pos=${host.pos} partyA=${a.live.value[g.id]?.party?.let { it.positionMs to it.at }} partyB=${b.live.value[g.id]?.party?.let { it.positionMs to it.at }}")
+        }
+        host.pause()
+        runCatching { waitFor(8_000) { !guest.playing && !host.playing } }.onFailure { error("after pause: guest=${guest.playing} host=${host.playing}") }
+        host.play()
+        waitFor(8_000) { guest.playing && abs(guest.pos - host.pos) < 1_000 }
+        // The guest buffers: the host holds everyone, then resumes when the guest is ready.
+        guest.buffering = true
+        waitFor(8_000) { !host.playing && a.live.value[g.id]?.party?.holdFor == "Bob" }
+        guest.buffering = false
+        waitFor(8_000) { host.playing && a.live.value[g.id]?.party?.holdFor == null }
+        scope.cancel()
+    }
+}
+
+/** A player that just advances a clock while "playing". */
+class FakePlayer : PartyPlayer {
+    @Volatile var playing = false
+    @Volatile private var base = 0L
+    @Volatile private var since = System.currentTimeMillis()
+    @Volatile private var rate = 1f
+    val pos: Long get() = if (playing) base + ((System.currentTimeMillis() - since) * rate).toLong() else base
+    override fun positionMs() = pos
+    override fun isPlaying() = playing
+    @Volatile var buffering = false
+    override fun isBuffering() = buffering
+    override fun play() { if (!playing) { since = System.currentTimeMillis(); playing = true } }
+    override fun pause() { base = pos; playing = false }
+    override fun seekTo(ms: Long) { base = ms; since = System.currentTimeMillis() }
+    override fun setRate(rate: Float) { base = pos; since = System.currentTimeMillis(); this.rate = rate }
+}
+
+/** Runs a [PartySession] against a second [Groups] instance (as if on another device). */
+class GuestSession(private val groups: Groups, ref: PartyRef, player: PartyPlayer, scope: CoroutineScope) {
+    private val session = PartySession(ref, player, scope, groups)
+    fun start() = session.start()
+}
+
+class TestPlatform(name: String) : Platform {
+    private val root = Files.createTempDirectory("ks-$name").toFile()
+    override val filesDir = File(root, "files").apply { mkdirs() }
+    override val cacheDir = File(root, "cache").apply { mkdirs() }
+    override val appVersion = "test"
+    private val stores = mutableMapOf<String, MemPrefs>()
+    override fun prefs(name: String): Prefs = stores.getOrPut(name) { MemPrefs() }
+    override fun toast(message: String, long: Boolean) { println("toast: $message") }
+    override fun openUrl(url: String) {}
+    override fun shareText(title: String, text: String) {}
+    override fun isOnline() = true
+    override fun isUnmetered() = true
+    override val downloadsDir = File(root, "dl").apply { mkdirs() }
+    override fun startDownloads() {}
+}
+
+class MemPrefs : Prefs {
+    private val m = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    override fun getString(key: String, def: String?) = m[key] as String? ?: def
+    override fun getInt(key: String, def: Int) = m[key] as Int? ?: def
+    override fun getLong(key: String, def: Long) = m[key] as Long? ?: def
+    override fun getBoolean(key: String, def: Boolean) = m[key] as Boolean? ?: def
+    @Suppress("UNCHECKED_CAST") override fun getStringSet(key: String, def: Set<String>?) = m[key] as Set<String>? ?: def
+    override fun contains(key: String) = m.containsKey(key)
+    override fun edit(): Prefs.Editor = object : Prefs.Editor {
+        val ops = mutableListOf<() -> Unit>()
+        override fun putString(key: String, value: String?) = apply { ops += { if (value == null) m.remove(key) else m[key] = value } }
+        override fun putInt(key: String, value: Int) = apply { ops += { m[key] = value } }
+        override fun putLong(key: String, value: Long) = apply { ops += { m[key] = value } }
+        override fun putBoolean(key: String, value: Boolean) = apply { ops += { m[key] = value } }
+        override fun putStringSet(key: String, value: Set<String>) = apply { ops += { m[key] = value } }
+        override fun remove(key: String) = apply { ops += { m.remove(key) } }
+        override fun clear() = apply { ops += { m.clear() } }
+        override fun apply() { ops.forEach { it() } }
+        override fun commit(): Boolean { apply(); return true }
+    }
+}

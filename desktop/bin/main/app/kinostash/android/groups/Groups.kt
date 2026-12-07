@@ -1,0 +1,461 @@
+package app.kinostash.android.groups
+
+import app.kinostash.android.Core
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.downloads.DownloadMeta
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.platform.Platform
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * A group you belong to. Groups have a username ([handle]) and a password: both the encryption [key]
+ * and the relay access [token] are derived from them on this device. The key never leaves members'
+ * devices; the relay only learns (a hash of) the token, which can't be turned back into the key.
+ * Older groups made with an invite code have no handle.
+ */
+data class Group(
+    val id: String, val key: String, val name: String, val autoDownload: Boolean = true, val joinedAt: Long = System.currentTimeMillis(),
+    val handle: String? = null, val token: String = legacyToken(key),
+    /** Join this group's watch parties as soon as they start (or when the app opens during one). */
+    val autoJoin: Boolean = false,
+) {
+    /** Share this to invite someone: it contains the group id and key. */
+    val inviteCode: String get() = "KS-" + b64(Base64.getUrlDecoder().decode(id) + Base64.getUrlDecoder().decode(key))
+
+    companion object {
+        /** Group usernames: 3–32 of a–z, 0–9, dot, dash, underscore (case-insensitive). */
+        fun normalizeHandle(h: String) = h.trim().lowercase().takeIf { it.matches(Regex("[a-z0-9._-]{3,32}")) }
+
+        /** Derive (id, key, token) from a group username and password. Slow on purpose (PBKDF2). */
+        fun derive(handle: String, password: String): Triple<String, String, String> {
+            val id = b64(MessageDigest.getInstance("SHA-256").digest("kinostash-group:$handle".toByteArray())).take(24)
+            val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), "kinostash:$handle".toByteArray(), 120_000, 512)
+            val out = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            return Triple(id, b64(out.copyOfRange(0, 32)), b64(out.copyOfRange(32, 64)))
+        }
+
+        fun legacyToken(key: String) = b64(MessageDigest.getInstance("SHA-256").digest("kinostash-auth:$key".toByteArray()))
+
+        fun parseInvite(code: String): Pair<String, String>? = runCatching {
+            val raw = Base64.getUrlDecoder().decode(code.trim().substringAfterLast('/').removePrefix("KS-"))
+            if (raw.size != 48) return null
+            b64(raw.copyOfRange(0, 16)) to b64(raw.copyOfRange(16, 48))
+        }.getOrNull()
+    }
+}
+
+data class Member(val id: String, val name: String, val seen: Long, val device: String)
+
+/** A download the group host shared: every member's app queues it. */
+data class GroupDownload(
+    val id: String, val stream: StreamItem, val meta: DownloadMeta, val addedBy: String, val addedAt: Long,
+)
+
+/** The group's current watch party (stored in the group so late joiners can catch up). */
+data class Party(
+    val id: String, val hostId: String, val hostName: String,
+    val title: String, val metaType: String, val metaId: String, val videoId: String, val metaName: String,
+    val poster: String?, val label: String?, val stream: StreamItem?,
+    val playing: Boolean, val positionMs: Long, val at: Long, val rate: Float,
+    /** Anyone (not just the host) can play/pause/seek. */
+    val everyone: Boolean,
+    /** Host paused automatically while someone buffers. */
+    val holdFor: String? = null,
+) {
+    /** Where playback should be at relay time [now]. */
+    fun expectedAt(now: Long) = if (playing) positionMs + ((now - at) * rate).toLong() else positionMs
+}
+
+/** Live state of one group as seen through the relay. */
+data class GroupLive(
+    val connected: Boolean = false,
+    val name: String? = null,
+    val hostId: String? = null,
+    val members: List<Member> = emptyList(),
+    val downloads: List<GroupDownload> = emptyList(),
+    val party: Party? = null,
+    val error: String? = null,
+)
+
+/** Chat / reactions / party signals: sent to whoever is connected, not stored. */
+data class GroupEvent(val groupId: String, val type: String, val from: String, val name: String, val data: JSONObject, val at: Long)
+
+/**
+ * Groups and their connection to the relay. A person can be in several groups. Each group's data
+ * (name, members, shared downloads, watch party) lives encrypted on the relay; the relay only sees
+ * ciphertext. While the app is open, groups stay connected and shared downloads are queued.
+ */
+class Groups(private val platform: Platform) {
+    private val prefs = platform.prefs("groups")
+    private val file = File(platform.filesDir, "groups.json")
+    private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
+
+    /** This device's member id (the same in every group). */
+    val myId: String = prefs.getString("member_id", null) ?: b64(random(12)).also { prefs.edit().putString("member_id", it).apply() }
+
+    var myName: String
+        get() = prefs.getString("name", null) ?: Core.account.email.value?.substringBefore('@') ?: "Me"
+        set(v) { prefs.edit().putString("name", v.trim().take(40)).apply(); _groups.value.forEach { announce(it.id) } }
+
+    private val _groups = MutableStateFlow(load())
+    val groups: StateFlow<List<Group>> = _groups
+
+    private val _live = MutableStateFlow<Map<String, GroupLive>>(emptyMap())
+    val live: StateFlow<Map<String, GroupLive>> = _live
+
+    private val _events = MutableSharedFlow<GroupEvent>(extraBufferCapacity = 64)
+    val events: SharedFlow<GroupEvent> = _events
+
+    /** Relay clock minus local clock, for watch-party timing. */
+    @Volatile var clockOffset = 0L
+        private set
+    fun relayNow() = System.currentTimeMillis() + clockOffset
+
+    private val conns = mutableMapOf<String, Conn>()
+    private var started = false
+
+    val relayUrl: String get() = Core.settings.relayUrl.trimEnd('/')
+
+    // --- membership ----------------------------------------------------------------------------
+
+    /** Result of creating or joining a group. */
+    sealed interface Access { data class Ok(val group: Group) : Access; data class Error(val message: String) : Access }
+
+    /** Ask the relay whether a group exists and whether our token fits: 200 yes, 401 wrong password, 404 no such group. */
+    private suspend fun probe(id: String, token: String): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (relayUrl.isBlank()) return@withContext -1
+        runCatching {
+            http.newCall(Request.Builder().url("$relayUrl/g/$id").header("Authorization", "Bearer $token").build()).execute().use { it.code }
+        }.getOrDefault(-1)
+    }
+
+    /** Create a group with a username and password (you become its host). */
+    suspend fun create(handleInput: String, password: String, displayName: String): Access {
+        val handle = Group.normalizeHandle(handleInput) ?: return Access.Error("Use 3–32 letters, digits, dots, dashes or underscores for the group username.")
+        if (password.length < 8) return Access.Error("Use a password of at least 8 characters.")
+        val (id, key, token) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Group.derive(handle, password) }
+        when (probe(id, token)) {
+            404 -> Unit
+            200 -> return Access.Error("A group called “$handle” already exists (and that's its password). Use Join instead.")
+            401 -> return Access.Error("The group username “$handle” is taken. Pick another.")
+            else -> return Access.Error("Couldn't reach the relay. Check your connection.")
+        }
+        val g = Group(id, key, displayName.trim().ifBlank { handle }, handle = handle, token = token)
+        save(_groups.value.filterNot { it.id == id } + g)
+        connect(g)
+        put(g.id, "meta", JSONObject().put("name", g.name).put("host", myId).put("handle", handle))
+        return Access.Ok(g)
+    }
+
+    /** Join a group with its username and password. */
+    suspend fun join(handleInput: String, password: String): Access {
+        val handle = Group.normalizeHandle(handleInput) ?: return Access.Error("That isn't a valid group username.")
+        val (id, key, token) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Group.derive(handle, password) }
+        _groups.value.firstOrNull { it.id == id }?.let { return Access.Ok(it) }
+        return when (probe(id, token)) {
+            200 -> { val g = Group(id, key, handle, handle = handle, token = token); save(_groups.value + g); connect(g); Access.Ok(g) }
+            401 -> Access.Error("Wrong password for “$handle”.")
+            404 -> Access.Error("There's no group called “$handle”.")
+            else -> Access.Error("Couldn't reach the relay. Check your connection.")
+        }
+    }
+
+    /** Join with an invite code; null if the code isn't valid. */
+    fun joinWithCode(code: String): Group? {
+        val (id, key) = Group.parseInvite(code) ?: return null
+        _groups.value.firstOrNull { it.id == id }?.let { return it }
+        val g = Group(id, key, "Group")
+        save(_groups.value + g)
+        connect(g)
+        return g
+    }
+
+    fun leave(groupId: String) {
+        del(groupId, "m:$myId")
+        Core.appScope.launch {
+            delay(500)
+            conns.remove(groupId)?.close()
+            save(_groups.value.filterNot { it.id == groupId })
+            _live.value = _live.value - groupId
+        }
+    }
+
+    fun setAutoDownload(groupId: String, on: Boolean) = save(_groups.value.map { if (it.id == groupId) it.copy(autoDownload = on) else it })
+    fun setAutoJoin(groupId: String, on: Boolean) {
+        save(_groups.value.map { if (it.id == groupId) it.copy(autoJoin = on) else it })
+        if (on) maybeAutoJoin(groupId)
+    }
+
+    /** Join the group's running party if auto-join is on (and we aren't in it or hosting it). */
+    private fun maybeAutoJoin(groupId: String) {
+        val g = _groups.value.firstOrNull { it.id == groupId } ?: return
+        val p = _live.value[groupId]?.party ?: return
+        if (!g.autoJoin || p.hostId == myId || WatchParties.current == p.id || p.id in autoJoined) return
+        autoJoined += p.id
+        platform.toast("Joining ${p.hostName}'s watch party: ${p.title}")
+        WatchParties.join(groupId)
+    }
+    private val autoJoined = mutableSetOf<String>()
+    fun isHost(groupId: String) = _live.value[groupId]?.hostId == myId
+    fun hostedGroups() = _groups.value.filter { isHost(it.id) }
+
+    fun rename(groupId: String, name: String) {
+        if (!isHost(groupId)) return
+        put(groupId, "meta", JSONObject().put("name", name.trim()).put("host", myId))
+    }
+
+    // --- shared downloads ----------------------------------------------------------------------
+
+    /** Host: download [stream] here and on every member's device. */
+    fun shareDownload(groupId: String, stream: StreamItem, meta: DownloadMeta) {
+        // Download here too, unless this device already has (or is getting) it.
+        if (OfflineDownloads.store.items.value.none { it.videoId == meta.videoId && it.status != DownloadStatus.FAILED }) OfflineDownloads.enqueue(stream, meta)
+        val id = sha(meta.videoId + "|" + (stream.infoHash ?: stream.url)).take(20)
+        put(groupId, "d:$id", JSONObject().put("stream", streamJson(stream)).put("meta", metaJson(meta)).put("by", myId).put("at", relayNow()))
+    }
+
+    fun unshareDownload(groupId: String, id: String) = del(groupId, "d:$id")
+
+    /** Queue the group's shared downloads that aren't on this device yet (each only once). */
+    private fun syncDownloads(groupId: String) {
+        val g = _groups.value.firstOrNull { it.id == groupId } ?: return
+        if (!g.autoDownload) return
+        val done = prefs.getStringSet("taken:$groupId", emptySet()).orEmpty()
+        val fresh = _live.value[groupId]?.downloads.orEmpty().filter { it.id !in done }
+        if (fresh.isEmpty()) return
+        val local = OfflineDownloads.store.items.value
+        var queued = 0
+        fresh.forEach { d ->
+            val have = local.any { it.videoId == d.meta.videoId && it.status != DownloadStatus.FAILED }
+            if (!have && OfflineDownloads.enqueue(d.stream, d.meta) != null) queued++
+        }
+        prefs.edit().putStringSet("taken:$groupId", done + fresh.map { it.id }).apply()
+        if (queued > 0) platform.toast("${_live.value[groupId]?.name ?: g.name}: downloading $queued shared item${if (queued == 1) "" else "s"}")
+    }
+
+    // --- watch party ---------------------------------------------------------------------------
+
+    fun putParty(groupId: String, p: Party) = put(groupId, "party", partyJson(p))
+    fun endParty(groupId: String) = del(groupId, "party")
+
+    fun send(groupId: String, type: String, data: JSONObject = JSONObject()) =
+        conns[groupId]?.send(JSONObject().put("op", "msg").put("val", encrypt(groupId, data.put("type", type).put("from", myId).put("name", myName))))
+
+    // --- connection ----------------------------------------------------------------------------
+
+    /** Connect every group (called when the app starts; safe to call again, e.g. after the relay URL changes). */
+    fun start() {
+        started = true
+        conns.values.forEach { it.close() }; conns.clear()
+        if (relayUrl.isBlank()) return
+        _groups.value.forEach { connect(it) }
+        Core.appScope.launch {
+            while (true) {
+                delay(120_000)
+                _groups.value.forEach { announce(it.id) }
+            }
+        }
+    }
+
+    private fun connect(g: Group) {
+        if (!started || relayUrl.isBlank()) return
+        conns[g.id]?.close()
+        conns[g.id] = Conn(g).also { it.open() }
+    }
+
+    private fun announce(groupId: String) =
+        put(groupId, "m:$myId", JSONObject().put("name", myName).put("seen", relayNow()).put("device", System.getProperty("os.name") ?: "?"))
+
+    private fun put(groupId: String, key: String, obj: JSONObject) =
+        conns[groupId]?.send(JSONObject().put("op", "put").put("key", key).put("val", encrypt(groupId, obj)))
+
+    private fun del(groupId: String, key: String) = conns[groupId]?.send(JSONObject().put("op", "del").put("key", key))
+
+    private inner class Conn(val g: Group) {
+        @Volatile private var ws: WebSocket? = null
+        @Volatile private var closed = false
+        /** True once the auth frame has gone out; anything sent earlier waits in [pending]. */
+        @Volatile private var ready = false
+        private var retry: Job? = null
+        private var backoff = 2_000L
+        private val items = mutableMapOf<String, JSONObject>()
+        private val pending = ArrayDeque<String>()
+
+        fun open() {
+            val url = relayUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/g/" + g.id
+            ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    backoff = 2_000L
+                    synchronized(pending) {
+                        webSocket.send(JSONObject().put("op", "auth").put("token", g.token).toString())
+                        ready = true
+                        while (pending.isNotEmpty()) webSocket.send(pending.removeFirst())
+                    }
+                    announce(g.id)
+                }
+                override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost()
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = lost()
+            })
+        }
+
+        fun send(obj: JSONObject) {
+            val s = obj.toString()
+            synchronized(pending) {
+                val w = ws
+                if (!ready || w == null || !w.send(s)) { if (pending.size < 200) pending.addLast(s) }
+            }
+        }
+
+        fun close() { closed = true; retry?.cancel(); ws?.close(1000, null); ws = null }
+
+        private fun lost() {
+            ready = false
+            ws = null
+            update { it.copy(connected = false) }
+            if (closed) return
+            retry = Core.appScope.launch { delay(backoff); backoff = (backoff * 2).coerceAtMost(30_000); if (!closed) open() }
+        }
+
+        private fun handle(text: String) {
+            val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+            val t = m.optLong("t")
+            if (t > 0) clockOffset = t - System.currentTimeMillis() // latency is small next to the sync tolerance
+            when (m.optString("op")) {
+                "hello" -> {
+                    synchronized(items) {
+                        items.clear()
+                        m.optJSONObject("items")?.let { o -> o.keys().forEach { k -> decrypt(g.id, o.getString(k))?.let { items[k] = it } } }
+                    }
+                    rebuild(connected = true)
+                }
+                "denied" -> { closed = true; update { it.copy(connected = false, error = "Wrong password: the group's password was changed or this device has an old one. Leave and join again.") } }
+                "put" -> { decrypt(g.id, m.optString("val"))?.let { synchronized(items) { items[m.getString("key")] = it } }; rebuild() }
+                "del" -> { synchronized(items) { items.remove(m.optString("key")) }; rebuild() }
+                "msg" -> decrypt(g.id, m.optString("val"))?.let { e ->
+                    _events.tryEmit(GroupEvent(g.id, e.optString("type"), e.optString("from"), e.optString("name"), e, t))
+                }
+            }
+        }
+
+        private fun rebuild(connected: Boolean? = null) {
+            val snap = synchronized(items) { items.toMap() }
+            val meta = snap["meta"]
+            val members = snap.filterKeys { it.startsWith("m:") }.map { (k, v) -> Member(k.removePrefix("m:"), v.optString("name"), v.optLong("seen"), v.optString("device")) }
+            val downloads = snap.filterKeys { it.startsWith("d:") }.mapNotNull { (k, v) ->
+                runCatching {
+                    GroupDownload(k.removePrefix("d:"), streamFrom(v.getJSONObject("stream")), metaFrom(v.getJSONObject("meta")), v.optString("by"), v.optLong("at"))
+                }.getOrNull()
+            }.sortedBy { it.addedAt }
+            update {
+                it.copy(
+                    connected = connected ?: it.connected, name = meta?.optString("name"), hostId = meta?.optString("host"),
+                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom),
+                )
+            }
+            meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }
+            Core.appScope.launch { syncDownloads(g.id) }
+            maybeAutoJoin(g.id)
+        }
+
+        private fun update(f: (GroupLive) -> GroupLive) = synchronized(_live) { _live.value = _live.value + (g.id to f(_live.value[g.id] ?: GroupLive())) }
+    }
+
+    // --- crypto (AES-256-GCM with the group key) -------------------------------------------------
+
+    private fun keyOf(groupId: String) = _groups.value.firstOrNull { it.id == groupId }?.key?.let { SecretKeySpec(Base64.getUrlDecoder().decode(it), "AES") }
+
+    private fun encrypt(groupId: String, obj: JSONObject): String {
+        val iv = random(12)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, keyOf(groupId), GCMParameterSpec(128, iv)) }
+        return b64(iv + c.doFinal(obj.toString().toByteArray()))
+    }
+
+    /** Null for anything that isn't from someone with the group key (wrong key, tampered, garbage). */
+    private fun decrypt(groupId: String, s: String): JSONObject? = runCatching {
+        val raw = Base64.getUrlDecoder().decode(s)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, keyOf(groupId), GCMParameterSpec(128, raw, 0, 12)) }
+        JSONObject(String(c.doFinal(raw, 12, raw.size - 12)))
+    }.getOrNull()
+
+    // --- storage ---------------------------------------------------------------------------------
+
+    private fun load(): List<Group> = runCatching {
+        val a = JSONArray(file.readText())
+        (0 until a.length()).map { i ->
+            a.getJSONObject(i).let {
+                val key = it.getString("key")
+                Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
+                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
+                    it.optBoolean("autojoin", false))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    @Synchronized private fun save(list: List<Group>) {
+        _groups.value = list
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token).put("autojoin", it.autoJoin)) }
+        runCatching { file.writeText(a.toString()) }
+    }
+}
+
+// --- JSON helpers ----------------------------------------------------------------------------------
+
+internal fun b64(b: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+private fun random(n: Int) = ByteArray(n).also { SecureRandom().nextBytes(it) }
+private fun sha(s: String) = b64(MessageDigest.getInstance("SHA-256").digest(s.toByteArray()))
+
+fun streamJson(s: StreamItem): JSONObject = JSONObject().put("addon", s.addonName).put("name", s.name).put("desc", s.description)
+    .put("hash", s.infoHash).put("idx", s.fileIdx).put("url", s.url).put("tr", JSONArray(s.trackers)).put("file", s.filename)
+
+fun streamFrom(o: JSONObject) = StreamItem(
+    o.optString("addon"), o.optString("name"), o.optString("desc"), o.optString("hash").ifBlank { null }?.takeIf { it != "null" },
+    if (o.has("idx") && !o.isNull("idx")) o.optInt("idx") else null, o.optString("url").ifBlank { null }?.takeIf { it != "null" },
+    o.optJSONArray("tr")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.optString("file").ifBlank { null }?.takeIf { it != "null" },
+)
+
+private fun metaJson(m: DownloadMeta) = JSONObject().put("title", m.title).put("poster", m.poster).put("type", m.metaType).put("metaId", m.metaId)
+    .put("videoId", m.videoId).put("show", m.showName).put("s", m.season).put("e", m.episode).put("et", m.episodeTitle)
+
+private fun metaFrom(o: JSONObject) = DownloadMeta(
+    o.getString("title"), o.optString("poster").takeIf { it.isNotBlank() && it != "null" }, o.getString("type"), o.getString("metaId"), o.getString("videoId"),
+    o.optString("show"), if (o.isNull("s")) null else o.optInt("s"), if (o.isNull("e")) null else o.optInt("e"), o.optString("et").takeIf { it.isNotBlank() && it != "null" },
+)
+
+private fun partyJson(p: Party) = JSONObject().put("id", p.id).put("host", p.hostId).put("hostName", p.hostName).put("title", p.title)
+    .put("type", p.metaType).put("metaId", p.metaId).put("videoId", p.videoId).put("metaName", p.metaName).put("poster", p.poster).put("label", p.label)
+    .put("stream", p.stream?.let(::streamJson)).put("playing", p.playing).put("pos", p.positionMs).put("at", p.at).put("rate", p.rate.toDouble())
+    .put("everyone", p.everyone).put("hold", p.holdFor)
+
+private fun partyFrom(o: JSONObject) = runCatching {
+    Party(
+        o.getString("id"), o.getString("host"), o.optString("hostName"), o.optString("title"), o.optString("type"), o.optString("metaId"),
+        o.optString("videoId"), o.optString("metaName"), o.optString("poster").takeIf { it.isNotBlank() && it != "null" },
+        o.optString("label").takeIf { it.isNotBlank() && it != "null" }, o.optJSONObject("stream")?.let(::streamFrom),
+        o.optBoolean("playing"), o.optLong("pos"), o.optLong("at"), o.optDouble("rate", 1.0).toFloat(), o.optBoolean("everyone"),
+        o.optString("hold").takeIf { it.isNotBlank() && it != "null" },
+    )
+}.getOrNull()
