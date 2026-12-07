@@ -56,13 +56,15 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     // Opened straight from a link or notification, the title isn't cached yet: load it for the header.
     var meta by remember(type, metaId) { mutableStateOf(MetaCache.get(type, metaId)) }
     // Likely to play something from here: have the streaming server up before Play is pressed.
-    LaunchedEffect(Unit) { Core.server.prewarm() }
+    LaunchedEffect(Unit) { Core.warmUp() }
     LaunchedEffect(type, metaId) { if (meta == null) Core.addons.meta(type, metaId)?.let { MetaCache.put(it); meta = it } }
     val video = meta?.videos?.find { it.id == videoId }
     val label = video?.let { v -> listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ") }
     val title = listOfNotNull(meta?.name, label).joinToString(" · ").ifBlank { videoId }
 
     var streams by remember { mutableStateOf<List<StreamItem>?>(null) }
+    // Some addons haven't answered yet.
+    var more by remember { mutableStateOf(false) }
     var quality by remember { mutableStateOf<String?>(null) }
     // Which torrent files are queued or downloading (not their progress).
     val queued by OfflineDownloads.store.items.collectDerived { all ->
@@ -72,8 +74,12 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(type, videoId, attempt) {
         streams = null
-        streams = Core.addons.streams(type, videoId).filter { it.isPlayable }
-            .sortedWith(compareBy<StreamItem>({ QUALITY_ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
+        // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
+        Core.addons.streamsFlow(type, videoId).collect { p ->
+            val playable = p.items.filter { it.isPlayable }
+            if (playable.isNotEmpty() || p.complete) streams = playable
+            more = !p.complete
+        }
     }
 
     fun request(s: StreamItem) = PlayRequest(
@@ -91,6 +97,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         }
         val list = streams
         if (list == null) { Loading(); return@Column }
+        if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
             EmptyState(Icons.Outlined.CloudOff, "No streams found", "Your stream addons had nothing for this. Try again, or add a stream addon (e.g. Torrentio) in Settings → Addons.",
                 action = { androidx.compose.material3.OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } })
@@ -152,7 +159,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                         Column(Modifier.weight(1f)) {
                             Text(
                                 // Size and seeders up top: the description below is cut to two lines.
-                                listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "$it seeders" }, s.addonName).joinToString(" · ") +
+                                listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "$it seeders" }, s.sourceLabel).joinToString(" · ") +
                                     (if (downloaded) " · on phone" else if (inQueue) " · downloading" else ""),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontSize = 12.sp, color = Accent, fontWeight = FontWeight.SemiBold,

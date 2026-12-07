@@ -87,7 +87,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf(MetaCache.get(type, id)) }
     // Likely to play something from here: have the streaming server up before Play is pressed.
-    LaunchedEffect(Unit) { Core.server.prewarm() }
+    LaunchedEffect(Unit) { Core.warmUp() }
     var failed by remember { mutableStateOf(false) }
     // Only this title's history and downloads: other titles' progress ticks don't redraw this page.
     val history by Core.history.entries.collectDerived(id) { all -> all.filter { it.metaId == id } }
@@ -221,6 +221,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 val d = TitleActions.downloaded(m.id, downloads)
                 val busy = TitleActions.downloading(m.id, downloads)
                 val h = history.find { it.videoId == m.id }
+                // Fetch the streams now (unless it's downloaded), so Play starts without waiting on the addons.
+                LaunchedEffect(m.id, d == null) { if (d == null) Core.addons.prefetchStreams(m.type, m.id) }
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // Play: the downloaded copy or the best stream at once. Choose stream: the full list.
                     val starting = m.id in preparing
@@ -278,6 +280,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now }
                         ?: ordered.firstOrNull { (it.releasedAt ?: 0) <= now }.takeIf { lastIdx < 0 }
                 }
+                // Fetch its streams now, so Play (or the stream list) doesn't wait on the addons.
+                LaunchedEffect(target?.id) { target?.let { Core.addons.prefetchStreams(m.type, it.id) } }
                 if (target != null) {
                     val code = listOfNotNull(target.season?.let { "S$it" }, target.episode?.let { "E$it" }).joinToString("")
                     val starting = target.id in preparing

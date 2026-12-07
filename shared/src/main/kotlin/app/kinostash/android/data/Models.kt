@@ -101,6 +101,9 @@ data class StreamItem(
         QUALITY.find("$name $description")?.value?.lowercase()?.let { if (it == "4k") "2160p" else it }
     }
 
+    /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
+    val sourceLabel: String get() = addonName.split(" + ").let { if (it.size > 1) "${it[0]} +${it.size - 1}" else addonName }
+
     /** Stable key for "is this exact stream already downloaded". */
     val key: String get() = infoHash?.let { "$it/${fileIdx ?: -1}" } ?: url.orEmpty()
 

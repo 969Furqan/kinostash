@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import app.kinostash.android.Core
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
@@ -54,16 +57,25 @@ class ScreenshotTest {
             override fun play(req: PlayRequest) {}
             override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) {}
         }
+        Core.server = object : app.kinostash.android.server.StreamingServer {
+            override val state = kotlinx.coroutines.flow.MutableStateFlow<app.kinostash.android.server.ServerState>(app.kinostash.android.server.ServerState.Ready("v4.21.1"))
+            override val pendingUpdate = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+            override val logFile = File(platform.filesDir, "server.log")
+            override suspend fun ensureRunning() {}
+        }
         OfflineDownloads.init()
         kotlinx.coroutines.runBlocking { runCatching { Core.addons.ensureDefaults() } }
 
         shot("home", 12) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("search", 8) { app.kinostash.android.ui.PendingSearch.query = "batman"; app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("detail-series", 10) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
         shot("detail-movie", 10) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("streams", 15) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
         shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
         shot("library", 6) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }
+        shot("settings-addons", 6) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ADDONS) } }
+        shot("settings-server", 3) { androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.SERVER) } }
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }
         // Desktop pages, at window size.

@@ -1,6 +1,5 @@
 package app.kinostash.desktop
 
-import app.kinostash.android.server.prewarm
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,7 +81,7 @@ object DesktopPlayer : PlayerLauncher {
             return
         }
         // Peers are found while the player window and video engine load, not after.
-        if (req.filePath == null) Core.server.prewarm(req.stream)
+        if (req.filePath == null) Core.warmUp(req.stream)
         session.value?.close()
         session.value = PlayerSession(req)
     }

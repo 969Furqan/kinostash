@@ -102,7 +102,7 @@ private val QUALITIES = listOf("2160p", "1080p", "720p", "480p")
 fun DetailPage(nav: DesktopNav, type: String, id: String) {
     var meta by remember(id) { mutableStateOf(MetaCache.get(type, id)) }
     // Likely to play something from here: have the streaming server up before Play is pressed.
-    LaunchedEffect(Unit) { Core.server.prewarm() }
+    LaunchedEffect(Unit) { Core.warmUp() }
     var failed by remember(id) { mutableStateOf(false) }
     LaunchedEffect(type, id) {
         if (meta == null) Core.addons.meta(type, id)?.also { MetaCache.put(it); meta = it } ?: run { failed = true }
@@ -171,6 +171,8 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val isMovie = m.type == "movie" || m.videos.isEmpty()
             val target = resume ?: next
+            // Fetch what Play would start now, so it (and the stream list) doesn't wait on the addons.
+            LaunchedEffect(m.id, target?.id) { Core.addons.prefetchStreams(m.type, if (isMovie) m.id else target?.id ?: return@LaunchedEffect) }
             if (!isMovie && target != null) Button(
                 onClick = { onPlay(target) },
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
@@ -426,11 +428,16 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     val label = video?.let { TitleActions.label(it) }
     val title = listOfNotNull(m.name, label).joinToString(" · ")
     var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
+    var more by remember(videoId) { mutableStateOf(false) }
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
     val downloads by OfflineDownloads.store.items.collectAsState()
     LaunchedEffect(videoId) {
-        streams = runCatching { Core.addons.streams(m.type, videoId) }.getOrDefault(emptyList()).filter { it.isPlayable }
-            .sortedWith(compareBy<StreamItem>({ QUALITIES.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
+        // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
+        Core.addons.streamsFlow(m.type, videoId).collect { p ->
+            val playable = p.items.filter { it.isPlayable }
+            if (playable.isNotEmpty() || p.complete) streams = playable
+            more = !p.complete
+        }
     }
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
@@ -447,6 +454,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         }
         val list = streams
         if (list == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
+        if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) { Text("No streams found. Add a stream addon (e.g. Torrentio) in Addons.", color = Muted, modifier = Modifier.padding(16.dp)); return@Column }
         val best = StreamPicker.pick(list, Core.settings.quality)
         if (best != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -479,7 +487,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(s.quality?.uppercase(), s.addonName).joinToString(" · "), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(listOfNotNull(s.quality?.uppercase(), s.sourceLabel).joinToString(" · "), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text(s.name.lines().firstOrNull().orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

@@ -460,7 +460,7 @@ private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
                         Modifier.fillMaxWidth().clickable { a.switchSource(s); onClose() }.padding(vertical = 8.dp),
                     ) {
                         Text(
-                            listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.addonName).joinToString(" · ") +
+                            listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") +
                                 if (s.key == current) "  (playing)" else "",
                             color = if (s.key == current) Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         )

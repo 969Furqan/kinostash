@@ -74,6 +74,9 @@ class AppSettings(platform: Platform) {
         get() = runCatching { TorrentProfile.valueOf(prefs.getString("torrent_profile", null)!!) }.getOrDefault(TorrentProfile.FAST)
         set(v) { prefs.edit().putString("torrent_profile", v.name).apply() }
 
+    /** Leave camera recordings, telesyncs and screeners out of stream lists. */
+    var hideJunkStreams: Boolean get() = bool("hide_junk_streams", true); set(v) = setBool("hide_junk_streams", v)
+
     // --- Player ------------------------------------------------------------------------------
 
     var player: PlayerChoice

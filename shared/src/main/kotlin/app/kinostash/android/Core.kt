@@ -42,11 +42,18 @@ object Core {
     /** Set by each app: */
     lateinit var player: app.kinostash.android.player.PlayerLauncher
     lateinit var server: app.kinostash.android.server.StreamingServer
+
+    /** Have the streaming server ready (and [stream]'s peers coming) before Play needs them. Never throws. */
+    fun warmUp(stream: app.kinostash.android.data.StreamItem? = null) {
+        if (!::server.isInitialized) return
+        runCatching { if (stream == null) server.prewarm() else server.prewarm(stream.infoHash, stream.trackers) }
+    }
     lateinit var updates: app.kinostash.android.update.AppUpdates
 
     fun init(platform: Platform) {
         this.platform = platform
         app.kinostash.android.ui.Images.install(platform.cacheDir)
+        app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
         addons = AddonRepository(platform)
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)

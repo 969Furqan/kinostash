@@ -12,10 +12,19 @@ import java.util.concurrent.TimeUnit
 
 /** HTTP client for the Stremio addon protocol (https://github.com/Stremio/stremio-addon-sdk). */
 object AddonClient {
-    val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+    @Volatile var http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
+        private set
+
+    /**
+     * Keep addon responses on disk as long as the addon allows (Cinemeta and Torrentio send
+     * Cache-Control), so a title or search opened again loads without the network round trip.
+     */
+    fun installCache(dir: java.io.File) {
+        http = http.newBuilder().cache(okhttp3.Cache(java.io.File(dir, "addon-http"), 20L * 1024 * 1024)).build()
+    }
 
     suspend fun getJson(url: String): JSONObject = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).header("User-Agent", "Kinostash").build()

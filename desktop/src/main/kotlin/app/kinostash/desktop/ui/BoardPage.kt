@@ -266,8 +266,16 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
 @Composable
 fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
     var type by remember(query) { mutableStateOf(initialType) }
-    var results by remember(query, type) { mutableStateOf<List<app.kinostash.android.data.AddonRepository.SearchSection>?>(null) }
-    LaunchedEffect(query, type) { results = runCatching { Core.addons.search(query, type = type.ifEmpty { null }) }.getOrDefault(emptyList()) }
+    // Cached results show at once; otherwise sections appear as each catalog answers.
+    var results by remember(query, type) { mutableStateOf(Core.addons.cachedSearch(query, type.ifEmpty { null })) }
+    var more by remember(query, type) { mutableStateOf(false) }
+    LaunchedEffect(query, type) {
+        if (results != null) return@LaunchedEffect
+        Core.addons.searchFlow(query, type.ifEmpty { null }).collect { p ->
+            if (p.items.isNotEmpty() || p.complete) results = p.items
+            more = !p.complete
+        }
+    }
     val r = results
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { PageTitle("Results for “$query”") }
@@ -276,6 +284,7 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
                 HomeTabs.TABS.filter { it.first != HomeTabs.UPCOMING }.forEach { (t, label) -> Pill(label, t == type) { type = t } }
             }
         }
+        if (more && r != null) item { androidx.compose.material3.LinearProgressIndicator(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent) }
         when {
             r == null -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
             r.isEmpty() -> item { Text("Nothing found.", color = Muted, modifier = Modifier.padding(32.dp)) }

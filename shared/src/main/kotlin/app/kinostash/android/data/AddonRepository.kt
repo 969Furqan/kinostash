@@ -4,7 +4,9 @@ import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,9 +43,19 @@ class AddonRepository(platform: Platform) {
     fun rawEntries(): List<Pair<String, JSONObject>> = entries
 
     /** First launch: install the defaults (Cinemeta for catalogs/metadata, Torrentio, OpenSubtitles). */
+    private val prefs = platform.prefs("addon_repo")
+
     suspend fun ensureDefaults() {
-        if (_addons.value.isNotEmpty()) return
-        for (url in DEFAULT_ADDONS) runCatching { install(url) }
+        if (_addons.value.isEmpty()) {
+            for (url in DEFAULT_ADDONS) runCatching { install(url) }
+            prefs.edit().putBoolean(BUNDLED_TORRENTSDB, true).apply()
+            return
+        }
+        // Sources bundled after someone installed: added once (removing one later keeps it removed).
+        if (!prefs.getBoolean(BUNDLED_TORRENTSDB, false)) {
+            runCatching { if (_addons.value.none { it.id == TORRENTSDB_ID }) install(TORRENTSDB) }
+                .onSuccess { prefs.edit().putBoolean(BUNDLED_TORRENTSDB, true).apply() }
+        }
     }
 
     suspend fun install(rawUrl: String): Addon {
@@ -80,32 +92,42 @@ class AddonRepository(platform: Platform) {
     /** One result section per searchable catalog. */
     data class SearchSection(val key: String, val title: String, val items: List<MetaPreview>)
 
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val searches = ProgressiveCache<SearchSection>(background, max = 32, ttlMs = 10 * 60_000L)
+    private val streamRuns = ProgressiveCache<StreamItem>(background, max = 24, ttlMs = 10 * 60_000L)
+
+    private fun searchKey(query: String, type: String?) = "${type.orEmpty()}|${query.trim().lowercase()}"
+
+    /** Finished results for a search done in the last few minutes (shown instantly, no waiting). */
+    fun cachedSearch(query: String, type: String? = null): List<SearchSection>? = searches.peek(searchKey(query, type))
+
     /**
      * Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given.
      * "anime" searches anime catalogs plus the anime among movie and series results.
+     * Sections arrive as each catalog answers.
      */
-    suspend fun search(query: String, type: String? = null): List<SearchSection> = coroutineScope {
+    fun searchFlow(query: String, type: String? = null): Flow<Partial<SearchSection>> = searches.get(searchKey(query, type)) {
         val anime = type == "anime"
-        if (anime) runCatching { AnimeIds.ensure() }
-        _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (anime && it.type in listOf("movie", "series"))) }.map { a to it } }
-            .map { (a, c) ->
-                async {
-                    runCatching {
-                        // Several catalogs share a name (e.g. Cinemeta's "Popular" for movies and for
-                        // series), so the key includes the addon, type and catalog id.
-                        val type = c.type.replaceFirstChar { it.uppercase() }
-                        SearchSection(
-                            key = "${a.transportUrl}|${c.type}|${c.id}",
-                            title = "${c.name} · $type · ${a.name}",
-                            items = AddonClient.catalog(a, c, search = query).distinctBy { it.type + it.id }
-                                .filter { !anime || AnimeIds.isAnime(it) },
-                        )
-                    }.getOrNull()
-                }
-            }
-            .awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
-            .distinctBy { it.key }
+        val targets = _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (anime && it.type in listOf("movie", "series"))) }.map { a to it } }
+        fanOut(
+            targets, timeoutMs = 8_000,
+            fetch = { (a, c) ->
+                if (anime) runCatching { AnimeIds.ensure() }
+                // Several catalogs share a name (e.g. Cinemeta's "Popular" for movies and for
+                // series), so the key includes the addon, type and catalog id.
+                val typeLabel = c.type.replaceFirstChar { it.uppercase() }
+                SearchSection(
+                    key = "${a.transportUrl}|${c.type}|${c.id}",
+                    title = "${c.name} · $typeLabel · ${a.name}",
+                    items = AddonClient.catalog(a, c, search = query.trim()).distinctBy { it.type + it.id }
+                        .filter { !anime || AnimeIds.isAnime(it) },
+                )
+            },
+            merge = { list -> list.filter { it.items.isNotEmpty() }.distinctBy { it.key } },
+        )
     }
+
+    suspend fun search(query: String, type: String? = null): List<SearchSection> = searchFlow(query, type).last().items
 
     suspend fun meta(type: String, id: String): MetaDetail? {
         for (a in _addons.value.filter { it.supports("meta", type, id) }) {
@@ -114,11 +136,19 @@ class AddonRepository(platform: Platform) {
         return null
     }
 
-    suspend fun streams(type: String, id: String): List<StreamItem> = coroutineScope {
-        _addons.value.filter { it.supports("stream", type, id) }
-            .map { a -> async { runCatching { AddonClient.streams(a, type, id) }.getOrDefault(emptyList()) } }
-            .awaitAll().flatten()
-    }
+    /** Every addon's streams for one video, arriving as each addon answers (and kept a few minutes). */
+    fun streamsFlow(type: String, id: String): Flow<Partial<StreamItem>> = streamRuns.get("$type|$id") { fetchStreams(type, id) }
+
+    /** Start loading [id]'s streams now, so the list (or Play) is instant when it's needed. */
+    fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
+
+    private fun fetchStreams(type: String, id: String) = fanOut(
+        _addons.value.filter { it.supports("stream", type, id) }, timeoutMs = 20_000,
+        fetch = { a -> AddonClient.streams(a, type, id) },
+        merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
+    )
+
+    suspend fun streams(type: String, id: String): List<StreamItem> = streamsFlow(type, id).last().items
 
     suspend fun subtitles(type: String, id: String): List<SubtitleItem> = coroutineScope {
         _addons.value.filter { it.supports("subtitles", type, id) }
@@ -127,9 +157,14 @@ class AddonRepository(platform: Platform) {
     }
 
     companion object {
+        const val TORRENTSDB = "https://torrentsdb.com/manifest.json"
+        private const val TORRENTSDB_ID = "com.torrentsdb.addon"
+        private const val BUNDLED_TORRENTSDB = "bundled_torrentsdb"
         val DEFAULT_ADDONS = listOf(
             "https://v3-cinemeta.strem.io/manifest.json",
             "https://torrentio.strem.fun/manifest.json",
+            // A second torrent source (YTS, EZTV, 1337x, TPB, Nyaa, …): more streams and peers, no setup.
+            "https://torrentsdb.com/manifest.json",
             "https://opensubtitles-v3.strem.io/manifest.json",
         )
     }

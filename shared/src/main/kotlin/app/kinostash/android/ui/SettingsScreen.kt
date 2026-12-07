@@ -72,8 +72,8 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
     LIBRARY("Library & notifications", "New-episode alerts", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
     ACCOUNT("Stremio account", "Sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
-    ADDONS("Addons", "Install, order and remove addons", androidx.compose.material.icons.Icons.Outlined.Extension),
-    SERVER("Streaming server", "Status, version, log", androidx.compose.material.icons.Icons.Outlined.Dns),
+    ADDONS("Addons", "Addons and stream sources (TorrentsDB, AIOStreams…)", androidx.compose.material.icons.Icons.Outlined.Extension),
+    SERVER("Streaming server", "Torrent speed, status, log", androidx.compose.material.icons.Icons.Outlined.Dns),
     ABOUT("About", "Version, developer, licences", androidx.compose.material.icons.Icons.Outlined.Info),
 }
 
@@ -268,6 +268,59 @@ private fun AddonsCard() {
         }
         if (addons.isEmpty()) {
             OutlinedButton(onClick = { scope.launch { repo.ensureDefaults() } }) { Text("Install default addons") }
+        }
+        StreamSources()
+    }
+}
+
+/** Extra torrent sources, and how streams from all addons are combined. */
+@Composable
+fun StreamSources() {
+    val scope = rememberCoroutineScope()
+    val addons by Core.addons.addons.collectAsState()
+    var hideJunk by remember { mutableStateOf(Core.settings.hideJunkStreams) }
+    Text("Stream sources", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+    Text(
+        "Kinostash asks every stream addon at once and combines their answers into one list: the same " +
+            "torrent from two addons shows once, with both addons' trackers, so it finds peers faster.",
+        color = Muted, fontSize = 12.sp,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Hide cam and telesync copies", fontSize = 14.sp)
+            Text("Recordings made in cinemas, usually poor picture and sound.", color = Muted, fontSize = 12.sp)
+        }
+        androidx.compose.material3.Switch(
+            checked = hideJunk,
+            onCheckedChange = { hideJunk = it; Core.settings.hideJunkStreams = it },
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent),
+        )
+    }
+    data class Extra(val name: String, val hint: String, val manifest: String?, val setup: String?)
+    val extras = listOf(
+        Extra("TorrentsDB", "YTS, EZTV, 1337x, The Pirate Bay, Nyaa and more. No setup.", app.kinostash.android.data.AddonRepository.TORRENTSDB, null),
+        Extra("MediaFusion", "Movies, series, sports and live TV in many languages. Set it up, then paste its link above.", null, "https://mediafusion.elfhosted.com/configure"),
+        Extra("Comet", "Fast torrent and debrid search. Set it up, then paste its link above.", null, "https://comet.elfhosted.com/configure"),
+        Extra("AIOStreams", "Combines many addons and debrid services with detailed filters. Pick a public instance, set it up, then paste its link above.", null, "https://aiostreams.org/getting-started/public-instances"),
+    )
+    extras.forEach { e ->
+        val installed = addons.any { it.name.contains(e.name, ignoreCase = true) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(e.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(e.hint, color = Muted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            when {
+                installed -> Text("Added", color = Muted, fontSize = 13.sp)
+                e.manifest != null -> OutlinedButton(onClick = {
+                    scope.launch {
+                        val r = runCatching { Core.addons.install(e.manifest) }
+                        Core.platform.toast(r.fold({ "Added ${it.name}" }, { "Couldn't add ${e.name}: ${it.message}" }))
+                    }
+                }) { Text("Add", color = Accent) }
+                e.setup != null -> OutlinedButton(onClick = { Core.platform.openUrl(e.setup) }) { Text("Set up", color = Accent) }
+            }
         }
     }
 }

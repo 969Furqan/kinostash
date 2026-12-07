@@ -88,7 +88,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
-    var results by remember { mutableStateOf<List<AddonRepository.SearchSection>?>(emptyList()) }
+    var results by remember { mutableStateOf<List<AddonRepository.SearchSection>>(emptyList()) }
+    // Catalogs are still answering (results so far stay on screen meanwhile).
+    var searching by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
     var dismissCw by remember { mutableStateOf<app.kinostash.android.data.WatchEntry?>(null) }
     val focus = LocalFocusManager.current
@@ -96,10 +98,20 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
 
     LaunchedEffect(query, tab) {
-        if (query.isBlank()) { results = emptyList(); return@LaunchedEffect }
-        delay(450) // debounce typing
-        results = null
-        results = Core.addons.search(query.trim(), type = HomeTabs.searchType(tab))
+        if (query.isBlank()) { results = emptyList(); searching = false; return@LaunchedEffect }
+        val q = query.trim()
+        val type = HomeTabs.searchType(tab)
+        val cached = Core.addons.cachedSearch(q, type)
+        if (cached != null) { results = cached; searching = false }
+        else {
+            searching = true
+            delay(200) // debounce typing
+            Core.addons.searchFlow(q, type).collect { p ->
+                // Keep the previous results up until the new ones start arriving.
+                if (p.items.isNotEmpty() || p.complete) results = p.items
+                searching = !p.complete
+            }
+        }
         delay(2_500) // remember searches people actually looked at
         Core.searches.add(query)
     }
@@ -206,9 +218,12 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
         } else {
             val r = results
+            if (searching && r.isNotEmpty()) item(key = "search-progress") {
+                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
+            }
             when {
                 // Searching: rows shaped like the results, so they land in place.
-                r == null -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
+                r.isEmpty() && searching -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
                     Box(Modifier.padding(16.dp, 12.dp).width(160.dp).height(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Surface2))
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
                         items(6) { PosterPlaceholder() }

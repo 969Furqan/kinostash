@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Instant search.** Results show as each addon answers instead of after the slowest one, typing
+  waits 0.2 s instead of 0.45 s, and a search from the last few minutes shows at once. The
+  previous results stay up while new ones load.
+- **Stream lists load faster.** Torrentio's streams show while slower addons are still answering.
+  Opening a title fetches the streams for Play in the background, so Play and the stream list are
+  usually ready before you tap. Addon answers are also kept on disk for as long as the addon allows.
+- **More streams, one list (built-in aggregator).**
+  - **TorrentsDB** (YTS, EZTV, 1337x, TPB, Nyaa…) is now a default source, and is added once to
+    existing installs.
+  - The same torrent from several addons shows once ("Torrentio +1") and uses every addon's
+    trackers.
+  - Cam and telesync copies are hidden (you can switch this off).
+  - Settings › Addons › Stream sources has one-tap set-up links for MediaFusion, Comet and
+    AIOStreams.
 - **Faster, smoother streaming.**
   - The streaming server now runs Stremio's **Fast** torrent profile. Its built-in default capped
     torrents at about 3.5 MB/s, which made 4K and remuxes stall. You can change it in

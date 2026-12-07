@@ -24,8 +24,3 @@ interface StreamingServer {
      */
     fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList()) {}
 }
-
-/** [StreamingServer.prewarm] for a stream (only torrents need it). */
-fun StreamingServer.prewarm(stream: app.kinostash.android.data.StreamItem?) {
-    if (stream?.infoHash != null) prewarm(stream.infoHash, stream.trackers)
-}

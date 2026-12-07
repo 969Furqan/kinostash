@@ -1,6 +1,5 @@
 package app.kinostash.android
 
-import app.kinostash.android.server.prewarm
 import android.app.Application
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.server.StremioServer
@@ -22,7 +21,7 @@ class App : Application() {
         Core.player = object : app.kinostash.android.player.PlayerLauncher {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 // Peers are found while the player opens, not after.
-                if (req.filePath == null) Core.server.prewarm(req.stream)
+                if (req.filePath == null) Core.warmUp(req.stream)
                 app.kinostash.android.player.PlayerActivity.start(this@App, req)
             }
             override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) = app.kinostash.android.player.PlayerActivity.startDownload(this@App, d)

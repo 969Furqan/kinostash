@@ -1,0 +1,102 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.data.ProgressiveCache
+import app.kinostash.android.data.StreamAggregator
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.fanOut
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+class ProgressiveTest {
+    @Test fun fastSourceShowsBeforeSlowOneAndOrderIsKept() = runBlocking {
+        val start = System.currentTimeMillis()
+        val updates = fanOut(listOf(300L, 10L), timeoutMs = 5_000, fetch = { ms -> delay(ms); "after $ms" }, merge = { it }).toList()
+        assertEquals(listOf("after 10"), updates.first().items)
+        assertFalse(updates.first().complete)
+        assertEquals(listOf("after 300", "after 10"), updates.last().items) // source order, not arrival order
+        assertTrue(updates.last().complete)
+        assertTrue(System.currentTimeMillis() - start < 2_000)
+    }
+
+    @Test fun aHangingSourceIsSkipped() = runBlocking {
+        val start = System.currentTimeMillis()
+        val last = fanOut(listOf(10L, 60_000L), timeoutMs = 300, fetch = { ms -> delay(ms); ms }, merge = { it }).last()
+        assertEquals(listOf(10L), last.items)
+        assertTrue(last.complete)
+        assertTrue(System.currentTimeMillis() - start < 2_000)
+    }
+
+    @Test fun failingSourceDoesNotBreakTheOthers() = runBlocking {
+        val last = fanOut(listOf(1, 2), timeoutMs = 1_000, fetch = { if (it == 1) error("down") else "ok" }, merge = { it }).last()
+        assertEquals(listOf("ok"), last.items)
+    }
+
+    @Test fun cacheReusesFinishedAndRunningResults() = runBlocking {
+        val cache = ProgressiveCache<String>(CoroutineScope(SupervisorJob() + Dispatchers.Default), max = 4, ttlMs = 60_000)
+        val calls = AtomicInteger()
+        fun start() = fanOut(listOf(1), 1_000, fetch = { calls.incrementAndGet(); delay(100); "r" }, merge = { it })
+        cache.prefetch("k") { start() }       // a prefetch...
+        val got = cache.get("k") { start() }.last() // ...and the screen asking share one request
+        assertEquals(listOf("r"), got.items)
+        assertEquals(listOf("r"), cache.peek("k"))
+        cache.get("k") { start() }.last()
+        assertEquals(1, calls.get())
+    }
+
+    @Test fun emptyResultsAreNotReused() = runBlocking {
+        val cache = ProgressiveCache<String>(CoroutineScope(SupervisorJob() + Dispatchers.Default), max = 4, ttlMs = 60_000)
+        val calls = AtomicInteger()
+        repeat(2) { cache.get("k") { calls.incrementAndGet(); flowOf(app.kinostash.android.data.Partial(emptyList<String>(), true)) }.last() }
+        assertEquals(2, calls.get())
+    }
+}
+
+class StreamAggregatorTest {
+    private fun s(addon: String, hash: String?, idx: Int?, desc: String, trackers: List<String> = emptyList(), url: String? = null, file: String? = null) =
+        StreamItem(addon, "$addon\n1080p", desc, hash, idx, url, trackers, file)
+
+    @Test fun sameTorrentFromTwoAddonsIsOneEntryWithAllTrackers() {
+        val out = StreamAggregator.aggregate(listOf(
+            s("Torrentio", "aa", 1, "Show 1080p 👤 50 💾 2 GB", listOf("tracker:udp://a")),
+            s("TorrentsDB", "aa", null, "Show 1080p 👤 80 💾 2 GB", listOf("tracker:udp://b")),
+        ))
+        assertEquals(1, out.size)
+        val m = out[0]
+        assertEquals("Torrentio + TorrentsDB", m.addonName)
+        assertEquals(1, m.fileIdx)
+        assertEquals(80, m.seeders)
+        assertEquals(setOf("tracker:udp://a", "tracker:udp://b"), m.trackers.toSet())
+    }
+
+    @Test fun differentFilesOfOnePackStaySeparate() {
+        val out = StreamAggregator.aggregate(listOf(s("A", "bb", 1, "E1 1080p"), s("B", "bb", 2, "E2 1080p")))
+        assertEquals(2, out.size)
+    }
+
+    @Test fun camsAreHiddenUnlessAsked() {
+        val list = listOf(s("A", "c1", 0, "Movie.2026.HDCAM.x264 1080p"), s("A", "c2", 0, "Movie.2026.1080p.WEB-DL"), s("A", "c3", 0, "Movie 2026 TeleSync 720p"))
+        assertEquals(listOf("c2"), StreamAggregator.aggregate(list).map { it.infoHash })
+        assertEquals(3, StreamAggregator.aggregate(list, hideJunk = false).size)
+        assertFalse(StreamAggregator.isJunk(s("A", "x", 0, "Movie.2026.1080p.BluRay.DTS-HD.MA.5.1")))
+    }
+
+    @Test fun sortedByQualityThenSeeders() {
+        val out = StreamAggregator.aggregate(listOf(
+            StreamItem("A", "720p", "x 👤 500", "h1", 0, null, emptyList(), null),
+            StreamItem("A", "2160p", "x 👤 5", "h2", 0, null, emptyList(), null),
+            StreamItem("A", "2160p", "x 👤 50", "h3", 0, null, emptyList(), null),
+        ))
+        assertEquals(listOf("h3", "h2", "h1"), out.map { it.infoHash })
+    }
+}
