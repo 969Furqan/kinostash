@@ -55,3 +55,12 @@ export struct EntryData {
     downloading: float,
     selected: bool,
 }
+
+// One stream on the Streams page.
+export struct StreamData {
+    header: string,
+    name: string,
+    description: string,
+    // Downloaded or in the queue.
+    taken: bool,
+}

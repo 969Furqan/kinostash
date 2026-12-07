@@ -5,6 +5,7 @@ mod catalog;
 mod detail;
 mod home;
 mod menus;
+mod streams;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -62,6 +63,7 @@ pub struct App {
     home: Rc<home::Home>,
     catalog: Rc<catalog::Catalog>,
     detail: Rc<detail::Detail>,
+    streams: Rc<streams::Streams>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
@@ -131,6 +133,7 @@ impl App {
             home: home::Home::new(),
             catalog: catalog::Catalog::new(),
             detail: detail::Detail::new(),
+            streams: streams::Streams::new(),
             menus: Default::default(),
             core,
             window,
@@ -145,6 +148,7 @@ impl App {
         app.home.attach(&app);
         app.catalog.attach(&app);
         app.detail.attach(&app);
+        app.streams.attach(&app);
         menus::Menus::attach(&app);
         app.show_current();
         app
@@ -223,6 +227,7 @@ impl App {
             None if page == "home" => self.home.shown(),
             Some(Screen::Catalog { key, genre }) => self.catalog.show(key, genre),
             Some(Screen::Detail { r#type, id }) => self.detail.show(r#type, id),
+            Some(Screen::Streams { r#type, id, video_id }) => self.streams.show(r#type, id, video_id),
             _ => {}
         }
     }
@@ -284,6 +289,12 @@ pub fn watch_state<T, K>(
 }
 
 impl App {
+    /// Play a stream (or a downloaded file).
+    pub fn play(&self, req: kinostash_core::player::PlayRequest) {
+        let _ = req;
+        self.show_snackbar("The built-in player isn't ready yet", "", 3);
+    }
+
     /// Play a downloaded (or downloading) video.
     pub fn play_download(&self, d: DownloadItem) {
         // The player page arrives with 5.3; until then hand the file to an external player.

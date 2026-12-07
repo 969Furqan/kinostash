@@ -3,10 +3,11 @@ import { Icon, Touch, Snackbar, Message } from "components.slint";
 import { HomePage, HomeState } from "home.slint";
 import { CatalogPage, CatalogState } from "catalog.slint";
 import { DetailPage, DetailState } from "detail.slint";
+import { StreamsPage, StreamsState } from "streams.slint";
 import { Overlays, MenuState, CategoriesState, CountState } from "overlays.slint";
 
-export { Theme, HomeState, CatalogState, DetailState, MenuState, CategoriesState, CountState }
-export { PosterData, RowData, ChipData, MenuEntry, EntryData } from "types.slint";
+export { Theme, HomeState, CatalogState, DetailState, StreamsState, MenuState, CategoriesState, CountState }
+export { PosterData, RowData, ChipData, MenuEntry, EntryData, StreamData } from "types.slint";
 
 export global Nav {
     // 0 Home, 1 Library, 2 Downloads, 3 Groups, 4 Settings
@@ -129,7 +130,8 @@ export component AppWindow inherits Window {
         if Nav.page == "home": HomePage { }
         if Nav.page == "catalog": CatalogPage { }
         if Nav.page == "detail": DetailPage { }
-        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail": Message {
+        if Nav.page == "streams": StreamsPage { }
+        if Nav.page != "home" && Nav.page != "catalog" && Nav.page != "detail" && Nav.page != "streams": Message {
             text: "This page is coming soon.";
         }
     }

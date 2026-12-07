@@ -74,7 +74,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 7.3 Home: tabs (All/Movies/Series/Anime/Upcoming), rows, search with history and type filter (poster menu opens the title until the menu sheet lands with 7.5)
 - [x] 7.4 Catalog ("See all") with genre filter and paging
 - [x] 7.5 Title details: info, seasons/episodes, filters/sort, watched marks, library and categories, next episode
-- [ ] 7.6 Streams: list, quality filters, play, download, play local copy
+- [x] 7.6 Streams: list, quality filters, play, download, play local copy
 - [ ] 7.7 Library: categories, filters, search
 - [ ] 7.8 Downloads: grouped by title/season, progress, pause/resume/delete, Wi-Fi only
 - [ ] 7.9 Groups: list, create/join, members, shared downloads, watch parties, invites banner
