@@ -57,8 +57,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 4.4 Watch party session: follow/lead sync, rate nudging, buffering hold, chat, reactions, presence
 
 ## 5. Player
-- [ ] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
-- [ ] 5.2 libmpv player core (desktop): load URL/file, tracks, subtitles, seek, rate, events
+- [x] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
+- [x] 5.2 libmpv player core (desktop and Android): load URL/file, tracks, subtitles, seek, rate, events, software rendering, player session (resume, progress, torrent status, switch source, party)
 - [ ] 5.3 Player UI: controls, seek bar, double-tap seek, swipe brightness/volume/seek, tracks, subtitle style/delay, resume, history updates, party overlay
 - [ ] 5.4 libmpv on Android (Surface rendering)
 - [ ] 5.5 External players on Android (VLC, MX, mpv, Just Player, ask every time)

@@ -23,6 +23,7 @@ tar.workspace = true
 zip.workspace = true
 libc.workspace = true
 getrandom.workspace = true
+libloading.workspace = true
 pbkdf2.workspace = true
 hmac.workspace = true
 aes-gcm.workspace = true

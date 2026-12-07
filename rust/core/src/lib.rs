@@ -16,6 +16,7 @@ pub mod library;
 pub mod models;
 pub mod picker;
 pub mod platform;
+pub mod player;
 pub mod prefs;
 pub mod search_history;
 pub mod server;

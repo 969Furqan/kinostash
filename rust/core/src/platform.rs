@@ -25,6 +25,8 @@ pub trait Platform: Send + Sync + 'static {
     fn start_downloads(&self);
     /// How this platform starts Node for Stremio's streaming server.
     fn node_launcher(&self) -> Arc<dyn NodeLauncher>;
+    /// Keep the screen on (and the computer awake) while a video plays.
+    fn keep_awake(&self, _on: bool) {}
     /// Shown to other group members ("Linux", "Windows 11", "Android 15"…).
     fn device_name(&self) -> String {
         std::env::consts::OS.to_string()
