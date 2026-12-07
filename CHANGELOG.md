@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.2
+
+- **Windows:** updates install again. Updating to 0.17.0 or 0.17.1 stopped with "Windows cannot find
+  `\\`". If you have 0.17.0 or 0.17.1, download and run the 0.17.2 installer once by hand
+  (`kinostash-0.17.2-windows-x64.msi` from the release page); later updates install on their own.
+
 ## 0.17.1
 
 - **Android player:**
