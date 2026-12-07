@@ -7,6 +7,7 @@ pub mod anime_ids;
 pub mod bitfield;
 pub mod core;
 pub mod downloads;
+pub mod groups;
 pub mod history;
 pub mod home;
 pub mod http;

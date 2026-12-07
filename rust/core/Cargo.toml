@@ -23,6 +23,10 @@ tar.workspace = true
 zip.workspace = true
 libc.workspace = true
 getrandom.workspace = true
+pbkdf2.workspace = true
+hmac.workspace = true
+aes-gcm.workspace = true
+tokio-tungstenite.workspace = true
 urlencoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 

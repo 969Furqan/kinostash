@@ -9,6 +9,7 @@ use crate::account::StremioAccount;
 use crate::addons::{AddonRepository, DEFAULT_ADDONS};
 use crate::anime_ids;
 use crate::downloads::Downloads;
+use crate::groups::{Groups, GroupsDeps};
 use crate::history::WatchHistory;
 use crate::library::Library;
 use crate::models::MetaDetail;
@@ -53,6 +54,8 @@ pub struct Core {
     /// Stremio's streaming server (server.js on Node).
     pub server: Arc<NodeStreamingServer>,
     pub downloads: Arc<Downloads>,
+    /// Groups, shared downloads and watch parties (through the relay).
+    pub groups: Arc<Groups>,
 }
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
@@ -100,7 +103,28 @@ impl Core {
             platform.node_launcher(),
         );
         let downloads = Arc::new(Downloads::new(platform.clone(), prefs.get("downloads")));
+        let groups = Groups::new(GroupsDeps {
+            platform: platform.clone(),
+            prefs: prefs.get("groups"),
+            relay_url: {
+                let s = settings.clone();
+                Box::new(move || s.relay_url())
+            },
+            default_name: {
+                let a = account.clone();
+                Box::new(move || {
+                    a.email
+                        .get()
+                        .and_then(|e| e.split('@').next().map(str::to_string))
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| "Me".into())
+                })
+            },
+            downloads: Some(downloads.clone()),
+            rt: rt.clone(),
+        });
         let core = Arc::new(Core {
+            groups,
             server,
             downloads,
             platform,
@@ -149,6 +173,7 @@ impl Core {
     }
 
     fn start(self: &Arc<Self>) {
+        self.groups.start();
         if !self.account.is_signed_in() {
             return;
         }

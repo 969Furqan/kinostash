@@ -51,10 +51,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 3.6 Byte formatting
 
 ## 4. Groups and watch parties
-- [ ] 4.1 Group crypto: PBKDF2 derive (id/key/token), AES-256-GCM, invite codes, legacy tokens
-- [ ] 4.2 Relay connection: WebSocket, auth, reconnect with backoff, pending queue, clock offset
-- [ ] 4.3 Groups: create/join/join by code/leave/rename, members, auto-download shared downloads, auto-join parties (`groups.json`)
-- [ ] 4.4 Watch party session: follow/lead sync, rate nudging, buffering hold, chat, reactions, presence
+- [x] 4.1 Group crypto: PBKDF2 derive (id/key/token), AES-256-GCM, invite codes, legacy tokens
+- [x] 4.2 Relay connection: WebSocket, auth, reconnect with backoff, pending queue, clock offset
+- [x] 4.3 Groups: create/join/join by code/leave/rename, members, auto-download shared downloads, auto-join parties (`groups.json`)
+- [x] 4.4 Watch party session: follow/lead sync, rate nudging, buffering hold, chat, reactions, presence
 
 ## 5. Player
 - [ ] 5.1 Subtitles: SRT/VTT parser, delay shift, language names
