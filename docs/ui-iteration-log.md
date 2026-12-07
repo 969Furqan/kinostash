@@ -80,3 +80,11 @@ for a few).
 - "See all" catalogs open on a grid of poster-shaped blanks instead of a lone spinner; the first
   page lands in place. Later pages still show a spinner at the bottom.
 - Searching shows two rows shaped like the results instead of a spinner.
+
+## Pass 9: Home hero
+
+- Home (phone) opens on a featured banner: the first catalog's top titles, with backdrops and logos
+  straight from Metahub, so it needs no extra details request. It moves on every 8 s and pauses
+  while you swipe. Details and Library buttons are on the banner.
+- Poster titles take a fixed two-line block, so a one-line title's subtitle sits right under it
+  and rows stay aligned.

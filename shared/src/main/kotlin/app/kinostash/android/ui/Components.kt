@@ -86,9 +86,17 @@ fun Poster(
 @Composable
 private fun PosterText(title: String, subtitle: String?) {
     Spacer(Modifier.height(6.dp))
-    Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    Text(subtitle.orEmpty(), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Fixed height (two title lines + one subtitle line), with the subtitle right under the title and
+    // any spare room at the bottom: rows don't change height, and short titles don't leave a gap.
+    val height = with(androidx.compose.ui.platform.LocalDensity.current) { TITLE_LINE.toDp() * 2 + SUB_LINE.toDp() }
+    Column(Modifier.height(height)) {
+        Text(title, fontSize = 13.sp, lineHeight = TITLE_LINE, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 11.sp, lineHeight = SUB_LINE, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
+
+private val TITLE_LINE = 17.sp
+private val SUB_LINE = 15.sp
 
 /** A poster-sized blank while a row loads: exactly as tall as a loaded [Poster]. */
 @Composable

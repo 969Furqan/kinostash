@@ -152,6 +152,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
         }
         if (query.isBlank()) {
+            if (tab != HomeTabs.UPCOMING && addons.isNotEmpty()) item(key = "hero-$tab", contentType = "hero") {
+                HomeHero(rememberHeroItems(tab), onOpen, Modifier.padding(top = 6.dp, bottom = 4.dp))
+            }
             if (recentSearches.isNotEmpty()) item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(recentSearches.take(12), key = { it }) { q ->

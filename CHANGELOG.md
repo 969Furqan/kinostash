@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **New Home banner:** the top of Home shows a large featured title with its backdrop and logo.
+  It moves to the next one every few seconds, or you can swipe. Tap it for details, or add it to
+  your library from there.
 - **Your devices keep their own downloads.** With the same Stremio account on your phone and your
   laptop (and both in a group), a download shared from one is no longer downloaded on the other;
   other people in the group still get it. The group page marks your other devices.
