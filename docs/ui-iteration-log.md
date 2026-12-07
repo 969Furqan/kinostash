@@ -74,3 +74,9 @@ for a few).
 - Desktop Downloads matches the phone: downloading first, failed last, live speed, **Pause all /
   Resume all**, and free space is read from the disk when a download finishes, not on every tick.
 - The screenshot harness also draws the desktop Downloads page (`desktop-downloads`).
+
+## Pass 8: loading states
+
+- "See all" catalogs open on a grid of poster-shaped blanks instead of a lone spinner; the first
+  page lands in place. Later pages still show a spinner at the bottom.
+- Searching shows two rows shaped like the results instead of a spinner.

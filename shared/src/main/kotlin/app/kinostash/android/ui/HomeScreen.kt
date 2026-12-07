@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -202,7 +204,13 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         } else {
             val r = results
             when {
-                r == null -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+                // Searching: rows shaped like the results, so they land in place.
+                r == null -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
+                    Box(Modifier.padding(16.dp, 12.dp).width(160.dp).height(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Surface2))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
+                        items(6) { PosterPlaceholder() }
+                    }
+                }
                 r.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "Nothing found for “${query.trim()}”", "Check the spelling, or try another tab (Movies, Series, Anime).") }
                 else -> items(r, key = { it.key }) { section ->
                     SectionTitle(section.title)
@@ -350,14 +358,16 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(items, key = { it.type + it.id }) { m ->
+            items(items, key = { it.type + it.id }, contentType = { "poster" }) { m ->
                 Poster(
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
                     downloaded = m.id in downloadedIds,
                     watched = m.type == "movie" && m.id in watchedIds, onLongClick = { menuFor = m },
                 ) { onOpen(m.type, m.id) }
             }
-            if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp)) { Loading() } }
+            // First page: a grid of poster-shaped blanks (the real one lands in place); later pages: a spinner.
+            if (loading && items.isEmpty()) items(18, contentType = { "placeholder" }) { PosterPlaceholder(108.dp) }
+            else if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp)) { Loading() } }
             if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing here.") } }
         }
     }
