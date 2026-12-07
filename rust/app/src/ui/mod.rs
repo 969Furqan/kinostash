@@ -117,9 +117,14 @@ struct DesktopHost;
 
 impl DownloadHost for DesktopHost {
     fn on_idle(&self) -> bool {
+        #[cfg(target_os = "android")]
+        crate::android::downloads_idle();
         true
     }
-    fn on_active(&self, _active: &[DownloadItem]) {}
+    fn on_active(&self, _active: &[DownloadItem]) {
+        #[cfg(target_os = "android")]
+        crate::android::downloads_active(_active);
+    }
     fn on_finished(&self, title: &str) {
         toast(&format!("Downloaded {title}"), false);
     }

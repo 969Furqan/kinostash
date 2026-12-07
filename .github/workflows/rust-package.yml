@@ -8,7 +8,7 @@ on:
   workflow_call:
   push:
     branches: ["**"]
-    paths: ["rust/app/packaging/**", "rust/app/Cargo.toml", ".github/workflows/rust-package.yml"]
+    paths: ["rust/app/packaging/**", "rust/app/Cargo.toml", "rust/android/**", ".github/workflows/rust-package.yml"]
 
 permissions:
   contents: read
@@ -118,3 +118,54 @@ jobs:
         with:
           name: rust-windows
           path: dist/*.msi
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: android
+      - name: Android NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" > /dev/null
+          cargo install cargo-ndk --locked
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Restore signing key (when the repository secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KINOSTASH_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KINOSTASH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build the APKs
+        env:
+          KINOSTASH_KEYSTORE_PASSWORD: ${{ secrets.KINOSTASH_KEYSTORE_PASSWORD }}
+          KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
+          KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
+        run: ./gradlew -p rust/android :app:assembleRelease --no-daemon
+      - name: Collect
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir dist
+          for f in rust/android/app/build/outputs/apk/release/*.apk; do
+            abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release.*$//')
+            cp "$f" "dist/kinostash-${V}-${abi}.apk"
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-android
+          path: dist/*

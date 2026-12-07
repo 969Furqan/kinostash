@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+# cdylib: the Android app loads the library (libkinostash_app.so) from its NativeActivity.
+crate-type = ["rlib", "cdylib"]
+
 [[bin]]
 name = "kinostash"
 path = "src/main.rs"
@@ -20,6 +24,13 @@ serde_json.workspace = true
 reqwest.workspace = true
 sha2.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1", features = ["backend-android-activity-06"] }
+android-activity = { version = "0.6", features = ["native-activity"] }
+jni = "0.21"
+ndk-context = "0.1"
+android_logger = "0.14"
 
 [build-dependencies]
 slint-build = "1"

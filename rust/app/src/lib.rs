@@ -2,6 +2,8 @@
 
 slint::include_modules!();
 
+#[cfg(target_os = "android")]
+mod android;
 pub mod desktop;
 mod images;
 mod keep_awake;
