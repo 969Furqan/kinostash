@@ -4,9 +4,10 @@ import { HomePage, HomeState } from "home.slint";
 import { CatalogPage, CatalogState } from "catalog.slint";
 import { DetailPage, DetailState } from "detail.slint";
 import { StreamsPage, StreamsState } from "streams.slint";
+import { PlayerPage, PlayerState } from "player.slint";
 import { Overlays, MenuState, CategoriesState, CountState } from "overlays.slint";
 
-export { Theme, HomeState, CatalogState, DetailState, StreamsState, MenuState, CategoriesState, CountState }
+export { Theme, HomeState, CatalogState, DetailState, StreamsState, PlayerState, MenuState, CategoriesState, CountState }
 export { PosterData, RowData, ChipData, MenuEntry, EntryData, StreamData } from "types.slint";
 
 export global Nav {
@@ -105,6 +106,12 @@ export component AppWindow inherits Window {
     property <length> bar: !wide && Nav.depth == 0 ? 72px : 0;
 
     forward-focus: keys;
+    public function focus-player() {
+        player.grab();
+    }
+    public function focus-main() {
+        keys.focus();
+    }
     keys := FocusScope {
         key-pressed(e) => {
             if e.text == Key.Escape || (e.modifiers.alt && e.text == Key.LeftArrow) || e.text == Key.Back {
@@ -141,6 +148,11 @@ export component AppWindow inherits Window {
         width: root.width;
         height: bar;
         vertical: false;
+    }
+    player := PlayerPage {
+        width: root.width;
+        height: root.height;
+        visible: PlayerState.open;
     }
     Overlays {
         width: root.width;

@@ -1,0 +1,520 @@
+// The video player: fills the window (fullscreen covers the screen).
+
+import { Theme, Icons } from "theme.slint";
+import { IconButton, Icon, Touch, Spinner, Button, SeekBar } from "components.slint";
+
+export global PlayerState {
+    in property <bool> open;
+    in property <image> frame;
+    in property <bool> has-frame;
+    in property <string> title;
+    in property <string> party-label;
+    in property <int> party-unread;
+    in property <bool> in-party;
+    // Loading screen before the first frame.
+    in property <image> backdrop;
+    in property <string> meta-name;
+    in property <string> label;
+    in property <string> status;
+    in property <string> error;
+    in property <bool> buffering;
+    in property <bool> playing;
+    in property <float> position;
+    in property <string> position-text;
+    in property <string> duration-text;
+    in property <int> volume;
+    in property <bool> muted;
+    in property <string> resumed-text;
+    in property <bool> controls: true;
+    in property <string> bubble;
+    in property <string> hud;
+    in property <string> fit-label;
+    in property <bool> fullscreen;
+    in property <bool> can-switch-source;
+    // 0..0.85: darkens the picture ("brightness").
+    in property <float> dim;
+    callback close();
+    callback toggle-play();
+    callback seek-by(int);
+    callback seek-to(float);
+    callback set-volume(int);
+    callback toggle-mute();
+    callback start-over();
+    callback subtitles();
+    callback audio();
+    callback sources();
+    callback speed();
+    callback party();
+    callback fit();
+    callback external();
+    callback toggle-fullscreen();
+    // Mouse moved or a key was pressed: show the controls for a while.
+    callback activity();
+    // Size of the video area, in physical pixels.
+    callback resized(length, length);
+    // A key the player didn't handle itself (text, ctrl).
+    callback key(string, bool) -> bool;
+    // A drag on the picture: from (sx, sy), by (dx, dy), in a w × h area. end = released.
+    callback drag(length, length, length, length, length, length, bool);
+    callback double-clicked(length, length);
+}
+
+component Round inherits Rectangle {
+    in property <image> icon;
+    in property <bool> big;
+    callback clicked();
+    width: big ? 76px : 58px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: ta.has-hover ? #00000099 : #00000066;
+    Icon {
+        source: icon;
+        width: big ? 44px : 32px;
+        height: self.width;
+        tint: white;
+    }
+    ta := Touch {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Bubble inherits Rectangle {
+    in property <string> text;
+    width: t.preferred-width + 44px;
+    height: t.preferred-height + 24px;
+    border-radius: 12px;
+    background: #00000099;
+    t := Text {
+        text: root.text;
+        color: white;
+        font-size: 22px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+}
+
+export component PlayerPage inherits Rectangle {
+    background: black;
+    public function grab() {
+        keys.focus();
+    }
+    changed width => { PlayerState.resized(self.width, self.height); }
+    changed height => { PlayerState.resized(self.width, self.height); }
+    init => { PlayerState.resized(self.width, self.height); }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            PlayerState.activity();
+            if e.text == " " || e.text == "k" {
+                PlayerState.toggle-play();
+                return accept;
+            }
+            if e.text == Key.LeftArrow || e.text == "j" {
+                PlayerState.seek-by(e.modifiers.control ? -60000 : -1);
+                return accept;
+            }
+            if e.text == Key.RightArrow || e.text == "l" {
+                PlayerState.seek-by(e.modifiers.control ? 60000 : 1);
+                return accept;
+            }
+            if e.text == Key.UpArrow {
+                PlayerState.set-volume(PlayerState.volume + 5);
+                return accept;
+            }
+            if e.text == Key.DownArrow {
+                PlayerState.set-volume(PlayerState.volume - 5);
+                return accept;
+            }
+            if e.text == "f" || e.text == Key.F11 {
+                PlayerState.toggle-fullscreen();
+                return accept;
+            }
+            if e.text == "m" {
+                PlayerState.toggle-mute();
+                return accept;
+            }
+            if PlayerState.key(e.text, e.modifiers.control) {
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // Video
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: PlayerState.frame;
+        image-fit: fill;
+    }
+    if PlayerState.dim > 0: Rectangle {
+        background: black.with-alpha(PlayerState.dim);
+    }
+
+    // Mouse: click = play/pause, double-click sides = seek, centre = fullscreen; drags = seek / brightness / volume.
+    gestures := TouchArea {
+        property <bool> dragged;
+        changed mouse-x => { PlayerState.activity(); }
+        changed mouse-y => { PlayerState.activity(); }
+        moved => {
+            if self.pressed {
+                if !dragged && (abs(self.mouse-x - self.pressed-x) > 12px || abs(self.mouse-y - self.pressed-y) > 12px) {
+                    dragged = true;
+                }
+                if dragged {
+                    PlayerState.drag(self.pressed-x, self.pressed-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y, self.width, self.height, false);
+                }
+            }
+        }
+        pointer-event(e) => {
+            keys.focus();
+            if e.kind == PointerEventKind.down {
+                dragged = false;
+            }
+            if e.kind == PointerEventKind.up && dragged {
+                PlayerState.drag(self.pressed-x, self.pressed-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y, self.width, self.height, true);
+            }
+        }
+        clicked => {
+            if !dragged {
+                PlayerState.toggle-play();
+                PlayerState.activity();
+            }
+        }
+        double-clicked => {
+            PlayerState.double-clicked(self.mouse-x, self.width);
+        }
+        scroll-event(e) => {
+            PlayerState.set-volume(PlayerState.volume + (e.delta-y > 0 ? 5 : -5));
+            accept
+        }
+    }
+
+    // Before the first frame: artwork, title and what's happening.
+    if !PlayerState.has-frame && PlayerState.error == "": Rectangle {
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: PlayerState.backdrop;
+            image-fit: cover;
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, #000000CC 0%, #00000099 50%, #000000EE 100%);
+        }
+        VerticalLayout {
+            x: 48px;
+            y: parent.height - self.height - 48px;
+            width: min(720px, parent.width - 96px);
+            spacing: 6px;
+            Text {
+                text: PlayerState.meta-name;
+                color: white;
+                font-size: 36px;
+                font-weight: 900;
+                wrap: word-wrap;
+            }
+            if PlayerState.label != "": Text {
+                text: PlayerState.label;
+                color: #DDE0E6;
+                font-size: 18px;
+            }
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 12px;
+                alignment: start;
+                Spinner {
+                    width: 22px;
+                    height: 22px;
+                }
+                Text {
+                    text: PlayerState.status != "" ? PlayerState.status : "Loading…";
+                    color: white;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    kind: "text";
+                    text: "Cancel";
+                    clicked => { PlayerState.close(); }
+                }
+            }
+        }
+    }
+
+    if PlayerState.bubble != "": Bubble {
+        text: PlayerState.bubble;
+    }
+    if PlayerState.hud != "": Bubble {
+        text: PlayerState.hud;
+    }
+
+    // Centre: error / buffering / play-pause
+    if PlayerState.error != "": VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text {
+            text: PlayerState.error;
+            color: #FF8A80;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if PlayerState.can-switch-source: Button {
+                kind: "text";
+                text: "Try another source";
+                clicked => { PlayerState.sources(); }
+            }
+            Button {
+                kind: "text";
+                text: "Close";
+                clicked => { PlayerState.close(); }
+            }
+        }
+    }
+    if PlayerState.error == "" && PlayerState.has-frame && (PlayerState.buffering || PlayerState.status != ""): Rectangle {
+        Spinner {
+            width: 84px;
+            height: 84px;
+        }
+        if PlayerState.status != "": Rectangle {
+            y: parent.height / 2 + 60px;
+            width: st.preferred-width + 24px;
+            height: st.preferred-height + 12px;
+            border-radius: 8px;
+            background: #00000088;
+            st := Text {
+                text: PlayerState.status;
+                color: white;
+                font-size: 14px;
+            }
+        }
+    }
+    if PlayerState.error == "" && PlayerState.has-frame && !PlayerState.buffering && PlayerState.status == "" && PlayerState.controls: HorizontalLayout {
+        alignment: center;
+        spacing: 36px;
+        VerticalLayout {
+            alignment: center;
+            Round {
+                icon: Icons.replay10;
+                clicked => { PlayerState.seek-by(-1); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Round {
+                big: true;
+                icon: PlayerState.playing ? Icons.pause : Icons.play;
+                clicked => { PlayerState.toggle-play(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Round {
+                icon: Icons.forward10;
+                clicked => { PlayerState.seek-by(1); }
+            }
+        }
+    }
+
+    // Top bar
+    if PlayerState.controls: Rectangle {
+        y: 0;
+        height: 56px;
+        background: #00000088;
+        TouchArea { }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 2px;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.back;
+                    tint: white;
+                    tooltip: "Close";
+                    clicked => { PlayerState.close(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                padding-left: 4px;
+                Text {
+                    text: PlayerState.title;
+                    color: white;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if PlayerState.party-label != "": Text {
+                    text: PlayerState.party-label;
+                    color: Theme.accent;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.subtitles;
+                    tint: white;
+                    tooltip: "Subtitles (C)";
+                    clicked => { PlayerState.subtitles(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.music;
+                    tint: white;
+                    tooltip: "Audio";
+                    clicked => { PlayerState.audio(); }
+                }
+            }
+            if PlayerState.can-switch-source: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.swap;
+                    tint: white;
+                    tooltip: "Change source";
+                    clicked => { PlayerState.sources(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.speed;
+                    tint: white;
+                    tooltip: "Speed";
+                    clicked => { PlayerState.speed(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    IconButton {
+                        icon: Icons.party;
+                        tint: PlayerState.in-party ? Theme.accent : white;
+                        tooltip: "Watch party";
+                        clicked => { PlayerState.party(); }
+                    }
+                    if PlayerState.party-unread > 0: Rectangle {
+                        x: parent.width - 16px;
+                        y: 0;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 8px;
+                        background: Theme.accent;
+                        Text {
+                            text: PlayerState.party-unread;
+                            color: Theme.on-accent;
+                            font-size: 10px;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "text";
+                    has-icon: true;
+                    icon: Icons.aspect;
+                    text: PlayerState.fit-label;
+                    clicked => { PlayerState.fit(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.external;
+                    tint: white;
+                    tooltip: "Open in VLC";
+                    clicked => { PlayerState.external(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: PlayerState.fullscreen ? Icons.fullscreen-exit : Icons.fullscreen;
+                    tint: white;
+                    tooltip: "Fullscreen (F)";
+                    clicked => { PlayerState.toggle-fullscreen(); }
+                }
+            }
+        }
+    }
+
+    // Bottom bar: seek + volume
+    if PlayerState.controls && PlayerState.has-frame: Rectangle {
+        y: parent.height - self.height;
+        height: bottom.preferred-height;
+        background: #00000088;
+        TouchArea { }
+        bottom := VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 6px;
+            padding-bottom: 8px;
+            if PlayerState.resumed-text != "": HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: PlayerState.resumed-text;
+                    color: white;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                Button {
+                    kind: "text";
+                    text: "Start over";
+                    clicked => { PlayerState.start-over(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: PlayerState.position-text;
+                    color: white;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                SeekBar {
+                    horizontal-stretch: 1;
+                    y: (parent.height - self.height) / 2;
+                    value: PlayerState.position;
+                    moved(v) => { PlayerState.activity(); }
+                    released(v) => { PlayerState.seek-to(v); }
+                }
+                Text {
+                    text: PlayerState.duration-text;
+                    color: white;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: PlayerState.muted ? Icons.volume-off : Icons.audio;
+                        tint: white;
+                        tooltip: PlayerState.muted ? "Unmute (M)" : "Mute (M)";
+                        clicked => { PlayerState.toggle-mute(); }
+                    }
+                }
+                SeekBar {
+                    width: 120px;
+                    y: (parent.height - self.height) / 2;
+                    fill: white;
+                    value: PlayerState.volume / 200;
+                    moved(v) => { PlayerState.set-volume(v * 200); }
+                    released(v) => { PlayerState.set-volume(v * 200); }
+                }
+            }
+        }
+    }
+}

@@ -6,3 +6,4 @@ pub mod desktop;
 mod images;
 mod keep_awake;
 pub mod ui;
+mod video;

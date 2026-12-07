@@ -5,6 +5,7 @@ mod catalog;
 mod detail;
 mod home;
 mod menus;
+mod player;
 mod streams;
 
 use std::cell::RefCell;
@@ -64,6 +65,7 @@ pub struct App {
     catalog: Rc<catalog::Catalog>,
     detail: Rc<detail::Detail>,
     streams: Rc<streams::Streams>,
+    player: Rc<player::Player>,
     menus: menus::Menus,
     snackbar_timer: slint::Timer,
 }
@@ -134,6 +136,7 @@ impl App {
             catalog: catalog::Catalog::new(),
             detail: detail::Detail::new(),
             streams: streams::Streams::new(),
+            player: player::Player::new(),
             menus: Default::default(),
             core,
             window,
@@ -149,6 +152,7 @@ impl App {
         app.catalog.attach(&app);
         app.detail.attach(&app);
         app.streams.attach(&app);
+        app.player.attach(&app);
         menus::Menus::attach(&app);
         app.show_current();
         app
@@ -193,6 +197,10 @@ impl App {
 
     /// Back: pop the tab's stack, else return to the start tab. False if there's nowhere to go.
     pub fn back(&self) -> bool {
+        if self.player.is_open() {
+            self.player.close();
+            return true;
+        }
         let t = self.tab();
         let popped = self.stacks.borrow_mut()[t].pop();
         if let Some(popped) = popped {
@@ -252,6 +260,22 @@ pub fn run(core: Arc<Core>) -> anyhow::Result<()> {
     let c = core.clone();
     core.rt.spawn(async move { c.addons.ensure_defaults().await });
     let app = App::new(core.clone(), window);
+    // A video file given on the command line ("Open with Kinostash") plays straight away.
+    if let Some(path) = std::env::args_os().nth(1).map(std::path::PathBuf::from) {
+        if path.is_file() {
+            let title = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            app.play(kinostash_core::player::PlayRequest {
+                title: title.clone(),
+                meta_name: title,
+                video_id: format!("file:{}", path.display()),
+                file_path: Some(path.to_string_lossy().to_string()),
+                ..Default::default()
+            });
+        }
+    }
     app.window.run()?;
     APP.with(|a| a.borrow_mut().take());
     Ok(())
@@ -291,14 +315,11 @@ pub fn watch_state<T, K>(
 impl App {
     /// Play a stream (or a downloaded file).
     pub fn play(&self, req: kinostash_core::player::PlayRequest) {
-        let _ = req;
-        self.show_snackbar("The built-in player isn't ready yet", "", 3);
+        self.player.play(req);
     }
 
     /// Play a downloaded (or downloading) video.
     pub fn play_download(&self, d: DownloadItem) {
-        // The player page arrives with 5.3; until then hand the file to an external player.
-        let _ = d;
-        self.show_snackbar("The built-in player isn't ready yet", "", 3);
+        self.play(kinostash_core::player::session::request_for_download(&d));
     }
 }

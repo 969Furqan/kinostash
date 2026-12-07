@@ -1,0 +1,822 @@
+//! The built-in player: libmpv drawing into the window, with controls, keyboard and mouse
+//! shortcuts, tracks, subtitle delay and style, speed, sources, fit, fullscreen and watch parties.
+
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use kinostash_core::player::external::ExternalPlay;
+use kinostash_core::player::session::PlayerSession;
+use kinostash_core::player::{language_display_name, mpv, PlayRequest};
+use kinostash_core::settings::PlayerChoice;
+use slint::{ComponentHandle, Image};
+
+use super::menus::Item;
+use super::App;
+use crate::video::VideoOutput;
+use crate::PlayerState;
+
+const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)]
+enum Fit {
+    // Fit is "whole picture, black bars"; the names are what the button shows.
+
+    Fit,
+    Crop,
+    Stretch,
+}
+
+impl Fit {
+    fn label(self) -> &'static str {
+        match self {
+            Fit::Fit => "Fit",
+            Fit::Crop => "Crop",
+            Fit::Stretch => "Stretch",
+        }
+    }
+    fn next(self) -> Self {
+        match self {
+            Fit::Fit => Fit::Crop,
+            Fit::Crop => Fit::Stretch,
+            Fit::Stretch => Fit::Fit,
+        }
+    }
+}
+
+/// "1:02:03" or "2:03".
+pub fn fmt_time(ms: i64) -> String {
+    let t = ms.max(0) / 1000;
+    let (h, m, s) = (t / 3600, (t % 3600) / 60, t % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// A drag on the picture in progress: 1 = seek, 2 = brightness, 3 = volume.
+#[derive(Default, Clone, Copy)]
+struct Drag {
+    mode: u8,
+    start_pos: i64,
+    start_val: f32,
+    target: i64,
+}
+
+#[derive(Default)]
+pub struct Player {
+    app: RefCell<Weak<App>>,
+    session: RefCell<Option<Arc<PlayerSession>>>,
+    video: RefCell<Option<VideoOutput>>,
+    timer: slint::Timer,
+    last_activity: Cell<Option<Instant>>,
+    bubble_until: Cell<Option<Instant>>,
+    hud_until: Cell<Option<Instant>>,
+    fit: Cell<Option<Fit>>,
+    dim: Cell<f32>,
+    drag: Cell<Drag>,
+    size: Cell<(u32, u32)>,
+}
+
+impl Player {
+    pub fn new() -> Rc<Self> {
+        Rc::new(Self::default())
+    }
+
+    fn app(&self) -> Option<Rc<App>> {
+        self.app.borrow().upgrade()
+    }
+
+    fn session(&self) -> Option<Arc<PlayerSession>> {
+        self.session.borrow().clone()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.session.borrow().is_some()
+    }
+
+    pub fn attach(self: &Rc<Self>, app: &Rc<App>) {
+        *self.app.borrow_mut() = Rc::downgrade(app);
+        let s = app.window.global::<PlayerState>();
+        macro_rules! on {
+            ($setter:ident, |$p:ident, $ses:ident $(, $arg:ident)*| $body:expr) => {{
+                let w = Rc::downgrade(self);
+                s.$setter(move |$($arg),*| {
+                    if let Some($p) = w.upgrade() {
+                        if let Some($ses) = $p.session() {
+                            $body;
+                        }
+                    }
+                });
+            }};
+        }
+        on!(on_close, |p, _s| p.close());
+        on!(on_toggle_play, |p, s| s.toggle_play());
+        on!(on_seek_by, |p, s, d| p.seek_by(&s, d));
+        on!(on_seek_to, |p, s, f| {
+            let d = s.duration_ms.get();
+            if d > 0 {
+                s.seek_to((f.clamp(0.0, 1.0) as f64 * d as f64) as i64);
+            }
+        });
+        on!(on_set_volume, |p, s, v| {
+            s.set_volume(v.clamp(0, 200));
+            p.show_hud(&format!("Volume {}%", s.volume.get() / 2));
+        });
+        on!(on_toggle_mute, |p, s| s.toggle_mute());
+        on!(on_start_over, |p, s| s.start_over());
+        on!(on_subtitles, |p, _s| p.subtitles_menu());
+        on!(on_audio, |p, s| p.audio_menu(&s));
+        on!(on_sources, |p, s| p.sources_menu(&s));
+        on!(on_speed, |p, s| p.speed_menu(&s));
+        on!(on_party, |p, s| p.party(&s));
+        on!(on_fit, |p, s| p.cycle_fit(&s));
+        on!(on_external, |p, s| p.external(&s));
+        on!(on_toggle_fullscreen, |p, _s| p.toggle_fullscreen());
+        on!(on_activity, |p, _s| p.activity());
+        on!(on_double_clicked, |p, s, x, w| {
+            // The first click already toggled play: undo that, then act on the side clicked.
+            s.toggle_play();
+            if x < w / 3.0 {
+                p.seek_by(&s, -1);
+            } else if x > w * 2.0 / 3.0 {
+                p.seek_by(&s, 1);
+            } else {
+                p.toggle_fullscreen();
+            }
+        });
+        on!(on_drag, |p, s, sx, sy, dx, dy, w, h, end| p.drag(
+            &s,
+            (sx, sy),
+            (dx, dy),
+            (w, h),
+            end
+        ));
+        let w = Rc::downgrade(self);
+        s.on_resized(move |width, height| {
+            if let Some(p) = w.upgrade() {
+                let scale = p.app().map_or(1.0, |a| a.window.window().scale_factor());
+                let size = ((width * scale) as u32, (height * scale) as u32);
+                p.size.set(size);
+                if let Some(v) = &*p.video.borrow() {
+                    v.resize(size.0, size.1);
+                }
+            }
+        });
+        let w = Rc::downgrade(self);
+        s.on_key(move |text, _ctrl| {
+            let Some(p) = w.upgrade() else { return false };
+            let Some(app) = p.app() else { return false };
+            match text.as_str() {
+                "\u{1b}" => {
+                    if app.window.global::<crate::MenuState>().get_open() {
+                        app.window.global::<crate::MenuState>().invoke_closed();
+                    } else if app.window.window().is_fullscreen() {
+                        p.toggle_fullscreen();
+                    } else {
+                        p.close();
+                    }
+                    true
+                }
+                "c" => {
+                    p.subtitles_menu();
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+
+    /// Play `req` in the built-in player (or the external one, if chosen or libmpv is missing).
+    pub fn play(self: &Rc<Self>, req: PlayRequest) {
+        let Some(app) = self.app() else { return };
+        self.close();
+        if app.core.settings.player() != PlayerChoice::BuiltIn || !mpv::available() {
+            self.play_externally(&app, req);
+            return;
+        }
+        let window = app.window.as_weak();
+        let mut video: Option<VideoOutput> = None;
+        let opened = PlayerSession::open_with(
+            app.core.clone(),
+            req.clone(),
+            |m| m.set_option("vo", "libmpv"),
+            |mpv| {
+                video = Some(VideoOutput::start(mpv, move |frame| {
+                    let window = window.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = window.upgrade() {
+                            let s = w.global::<PlayerState>();
+                            s.set_frame(Image::from_rgba8(frame));
+                            s.set_has_frame(true);
+                        }
+                        super::on_ui(|app| {
+                            if let Some(v) = &*app.player.video.borrow() {
+                                v.shown();
+                            }
+                        });
+                    });
+                })?);
+                Ok(())
+            },
+        );
+        let (session, video) = match (opened, video) {
+            (Ok(s), Some(v)) => (s, v),
+            (Ok(s), None) => {
+                s.close();
+                self.play_externally(&app, req);
+                return;
+            }
+            (Err(e), _) => {
+                log::warn!("player: {e:#}");
+                self.play_externally(&app, req);
+                return;
+            }
+        };
+        let (w, h) = self.size.get();
+        video.resize(w, h);
+        *self.video.borrow_mut() = Some(video);
+        *self.session.borrow_mut() = Some(session.clone());
+        self.fit.set(Some(Fit::Fit));
+        self.dim.set(0.0);
+
+        let s = app.window.global::<PlayerState>();
+        s.set_frame(Image::default());
+        s.set_has_frame(false);
+        s.set_bubble("".into());
+        s.set_hud("".into());
+        s.set_dim(0.0);
+        s.set_fit_label(Fit::Fit.label().into());
+        s.set_meta_name(
+            if req.meta_name.is_empty() {
+                req.title.clone()
+            } else {
+                req.meta_name.clone()
+            }
+            .into(),
+        );
+        s.set_label(req.label.clone().unwrap_or_default().into());
+        s.set_can_switch_source(!req.meta_id.is_empty() && req.file_path.is_none());
+        s.set_backdrop(Image::default());
+        let art = app
+            .core
+            .meta_cache
+            .get(&req.meta_type, &req.meta_id)
+            .and_then(|m| m.background)
+            .or(req.poster.clone())
+            .unwrap_or_default();
+        let ws = app.window.as_weak();
+        app.images.with(&art, 1280, move |img| {
+            if let Some(w) = ws.upgrade() {
+                w.global::<PlayerState>().set_backdrop(img);
+            }
+        });
+        s.set_open(true);
+        app.window.invoke_focus_player();
+        self.activity();
+        let w = Rc::downgrade(self);
+        self.timer
+            .start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
+                if let Some(p) = w.upgrade() {
+                    p.tick();
+                }
+            });
+        self.tick();
+    }
+
+    fn play_externally(&self, app: &Rc<App>, req: PlayRequest) {
+        let core = app.core.clone();
+        app.core.rt.spawn(async move {
+            let url = match &req.file_path {
+                Some(f) => Some(f.clone()),
+                None => kinostash_core::player::session::resolve_url(&core, &req)
+                    .await
+                    .ok()
+                    .flatten(),
+            };
+            let Some(url) = url else {
+                core.platform.toast("Couldn't open this stream", false);
+                return;
+            };
+            let position = core.history.position_for(&req.video_id);
+            let p = ExternalPlay::new(PlayerChoice::Vlc, url, &req.title, position);
+            if !core.platform.open_in_player(&p) {
+                core.platform.toast("Install VLC (or libmpv) to play videos", true);
+            }
+        });
+    }
+
+    /// Hand the current video to VLC at the current position, and pause here.
+    fn external(&self, s: &Arc<PlayerSession>) {
+        let Some(app) = self.app() else { return };
+        let Some(url) = s.current_url() else { return };
+        s.pause();
+        let p = ExternalPlay::new(PlayerChoice::Vlc, url, &s.title.get(), s.current_position_ms());
+        if !app.core.platform.open_in_player(&p) {
+            app.show_snackbar("VLC isn't installed", "", 3);
+        }
+    }
+
+    pub fn close(&self) {
+        self.timer.stop();
+        // Stop drawing before mpv goes away.
+        self.video.borrow_mut().take();
+        if let Some(s) = self.session.borrow_mut().take() {
+            s.close();
+        }
+        let Some(app) = self.app() else { return };
+        let st = app.window.global::<PlayerState>();
+        if st.get_open() {
+            st.set_open(false);
+            st.set_frame(Image::default());
+            st.set_has_frame(false);
+            if app.window.window().is_fullscreen() {
+                app.window.window().set_fullscreen(false);
+            }
+            app.window.invoke_focus_main();
+        }
+    }
+
+    fn activity(&self) {
+        self.last_activity.set(Some(Instant::now()));
+        if let Some(app) = self.app() {
+            app.window.global::<PlayerState>().set_controls(true);
+        }
+    }
+
+    fn show_bubble(&self, text: &str) {
+        if let Some(app) = self.app() {
+            app.window.global::<PlayerState>().set_bubble(text.into());
+            self.bubble_until.set(Some(Instant::now() + Duration::from_millis(700)));
+        }
+    }
+
+    fn show_hud(&self, text: &str) {
+        if let Some(app) = self.app() {
+            app.window.global::<PlayerState>().set_hud(text.into());
+            self.hud_until.set(Some(Instant::now() + Duration::from_millis(900)));
+        }
+    }
+
+    /// Seek by `d` ms; ±1 means the seek step from settings.
+    fn seek_by(&self, s: &Arc<PlayerSession>, d: i32) {
+        let Some(app) = self.app() else { return };
+        let step = app.core.settings.seek_step_sec() as i64 * 1000;
+        let delta = match d {
+            1 => step,
+            -1 => -step,
+            d => d as i64,
+        };
+        s.seek_by(delta);
+        let sign = if delta < 0 { "−" } else { "+" };
+        self.show_bubble(&format!("{sign}{}s", delta.abs() / 1000));
+    }
+
+    fn drag(&self, s: &Arc<PlayerSession>, start: (f32, f32), d: (f32, f32), area: (f32, f32), end: bool) {
+        let Some(app) = self.app() else { return };
+        let settings = &app.core.settings;
+        let mut g = self.drag.get();
+        let st = app.window.global::<PlayerState>();
+        if end {
+            if g.mode == 1 {
+                s.seek_to(g.target);
+            }
+            self.drag.set(Drag::default());
+            st.set_bubble("".into());
+            return;
+        }
+        if g.mode == 0 {
+            g.mode = if d.0.abs() > d.1.abs() {
+                1
+            } else if start.0 < area.0 / 2.0 {
+                2
+            } else {
+                3
+            };
+            g.start_pos = s.position_ms.get();
+            g.start_val = if g.mode == 2 {
+                1.0 - self.dim.get() / 0.85
+            } else {
+                s.volume.get() as f32 / 200.0
+            };
+        }
+        match g.mode {
+            1 if settings.swipe_seek() => {
+                let frac = d.0 / area.0.max(1.0);
+                let delta = (frac * 120_000.0 * (1.0 + frac.abs())) as i64;
+                let dur = s.duration_ms.get();
+                let dur = if dur > 0 { dur } else { i64::MAX };
+                g.target = (g.start_pos + delta).clamp(0, dur);
+                let sign = if g.target >= g.start_pos { "+" } else { "−" };
+                st.set_bubble(
+                    format!(
+                        "{sign}{}\n{} / {}",
+                        fmt_time((g.target - g.start_pos).abs()),
+                        fmt_time(g.target),
+                        fmt_time(s.duration_ms.get())
+                    )
+                    .into(),
+                );
+                self.bubble_until.set(None);
+            }
+            2 if settings.swipe_brightness() => {
+                let v = (g.start_val - d.1 / area.1.max(1.0) * 1.3).clamp(0.15, 1.0);
+                self.dim.set((1.0 - v) * 0.85);
+                st.set_dim(self.dim.get());
+                self.show_hud(&format!("Brightness {}%", (v * 100.0).round()));
+            }
+            3 if settings.swipe_volume() => {
+                let v = (g.start_val - d.1 / area.1.max(1.0) * 1.3).clamp(0.0, 1.0);
+                s.set_volume((v * 200.0).round() as i32);
+                self.show_hud(&format!("Volume {}%", (v * 100.0).round()));
+            }
+            _ => {}
+        }
+        self.drag.set(g);
+    }
+
+    fn cycle_fit(&self, s: &Arc<PlayerSession>) {
+        let f = self.fit.get().unwrap_or(Fit::Fit).next();
+        self.fit.set(Some(f));
+        let _ = s
+            .mpv
+            .set_property("panscan", if f == Fit::Crop { "1.0" } else { "0.0" });
+        let _ = s
+            .mpv
+            .set_property("keepaspect", if f == Fit::Stretch { "no" } else { "yes" });
+        if let Some(app) = self.app() {
+            app.window.global::<PlayerState>().set_fit_label(f.label().into());
+        }
+    }
+
+    fn toggle_fullscreen(&self) {
+        let Some(app) = self.app() else { return };
+        let w = app.window.window();
+        let on = !w.is_fullscreen();
+        w.set_fullscreen(on);
+        app.window.global::<PlayerState>().set_fullscreen(on);
+    }
+
+    /// Copy the session's state to the UI.
+    fn tick(&self) {
+        let Some(app) = self.app() else { return };
+        let Some(s) = self.session() else { return };
+        let st = app.window.global::<PlayerState>();
+        let now = Instant::now();
+        if s.finished.get() && !app.window.global::<crate::MenuState>().get_open() {
+            // Played to the end.
+            self.close();
+            return;
+        }
+        st.set_title(s.title.get().into());
+        st.set_status(s.status.get().unwrap_or_default().into());
+        st.set_error(s.error.get().unwrap_or_default().into());
+        st.set_buffering(s.is_buffering.get());
+        let playing = s.wants_play.get();
+        st.set_playing(playing);
+        let (pos, dur) = (s.position_ms.get(), s.duration_ms.get());
+        if self.drag.get().mode != 1 {
+            st.set_position(if dur > 0 {
+                (pos as f64 / dur as f64).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            });
+        }
+        st.set_position_text(fmt_time(pos).into());
+        st.set_duration_text(fmt_time(dur).into());
+        st.set_volume(s.volume.get());
+        st.set_muted(s.muted.get());
+        let resumed = s.resumed_from.get();
+        st.set_resumed_text(
+            if resumed > 0 {
+                format!("Resumed at {}", fmt_time(resumed))
+            } else {
+                String::new()
+            }
+            .into(),
+        );
+        match s.party.get() {
+            Some(p) => {
+                let mut label = format!("Party · {} watching", p.watching.get());
+                if p.is_host() {
+                    label += " · you host";
+                }
+                if let Some(status) = p.status.get() {
+                    label += &format!(" · {status}");
+                }
+                st.set_in_party(true);
+                st.set_party_label(label.into());
+                st.set_party_unread(p.unread.get() as i32);
+            }
+            None => {
+                st.set_in_party(false);
+                st.set_party_label("".into());
+                st.set_party_unread(0);
+            }
+        }
+        if self.bubble_until.get().is_some_and(|t| now > t) {
+            self.bubble_until.set(None);
+            st.set_bubble("".into());
+        }
+        if self.hud_until.get().is_some_and(|t| now > t) {
+            self.hud_until.set(None);
+            st.set_hud("".into());
+        }
+        let menu_open = app.window.global::<crate::MenuState>().get_open();
+        let idle = self
+            .last_activity
+            .get()
+            .is_none_or(|t| now.duration_since(t) > Duration::from_secs(3));
+        if playing && !menu_open && idle && st.get_controls() {
+            st.set_controls(false);
+        }
+    }
+
+    fn subtitles_menu(&self) {
+        let Some(app) = self.app() else { return };
+        let Some(s) = self.session() else { return };
+        s.refresh_tracks();
+        let tracks = s.subtitle_tracks();
+        let delay = s.subtitle_delay_ms.get();
+        let mut items = Vec::new();
+        for d in [-1000i64, -250, 250, 1000] {
+            let sign = if d > 0 { "+" } else { "−" };
+            items.push(Item::new(
+                format!(
+                    "Delay {sign}{}s  (now {:+.2}s)",
+                    d.abs() as f64 / 1000.0,
+                    delay as f64 / 1000.0
+                ),
+                move |app| {
+                    if let Some(s) = app.player.session() {
+                        s.change_subtitle_delay(d);
+                        app.player.subtitles_menu();
+                    }
+                },
+            ));
+        }
+        items.push(Item::new("Style: size, colour, position…", |app| {
+            app.player.style_menu()
+        }));
+        items.push(
+            Item::new("Off", |app| {
+                if let Some(s) = app.player.session() {
+                    s.select_subtitle(None);
+                }
+            })
+            .current(tracks.iter().all(|t| !t.selected)),
+        );
+        for t in &tracks {
+            let id = t.id;
+            items.push(
+                Item::new(t.label.clone(), move |app| {
+                    if let Some(s) = app.player.session() {
+                        s.select_subtitle(Some(id));
+                    }
+                })
+                .current(t.selected),
+            );
+        }
+        if s.loading_subs.get() {
+            items.push(Item::new("Downloading subtitle…", |_| {}).enabled(false));
+        }
+        // More languages the addons offer, not loaded yet.
+        let mut langs: Vec<(String, String, usize)> = Vec::new();
+        for sub in s.available_subs.get() {
+            match langs.iter_mut().find(|l| l.0 == sub.lang) {
+                Some(l) => l.2 += 1,
+                None => langs.push((sub.lang.clone(), language_display_name(&sub.lang), 1)),
+            }
+        }
+        langs.retain_mut(|l| {
+            l.2 = l.2.saturating_sub(s.attached_addon_count(&l.0));
+            l.2 > 0
+        });
+        langs.sort_by(|a, b| a.1.cmp(&b.1));
+        for (lang, name, left) in langs {
+            items.push(Item::new(format!("More: {name}  ({left})"), move |app| {
+                if let Some(s) = app.player.session() {
+                    s.load_addon_subtitle(&lang);
+                }
+            }));
+        }
+        app.menu("Subtitles", items);
+    }
+
+    /// Subtitle style, one setting at a time (saved as your defaults, applied right away).
+    fn style_menu(&self) {
+        let Some(app) = self.app() else { return };
+        let st = &app.core.settings;
+        type Apply = fn(&kinostash_core::settings::AppSettings, i32);
+        let choices: [(String, &str, Vec<i32>, Apply); 4] = [
+            (
+                format!("Size: {}%", st.subtitle_size_percent()),
+                "Size",
+                vec![50, 75, 100, 125, 150, 200, 250],
+                |s, v| s.set_subtitle_size_percent(v),
+            ),
+            (
+                format!("Width: {}%", st.subtitle_width_percent()),
+                "Width",
+                vec![50, 75, 90, 100, 110, 125, 150],
+                |s, v| s.set_subtitle_width_percent(v),
+            ),
+            (
+                format!("Up / down: {}%", st.subtitle_position_percent()),
+                "Up / down",
+                vec![0, 4, 8, 12, 16, 24, 32, 45, 60],
+                |s, v| s.set_subtitle_position_percent(v),
+            ),
+            (
+                format!("Left / right: {:+}%", st.subtitle_offset_x_percent()),
+                "Left / right",
+                vec![-40, -20, -10, 0, 10, 20, 40],
+                |s, v| s.set_subtitle_offset_x_percent(v),
+            ),
+        ];
+        let mut items = Vec::new();
+        for (label, title, values, apply) in choices {
+            items.push(Item::new(label, move |app| {
+                let items = values
+                    .iter()
+                    .map(|&v| {
+                        Item::new(format!("{v}%"), move |app| {
+                            apply(&app.core.settings, v);
+                            if let Some(s) = app.player.session() {
+                                s.style_changed();
+                            }
+                            app.player.style_menu();
+                        })
+                    })
+                    .collect();
+                app.menu(title, items);
+            }));
+        }
+        let colors: [(&str, i32); 5] = [
+            ("White", -1),
+            ("Yellow", 0xFFFFEB3Bu32 as i32),
+            ("Cyan", 0xFF80DEEAu32 as i32),
+            ("Green", 0xFFA5D6A7u32 as i32),
+            ("Pink", 0xFFF8BBD0u32 as i32),
+        ];
+        let current = st.subtitle_text_color();
+        let name = colors.iter().find(|c| c.1 == current).map_or("Custom", |c| c.0);
+        items.push(Item::new(format!("Text colour: {name}"), move |app| {
+            let items = colors
+                .iter()
+                .map(|&(n, c)| {
+                    Item::new(n, move |app| {
+                        app.core.settings.set_subtitle_text_color(c);
+                        if let Some(s) = app.player.session() {
+                            s.style_changed();
+                        }
+                        app.player.style_menu();
+                    })
+                    .current(c == current)
+                })
+                .collect();
+            app.menu("Text colour", items);
+        }));
+        let bgs: [(&str, i32); 3] = [
+            ("None", 0),
+            ("Translucent", 0x99000000u32 as i32),
+            ("Black", 0xFF000000u32 as i32),
+        ];
+        let current_bg = st.subtitle_background_color();
+        let bg_name = bgs.iter().find(|c| c.1 == current_bg).map_or("Custom", |c| c.0);
+        items.push(Item::new(format!("Background: {bg_name}"), move |app| {
+            let items = bgs
+                .iter()
+                .map(|&(n, c)| {
+                    Item::new(n, move |app| {
+                        app.core.settings.set_subtitle_background_color(c);
+                        if let Some(s) = app.player.session() {
+                            s.style_changed();
+                        }
+                        app.player.style_menu();
+                    })
+                    .current(c == current_bg)
+                })
+                .collect();
+            app.menu("Background", items);
+        }));
+        let outline = st.subtitle_outline();
+        items.push(Item::new(
+            format!("Outline: {}", if outline { "on" } else { "off" }),
+            move |app| {
+                app.core.settings.set_subtitle_outline(!outline);
+                if let Some(s) = app.player.session() {
+                    s.style_changed();
+                }
+                app.player.style_menu();
+            },
+        ));
+        items.push(Item::new("Reset to defaults", |app| {
+            app.core.settings.reset_subtitle_style();
+            if let Some(s) = app.player.session() {
+                s.style_changed();
+            }
+            app.player.style_menu();
+        }));
+        app.menu("Subtitle style", items);
+    }
+
+    fn audio_menu(&self, s: &Arc<PlayerSession>) {
+        let Some(app) = self.app() else { return };
+        s.refresh_tracks();
+        let tracks = s.audio_tracks();
+        if tracks.is_empty() {
+            app.menu(
+                "Audio",
+                vec![Item::new("Nothing to choose from yet.", |_| {}).enabled(false)],
+            );
+            return;
+        }
+        let items = tracks
+            .into_iter()
+            .map(|t| {
+                let id = t.id;
+                Item::new(t.label, move |app| {
+                    if let Some(s) = app.player.session() {
+                        s.select_audio(id);
+                    }
+                })
+                .current(t.selected)
+            })
+            .collect();
+        app.menu("Audio", items);
+    }
+
+    fn speed_menu(&self, s: &Arc<PlayerSession>) {
+        let Some(app) = self.app() else { return };
+        let current = s.speed.get();
+        let items = SPEEDS
+            .iter()
+            .map(|&v| {
+                Item::new(format!("{v}×"), move |app| {
+                    if let Some(s) = app.player.session() {
+                        s.set_speed(v);
+                    }
+                })
+                .current((v - current).abs() < 0.01)
+            })
+            .collect();
+        app.menu("Speed", items);
+    }
+
+    fn sources_menu(&self, s: &Arc<PlayerSession>) {
+        let Some(app) = self.app() else { return };
+        app.menu(
+            "Change source",
+            vec![Item::new("Looking for sources…", |_| {}).enabled(false)],
+        );
+        let s = s.clone();
+        app.core.rt.clone().spawn(async move {
+            let list = s.alternative_streams().await;
+            super::on_ui(move |app| {
+                if !app.window.global::<crate::MenuState>().get_open() {
+                    return;
+                }
+                if list.is_empty() {
+                    app.menu(
+                        "Change source",
+                        vec![Item::new("No other sources found.", |_| {}).enabled(false)],
+                    );
+                    return;
+                }
+                let items = list
+                    .into_iter()
+                    .map(|st| {
+                        let mut parts: Vec<String> = Vec::new();
+                        parts.extend(st.quality().map(|q| q.to_uppercase()));
+                        parts.extend(st.seeders().map(|n| format!("{n} seeders")));
+                        parts.extend(st.size_label());
+                        let first = st.description.lines().next().unwrap_or_default();
+                        let label = format!("{} — {first}", parts.join(" · "));
+                        Item::new(label, move |app| {
+                            if let Some(s) = app.player.session() {
+                                app.window.global::<PlayerState>().set_has_frame(false);
+                                s.switch_source(st);
+                            }
+                        })
+                    })
+                    .collect();
+                app.menu("Change source", items);
+            });
+        });
+    }
+
+    fn party(&self, s: &Arc<PlayerSession>) {
+        let Some(app) = self.app() else { return };
+        if s.party.get().is_some() {
+            // The chat panel comes with the Groups page (7.9).
+            app.show_snackbar("Party chat is on its way", "", 3);
+            return;
+        }
+        let s = s.clone();
+        app.pick_group("Start a watch party with…", false, move |_, g| s.start_party(&g.id));
+    }
+}

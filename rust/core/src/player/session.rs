@@ -186,6 +186,17 @@ pub struct PlayerSession {
 impl PlayerSession {
     /// Create mpv (`configure` sets platform options such as `vo`), and start playing `req`.
     pub fn open(core: Arc<Core>, req: PlayRequest, configure: impl FnOnce(&Mpv) -> Result<()>) -> Result<Arc<Self>> {
+        Self::open_with(core, req, configure, |_| Ok(()))
+    }
+
+    /// [Self::open], with `attach` called once mpv is initialized and before anything loads (to
+    /// create a render context, which must exist before the video output starts).
+    pub fn open_with(
+        core: Arc<Core>,
+        req: PlayRequest,
+        configure: impl FnOnce(&Mpv) -> Result<()>,
+        attach: impl FnOnce(&Arc<Mpv>) -> Result<()>,
+    ) -> Result<Arc<Self>> {
         let mpv = Mpv::create()?;
         for (k, v) in [
             ("terminal", "no"),
@@ -227,10 +238,12 @@ impl PlayerSession {
         }
         let delay = core.settings.subtitle_delay_ms() as i64;
         let _ = mpv.set_double("sub-delay", delay as f64 / 1000.0);
+        let mpv = Arc::new(mpv);
+        attach(&mpv)?;
         let s = Arc::new(Self {
             title: State::new(req.title.clone()),
             core,
-            mpv: Arc::new(mpv),
+            mpv,
             req: Mutex::new(req.clone()),
             inner: Mutex::new(Inner {
                 loading: true,
