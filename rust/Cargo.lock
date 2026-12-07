@@ -625,6 +625,7 @@ dependencies = [
  "chrono",
  "flate2",
  "futures",
+ "indexmap",
  "log",
  "regex",
  "reqwest",

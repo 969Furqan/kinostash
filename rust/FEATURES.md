@@ -28,13 +28,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` to do
 - [x] 1.8 Search history (`search_history.json`)
 - [x] 1.9 Stream picker and quality preference
 - [x] 1.10 Watched bitfield (stremio-core compatible)
-- [ ] 1.11 Stremio account: login, register, logout, addon collection, library datastore get/put
-- [ ] 1.12 Watch sync with Stremio (two-way, last change wins, first-sync merge, debounced push)
-- [ ] 1.13 After-sign-in sync (addons both ways, library both ways, watched)
-- [ ] 1.14 Upcoming episodes for library series (`series_schedule.json`)
-- [ ] 1.15 Upcoming movies (relay TMDB catalog + installed catalogs, grouped by month)
-- [ ] 1.16 Home rows and tabs: row list, effective types, order, on/off, genres, row loading (up next, new episodes, because you watched, latest, catalogs, genres, anime, library, downloaded)
-- [ ] 1.17 Core: wires everything together at start (library push, account pull on start)
+- [x] 1.11 Stremio account: login, register, logout, addon collection, library datastore get/put
+- [x] 1.12 Watch sync with Stremio (two-way, last change wins, first-sync merge, debounced push)
+- [x] 1.13 After-sign-in sync (addons both ways, library both ways, watched)
+- [x] 1.14 Upcoming episodes for library series (`series_schedule.json`)
+- [x] 1.15 Upcoming movies (relay TMDB catalog + installed catalogs, grouped by month)
+- [x] 1.16 Home rows and tabs: row list, effective types, order, on/off, genres, row loading (up next, new episodes, because you watched, latest, catalogs, genres, anime, library, downloaded — content of "Downloaded" comes with 3.3)
+- [x] 1.17 Core: wires everything together at start (library push, account pull on start)
 
 ## 2. Streaming server
 - [ ] 2.1 Server URLs (torrent URL with trackers, download flag)

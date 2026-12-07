@@ -17,6 +17,7 @@ log.workspace = true
 flate2.workspace = true
 base64.workspace = true
 futures.workspace = true
+indexmap.workspace = true
 urlencoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 

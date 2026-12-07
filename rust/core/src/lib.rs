@@ -1,10 +1,13 @@
 //! Kinostash's shared logic, used by the Android and desktop apps.
 
+pub mod account;
 pub mod addon_client;
 pub mod addons;
 pub mod anime_ids;
 pub mod bitfield;
+pub mod core;
 pub mod history;
+pub mod home;
 pub mod http;
 pub mod library;
 pub mod models;
@@ -14,8 +17,11 @@ pub mod prefs;
 pub mod search_history;
 pub mod settings;
 pub mod state;
+pub mod upcoming;
 pub mod util;
+pub mod watch_sync;
 
+pub use crate::core::{core, Core};
 pub use models::*;
 pub use platform::Platform;
 pub use prefs::{Prefs, PrefsStore};
