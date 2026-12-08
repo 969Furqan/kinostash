@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.33
+- Downloads: sort the list by Downloading first (as before), Newest, A–Z or Largest, on the phone and the desktop, once you have a few titles. The choice is remembered.
+
 ## 0.21.32
 - Desktop: a "Back to top" button appears once you're a few screens down Home, Discover, the Library grid and History.
 

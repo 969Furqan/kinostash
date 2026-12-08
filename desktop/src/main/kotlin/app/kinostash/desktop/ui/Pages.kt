@@ -395,15 +395,8 @@ private fun dayKey(ms: Long) = java.text.SimpleDateFormat("yyyyMMdd").format(jav
 fun DownloadsPage() {
     val items by OfflineDownloads.store.items.collectAsState()
     var confirm by remember { mutableStateOf<List<DownloadItem>?>(null) }
-    // Downloading now first, then newest; titles where everything failed last.
-    val groups = remember(items) {
-        items.groupBy { it.groupKey }.values.sortedWith(
-            compareBy<List<DownloadItem>>(
-                { g -> if (g.any { it.status.isActive }) 0 else if (g.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
-                { g -> -g.maxOf { it.addedAt } },
-            ),
-        )
-    }
+    var sort by remember { mutableStateOf(app.kinostash.android.downloads.DownloadSort.saved) }
+    val groups = remember(items, sort) { sort.sort(items.groupBy { it.groupKey }.values.toList()) }
     val dir = OfflineDownloads.rootDir()
     var filter by remember { mutableStateOf(app.kinostash.android.downloads.DownloadFilter.ALL) }
     val chips = remember(groups) { app.kinostash.android.downloads.DownloadFilter.available(groups) }
@@ -445,8 +438,10 @@ fun DownloadsPage() {
         if (items.isEmpty()) Text("No downloads yet. Open a title and use ⬇ to save episodes or movies for offline viewing.", color = Muted, modifier = Modifier.padding(32.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 0.dp, 32.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "storage") { app.kinostash.android.ui.StorageCard(Modifier.widthIn(max = 720.dp)) }
-            if (chips.isNotEmpty()) item(key = "filters") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (chips.isNotEmpty() || groups.size >= 4) item(key = "filters") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val sorts = app.kinostash.android.downloads.DownloadSort.entries
+                    Dropdown("Sort: " + sort.label, sorts.map { it.label }) { sort = sorts[it]; app.kinostash.android.downloads.DownloadSort.saved = sort }
                     chips.forEach { (f, n) -> Pill(if (f == app.kinostash.android.downloads.DownloadFilter.ALL) f.label else "${f.label} ($n)", effective == f) { filter = f } }
                 }
             }

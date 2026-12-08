@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import app.kinostash.android.Core
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,17 +77,13 @@ fun DownloadsScreen() {
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<List<DownloadItem>?>(null) }
 
-    val groups = remember(items) {
-        items.groupBy { it.groupKey }.map { (key, list) ->
+    var sort by remember { mutableStateOf(app.kinostash.android.downloads.DownloadSort.saved) }
+    var sortMenu by remember { mutableStateOf(false) }
+    val groups = remember(items, sort) {
+        sort.sort(items.groupBy { it.groupKey }.values.toList()).map { list ->
             val newest = list.maxBy { it.addedAt }
-            DownloadGroup(key, newest.groupName, list.firstNotNullOfOrNull { it.poster }, list)
-        }.sortedWith(
-            // What's downloading now first, then newest; titles where everything failed last.
-            compareBy<DownloadGroup>(
-                { g -> if (g.items.any { it.status.isActive }) 0 else if (g.items.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
-                { g -> -g.items.maxOf { it.addedAt } },
-            ),
-        )
+            DownloadGroup(list.first().groupKey, newest.groupName, list.firstNotNullOfOrNull { it.poster }, list)
+        }
     }
     var filter by rememberSaveable { mutableStateOf(app.kinostash.android.downloads.DownloadFilter.ALL) }
     val chips = remember(groups) { app.kinostash.android.downloads.DownloadFilter.available(groups.map { it.items }) }
@@ -114,8 +111,24 @@ fun DownloadsScreen() {
                         "in the background and play with no internet.",
                 )
             }
-            if (chips.isNotEmpty()) item(key = "filters") {
+            if (chips.isNotEmpty() || groups.size >= 4) item(key = "filters") {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "sort") {
+                        androidx.compose.foundation.layout.Box {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { sortMenu = true }, label = { Text(sort.label) },
+                                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Sort, "Sort") },
+                            )
+                            androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }) {
+                                app.kinostash.android.downloads.DownloadSort.entries.forEach { o ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(o.label, fontWeight = if (o == sort) androidx.compose.ui.text.font.FontWeight.Bold else null) },
+                                        onClick = { sort = o; app.kinostash.android.downloads.DownloadSort.saved = o; sortMenu = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     items(chips, key = { it.first.name }) { (f, n) ->
                         androidx.compose.material3.FilterChip(
                             effective == f, { filter = f }, { Text(if (f == app.kinostash.android.downloads.DownloadFilter.ALL) f.label else "${f.label}  $n") },

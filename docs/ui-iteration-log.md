@@ -381,3 +381,6 @@ for a few).
 
 ## Pass 61: desktop back to top
 - New `BackToTop.kt` (BoxScope extensions for LazyGridState / LazyListState). Wrapped the Discover, Library and History grids and the Board list in a Box with the button, like the phone catalog grid.
+
+## Pass 62: downloads sort
+- New `DownloadSort` (SMART / NEWEST / NAME / SIZE, saved in prefs "downloads_view"). Phone: sort chip with a menu at the start of the filter row; desktop: "Sort:" dropdown before the filter pills. Shown with 4+ titles. DownloadFilterTest.sortOrders.

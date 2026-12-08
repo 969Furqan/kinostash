@@ -2,6 +2,7 @@ package app.kinostash.desktop
 
 import app.kinostash.android.downloads.DownloadFilter
 import app.kinostash.android.downloads.DownloadItem
+import app.kinostash.android.downloads.DownloadSort
 import app.kinostash.android.downloads.DownloadStatus
 import org.junit.Test
 import org.junit.Assert.assertEquals
@@ -18,6 +19,18 @@ class DownloadFilterTest {
             listOf(DownloadFilter.ALL to 4, DownloadFilter.ACTIVE to 1, DownloadFilter.READY to 3, DownloadFilter.PROBLEMS to 1),
             DownloadFilter.available(mixed),
         )
+    }
+
+    @Test fun sortOrders() {
+        fun t(title: String, size: Long, at: Long, st: DownloadStatus = DownloadStatus.COMPLETED) =
+            listOf(DOWNLOAD_TEMPLATE.copy(id = title, title = title, bytesTotal = size, addedAt = at, status = st))
+        val a = t("The Abyss", 5, 1); val b = t("Brazil", 9, 3); val c = t("Cube", 1, 2, DownloadStatus.DOWNLOADING)
+        val all = listOf(a, b, c)
+        fun names(l: List<List<DownloadItem>>) = l.map { it.first().title }
+        assertEquals(listOf("The Abyss", "Brazil", "Cube"), names(DownloadSort.NAME.sort(all)))
+        assertEquals(listOf("Brazil", "The Abyss", "Cube"), names(DownloadSort.SIZE.sort(all)))
+        assertEquals(listOf("Brazil", "Cube", "The Abyss"), names(DownloadSort.NEWEST.sort(all)))
+        assertEquals(listOf("Cube", "Brazil", "The Abyss"), names(DownloadSort.SMART.sort(all)))
     }
 }
 

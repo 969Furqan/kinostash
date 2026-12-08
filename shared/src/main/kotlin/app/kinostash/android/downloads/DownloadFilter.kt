@@ -21,3 +21,29 @@ enum class DownloadFilter(val label: String) {
         }
     }
 }
+
+/** Orders for the downloads list (one entry per title). */
+enum class DownloadSort(val label: String) {
+    SMART("Downloading first"), NEWEST("Newest"), NAME("A–Z"), SIZE("Largest");
+
+    fun sort(groups: List<List<DownloadItem>>): List<List<DownloadItem>> = when (this) {
+        // What's downloading now first, then newest; titles where everything failed last.
+        SMART -> groups.sortedWith(
+            compareBy<List<DownloadItem>>(
+                { g -> if (g.any { it.status.isActive }) 0 else if (g.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
+                { g -> -g.maxOf { it.addedAt } },
+            ),
+        )
+        NEWEST -> groups.sortedByDescending { g -> g.maxOf { it.addedAt } }
+        NAME -> groups.sortedBy { g -> g.first().groupName.lowercase().removePrefix("the ") }
+        SIZE -> groups.sortedByDescending { g -> g.sumOf { maxOf(it.bytesTotal, it.bytesDone) } }
+    }
+
+    companion object {
+        private val prefs by lazy { app.kinostash.android.Core.platform.prefs("downloads_view") }
+        /** The order you picked last time. */
+        var saved: DownloadSort
+            get() = entries.find { it.name == prefs.getString("sort", null) } ?: SMART
+            set(v) { prefs.edit().putString("sort", v.name).apply() }
+    }
+}
