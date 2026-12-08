@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.93
+- New: a welcome screen the first time Kinostash opens on a new device (people updating never see it). Three quick choices: add the anime catalog, the subtitle language (your device's language is suggested), and Wi‑Fi‑only downloads. Plus **"Moving from another device? Restore a backup"**, which brings your library, history, addons and settings over in one step.
+
 ## 0.21.92
 - Update safety for 1.0: version numbers that Android and Windows use to recognise an update were fixed so they can only go up. Before, release 0.21.100 and 0.22.0 would have looked identical to Android (so the update would refuse to install), and the future 1.0 would have looked *older* than today's version to the Windows installer. Nothing changes for you now; it just means updates keep installing from here to 1.0 and beyond.
 - Checked: every release since 0.3.0 is signed with the same key, so updating from any old version works.

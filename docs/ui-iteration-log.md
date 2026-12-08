@@ -595,3 +595,8 @@ for a few).
 ## 0.21.92 — Update path (1.0 item 5)
 - VersionCodes (shared) + app/desktop build formulas: Android code major·1e6+minor·1e3+patch (old ·1e4/·1e2 collided at patch 100); MSI (major+1).minor.patch (1.0.0 → 2.0.0 > 1.21.x). VersionCodesTest (monotonic path through 0.21.100 → 1.0.0 → 2.0.0, build files mirror the rule) + app VersionCodeBuildTest (BuildConfig matches).
 - apksigner audit: v0.3.0, v0.10.0, v0.19.9, v0.21.91 share cert e4287749…3126. Recorded in RELEASING.md with keystore backup note.
+
+
+## 0.21.93 — First run (1.0 item 6)
+- ui/Welcome.kt: FirstRun.shouldWelcome (prefs "welcome"; fresh = empty library + history, else marked done so updaters never see it), suggestedLanguage(Locale) from LANGUAGES (now internal). Full-screen Dialog (preview mode for screenshots): anime → installs anime-kitsu addon; subtitle chips; Wi‑Fi switch; Start watching; Restore a backup (Backup.summary → confirm → restore → restartApp).
+- Shown from UpdatePrompt before WhatsNew (both apps). FirstRunTest (2) + "welcome" screenshot.

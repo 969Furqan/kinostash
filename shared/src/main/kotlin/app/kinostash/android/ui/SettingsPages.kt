@@ -253,7 +253,7 @@ fun PlayerSettings() {
     }
 }
 
-private val LANGUAGES = listOf(
+internal val LANGUAGES = listOf(
     "" to "Off by default", "en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German", "it" to "Italian",
     "pt" to "Portuguese", "ru" to "Russian", "ar" to "Arabic", "hi" to "Hindi", "ur" to "Urdu", "tr" to "Turkish",
     "nl" to "Dutch", "pl" to "Polish", "sv" to "Swedish", "ja" to "Japanese", "ko" to "Korean", "zh" to "Chinese",

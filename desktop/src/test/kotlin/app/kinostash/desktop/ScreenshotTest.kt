@@ -98,6 +98,7 @@ class ScreenshotTest {
         shot("narrow-settings-server", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.SERVER) } }
         shot("narrow-settings-about", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ABOUT) } }
         shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("welcome", 2, heightDp = 860) { app.kinostash.android.ui.Welcome(preview = true) }
         shot("problem", 2, heightDp = 420) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 app.kinostash.android.ui.ProblemView(app.kinostash.android.data.PlaybackProblem.explain("ERROR_CODE_IO_UNSPECIFIED", null, torrent = true, local = false), onFix = {})

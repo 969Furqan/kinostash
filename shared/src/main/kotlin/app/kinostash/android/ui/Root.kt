@@ -170,6 +170,7 @@ private data class NavKey(val tab: String, val depth: Int, val screen: Screen) {
 /** "Update available" prompt from the automatic check. */
 @Composable
 fun UpdatePrompt() {
+    Welcome() // first run on a new device: a few choices, or restore a backup
     WhatsNew() // after an update: what changed
     val scope = rememberCoroutineScope()
     val update by Core.updates.state.collectAsState()
