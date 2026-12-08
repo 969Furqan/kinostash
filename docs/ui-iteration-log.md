@@ -159,3 +159,9 @@ for a few).
 - Menu regrouped into three divided list cards with one-line subtitles. Addon rows: Avatar
   fallback for missing/broken logos, friendly resource labels without wrapping (the "stray dot"
   was a third resource wrapped to a hidden line), paste-from-clipboard, remove confirmation.
+
+## Pass 19: player gestures
+
+- Hold-to-2× via detectTapGestures onPress (450 ms, restores the chosen speed on release, off in
+  parties) with a top pill; lock mode disables taps/drags and hides controls, a tap shows an
+  Unlock pill for 2.5 s.

@@ -46,6 +46,9 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -105,6 +108,12 @@ fun PlayerUi(a: PlayerActivity) {
     var pickParty by remember { mutableStateOf(false) }
     var partyChat by remember { mutableStateOf(false) }
     var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    // Locked: touches do nothing (for watching in bed or handing the phone over); a tap shows Unlock.
+    var locked by remember { mutableStateOf(false) }
+    var unlockHint by remember { mutableStateOf(false) }
+    // Holding a finger on the video plays at 2× until it's lifted.
+    var boosting by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Double-tap seek feedback
     var seekSide by remember { mutableIntStateOf(0) }
@@ -122,6 +131,7 @@ fun PlayerUi(a: PlayerActivity) {
     }
     LaunchedEffect(lastSeekAt) { if (lastSeekAt > 0) { delay(900); seekSide = 0; seekTotal = 0 } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
+    LaunchedEffect(unlockHint) { if (unlockHint) { delay(2_500); unlockHint = false } }
     LaunchedEffect(a.resumedFrom.longValue) { if (a.resumedFrom.longValue > 0) { delay(8_000); a.resumedFrom.longValue = 0 } }
 
     fun doubleTapSeek(side: Int) {
@@ -164,13 +174,26 @@ fun PlayerUi(a: PlayerActivity) {
             Modifier.fillMaxSize()
                 .pointerInput(Unit) {
                     detectTapGestures(
+                        onPress = {
+                            if (locked || a.party.value != null) return@detectTapGestures // parties keep everyone at one speed
+                            val hold = scope.launch {
+                                delay(450)
+                                boosting = true; controls = false
+                                a.player?.setPlaybackSpeed(2f)
+                            }
+                            tryAwaitRelease()
+                            hold.cancel()
+                            if (boosting) { boosting = false; a.player?.setPlaybackSpeed(a.speed.floatValue) }
+                        },
+                        onLongPress = {}, // the hold is handled above; it shouldn't also count as a tap
                         onTap = { o ->
+                            if (locked) { unlockHint = !unlockHint; return@detectTapGestures }
                             if (sheet == Sheet.STYLE) { sheet = Sheet.NONE; return@detectTapGestures }
                             val side = if (o.x < size.width / 2) -1 else 1
                             if (seekSide == side && System.currentTimeMillis() - lastSeekAt < 900) doubleTapSeek(side)
                             else { controls = !controls; touch() }
                         },
-                        onDoubleTap = { o -> doubleTapSeek(if (o.x < size.width / 2) -1 else 1) },
+                        onDoubleTap = { o -> if (locked) unlockHint = true else doubleTapSeek(if (o.x < size.width / 2) -1 else 1) },
                     )
                 }
                 .pointerInput(Unit) {
@@ -182,7 +205,7 @@ fun PlayerUi(a: PlayerActivity) {
                             value = if (left) a.brightness() else a.volume()
                         },
                         onVerticalDrag = { change, dy ->
-                            val enabled = if (left) settings.swipeBrightness else settings.swipeVolume
+                            val enabled = !locked && (if (left) settings.swipeBrightness else settings.swipeVolume)
                             if (enabled) {
                                 change.consume()
                                 value = (value - dy / size.height * 1.3f).coerceIn(0f, 1f)
@@ -200,7 +223,7 @@ fun PlayerUi(a: PlayerActivity) {
                         onDragEnd = { scrub?.let { (_, target) -> a.seekTo(target) }; scrub = null },
                         onDragCancel = { scrub = null },
                         onHorizontalDrag = { change, dx ->
-                            if (!settings.swipeSeek || sheet == Sheet.STYLE) return@detectHorizontalDragGestures
+                            if (locked || !settings.swipeSeek || sheet == Sheet.STYLE) return@detectHorizontalDragGestures
                             change.consume()
                             dxTotal += dx
                             val duration = a.player?.duration?.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -273,7 +296,7 @@ fun PlayerUi(a: PlayerActivity) {
                         .background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
-        } else if (controls && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null) {
+        } else if (controls && !locked && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null) {
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.Outlined.Replay10, "Back") { a.seekBy(-settings.seekStepSec * 1000L); touch() }
                 RoundButton(if (a.isPlaying.value) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { a.togglePlay(); touch() }
@@ -282,7 +305,28 @@ fun PlayerUi(a: PlayerActivity) {
         }
 
         // Top and bottom bars
-        AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        // Hold-for-2× indicator
+        AnimatedVisibility(boosting, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.FastForward, null, tint = Accent, modifier = Modifier.size(18.dp))
+                Text("  2× speed", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+        // Locked: only an Unlock button, shown for a moment after a tap.
+        AnimatedVisibility(locked && unlockHint, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC000000)).clickable { locked = false; unlockHint = false; controls = true; touch() }
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.LockOpen, null, tint = Accent)
+                Text("  Tap to unlock", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        AnimatedVisibility(controls && !locked && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -311,10 +355,11 @@ fun PlayerUi(a: PlayerActivity) {
                         else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }; touch()
                 }) { Icon(Icons.Outlined.AspectRatio, "Fit", tint = Color.White) }
+                IconButton(onClick = { locked = true; controls = false; unlockHint = true }) { Icon(Icons.Outlined.Lock, "Lock screen", tint = Color.White) }
                 IconButton(onClick = { a.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in another player", tint = Color.White) }
             }
         }
-        AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(controls && !locked && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (a.resumedFrom.longValue > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.8
+
+- **Player (phone): hold for 2×.** Keep a finger on the video to play at double speed; let go to
+  return to your speed (not during watch parties, which keep everyone in step).
+- **Player (phone): lock.** The new lock button in the top bar ignores every touch (no accidental
+  seeks or pauses in bed or when handing the phone over); tap once and choose **Tap to unlock**.
+
 ## 0.19.7
 
 - **Settings:** the menu is grouped (Watching, Your stuff, App) into compact lists, so it nearly
