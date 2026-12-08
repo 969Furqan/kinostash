@@ -366,3 +366,6 @@ for a few).
 
 ## Pass 56: undo Continue watching removal
 - `WatchHistory.dismissContinue` returns the entries it removed; new `restore` puts them back (no duplicates). Shared `ContinueUndo` + `ContinueUndoBar` (8 s) on phone Home and desktop Board. WatchHistoryTest covers dismiss and restore.
+
+## Pass 57: remembered Library view
+- New `LibraryViewPrefs` (prefs "library_view"). Phone Library saves filter + sort; desktop Library saves seen/type/category/sort. Stale category filters reset to All. LibraryViewPrefsTest.

@@ -200,12 +200,17 @@ fun LibraryPage(nav: DesktopNav) {
         h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
     }
     val watch = remember(library, releases, watchedIds, inProgress) { app.kinostash.android.data.LibraryWatch.states(library, releases, watchedIds, inProgress) }
-    var seen by remember { mutableIntStateOf(0) } // 0 all, 1 unwatched, 2 watched
+    val view = app.kinostash.android.ui.LibraryViewPrefs
+    var seen by remember { mutableIntStateOf(view.int("desktop_seen").coerceIn(0, 2)) } // 0 all, 1 unwatched, 2 watched
     var tab by remember { mutableIntStateOf(0) }
-    var type by remember { mutableStateOf<String?>(null) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var sort by remember { mutableIntStateOf(0) }
+    var type by remember { mutableStateOf(view.stillValid(view.string("desktop_type"), listOf("movie", "series"))) }
+    var category by remember { mutableStateOf(view.string("desktop_category")) }
     val sorts = listOf("Recently added", "Recently watched", "A–Z", "Next episode")
+    var sort by remember { mutableIntStateOf(view.int("desktop_sort").coerceIn(0, sorts.lastIndex)) }
+    LaunchedEffect(cats) { if (category != null && category !in cats.keys) category = null }
+    LaunchedEffect(seen, type, category, sort) {
+        view.set("desktop_seen", seen); view.set("desktop_type", type); view.set("desktop_category", category); view.set("desktop_sort", sort)
+    }
     Column(Modifier.fillMaxSize()) {
         PageTitle("Library")
         Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -77,8 +77,14 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     var editCategory by remember { mutableStateOf<String?>(null) }
     val releases by Core.upcoming.releases.collectAsState()
     var tab by rememberSaveable { mutableStateOf(LibTab.LIBRARY) }
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    var sort by rememberSaveable { mutableStateOf(LibSort.RECENT) }
+    var filter by rememberSaveable { mutableStateOf(LibraryViewPrefs.string("phone_filter")) }
+    var sort by rememberSaveable { mutableStateOf(LibSort.entries.find { it.name == LibraryViewPrefs.string("phone_sort") } ?: LibSort.RECENT) }
+    // Remember the view; a saved category filter that no longer exists falls back to All.
+    LaunchedEffect(categories) {
+        val f = filter
+        if (f != null && f.startsWith("cat:") && f.removePrefix("cat:") !in categories.keys) filter = null
+    }
+    LaunchedEffect(filter, sort) { LibraryViewPrefs.set("phone_filter", filter); LibraryViewPrefs.set("phone_sort", sort.name) }
     var sortMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var hideWatchedEps by remember { mutableStateOf(CatalogPrefs.hideWatchedEpisodes) }

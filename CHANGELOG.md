@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.28
+- Library remembers how you left it: the filter and sort (phone), and the type, category, watched and sort choices (desktop) stay after a restart. A deleted category falls back to All.
+
 ## 0.21.27
 - Removing a title from Continue watching (phone and desktop) can now be undone: a "Removed … · Undo" bar shows for a few seconds and puts the resume point back.
 
