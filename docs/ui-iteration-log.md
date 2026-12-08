@@ -510,3 +510,6 @@ for a few).
 
 ## Pass 103: one-line search hints (0.21.74)
 - narrow-home showed the pinned search field two lines tall (placeholder wrapped). All placeholders get maxLines = 1 + ellipsis; the Home one switches to "Search" via onTextLayout.hasVisualOverflow when the tab's hint doesn't fit.
+
+## Pass 104: skip barely-shared copies (0.21.75)
+- StreamPicker.pick (quality preference): the first quality in order whose best torrent has < 5 seeds is held as a fallback, and the next quality whose best is direct or has >= 20 seeds wins. Covers play-best, download-best and smart downloads. Screens checked: narrow-search (phone, largest text) and contrast-desktop-detail, no fixes needed.

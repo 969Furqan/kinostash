@@ -145,12 +145,14 @@ class ScreenshotTest {
         shot("desktop-settings-narrow", 6, widthDp = 900, heightDp = 900, textSize = L) { app.kinostash.desktop.ui.SettingsPage() }
         shot("desktop-addons-narrow", 6, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.AddonsPage() }
         shot("desktop-search-narrow", 10, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.SearchPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "breaking") }
+        shot("narrow-search", 10, widthDp = 320, heightDp = 1100, textSize = L) { app.kinostash.android.ui.PendingSearch.query = "breaking"; app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("narrow-home", 12, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("narrow-detail-movie", 10, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("narrow-detail-series", 10, widthDp = 320, heightDp = 1200, textSize = L) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
         shot("narrow-streams", 15, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
         shot("narrow-downloads", 4, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DownloadsScreen() }
         shot("contrast-downloads", 4, highContrast = true) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("contrast-desktop-detail", 12, widthDp = 1200, heightDp = 760, highContrast = true) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt0903747") }
         shot("contrast-detail", 10, highContrast = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("narrow-library", 6, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("narrow-settings", 3, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.SettingsScreen() }

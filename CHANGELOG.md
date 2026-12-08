@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.75
+- "Play" and "Download best" with a preferred quality (for example 1080p) no longer pick a copy almost nobody is sharing. If every copy in that quality has fewer than 5 seeders while a lower quality has 20 or more, the better-shared one is used, so it starts quickly and doesn't stall. If nothing else is well shared, your preferred quality is kept.
+
 ## 0.21.74
 - Home on small phones with large text: the search bar stays one line tall. It says just "Search" when "Search movies and series" doesn't fit, instead of wrapping onto two lines and taking extra room at the top.
 - Every other text box (settings search, addon link, group chat, new category) keeps its hint on one line too.

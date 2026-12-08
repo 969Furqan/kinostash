@@ -30,15 +30,24 @@ object StreamPicker {
     fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false): StreamItem? {
         val usable = streams.filter { it.isPlayable }
         if (pref == QualityPref.BEST) return usable.maxWithOrNull(byPeers)
+        // The first quality in order that exists, unless it's a torrent almost nobody shares: then the
+        // next quality that's well shared (a 720p with 300 seeds beats a 1080p with 2 that may never finish).
+        var first: StreamItem? = null
         for (q in qualityOrder(pref)) {
-            val candidates = usable.filter { it.quality == q }
-            if (candidates.isNotEmpty()) {
-                // Direct (debrid) links are instant; otherwise most seeders = fastest.
-                return candidates.maxWithOrNull(byPeers)
-            }
+            val best = usable.filter { it.quality == q }.maxWithOrNull(byPeers) ?: continue
+            val seeds = best.seeders ?: 0
+            if (first == null) {
+                if (!best.isTorrent || seeds >= THIN_SEEDS) return best
+                first = best // barely shared: look on for a well-shared quality
+            } else if (!best.isTorrent || seeds >= GOOD_SEEDS) return best
         }
-        return usable.maxWithOrNull(byPeers)
+        return first ?: usable.maxWithOrNull(byPeers)
     }
+
+    /** A torrent with fewer seeders than this is barely shared… */
+    const val THIN_SEEDS = 5
+    /** …and is passed over for another quality with at least this many. */
+    const val GOOD_SEEDS = 20
 
     // Direct (debrid) links are instant; otherwise most seeders = fastest. Ties go to the higher quality.
     private val byPeers = compareBy<StreamItem>(

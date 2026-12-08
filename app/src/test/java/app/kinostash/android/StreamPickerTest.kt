@@ -34,6 +34,16 @@ class StreamPickerTest {
         assertEquals("h2160p9", StreamPicker.pick(only4k, QualityPref.Q480)?.infoHash)
     }
 
+    @Test fun barelySharedPreferredQualityGivesWayToAWellSharedOne() {
+        val thin1080 = listOf(s("1080p", 2), s("720p", 300), s("480p", 40))
+        assertEquals("h720p300", StreamPicker.pick(thin1080, QualityPref.Q1080)?.infoHash)
+        // The next quality isn't much better shared either: keep the preferred one.
+        val allThin = listOf(s("1080p", 2), s("720p", 8))
+        assertEquals("h1080p2", StreamPicker.pick(allThin, QualityPref.Q1080)?.infoHash)
+        // Five or more seeders is enough to keep the preferred quality.
+        assertEquals("h1080p5", StreamPicker.pick(listOf(s("1080p", 5), s("720p", 900)), QualityPref.Q1080)?.infoHash)
+    }
+
     @Test fun orderIsPreferredThenLowerThenHigher() {
         assertEquals(listOf("1080p", "720p", "480p", "2160p", null), StreamPicker.qualityOrder(QualityPref.Q1080))
     }
