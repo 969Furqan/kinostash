@@ -387,3 +387,6 @@ for a few).
 
 ## Pass 63: undo library removal
 - ContinueUndo.kt replaced by `Undo.kt`: a global `Undo` (one pending action, 8 s), `ContinueUndo`, `LibraryUndo` and `UndoHost` (phone Scaffold snackbarHost, desktop Main overlay). New `Library.restore(item, categories)`. Every remove call site uses `LibraryUndo.remove`. LibraryRestoreTest.
+
+## Pass 64: faster torrent downloads
+- DownloadEngine raises `btMaxConnections` to 200 alongside the speed caps (saved and restored with them) and POSTs `/create` with `peerSearch` min 80 / max 400 before reading a torrent. `ServerUrls.createBody` takes min/max. ServerUrlsTest.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.35
+- Faster torrent downloads: while downloads run, the streaming server keeps up to 200 peer connections per torrent (up from about 55), and each download starts its torrent with a wider peer search (80–400 peers instead of 40–200 for streaming). Everything goes back to normal when downloads finish.
+
 ## 0.21.34
 - Removing a title from your library can be undone: an "Undo" bar appears at the bottom for a few seconds and puts it back in the same place and categories. Phone and desktop, from every place you can remove a title.
 - The Continue watching undo now uses the same bar.

@@ -34,5 +34,8 @@ class ServerUrlsTest {
         val b = org.json.JSONObject(ServerUrls.createBody(hash, emptyList()))
         assertEquals(hash.lowercase(), b.getJSONObject("torrent").getString("infoHash"))
         assertTrue(b.getJSONObject("peerSearch").getJSONArray("sources").length() > 1)
+        assertEquals(40, b.getJSONObject("peerSearch").getInt("min"))
+        val dl = org.json.JSONObject(ServerUrls.createBody(hash, emptyList(), minPeers = 80, maxPeers = 400)).getJSONObject("peerSearch")
+        assertEquals(80, dl.getInt("min")); assertEquals(400, dl.getInt("max"))
     }
 }

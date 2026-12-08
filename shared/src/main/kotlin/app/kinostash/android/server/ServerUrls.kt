@@ -41,11 +41,12 @@ object ServerUrls {
     /** Stremio's own "start this torrent now" call: metadata and peers before the player asks for data. */
     fun createUrl(infoHash: String) = "$BASE_URL/${infoHash.lowercase()}/create"
 
-    fun createBody(infoHash: String, trackers: List<String>): String {
+    /** [minPeers]/[maxPeers]: how many peers to look for; downloads ask for more than streaming. */
+    fun createBody(infoHash: String, trackers: List<String>, minPeers: Int = 40, maxPeers: Int = 200): String {
         val sources = org.json.JSONArray(peerSources(infoHash, trackers))
         return org.json.JSONObject()
             .put("torrent", org.json.JSONObject().put("infoHash", infoHash.lowercase()))
-            .put("peerSearch", org.json.JSONObject().put("sources", sources).put("min", 40).put("max", 200))
+            .put("peerSearch", org.json.JSONObject().put("sources", sources).put("min", minPeers).put("max", maxPeers))
             .put("guessFileIdx", org.json.JSONObject())
             .toString()
     }

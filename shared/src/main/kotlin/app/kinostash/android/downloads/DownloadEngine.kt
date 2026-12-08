@@ -64,9 +64,10 @@ abstract class DownloadEngine {
         .build()
 
     // --- Server speed caps --------------------------------------------------------------------
-    // Stremio's server caps torrent speed by default (soft ~1.6 MB/s, hard ~2.5 MB/s): plenty for
-    // watching, but it would limit downloads. While downloads run we raise those caps and put the
-    // previous values back afterwards. Caps apply to torrents the server starts after the change.
+    // Stremio's server caps torrent speed by default (soft ~1.6 MB/s, hard ~2.5 MB/s) and keeps
+    // about 55 peer connections per torrent: plenty for watching, but it limits downloads. While
+    // downloads run we raise both and put the previous values back afterwards. These apply to
+    // torrents the server starts after the change.
 
     @Volatile private var savedCaps: org.json.JSONObject? = null
 
@@ -81,6 +82,7 @@ abstract class DownloadEngine {
             postSettings(base, org.json.JSONObject().apply {
                 put("btDownloadSpeedSoftLimit", BOOST_SPEED)
                 put("btDownloadSpeedHardLimit", BOOST_SPEED)
+                put("btMaxConnections", BOOST_CONNECTIONS)
             })
             savedCaps = saved
             serverBaseForCaps = base
@@ -191,6 +193,7 @@ abstract class DownloadEngine {
         Core.server.ensureRunning()
         boostServerSpeed(ServerUrls.BASE_URL)
         val hash = item.infoHash ?: throw IOException("missing info hash")
+        startTorrent(hash, item.trackers)
         return ServerUrls.torrentUrl(hash, item.fileIdx, item.trackers, download = true)
     }
 
@@ -281,6 +284,19 @@ abstract class DownloadEngine {
         }
     }
 
+    /**
+     * Start the torrent with a wide peer search (more peers than for streaming) before reading it,
+     * so the download begins with as many sources as the swarm offers. Best effort.
+     */
+    private fun startTorrent(hash: String, trackers: List<String>) {
+        runCatching {
+            val req = Request.Builder().url(ServerUrls.createUrl(hash))
+                .post(ServerUrls.createBody(hash, trackers, minPeers = 80, maxPeers = 400).toRequestBody("application/json".toMediaTypeOrNull()))
+                .build()
+            http.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(req).execute().close()
+        }.onFailure { System.err.println("DownloadEngine: couldn't start torrent $hash early: $it") }
+    }
+
     /** Poll the streaming server's torrent stats so the UI can show peers/speed while data trickles in. */
     private suspend fun pollTorrentStats(id: String, streamUrl: String, hash: String) {
         val base = streamUrl.substringBefore("?").substringBefore("/$hash")
@@ -345,8 +361,10 @@ abstract class DownloadEngine {
     }
 
     companion object {
-        private val SPEED_KEYS = listOf("btDownloadSpeedSoftLimit", "btDownloadSpeedHardLimit")
+        private val SPEED_KEYS = listOf("btDownloadSpeedSoftLimit", "btDownloadSpeedHardLimit", "btMaxConnections")
         private const val BOOST_SPEED = 100L * 1024 * 1024 // 100 MB/s, i.e. effectively uncapped
+        /** Peer connections per torrent while downloading (the server's default is 55). */
+        private const val BOOST_CONNECTIONS = 200
         const val STREAMING_NOTE = "Paused while you're streaming"
     }
 }
