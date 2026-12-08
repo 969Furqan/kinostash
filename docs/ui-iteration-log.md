@@ -616,3 +616,7 @@ for a few).
 ## 0.21.96 — Loading skeletons
 - ui/Skeleton.kt: Modifier.shimmer() (1.4 s linear sweep, 7% white), Bone, DetailSkeleton(wide) for phone and Windows layouts.
 - Used for DetailScreen/DetailPage loading and PosterPlaceholder/DesktopPosterPlaceholder. skeleton-phone/skeleton-desktop screenshots.
+
+
+## 0.21.97 — More themes
+- BackgroundStyle MOCHA, PLUM, FOREST (muted text tuned per shade); AccentColor LIME, SAND. Backups carry them by name. settings-general-mocha screenshot.

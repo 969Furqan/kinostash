@@ -130,6 +130,7 @@ class ScreenshotTest {
             }
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF203040))) { app.kinostash.android.player.UpNextCard(u, Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(24.dp)) }
         }
+        shot("settings-general-mocha", 3, heightDp = 1400, background = app.kinostash.android.ui.BackgroundStyle.MOCHA, accent = app.kinostash.android.ui.AccentColor.SAND) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.GENERAL) } }
         shot("settings-general", 3) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.GENERAL) } }
         // The same screens in other looks.
         shot("theme-teal-midnight", 10, accent = app.kinostash.android.ui.AccentColor.TEAL, background = app.kinostash.android.ui.BackgroundStyle.MIDNIGHT) {

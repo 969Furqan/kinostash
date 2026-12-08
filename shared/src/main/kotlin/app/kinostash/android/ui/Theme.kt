@@ -18,6 +18,8 @@ enum class AccentColor(val label: String, val color: Color) {
     BLUE("Blue", Color(0xFF6FB6FF)),
     TEAL("Teal", Color(0xFF4FD1C5)),
     GREEN("Green", Color(0xFF7BD88F)),
+    LIME("Lime", Color(0xFFC6E26B)),
+    SAND("Sand", Color(0xFFE6C9A2)),
 }
 
 /** The background shades: [bg] behind everything, cards on [surface1], raised parts on [surface2]. */
@@ -25,6 +27,9 @@ enum class BackgroundStyle(val label: String, val description: String, val bg: C
     DARK("Dark", "Soft charcoal", Color(0xFF0E0F13), Color(0xFF17191F), Color(0xFF20232B), Color(0xFFA3A8B4)),
     BLACK("Black", "True black, saves battery on OLED screens", Color(0xFF000000), Color(0xFF0F1012), Color(0xFF1A1C20), Color(0xFFA3A8B4)),
     MIDNIGHT("Midnight", "Deep blue", Color(0xFF0A1226), Color(0xFF132039), Color(0xFF1C2B4B), Color(0xFFA9B5D0)),
+    MOCHA("Mocha", "Warm brown, easy on the eyes at night", Color(0xFF14100D), Color(0xFF1F1915), Color(0xFF2A231D), Color(0xFFB8AC9F)),
+    PLUM("Plum", "Deep purple", Color(0xFF120D18), Color(0xFF1C1525), Color(0xFF281E33), Color(0xFFB3A8C2)),
+    FOREST("Forest", "Deep green", Color(0xFF0C130F), Color(0xFF141E18), Color(0xFF1E2B23), Color(0xFFA6B5AB)),
 }
 
 /** Text size across the app, on top of the system's own setting. */

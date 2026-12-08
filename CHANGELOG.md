@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.97
+- More colour themes: three new backgrounds, **Mocha** (warm brown, easy on the eyes at night), **Plum** (deep purple) and **Forest** (deep green), and two new accent colours, **Lime** and **Sand**. Settings → General → Appearance.
+
 ## 0.21.96
 - Smoother loading: while a title's page loads you now see the outline of the page (backdrop, title, buttons, description) with a soft shimmer, instead of a lone spinner. Loading poster rows shimmer the same way, on phone and Windows.
 
