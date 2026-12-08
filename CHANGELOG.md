@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.6
+
+- **Catalogs: Hide watched.** Full catalog grids (phone) and Discover (desktop) get a "Hide watched (N)" chip when movies you've watched are in the list. Turn it on and they're left out, with more pages loading to fill the grid. The choice is remembered for every catalog.
+
 ## 0.21.5
 
 - **Player: Sleep timer.** Tap the moon icon (phone: top bar; desktop: control bar) to pause after 15, 30, 45, 60 or 90 minutes, or, for series, to stop at the end of the current episode instead of playing the next one. The timer carries over when Up next starts the next episode, and the icon turns gold while it's on.

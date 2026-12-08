@@ -251,3 +251,9 @@ for a few).
   Both players check `consumeIfDue` in their position loops; `UpNext` skips its countdown and
   autoplay when stopping after the episode. Phone: moon icon + dialog; desktop: moon button with
   remaining time and a dropdown. Unit tested.
+
+## Pass 35: hide watched in catalogs
+
+- `CatalogPrefs.hideWatched` (prefs "catalog"): phone CatalogScreen chip and desktop Discover
+  pill, shown only when the loaded grid has watched movies (or the option is on). The grids'
+  near-end loaders keep fetching pages, so hidden titles don't leave a short grid.

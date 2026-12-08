@@ -446,6 +446,11 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
     val nearEnd by remember(grid) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 18 } == true } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
 
+    // Watched movies can be left out (remembered for every catalog); more pages load to fill in.
+    var hideWatched by remember { mutableStateOf(CatalogPrefs.hideWatched) }
+    val watchedHere = remember(items, watchedIds) { items.count { it.type == "movie" && it.id in watchedIds } }
+    val shownItems = remember(items, watchedIds, hideWatched) { if (hideWatched) items.filterNot { it.type == "movie" && it.id in watchedIds } else items }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
@@ -458,6 +463,13 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                 )
                 source?.let { (a, c2) -> Text(if (current != null) "${c2.name} · ${a.name}" else "$type · ${a.name}", fontSize = 12.sp, color = Muted, maxLines = 1) }
             }
+            if (watchedHere > 0 || hideWatched) FilterChip(
+                selected = hideWatched,
+                onClick = { hideWatched = !hideWatched; CatalogPrefs.hideWatched = hideWatched },
+                label = { Text(if (hideWatched) "Watched hidden" else "Hide watched ($watchedHere)", fontSize = 12.sp) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                modifier = Modifier.padding(end = 8.dp),
+            )
         }
         source?.let { (_, c) ->
             if (c.genres.isNotEmpty()) {
@@ -479,7 +491,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(items, key = { it.type + it.id }, contentType = { "poster" }) { m ->
+            items(shownItems, key = { it.type + it.id }, contentType = { "poster" }) { m ->
                 Poster(
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
                     downloaded = m.id in downloadedIds,
@@ -495,7 +507,9 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                     TextButton(onClick = { scope.launch { more() } }) { Text("Retry", color = Accent) }
                 }
             }
-            else if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing here.") } }
+            else if (!loading && shownItems.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().height(200.dp)) { Message(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.") }
+            }
         }
         // Back to the top, once you're a few screens down.
         val far by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex > 30 } }
@@ -511,6 +525,14 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
+}
+
+/** Catalog grid options, kept between visits. */
+object CatalogPrefs {
+    private val prefs by lazy { Core.platform.prefs("catalog") }
+    var hideWatched: Boolean
+        get() = prefs.getBoolean("hide_watched", false)
+        set(v) { prefs.edit().putBoolean("hide_watched", v).apply() }
 }
 
 /** Loaded catalog pages per catalog + genre, kept for a while so reopening a grid is instant. */

@@ -136,6 +136,11 @@ fun DiscoverPage(nav: DesktopNav) {
     val nearEnd by remember { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 12 } == true } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
 
+    val watchedIds by Core.history.watchedIds.collectAsState()
+    var hideWatched by remember { mutableStateOf(app.kinostash.android.ui.CatalogPrefs.hideWatched) }
+    val watchedHere = remember(items, watchedIds) { items.count { it.type == "movie" && it.id in watchedIds } }
+    val shown = remember(items, watchedIds, hideWatched) { if (hideWatched) items.filterNot { it.type == "movie" && it.id in watchedIds } else items }
+
     Column(Modifier.fillMaxSize()) {
         PageTitle(if (filter == HomeTabs.ANIME) "Discover anime" else "Discover")
         Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -146,15 +151,18 @@ fun DiscoverPage(nav: DesktopNav) {
             }
             val genres = selected?.second?.let { HomeTabs.visibleGenres(it) }.orEmpty()
             if (genres.isNotEmpty()) Dropdown(genre ?: "All genres", listOf("All genres") + genres) { i -> genre = if (i == 0) null else genres[i - 1] }
+            if (watchedHere > 0 || hideWatched) Pill(if (hideWatched) "Watched hidden" else "Hide watched ($watchedHere)", hideWatched) {
+                hideWatched = !hideWatched; app.kinostash.android.ui.CatalogPrefs.hideWatched = hideWatched
+            }
         }
         Spacer(Modifier.height(12.dp))
         LazyVerticalGrid(
             GridCells.Adaptive(160.dp), state = grid, modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            items(items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } }
+            items(shown, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
-            if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here.", color = Muted) }
+            if (!loading && shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.", color = Muted) }
         }
     }
 }
