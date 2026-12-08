@@ -52,7 +52,7 @@ object StorageSplit {
  * with a one-tap clean-up of downloads you've already watched.
  */
 @Composable
-fun StorageCard(modifier: Modifier = Modifier) {
+fun StorageCard(modifier: Modifier = Modifier, compact: Boolean = false) {
     // Recount when a download finishes or goes, or something is watched; not on progress ticks.
     val done by OfflineDownloads.store.items.collectDerived { all -> all.filter { it.status == DownloadStatus.COMPLETED }.map { it.id }.toSet() }
     val watchedIds by Core.history.watchedIds.collectAsState()
@@ -66,7 +66,27 @@ fun StorageCard(modifier: Modifier = Modifier) {
 
     val low = free < LOW_STORAGE_BYTES
     val (fw, fo) = StorageSplit.fractions(watchedSize, used, free)
-    Column(
+    if (compact) {
+        // One quiet line and a thin bar, like a file manager's footer: the numbers, not a card about them.
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MainWithAction(minMain = 140.dp, main = {
+                Text(
+                    "${formatBytes(used)} used · " + (if (low) "only ${formatBytes(free)} free" else "${formatBytes(free)} free"),
+                    color = if (low) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }) {
+                if (watched.isNotEmpty()) TextButton(onClick = { confirm = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                    Text("Clear watched · ${formatBytes(watchedSize)}", color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(FreeColor)) {
+                if (fo > 0f) Box(Modifier.fillMaxHeight().weight(fo.coerceAtLeast(0.005f)).background(Accent))
+                if (fw > 0f) Box(Modifier.fillMaxHeight().weight(fw.coerceAtLeast(0.005f)).background(Accent.copy(alpha = 0.45f)))
+                val rest = 1f - fo - fw
+                if (rest > 0f) Box(Modifier.fillMaxHeight().weight(rest))
+            }
+        }
+    } else Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface1).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

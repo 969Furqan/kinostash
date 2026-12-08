@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.87
+- Downloads, decluttered: just the title and one status line at the top; the storage card is now a single "used · free" line with a thin bar, and the Wi‑Fi card is gone (it's in the ⋮ menu and in Settings).
+- Pause / Resume is now a floating button at the bottom right (it shrinks to an icon as you scroll); inside a title it pauses or resumes just that title.
+- New: choose how many downloads run at once (1–5) from the Downloads ⋮ menu or Settings → Downloads → Downloads at once. It used to be fixed at 2.
+- Windows: the Downloads page gets the same treatment: folder actions move into the ⋮ menu, and Pause all floats.
+
 ## 0.21.86
 - Shows: switching seasons, the episode filter or sort order crossfades the episode list instead of swapping it in one frame (phone and Windows).
 - Windows: the episode row highlight eases in on hover.

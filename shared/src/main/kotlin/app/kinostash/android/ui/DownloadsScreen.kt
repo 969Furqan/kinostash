@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Bolt
@@ -98,16 +99,24 @@ fun DownloadsScreen() {
     LaunchedEffect(open == null, openKey) { if (open == null && openKey != null) openKey = null } // group emptied
     PlatformBackHandler(enabled = open != null) { openKey = null }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Pause/resume acts on what's on screen: everything, or the open title's downloads.
+    val scopeItems = open?.items ?: items
+    val running = scopeItems.filter { it.status.isActive }
+    val pausedHere = scopeItems.filter { it.status == DownloadStatus.PAUSED }
+    val fab = running.isNotEmpty() || pausedHere.isNotEmpty()
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     // Lazy, so a long downloads list only lays out what's on screen.
     androidx.compose.foundation.lazy.LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        // Room under the last card for the floating button.
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (fab) 96.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (open == null) {
-            item(key = "header") { DownloadsHeader(items) }
-            item(key = "storage") { StorageCard() }
-            item(key = "wifi") { WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(it) } }
+            item(key = "header") { DownloadsHeader(items, wifiOnly) }
+            item(key = "storage") { StorageCard(compact = true) }
             if (groups.isEmpty()) item(key = "empty") {
                 EmptyState(
                     Icons.Outlined.Download, "Nothing downloaded yet",
@@ -179,6 +188,24 @@ fun DownloadsScreen() {
             }
         }
     }
+    // A floating Pause / Resume, like a reader app's download queue: always in reach, out of the header.
+    // Full label at the top of the list, just the icon once you scroll.
+    val expanded by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    androidx.compose.animation.AnimatedVisibility(
+        fab, Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+    ) {
+        val pausing = running.isNotEmpty()
+        androidx.compose.material3.ExtendedFloatingActionButton(
+            onClick = { if (pausing) running.forEach { OfflineDownloads.pause(it.id) } else pausedHere.forEach { OfflineDownloads.resume(it.id) } },
+            expanded = expanded,
+            icon = { Icon(if (pausing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null) },
+            text = { Text(if (pausing) "Pause" else "Resume", maxLines = 1) },
+            containerColor = Accent, contentColor = Color(0xFF1C1300),
+        )
+    }
+    }
 
     confirmDelete?.let { list ->
         AlertDialog(
@@ -200,51 +227,40 @@ fun DownloadsScreen() {
 
 /** Title, what's offline, live speed, free space, and pause/resume everything. */
 @Composable
-private fun DownloadsHeader(items: List<DownloadItem>) {
+private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
     val completed = items.filter { it.status == DownloadStatus.COMPLETED }
-    val active = items.filter { it.status.isActive }
-    val paused = items.count { it.status == DownloadStatus.PAUSED }
-    val free = remember(completed.size) { app.kinostash.android.downloads.AutoClean.freeBytes() }
-    MainWithAction(main = {
-        Column {
-            Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                buildList {
-                    add("${completed.size} offline · ${formatBytes(completed.sumOf { it.bytesTotal })}")
-                    app.kinostash.android.downloads.DownloadStatusText.overall(items)?.let { add(it.line) }
-                    // Free space is on the storage card when there are downloads.
-                    if (free != Long.MAX_VALUE && completed.isEmpty()) add("${formatBytes(free)} free")
-                }.joinToString(" · "),
-                color = Muted, fontSize = 13.sp,
-            )
-            // How far along everything in progress is, together.
-            app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeIf { it.total > 0 }?.let { o ->
-                Spacer(Modifier.height(6.dp))
-                ProgressBar(o.progress, Accent)
+    val atOnce by OfflineDownloads.maxActive.collectAsState()
+    var menu by remember { mutableStateOf(false) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            // The settings people change from here, tucked away instead of a card each.
+            androidx.compose.foundation.layout.Box {
+                androidx.compose.material3.IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Outlined.MoreVert, "Download options", tint = Muted)
+                }
+                androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Wi‑Fi only") },
+                        trailingIcon = { androidx.compose.material3.Checkbox(wifiOnly, null, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Accent)) },
+                        onClick = { OfflineDownloads.setWifiOnly(!wifiOnly) },
+                    )
+                    androidx.compose.material3.HorizontalDivider()
+                    Text("Downloads at once", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 2.dp))
+                    OfflineDownloads.CONCURRENT_CHOICES.forEach { c ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (c == 1) "1 at a time" else "$c at a time") },
+                            leadingIcon = { androidx.compose.material3.RadioButton(c == atOnce, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Accent)) },
+                            onClick = { OfflineDownloads.setMaxActive(c); menu = false },
+                        )
+                    }
+                }
             }
         }
-    }) {
-        when {
-            active.isNotEmpty() -> TextButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) {
-                Icon(Icons.Outlined.Pause, null, tint = Accent); Text(" Pause all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            paused > 0 -> TextButton(onClick = { items.filter { it.status == DownloadStatus.PAUSED }.forEach { OfflineDownloads.resume(it.id) } }) {
-                Icon(Icons.Outlined.PlayArrow, null, tint = Accent); Text(" Resume all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WifiOnlyCard(checked: Boolean, onChange: (Boolean) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Download on Wi‑Fi only", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("Pauses on mobile data and continues automatically on Wi‑Fi.", color = Muted, fontSize = 12.sp)
-            }
-            Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
-        }
+        // One line: what's happening now, or what's ready.
+        val line = app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line
+            ?: completed.size.takeIf { it > 0 }?.let { "$it ready to watch offline" }
+        if (line != null) Text(line, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

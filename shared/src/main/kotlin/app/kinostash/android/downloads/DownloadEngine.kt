@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The downloader, shared by Android (run inside a foreground service) and desktop. Works through
- * the queue in [OfflineDownloads.store]: at most [OfflineDownloads.MAX_ACTIVE] at a time, pausing
+ * the queue in [OfflineDownloads.store]: at most [OfflineDownloads.maxActive] at a time, pausing
  * while you stream or without an allowed network, retrying with backoff, saving subtitles.
  */
 abstract class DownloadEngine {
@@ -175,7 +175,7 @@ abstract class DownloadEngine {
         val running = active.filter { it.status == DownloadStatus.DOWNLOADING && jobs[it.id]?.isActive == true }
         slowSince.keys.retainAll(running.map { it.id }.toSet())
         running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
-        val slots = Slots.count(OfflineDownloads.MAX_ACTIVE, slowSince.values, now)
+        val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
         active.forEachIndexed { index, item ->
             when {
                 streaming -> {

@@ -36,6 +36,7 @@ object OfflineDownloads {
         storeRef = DownloadStore(Core.platform)
         prefs = Core.platform.prefs("downloads")
         _wifiOnly.value = prefs.getBoolean("wifi_only", true)
+        _maxActive.value = prefs.getInt("max_active", DEFAULT_ACTIVE).coerceIn(1, CONCURRENT_CHOICES.last())
     }
 
     val store: DownloadStore get() = storeRef ?: error("OfflineDownloads.init() not called")
@@ -59,7 +60,20 @@ object OfflineDownloads {
         if (!value) kick()
     }
 
-    const val MAX_ACTIVE = 2
+    /** How many download at once by default; slow ones can still borrow a little extra (see Slots). */
+    const val DEFAULT_ACTIVE = 2
+    val CONCURRENT_CHOICES = listOf(1, 2, 3, 4, 5)
+
+    private val _maxActive = MutableStateFlow(DEFAULT_ACTIVE)
+    /** How many downloads run at the same time (Settings → Downloads, or the Downloads menu). */
+    val maxActive: StateFlow<Int> = _maxActive
+
+    fun setMaxActive(n: Int) {
+        val v = n.coerceIn(1, CONCURRENT_CHOICES.last())
+        prefs.edit().putInt("max_active", v).apply()
+        _maxActive.value = v
+        kick()
+    }
 
     fun rootDir(): File = Core.platform.downloadsDir
     fun itemDir(id: String) = File(rootDir(), id)

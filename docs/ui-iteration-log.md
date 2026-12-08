@@ -556,3 +556,10 @@ for a few).
 ## 0.21.86 — Season switch crossfade
 - Episode rows (already keyed by video id) wrapped with `Modifier.animateItem()` on phone DetailScreen and desktop DetailPage, so a season/filter/sort change fades out old rows and fades in new ones; reorders slide.
 - Desktop EpisodeRow hover/selected background via animateColorAsState.
+
+
+## 0.21.87 — Downloads, Mihon-style
+- Header: title + one-line status + ⋮ menu (Wi‑Fi only checkbox, Downloads at once radios; desktop also Open/Change folder). Removed Pause all text button, WifiOnlyCard, aggregate bar.
+- StorageCard(compact = true): one line "X used · Y free" (+ Clear watched) and a 4 dp bar.
+- ExtendedFloatingActionButton Pause/Resume, AnimatedVisibility scale+fade; phone collapses when firstVisibleItemIndex > 0 and scopes to the open group; list gets 96 dp bottom padding.
+- OfflineDownloads.maxActive (prefs "max_active", 1–5, default 2) replaces const MAX_ACTIVE; engine reads it per schedule; setMaxActive kicks the queue. Settings section + search index entry.

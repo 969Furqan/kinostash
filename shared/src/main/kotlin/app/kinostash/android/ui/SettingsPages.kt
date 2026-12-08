@@ -328,12 +328,27 @@ fun DownloadSettings() {
     Section("Network") {
         ToggleRow("Download on Wi‑Fi only", "Downloads pause on mobile data and continue on Wi‑Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
     }
+    ConcurrentSection()
     SmartDownloadsSection()
     SpeedLimitSection()
     AutoDeleteSection()
     Section("Storage") {
         Text(OfflineDownloads.rootDir().absolutePath, color = Muted, fontSize = 12.sp)
         Text("Downloads are stored in Kinostash's own folder and are removed if you uninstall the app.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun ConcurrentSection() {
+    val n by OfflineDownloads.maxActive.collectAsState()
+    Section("Downloads at once") {
+        Text(
+            "More at once finishes a long queue sooner on a fast connection; fewer gets each one ready to watch sooner.",
+            color = Muted, fontSize = 12.sp,
+        )
+        OfflineDownloads.CONCURRENT_CHOICES.forEach { c ->
+            ChoiceRow(if (c == 1) "1 at a time" else "$c at a time", n == c) { OfflineDownloads.setMaxActive(c) }
+        }
     }
 }
 

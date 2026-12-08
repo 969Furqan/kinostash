@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.material.icons.outlined.MoreVert
 import app.kinostash.android.ui.capWidth
 import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.TitleActions
@@ -412,39 +413,45 @@ fun DownloadsPage() {
         val done = items.filter { it.status == DownloadStatus.COMPLETED }
         val active = items.filter { it.status.isActive }
         val paused = items.filter { it.status == DownloadStatus.PAUSED }
-        val free = remember(done.size) { dir.usableSpace } // a disk call: not on every progress tick
-        // Title and summary first; the buttons move to their own line when the window is narrow.
-        app.kinostash.android.ui.MainWithAction(Modifier.padding(end = 32.dp), minMain = 460.dp, gap = 12.dp, main = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PageTitle("Downloads")
-                Text(
-                    listOfNotNull(
-                        "${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })}",
-                        app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line,
-                        "${formatBytes(free)} free",
-                    ).joinToString(" · "),
-                    color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp),
-                )
-            }
-        }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 32.dp)) {
-                if (active.isNotEmpty()) OutlinedButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) { Text("Pause all", color = Color.White, maxLines = 1) }
-                else if (paused.isNotEmpty()) OutlinedButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume all", color = Color.White, maxLines = 1) }
-                OutlinedButton(onClick = { (Core.platform as? DesktopPlatform)?.openFolder(dir) }) {
-                    Icon(Icons.Outlined.Folder, null, tint = Accent); Text("  Open folder", color = Color.White, maxLines = 1)
-                }
-                OutlinedButton(onClick = {
-                    val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
-                    if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                        Core.platform.prefs("desktop").edit().putString("downloads_dir", ch.selectedFile.absolutePath).apply()
-                        Core.platform.toast("New downloads will be saved to ${ch.selectedFile.absolutePath}")
+        // Title, one status line, and a ⋮ menu for the folder and how many at once: Pause/Resume floats bottom-right.
+        var menu by remember { mutableStateOf(false) }
+        val atOnce by OfflineDownloads.maxActive.collectAsState()
+        Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            PageTitle("Downloads")
+            Text(
+                app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line
+                    ?: if (done.isNotEmpty()) "${done.size} ready to watch offline" else "",
+                color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 14.dp, bottom = 6.dp),
+            )
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Download options", tint = Muted) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Open folder") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = { menu = false; (Core.platform as? DesktopPlatform)?.openFolder(dir) })
+                    DropdownMenuItem(text = { Text("Change folder…") }, onClick = {
+                        menu = false
+                        val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
+                        if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                            Core.platform.prefs("desktop").edit().putString("downloads_dir", ch.selectedFile.absolutePath).apply()
+                            Core.platform.toast("New downloads will be saved to ${ch.selectedFile.absolutePath}")
+                        }
+                    })
+                    androidx.compose.material3.HorizontalDivider()
+                    Text("Downloads at once", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 2.dp))
+                    OfflineDownloads.CONCURRENT_CHOICES.forEach { c ->
+                        DropdownMenuItem(
+                            text = { Text(if (c == 1) "1 at a time" else "$c at a time") },
+                            leadingIcon = { androidx.compose.material3.RadioButton(c == atOnce, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Accent)) },
+                            onClick = { OfflineDownloads.setMaxActive(c); menu = false },
+                        )
                     }
-                }) { Text("Change folder…", color = Color.White, maxLines = 1) }
+                }
             }
         }
         if (items.isEmpty()) Text("No downloads yet. Open a title and use ⬇ to save episodes or movies for offline viewing.", color = Muted, modifier = Modifier.padding(32.dp))
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 0.dp, 32.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item(key = "storage") { app.kinostash.android.ui.StorageCard(Modifier.widthIn(max = 720.dp)) }
+        Box(Modifier.weight(1f)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp, 0.dp, 32.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item(key = "storage") { app.kinostash.android.ui.StorageCard(Modifier.widthIn(max = 720.dp), compact = true) }
             if (chips.isNotEmpty() || groups.size >= 4) item(key = "filters") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val sorts = app.kinostash.android.downloads.DownloadSort.entries
@@ -492,6 +499,20 @@ fun DownloadsPage() {
                 }
                 }
             }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            active.isNotEmpty() || paused.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(28.dp),
+            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+        ) {
+            val pausing = active.isNotEmpty()
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { if (pausing) active.forEach { OfflineDownloads.pause(it.id) } else paused.forEach { OfflineDownloads.resume(it.id) } },
+                icon = { Icon(if (pausing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null) },
+                text = { Text(if (pausing) "Pause all" else "Resume all", maxLines = 1) },
+                containerColor = Accent, contentColor = Color(0xFF1C1300),
+            )
+        }
         }
     }
     confirm?.let { list ->

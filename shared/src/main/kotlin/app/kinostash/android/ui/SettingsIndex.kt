@@ -29,6 +29,7 @@ object SettingsIndex {
         Entry("Download storage", SettingsPage.DOWNLOADS, "space folder location"),
         Entry("Smart downloads", SettingsPage.DOWNLOADS, "next episode automatically download ahead offline"),
         Entry("Download speed", SettingsPage.DOWNLOADS, "limit cap throttle bandwidth slow down"),
+        Entry("Downloads at once", SettingsPage.DOWNLOADS, "concurrent parallel simultaneous queue how many same time"),
         Entry("Auto-delete watched downloads", SettingsPage.DOWNLOADS, "clean up free space remove"),
         Entry("New-episode notifications", SettingsPage.LIBRARY, "alerts notify episodes"),
         Entry("Check for updates", SettingsPage.UPDATES, "version update automatically"),
