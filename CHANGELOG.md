@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.64
+- Catalogs ("Comedy · Movies" and the desktop Discover page): a "Surprise me" button opens a random title from the list. It skips movies you've watched and the last pick, and prefers well-rated ones when there's enough choice.
+- Desktop Discover: the filter bar wraps onto a second line in a narrow window instead of being cut off.
+
 ## 0.21.63
 - Shows you watch together: when the group has moved on without you, the show's card says what to catch up on ("To catch up: 3 episodes (S1E4–S1E6)"), with a button to watch the first of them on your own.
 

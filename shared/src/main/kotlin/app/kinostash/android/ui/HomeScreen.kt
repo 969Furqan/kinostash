@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.Core
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -483,6 +484,11 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                 )
                 source?.let { (a, c2) -> Text(if (current != null) "${c2.name} · ${a.name}" else "$type · ${a.name}", fontSize = 12.sp, color = Muted, maxLines = 1) }
             }
+            // A random pick from this list (unwatched, well rated when there's choice).
+            var lastPick by remember(current) { mutableStateOf<String?>(null) }
+            if (shownItems.size >= 2) IconButton(onClick = {
+                app.kinostash.android.data.CatalogPick.pick(shownItems, watchedIds, lastPick)?.let { lastPick = it.id; onOpen(it.type, it.id) }
+            }) { Icon(Icons.Outlined.Casino, "Surprise me", tint = Accent) }
             if (watchedHere > 0 || hideWatched) FilterChip(
                 selected = hideWatched,
                 onClick = { hideWatched = !hideWatched; CatalogPrefs.hideWatched = hideWatched },

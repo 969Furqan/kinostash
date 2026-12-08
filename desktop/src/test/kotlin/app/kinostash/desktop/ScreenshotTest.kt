@@ -83,6 +83,7 @@ class ScreenshotTest {
         shot("detail-movie", 10) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("streams", 15) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
         shot("catalog", 10) { app.kinostash.android.ui.CatalogScreen("https://v3-cinemeta.strem.io/manifest.json|movie|top#movie", "Comedy", onBack = {}, onOpen = { _, _ -> }) }
+        shot("narrow-catalog", 10, widthDp = 320, heightDp = 760, textSize = app.kinostash.android.ui.TextSize.LARGEST) { app.kinostash.android.ui.CatalogScreen("https://v3-cinemeta.strem.io/manifest.json|movie|top#movie", "Comedy", onBack = {}, onOpen = { _, _ -> }) }
         shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
         shot("library", 6) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }

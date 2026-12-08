@@ -477,3 +477,6 @@ for a few).
 
 ## Pass 92: catch up on shows watched together (0.21.63)
 - TogetherShow.catchUp (episodes after my furthest, up to the together point) and rangeLabel; TogetherGroupCard shows the count/range and "Watch S1E4 on your own". Screenshot: together-behind.
+
+## Pass 93: surprise me in catalogs (0.21.64)
+- CatalogPick.pick (unwatched, not the last pick, rating >= 6.5 when 5+ such); dice icon in the phone catalog header, "Surprise me" button on desktop Discover; Discover filter row is a FlowRow. Screenshot: narrow-catalog.

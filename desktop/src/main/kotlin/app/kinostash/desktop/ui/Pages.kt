@@ -149,9 +149,8 @@ fun DiscoverPage(nav: DesktopNav) {
 
     Column(Modifier.fillMaxSize()) {
         PageTitle(if (filter == HomeTabs.ANIME) "Discover anime" else "Discover")
-        Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             types.forEach { t -> Pill(t.replaceFirstChar { it.uppercase() }, t == type) { type = t } }
-            Spacer(Modifier.width(12.dp))
             Dropdown(selected?.let { "${it.second.name} · ${it.first.name}" } ?: "Catalog", ofType.map { "${it.second.name} · ${it.first.name}" }) { i ->
                 catalogKey = ofType[i].let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }
             }
@@ -160,6 +159,11 @@ fun DiscoverPage(nav: DesktopNav) {
             if (watchedHere > 0 || hideWatched) Pill(if (hideWatched) "Watched hidden" else "Hide watched ($watchedHere)", hideWatched) {
                 hideWatched = !hideWatched; app.kinostash.android.ui.CatalogPrefs.hideWatched = hideWatched
             }
+            // A random pick from what's listed (unwatched, well rated when there's choice).
+            var lastPick by remember(catalogKey, genre) { mutableStateOf<String?>(null) }
+            if (shown.size >= 2) OutlinedButton(onClick = {
+                app.kinostash.android.data.CatalogPick.pick(shown, watchedIds, lastPick)?.let { lastPick = it.id; nav.openTitle(it.type, it.id) }
+            }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1) }
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.weight(1f)) {
