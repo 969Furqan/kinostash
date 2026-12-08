@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.2
+
+- **Search: Top result.** When a title's name matches what you typed, it gets a card at the top of the results with Open and Library buttons, on the phone and on the desktop.
+- **Search: In your library.** Titles you've saved that match the search show first, straight away, before the catalogs answer.
+
 ## 0.21.1
 
 - **Desktop player shortcuts:** **[** and **]** change the speed, **0–9** jump to 0 %…90 % of the

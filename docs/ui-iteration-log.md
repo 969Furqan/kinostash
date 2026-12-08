@@ -224,3 +224,10 @@ for a few).
 
 - New keys: [ ] speed steps, 0–9 percent seek, N next episode (UpNext.playNow), H/? toggles a
   shortcuts panel (also a keyboard button in the control bar); Esc closes the panel first.
+
+## Pass 31: search top result
+
+- Shared `SearchTop`: `pick` (exact / word-prefix name match, ties by how many catalogs returned
+  it, then rating) and `libraryMatches` (every query word as a word start, accent-insensitive).
+  Phone and desktop search show a Top result card (Open, Library toggle) and an "In your
+  library" row. Unit tested; LaunchTest scrolls to its title now that the card sits above it.

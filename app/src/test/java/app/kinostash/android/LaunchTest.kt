@@ -8,6 +8,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import app.kinostash.android.ui.MainActivity
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +42,8 @@ class LaunchTest {
         rule.onNode(hasSetTextAction()).performTextInput("breaking bad")
         settle(10_000)
         rule.onAllNodesWithText("Popular · Movie", substring = true).onFirst().assertExists()
+        // The top result card sits above the rows now: bring El Camino on screen first.
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("El Camino", substring = true)); settle(1_000)
         rule.onAllNodesWithText("El Camino", substring = true).onFirst().performClick(); settle(8_000) // details page
         rule.onAllNodesWithText("Add to library").onFirst().performClick(); settle(1_000)
         rule.onAllNodesWithText("In library").onFirst().assertExists()

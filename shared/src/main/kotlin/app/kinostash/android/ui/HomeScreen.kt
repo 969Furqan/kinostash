@@ -45,6 +45,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
@@ -86,6 +88,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     // Only the parts Home shows: not every download progress tick or resume-point save.
     val downloadedIds by rememberDownloadedMetaIds()
     val watchedIds by Core.history.watchedIds.collectAsState()
+    val libraryItems by Core.library.items.collectAsState()
     val recentSearches by Core.searches.items.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
@@ -124,6 +127,10 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
     val releases by Core.upcoming.releases.collectAsState()
     val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
+    val mine = remember(query, tab, libraryItems) {
+        app.kinostash.android.data.SearchTop.libraryMatches(query, libraryItems) { HomeTabs.accepts(tab, it.type, it.id) }
+    }
+    val top = remember(query, results) { app.kinostash.android.data.SearchTop.pick(query, results) }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
@@ -245,6 +252,19 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
         } else {
             val r = results
+            if (top != null) item(key = "search-top") {
+                TopResultCard(top, inLibrary = libraryItems.any { it.id == top.id }, onOpen = { onOpen(top.type, top.id) })
+            }
+            if (mine.isNotEmpty()) {
+                item(key = "search-mine-title") { SectionTitle("In your library") }
+                item(key = "search-mine") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(mine, key = { it.id }) { li ->
+                            Poster(li.poster, li.name, if (li.type == "movie") "Movie" else "Series", watched = li.type == "movie" && li.id in watchedIds) { onOpen(li.type, li.id) }
+                        }
+                    }
+                }
+            }
             if (searching && r.isNotEmpty()) item(key = "search-progress") {
                 androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
             }
@@ -277,6 +297,48 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             confirmButton = { TextButton(onClick = { Core.history.dismissContinue(e.metaId); dismissCw = null }) { Text("Remove", color = Accent) } },
             dismissButton = { TextButton(onClick = { dismissCw = null; onOpen(e.type, e.metaId) }) { Text("Open") } },
         )
+    }
+}
+
+/** The title a search most likely meant, big enough to open or save in one tap. */
+@Composable
+private fun TopResultCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Top result", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Surface1).clickable(onClick = onOpen).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(72.dp).height(108.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(Surface2)) {
+                coil3.compose.AsyncImage(m.poster, m.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val facts = listOfNotNull(
+                    m.releaseInfo?.takeIf { it.isNotBlank() },
+                    if (m.anime) "Anime" else if (m.type == "movie") "Movie" else "Series",
+                    m.imdbRating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
+                )
+                Text(facts.joinToString(" · "), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Button(
+                        onClick = onOpen,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent, contentColor = androidx.compose.ui.graphics.Color(0xFF1C1300)),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    ) { Text("Open", fontWeight = FontWeight.Bold) }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            if (inLibrary) Core.library.remove(m.id)
+                            else Core.library.add(app.kinostash.android.data.LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis()))
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(if (inLibrary) Icons.Outlined.Check else Icons.Outlined.Add, null, Modifier.height(18.dp))
+                        Text(if (inLibrary) "In library" else "Library", Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

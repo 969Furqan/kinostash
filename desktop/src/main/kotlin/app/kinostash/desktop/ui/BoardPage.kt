@@ -319,11 +319,24 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
         }
     }
     val r = results
+    val library by Core.library.items.collectAsState()
+    val mine = remember(query, type, library) {
+        app.kinostash.android.data.SearchTop.libraryMatches(query, library) { HomeTabs.accepts(type, it.type, it.id) }
+    }
+    val top = remember(query, r) { r?.let { app.kinostash.android.data.SearchTop.pick(query, it) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { PageTitle("Results for “$query”") }
         item {
             Row(Modifier.padding(start = 32.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HomeTabs.TABS.filter { it.first != HomeTabs.UPCOMING }.forEach { (t, label) -> Pill(label, t == type) { type = t } }
+            }
+        }
+        if (top != null) item(key = "top") { SearchTopCard(top, inLibrary = library.any { it.id == top.id }) { nav.openTitle(top.type, top.id) } }
+        if (mine.isNotEmpty()) item(key = "mine") {
+            ScrollRow("In your library") {
+                items(mine, key = { it.id }) { li ->
+                    DesktopPoster(posterOf(MetaPreview(li.id, li.type, li.name, li.poster, if (li.type == "movie") "Movie" else "Series"))) { nav.openTitle(li.type, li.id) }
+                }
             }
         }
         if (more && r != null) item { androidx.compose.material3.LinearProgressIndicator(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent) }
@@ -332,6 +345,40 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
             r.isEmpty() -> item { Text("Nothing found.", color = Muted, modifier = Modifier.padding(32.dp)) }
             else -> items(r, key = { it.key }) { s ->
                 ScrollRow(s.title) { items(s.items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } } }
+            }
+        }
+    }
+}
+
+/** The title the search most likely meant, with Open and Library buttons. */
+@Composable
+private fun SearchTopCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 32.dp, vertical = 8.dp).widthIn(max = 720.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp)).background(Surface1).clickable(onClick = onOpen).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(96.dp).height(144.dp).clip(RoundedCornerShape(8.dp)).background(Surface2)) {
+            AsyncImage(m.poster, m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f).padding(start = 18.dp)) {
+            Text("TOP RESULT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text(m.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            val facts = listOfNotNull(
+                m.releaseInfo?.takeIf { it.isNotBlank() },
+                if (m.anime) "Anime" else if (m.type == "movie") "Movie" else "Series",
+                m.imdbRating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
+            )
+            Text(facts.joinToString(" · "), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpen, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1C1300))) { Text("Open", fontWeight = FontWeight.Bold) }
+                OutlinedButton(onClick = {
+                    if (inLibrary) Core.library.remove(m.id)
+                    else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis()))
+                }) {
+                    Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
+                    Text(if (inLibrary) "In library" else "Add to library", Modifier.padding(start = 6.dp))
+                }
             }
         }
     }
