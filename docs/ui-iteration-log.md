@@ -279,3 +279,9 @@ for a few).
 
 - GroupPage Members: online count in the section title, sorted online → host → most recently
   seen, relative `SeenLabel` (unit tested), online status in the accent colour.
+
+## Pass 40: offline banner
+
+- Shared `OfflineBanner` (polls `Platform.isOnline` on IO: every 10 s online, 3 s offline): in the
+  phone Home's pinned header and at the top of the desktop board, with a Downloads shortcut when
+  completed downloads exist. LaunchTest scrolls to the results (Robolectric counts as offline).

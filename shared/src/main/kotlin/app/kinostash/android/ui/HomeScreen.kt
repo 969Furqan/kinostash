@@ -83,7 +83,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }) {
+fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }, onOpenDownloads: () -> Unit = {}) {
     val addons by Core.addons.addons.collectAsState()
     // Only the parts Home shows: not every download progress tick or resume-point save.
     val downloadedIds by rememberDownloadedMetaIds()
@@ -148,6 +148,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     Column(Modifier.fillMaxSize()) {
     // Search and tabs stay pinned at the top, however far down the list is scrolled.
     Column(Modifier.fillMaxWidth().background(Bg)) {
+        OfflineBanner(onOpenDownloads)
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp)

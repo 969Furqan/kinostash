@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.11
+
+- **Offline banner.** When there's no internet, Home (phone and desktop) says so instead of leaving rows empty, and shows how many downloads are ready to watch, with a button straight to them. It disappears by itself when you're back online.
+
 ## 0.21.10
 
 - **Groups: members.** The Members list shows how many are online ("2 of 5 online"), lists online people and the host first, and says when others were last around in plain terms ("seen 12m ago", "seen 3h ago", "seen yesterday").

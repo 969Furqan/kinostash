@@ -101,6 +101,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                     Screen.HOME -> HomeScreen(
                         onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
                         onCatalog = { key, g -> push(Screen(Screen.CATALOG, key, g.orEmpty())) },
+                        onOpenDownloads = { tab = Screen.DOWNLOADS },
                     )
                     Screen.CATALOG -> CatalogScreen(current.type, current.id.ifEmpty { null }, onBack = { pop() }, onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
                     Screen.LIBRARY -> LibraryScreen(

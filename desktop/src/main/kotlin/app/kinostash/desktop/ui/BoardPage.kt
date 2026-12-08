@@ -126,6 +126,7 @@ fun BoardPage(nav: DesktopNav) {
     LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
 
     LazyColumn(Modifier.fillMaxSize(), state = listStates.getValue(tab), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item(key = "offline") { app.kinostash.android.ui.OfflineBanner(onOpenDownloads = { nav.go(Page.Kind.DOWNLOADS) }, modifier = Modifier.padding(horizontal = 16.dp)) }
         // Always present (a placeholder until it loads) so the list doesn't start scrolled past it.
         item(key = "hero-$tab") {
             androidx.compose.runtime.key(tab) { if (featured.isNotEmpty()) Hero(featured, nav) else Box(Modifier.fillMaxWidth().height(440.dp)) }

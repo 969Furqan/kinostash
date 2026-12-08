@@ -41,6 +41,8 @@ class LaunchTest {
         rule.onAllNodesWithText("Home").onFirst().performClick(); settle(1_000)
         rule.onNode(hasSetTextAction()).performTextInput("breaking bad")
         settle(10_000)
+        // (Robolectric has no validated network, so the offline banner sits above the results.)
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Popular · Movie", substring = true))
         rule.onAllNodesWithText("Popular · Movie", substring = true).onFirst().assertExists()
         // The top result card sits above the rows now: bring El Camino on screen first.
         rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("El Camino", substring = true)); settle(1_000)
