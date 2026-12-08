@@ -363,3 +363,6 @@ for a few).
 
 ## Pass 55: hide watched episodes
 - `CatalogPrefs.hideWatchedEpisodes` (prefs "catalog"). Phone Library › New episodes gets a "Hide watched (N)" chip and "N to watch"; desktop Calendar gets the same pill. When everything is watched an "all caught up" message shows instead of an empty list.
+
+## Pass 56: undo Continue watching removal
+- `WatchHistory.dismissContinue` returns the entries it removed; new `restore` puts them back (no duplicates). Shared `ContinueUndo` + `ContinueUndoBar` (8 s) on phone Home and desktop Board. WatchHistoryTest covers dismiss and restore.

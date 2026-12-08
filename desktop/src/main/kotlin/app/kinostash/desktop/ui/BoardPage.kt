@@ -107,6 +107,7 @@ fun BoardPage(nav: DesktopNav) {
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
     val releases by Core.upcoming.releases.collectAsState()
+    val cwUndo by app.kinostash.android.ui.ContinueUndo.pending.collectAsState()
     val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
     var featured by remember(tab) {
         mutableStateOf(
@@ -145,11 +146,12 @@ fun BoardPage(nav: DesktopNav) {
                 items(continueWatching, key = { it.metaId }) { e ->
                     DesktopPoster(
                         PosterData(e.type, e.metaId, e.name, e.poster, listOfNotNull(e.label, app.kinostash.android.ui.timeLeft(e)).joinToString(" · "), progress = e.progress),
-                        menuExtra = listOf(androidx.compose.foundation.ContextMenuItem("Remove from Continue watching") { Core.history.dismissContinue(e.metaId) }),
+                        menuExtra = listOf(androidx.compose.foundation.ContextMenuItem("Remove from Continue watching") { app.kinostash.android.ui.ContinueUndo.dismiss(e) }),
                     ) { nav.openTitle(e.type, e.metaId) }
                 }
             }
         }
+        if (cwUndo != null) item(key = "cw-undo") { app.kinostash.android.ui.ContinueUndoBar(Modifier.padding(32.dp, 8.dp)) }
         if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
             AnimeCatalogPrompt(Modifier.padding(32.dp, 8.dp).widthIn(max = 760.dp))
         }

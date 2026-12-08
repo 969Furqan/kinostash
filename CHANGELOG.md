@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.27
+- Removing a title from Continue watching (phone and desktop) can now be undone: a "Removed … · Undo" bar shows for a few seconds and puts the resume point back.
+
 ## 0.21.26
 - Library › New episodes (phone) and Calendar (desktop): a "Hide watched" toggle leaves out episodes you've already seen, with a count of what's left to watch. The choice is remembered.
 

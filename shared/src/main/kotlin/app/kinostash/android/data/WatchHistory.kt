@@ -99,8 +99,19 @@ class WatchHistory(platform: Platform) {
 
     /** Take a title off "Continue watching": drops its resume points, keeps what's marked watched. */
     @Synchronized
-    fun dismissContinue(metaId: String) {
-        publish(_entries.value.filterNot { it.metaId == metaId && !it.finished })
+    fun dismissContinue(metaId: String): List<WatchEntry> {
+        val (gone, kept) = _entries.value.partition { it.metaId == metaId && !it.finished }
+        publish(kept)
+        save()
+        return gone
+    }
+
+    /** Put back entries [dismissContinue] took off (undo); newer entries for the same videos win. */
+    @Synchronized
+    fun restore(entries: List<WatchEntry>) {
+        if (entries.isEmpty()) return
+        val have = _entries.value.map { it.videoId }.toSet()
+        publish(trim(_entries.value + entries.filterNot { it.videoId in have }))
         save()
     }
 

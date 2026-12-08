@@ -21,8 +21,15 @@ class WatchHistoryTest {
         h.update(e("tt1:1:2", 700_000, 2_400_000, now + 1), notify = false) // a resume-point save
         assertTrue("watched set unchanged by progress saves", before === h.watchedIds.value || before == h.watchedIds.value)
 
-        h.dismissContinue("tt1")
+        val gone = h.dismissContinue("tt1")
         assertTrue(h.continueWatching().isEmpty())
         assertTrue(h.isWatched("tt1:1:1"))
+        assertEquals(listOf("tt1:1:2"), gone.map { it.videoId })
+
+        h.restore(gone) // undo
+        assertEquals(700_000L, h.positionFor("tt1:1:2"))
+        assertEquals("tt1", h.continueWatching().single().metaId)
+        h.restore(gone) // twice changes nothing
+        assertEquals(1, h.entries.value.count { it.videoId == "tt1:1:2" })
     }
 }

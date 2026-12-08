@@ -92,6 +92,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val recentSearches by Core.searches.items.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
+    val cwUndo by ContinueUndo.pending.collectAsState()
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
@@ -239,6 +240,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                     }
                 }
             }
+            if (cwUndo != null) item(key = "cw-undo") { ContinueUndoBar(Modifier.padding(16.dp, 8.dp)) }
             if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
                 AnimeCatalogPrompt(Modifier.padding(16.dp, 8.dp))
             }
@@ -303,7 +305,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             onDismissRequest = { dismissCw = null },
             title = { Text(e.name) },
             text = { Text("Remove it from Continue watching? Episodes you've watched stay marked as watched.") },
-            confirmButton = { TextButton(onClick = { Core.history.dismissContinue(e.metaId); dismissCw = null }) { Text("Remove", color = Accent) } },
+            confirmButton = { TextButton(onClick = { ContinueUndo.dismiss(e); dismissCw = null }) { Text("Remove", color = Accent) } },
             dismissButton = { TextButton(onClick = { dismissCw = null; onOpen(e.type, e.metaId) }) { Text("Open") } },
         )
     }
