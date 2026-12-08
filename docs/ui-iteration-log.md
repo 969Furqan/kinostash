@@ -453,3 +453,6 @@ for a few).
 
 ## Pass 85: group watchlist with votes
 - Relay keys `w:<metaId>` (suggestion) and `v:<metaId>:<memberId>` (one per vote, so concurrent votes don't race). `GroupLive.watchlist` (`WatchItem`, sorted by votes then age). `Groups.addToWatchlist` / `removeFromWatchlist` / `vote`. Menu "Suggest to a group's watchlist…" (phone TitleMenu, desktop context menu); `WatchlistSection` on the group page with vote pills and Plan (`PlanNightDialog(groupId = …)`). Test: GroupsRelayTest.watchlistVotes. Screenshot `group-watchlist`.
+
+## Pass 86: shows watched together and alone
+- `groups/Together.kt`: `Ep` (season/episode from ids, ordered), `TogetherShow` (`nextTogether`, `yourPosition`). Relay keys `t:<metaId>` (show + together point) and `p:<metaId>:<member>` (each member's furthest episode). `Groups.startTogether/stopTogether/setTogetherPoint/publishProgress/myFurthest/onEpisodeFinished` (point moves only for episodes finished in that group's party; `WatchParties.currentGroup`). `TogetherCard` on phone and desktop show pages (publishes your progress, incl. hand-marked episodes), `TitleActions.watchTogetherNow`, group page list. Tests: TogetherTest, GroupsRelayTest.showWatchedTogether. Screenshot `together`.

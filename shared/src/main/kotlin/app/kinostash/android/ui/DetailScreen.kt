@@ -333,6 +333,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 }
             }
             item(key = "about") { AboutTitle(m, Modifier.padding(top = 12.dp)) }
+            if (m.type != "movie" && m.videos.isNotEmpty()) item(key = "together") { TogetherCard(m, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val seasonRow = androidx.compose.foundation.lazy.rememberLazyListState()

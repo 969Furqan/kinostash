@@ -307,6 +307,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     }
 
     Column(Modifier.fillMaxSize()) {
+        app.kinostash.android.ui.TogetherCard(m, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
         // Season picker + tools
         Row(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {

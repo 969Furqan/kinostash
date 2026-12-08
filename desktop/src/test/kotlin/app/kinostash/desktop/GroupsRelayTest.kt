@@ -162,6 +162,28 @@ class GroupsRelayTest {
         waitFor { b.live.value[g.id]?.watchlist?.map { it.metaId } == listOf("kitsu:42") }
     }
 
+    /** A show watched together: each member's own progress and the group's together point travel separately. */
+    @Test fun showWatchedTogether() {
+        val a = Groups(TestPlatform("ta")); val b = Groups(TestPlatform("tb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("couch-crew", "correct horse battery", "Couch") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("couch-crew", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { b.live.value[g.id]?.connected == true }
+        a.startTogether(g.id, "series", "tt9", "Show", null)
+        waitFor { b.live.value[g.id]?.together?.size == 1 }
+        // Ben watches ahead on his own; the group's point stays where it was.
+        b.publishProgress(g.id, "tt9", app.kinostash.android.groups.Ep.of("tt9:2:2")!!)
+        waitFor { a.live.value[g.id]?.together?.single()?.members?.get(b.myId)?.label == "S2E2" }
+        assertNull(a.live.value[g.id]!!.together.single().point)
+        // They watch S1E3 together.
+        a.setTogetherPoint(g.id, "tt9", app.kinostash.android.groups.Ep.of("tt9:1:3")!!)
+        waitFor { b.live.value[g.id]?.together?.single()?.point?.label == "S1E3" }
+        assertEquals("You're ahead on your own, at S2E2", b.live.value[g.id]!!.together.single().yourPosition(b.myId))
+        a.stopTogether(g.id, "tt9")
+        waitFor { b.live.value[g.id]?.together?.isEmpty() == true }
+    }
+
     /** Ready check: nobody plays until everyone has loaded; then a countdown and everyone starts together. */
     @Test fun readyCheckThenCountdown() {
         val a = Groups(TestPlatform("ra")); val b = Groups(TestPlatform("rb"))

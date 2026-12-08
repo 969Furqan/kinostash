@@ -149,6 +149,15 @@ object TitleActions {
             if (stream == null) " (no stream found to download ahead)" else ""
     }
 
+    /** Start a watch party for [video] with [groupId] right now (your downloaded copy, else the best stream). Null when it started. */
+    suspend fun watchTogetherNow(meta: MetaDetail, video: Video, groupId: String): String? {
+        val have = downloaded(video.id)
+        val stream = if (have != null) null else StreamPicker.pick(Core.addons.streams(meta.type, video.id), Core.settings.quality) ?: return "No streams found for ${label(video)}"
+        val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
+        app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))
+        return null
+    }
+
     /** For a whole show: the next episode to watch (first aired one not watched yet), else the first aired one. */
     fun nextToWatch(meta: MetaDetail): Video? = aired(meta).let { a -> a.firstOrNull { !Core.history.isWatched(it.id) } ?: a.firstOrNull() }
 

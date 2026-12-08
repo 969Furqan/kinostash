@@ -35,6 +35,8 @@ data class Reaction(val emoji: String, val name: String, val at: Long)
 object WatchParties {
     /** The party this device is in right now (null when not in one). */
     @Volatile var current: String? = null
+    /** The group of the party this device is in. */
+    @Volatile var currentGroup: String? = null
 
     /** Start a party in [groupId] for what's playing (you become the host). */
     fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true, lobby: Boolean = false): PartyRef {
@@ -156,6 +158,7 @@ class PartySession(
 
     fun start() {
         WatchParties.current = ref.partyId
+        WatchParties.currentGroup = ref.groupId
         groups.send(ref.groupId, "join")
         job = scope.launch {
             launch {
@@ -306,7 +309,7 @@ class PartySession(
      * (it carries on from where it is); the last one out ends it.
      */
     fun stop() {
-        if (WatchParties.current == ref.partyId) WatchParties.current = null
+        if (WatchParties.current == ref.partyId) { WatchParties.current = null; WatchParties.currentGroup = null }
         job?.cancel()
         groups.send(ref.groupId, "leave")
         val p = party() ?: return

@@ -108,6 +108,8 @@ data class GroupLive(
     val nights: List<MovieNight> = emptyList(),
     /** The group's watchlist, most votes first. */
     val watchlist: List<WatchItem> = emptyList(),
+    /** Shows the group watches together, with where the group and each member are. */
+    val together: List<TogetherShow> = emptyList(),
 )
 
 /** A title someone put on the group's watchlist; [votes] holds member ids. */
@@ -287,6 +289,45 @@ class Groups(
 
     internal fun platformToast(text: String) = platform.toast(text)
 
+    // --- shows watched together ------------------------------------------------------------------
+
+    /** Start watching a show together with the group; your own progress so far is shared with it. */
+    fun startTogether(groupId: String, type: String, metaId: String, name: String, poster: String?) {
+        put(groupId, "t:$metaId", JSONObject().put("type", type).put("name", name).put("poster", poster).put("by", myId).put("at", relayNow()))
+        myFurthest(metaId)?.let { publishProgress(groupId, metaId, it) }
+    }
+
+    fun stopTogether(groupId: String, metaId: String) = del(groupId, "t:$metaId")
+
+    /** Move the group's together point (after an episode watched in a party; or set by hand). */
+    fun setTogetherPoint(groupId: String, metaId: String, ep: Ep?) {
+        val t = synchronized(items(groupId)) { items(groupId)["t:$metaId"] } ?: return
+        put(groupId, "t:$metaId", JSONObject(t.toString()).apply { if (ep == null) remove("point") else put("point", epJson(ep)) })
+    }
+
+    /** Share how far you've got in a show the group watches together. */
+    fun publishProgress(groupId: String, metaId: String, ep: Ep) =
+        put(groupId, "p:$metaId:$myId", epJson(ep).put("name", myName))
+
+    /** The furthest episode of [metaId] you've finished, from your history. */
+    fun myFurthest(metaId: String): Ep? =
+        Core.history.entries.value.filter { it.metaId == metaId && Core.history.isWatched(it.videoId) }.mapNotNull { Ep.of(it.videoId, it.updatedAt) }.maxOrNull()
+
+    /**
+     * An episode finished: in every group watching this show together, share your progress; and when
+     * it was watched in that group's party, move the group's together point.
+     */
+    fun onEpisodeFinished(metaId: String, videoId: String) {
+        val ep = Ep.of(videoId, relayNow()) ?: return
+        _live.value.forEach { (gid, l) ->
+            val show = l.together.find { it.metaId == metaId } ?: return@forEach
+            if (show.members[myId]?.let { ep > it } != false) publishProgress(gid, metaId, ep)
+            if (WatchParties.currentGroup == gid && l.party != null && show.point?.let { ep > it } != false) setTogetherPoint(gid, metaId, ep)
+        }
+    }
+
+    private fun items(groupId: String): MutableMap<String, JSONObject> = conns[groupId]?.items ?: mutableMapOf()
+
     // --- group watchlist -----------------------------------------------------------------------
 
     /** Suggest a title for the group (you vote for it too). Each vote is its own entry, so votes never overwrite each other. */
@@ -386,7 +427,7 @@ class Groups(
         @Volatile private var ready = false
         private var retry: Job? = null
         private var backoff = 2_000L
-        private val items = mutableMapOf<String, JSONObject>()
+        val items = mutableMapOf<String, JSONObject>()
         private val pending = ArrayDeque<String>()
 
         fun open() {
@@ -468,10 +509,19 @@ class Groups(
                 WatchItem(v.optString("type"), id, v.optString("name"), v.optString("poster").takeIf { it.isNotBlank() && it != "null" },
                     v.optString("by"), v.optString("byName"), v.optLong("at"), votes[id].orEmpty().toSet())
             }.sortedWith(compareByDescending<WatchItem> { it.votes.size }.thenBy { it.at })
+            val progress = snap.filterKeys { it.startsWith("p:") }.mapNotNull { (k, v) ->
+                val rest = k.removePrefix("p:")
+                epFrom(v)?.let { Triple(rest.substringBeforeLast(':'), rest.substringAfterLast(':'), it) }
+            }.groupBy { it.first }
+            val together = snap.filterKeys { it.startsWith("t:") }.map { (k, v) ->
+                val id = k.removePrefix("t:")
+                TogetherShow(v.optString("type"), id, v.optString("name"), v.optString("poster").takeIf { it.isNotBlank() && it != "null" }, v.optString("by"),
+                    v.optJSONObject("point")?.let(::epFrom), progress[id].orEmpty().associate { it.second to it.third })
+            }.sortedBy { it.name }
             update {
                 it.copy(
                     connected = connected ?: it.connected, name = meta?.optString("name"), hostId = meta?.optString("host"),
-                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights, watchlist = watchlist,
+                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights, watchlist = watchlist, together = together,
                 )
             }
             meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }
@@ -559,3 +609,6 @@ private fun partyFrom(o: JSONObject) = runCatching {
         o.optBoolean("lobby"),
     )
 }.getOrNull()
+
+private fun epJson(e: Ep) = JSONObject().put("vid", e.videoId).put("s", e.season).put("e", e.episode).put("at", e.at)
+private fun epFrom(o: JSONObject) = runCatching { Ep(o.getString("vid"), o.getInt("s"), o.getInt("e"), o.optLong("at")) }.getOrNull()

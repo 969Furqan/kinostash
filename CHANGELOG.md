@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.57
+- **Watch a show together and on your own.** For a show you watch with friends, tap **"Watching this with friends? Keep track together"** on its page and pick the group. The show page then keeps two places for you:
+  - **Together:** where the group is ("Together you're at S1E4"), which only moves when you watch an episode in that group's watch party, or tap **We watched it** (for the couch or another app).
+  - **On your own:** where you are ("You're ahead on your own, at S2E1"), plus where everyone else is ("Ben: S1E6"). Watching ahead alone never moves the group.
+  - **Next together** shows the group's next episode (and "(you've seen it)" if you already watched it alone), with **Watch together now** (a party with the ready check, your downloaded copy first) or **Plan a night**.
+  - The group page lists **Shows you're watching together** with everyone's progress. **Stop** ends tracking.
+
 ## 0.21.56
 - **Group watchlist with votes.** Long-press any movie or show (right-click on desktop) → **Suggest to a group's watchlist…**. The group page gets a **Watchlist**: everyone can vote with 👍, the most wanted title is on top ("★ Most wanted"), and **Plan** turns a suggestion into a movie or watch night for that group in two taps. Whoever suggested it, or the host, can remove it. Each person's vote is stored separately, so votes cast at the same time never overwrite each other.
 

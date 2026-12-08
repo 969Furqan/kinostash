@@ -222,6 +222,29 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
         }
         MovieNightsSection(g.id, l?.nights.orEmpty(), host, downloads.mapValues { (_, v) -> v.first to v.second })
         WatchlistSection(g.id, l?.watchlist.orEmpty(), host)
+        val together = l?.together.orEmpty()
+        if (together.isNotEmpty()) Section("Shows you're watching together") {
+            val names = l?.members.orEmpty().associate { it.id to it.name }
+            together.forEach { t ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    coil3.compose.AsyncImage(
+                        t.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(6.dp)).background(Surface2),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t.point?.let { "Together at ${it.label}" } ?: "Not started together", color = Accent, fontSize = 12.sp)
+                        Text(
+                            t.members.entries.sortedByDescending { it.value }.joinToString(" · ") { (id, ep) -> (if (id == Core.groups.myId) "You" else names[id] ?: "Someone") + " ${ep.label}" },
+                            color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Text("Open a show to watch its next episode together or plan a night. Watching ahead on your own is fine: " +
+                "the together point only moves when you watch in this group's party (or tap “We watched it”).", color = Muted, fontSize = 12.sp)
+        }
         if (g.handle != null) Section("Invite") {
             Text("People join with the group username and its password (Groups → Join a group). Tell them the password privately.", color = Muted, fontSize = 12.sp)
             Text("Group username: ${g.handle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
