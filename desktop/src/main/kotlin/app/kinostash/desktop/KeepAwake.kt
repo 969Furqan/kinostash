@@ -5,7 +5,8 @@ import com.sun.jna.win32.StdCallLibrary
 import java.util.concurrent.Executors
 
 /**
- * Keeps the display on (and the PC from sleeping) while a video plays.
+ * Keeps the display on (and the PC from sleeping) while a video plays, and the PC from sleeping
+ * (screen may turn off) while downloads run.
  * Windows: SetThreadExecutionState, from one dedicated thread (the request belongs to the thread
  * that makes it).
  */
@@ -13,6 +14,8 @@ object KeepAwake {
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "keep-awake").apply { isDaemon = true } }
     @Volatile private var on = false
+    @Volatile private var downloading = false
+    @Volatile private var applied = -1
 
     @Suppress("FunctionName")
     private interface Kernel32 : StdCallLibrary {
@@ -24,15 +27,30 @@ object KeepAwake {
     private const val ES_SYSTEM_REQUIRED = 0x00000001
     private const val ES_DISPLAY_REQUIRED = 0x00000002
 
+    /** A video is playing: keep the screen on. */
     fun set(awake: Boolean) {
         if (awake == on) return
         on = awake
+        apply()
+    }
+
+    /** Downloads are transferring: keep the PC awake, the screen may still turn off. */
+    fun setDownloading(active: Boolean) {
+        if (active == downloading) return
+        downloading = active
+        apply()
+    }
+
+    private fun apply() {
+        val flags = when {
+            on -> ES_CONTINUOUS or ES_SYSTEM_REQUIRED or ES_DISPLAY_REQUIRED
+            downloading -> ES_CONTINUOUS or ES_SYSTEM_REQUIRED
+            else -> ES_CONTINUOUS
+        }
+        if (flags == applied) return
+        applied = flags
         thread.execute {
-            if (isWindows) {
-                runCatching {
-                    kernel32?.SetThreadExecutionState(if (awake) ES_CONTINUOUS or ES_SYSTEM_REQUIRED or ES_DISPLAY_REQUIRED else ES_CONTINUOUS)
-                }
-            }
+            if (isWindows) runCatching { kernel32?.SetThreadExecutionState(flags) }
         }
     }
 }

@@ -417,3 +417,6 @@ for a few).
 
 ## Pass 73: settings at a glance
 - `SettingsPage.summary` (live text for GENERAL and DOWNLOADS, the static subtitle elsewhere), used on the phone menu and the desktop section header. Updated static subtitles.
+
+## Pass 74: downloads with the screen off
+- Android DownloadService holds a PARTIAL_WAKE_LOCK (re-armed each tick, 5 min timeout) and a WIFI_MODE_FULL_HIGH_PERF lock only while an item is DOWNLOADING; released on idle/destroy. WAKE_LOCK + ACCESS_WIFI_STATE permissions. Notification uses `DownloadStatusText.overall`. Desktop `KeepAwake.setDownloading` (system-required only, combined with the player's display request).

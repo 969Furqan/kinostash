@@ -29,13 +29,17 @@ class DownloadService : Service() {
         }
 
         override fun onIdle(): Boolean {
+            holdLocks(false)
             // Only stop if no new start request arrived meanwhile.
             if (!stopSelfResult(lastStartId)) return false
             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             return true
         }
 
-        override fun onActive(active: List<DownloadItem>) = updateNotification(active)
+        override fun onActive(active: List<DownloadItem>) {
+            holdLocks(active.any { it.status == DownloadStatus.DOWNLOADING })
+            updateNotification(active)
+        }
         override fun onFinished(title: String) = notifyDone(title)
     }
 
@@ -74,7 +78,36 @@ class DownloadService : Service() {
         stopSelf()
     }
 
+    // --- Staying awake while downloading ---------------------------------------------------------
+    // With the screen off Android lets the CPU sleep and puts Wi-Fi into power saving, which slows
+    // downloads to a crawl. Both locks are held only while something is actually transferring.
+
+    private val wakeLock by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kinostash:downloads")
+            .apply { setReferenceCounted(false) }
+    }
+
+    @Suppress("DEPRECATION") // HIGH_PERF still keeps Wi-Fi out of power saving with the screen off
+    private val wifiLock by lazy {
+        applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+            ?.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "kinostash:downloads")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    private fun holdLocks(on: Boolean) = runCatching {
+        if (on) {
+            // Re-armed every second while downloading; lapses by itself if the engine ever stops calling.
+            wakeLock.acquire(5 * 60_000L)
+            wifiLock?.takeIf { !it.isHeld }?.acquire()
+        } else {
+            if (wakeLock.isHeld) wakeLock.release()
+            wifiLock?.takeIf { it.isHeld }?.release()
+        }
+    }.onFailure { Timber.w(it, "download locks") }
+
     override fun onDestroy() {
+        holdLocks(false)
         engine.shutdown()
         super.onDestroy()
     }
@@ -86,7 +119,7 @@ class DownloadService : Service() {
         val text = when {
             active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
             downloading.isEmpty() -> "Preparing ${active.size} download(s)…"
-            else -> "${downloading.size} downloading · ${formatBytes(downloading.sumOf { it.speed })}/s"
+            else -> DownloadStatusText.overall(active)?.line ?: "${downloading.size} downloading"
         }
         val pct = if (total > 0) (done * 100 / total).toInt() else null
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text, pct)) }

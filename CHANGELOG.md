@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.45
+- **Downloads keep full speed with the screen off (Android).** While something is downloading, the app keeps the phone and its Wi-Fi from dropping into power saving, which used to slow downloads right down or stall them once the screen turned off. Released as soon as nothing is transferring.
+- **Desktop:** the PC doesn't go to sleep halfway through a download (the screen can still turn off).
+- The download notification shows the time left for everything ("2 downloading · 4.2 MB/s · about 18 min left").
+
 ## 0.21.44
 - Settings: the General and Downloads entries show what's set right now (e.g. "Theme: Teal, Midnight · Large text · 1080p", "Wi-Fi only · smart downloads on"), and the other descriptions mention the newer options.
 
