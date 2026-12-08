@@ -542,6 +542,10 @@ object CatalogPrefs {
     var hideWatched: Boolean
         get() = prefs.getBoolean("hide_watched", false)
         set(v) { prefs.edit().putBoolean("hide_watched", v).apply() }
+    /** Leave out episodes you've already watched in "New episodes" and the Calendar. */
+    var hideWatchedEpisodes: Boolean
+        get() = prefs.getBoolean("hide_watched_episodes", false)
+        set(v) { prefs.edit().putBoolean("hide_watched_episodes", v).apply() }
 }
 
 /** Loaded catalog pages per catalog + genre, kept for a while so reopening a grid is instant. */

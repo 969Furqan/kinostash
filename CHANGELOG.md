@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.26
+- Library › New episodes (phone) and Calendar (desktop): a "Hide watched" toggle leaves out episodes you've already seen, with a count of what's left to watch. The choice is remembered.
+
 ## 0.21.25
 - Desktop: the search box's recent-searches popup now also shows your past searches that match while you type.
 

@@ -81,6 +81,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     var sort by rememberSaveable { mutableStateOf(LibSort.RECENT) }
     var sortMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
+    var hideWatchedEps by remember { mutableStateOf(CatalogPrefs.hideWatchedEpisodes) }
 
     LaunchedEffect(items.map { it.id }.toSet()) {
         Core.upcoming.reindex()
@@ -212,8 +213,20 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
             }
             LibTab.HISTORY -> HistoryTab(onOpen, onSearch)
             LibTab.NEW -> {
-                val list = Core.upcoming.recent(days = 14)
-                if (list.isEmpty()) { Message(if (refreshing) "Checking…" else "No new episodes in the last two weeks."); return@Column }
+                val all = Core.upcoming.recent(days = 14)
+                if (all.isEmpty()) { Message(if (refreshing) "Checking…" else "No new episodes in the last two weeks."); return@Column }
+                val seen = all.count { it.videoId in watchedIds }
+                if (seen > 0 || hideWatchedEps) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        hideWatchedEps, { hideWatchedEps = !hideWatchedEps; CatalogPrefs.hideWatchedEpisodes = hideWatchedEps },
+                        { Text(if (hideWatchedEps) "Watched hidden ($seen)" else "Hide watched ($seen)") },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("${all.size - seen} to watch", color = Muted, fontSize = 13.sp)
+                }
+                val list = if (hideWatchedEps) all.filter { it.videoId !in watchedIds } else all
+                if (list.isEmpty()) { Message("You're all caught up: every new episode is watched."); return@Column }
                 ReleaseList(list, onOpen)
             }
         }

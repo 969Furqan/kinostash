@@ -360,3 +360,6 @@ for a few).
 
 ## Pass 54: desktop search suggestions
 - The recent-searches popup under the desktop search box stays useful while typing: it lists recent searches matching the text (word starts, accents ignored) under "From your searches", via `SearchTop.recentMatches`.
+
+## Pass 55: hide watched episodes
+- `CatalogPrefs.hideWatchedEpisodes` (prefs "catalog"). Phone Library › New episodes gets a "Hide watched (N)" chip and "N to watch"; desktop Calendar gets the same pill. When everything is watched an "all caught up" message shows instead of an empty list.

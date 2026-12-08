@@ -305,17 +305,25 @@ fun CalendarPage(nav: DesktopNav) {
     val scope = rememberCoroutineScope()
     var starting by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
-    val shown = releases.filter { it.releasedAt > now - 7 * 86_400_000L }.sortedBy { it.releasedAt }
+    var hideWatched by remember { mutableStateOf(app.kinostash.android.ui.CatalogPrefs.hideWatchedEpisodes) }
+    val window = releases.filter { it.releasedAt > now - 7 * 86_400_000L }.sortedBy { it.releasedAt }
+    val seen = window.count { it.videoId in watchedIds }
+    val shown = if (hideWatched) window.filter { it.videoId !in watchedIds } else window
     val byDay = shown.groupBy { dayKey(it.releasedAt) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PageTitle("Calendar")
                 if (refreshing) CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(14.dp))
+                if (seen > 0 || hideWatched) Pill(if (hideWatched) "Watched hidden ($seen)" else "Hide watched ($seen)", hideWatched) {
+                    hideWatched = !hideWatched; app.kinostash.android.ui.CatalogPrefs.hideWatchedEpisodes = hideWatched
+                }
             }
             Text("New episodes of the series in your library, from the past week onwards.", color = Muted, modifier = Modifier.padding(horizontal = 32.dp))
         }
-        if (shown.isEmpty() && !refreshing) item { Text("Nothing scheduled. Add ongoing series to your library to see their episodes here.", color = Muted, modifier = Modifier.padding(32.dp)) }
+        if (shown.isEmpty() && window.isNotEmpty()) item { Text("You're all caught up: every episode from the past week is watched.", color = Muted, modifier = Modifier.padding(32.dp)) }
+        else if (shown.isEmpty() && !refreshing) item { Text("Nothing scheduled. Add ongoing series to your library to see their episodes here.", color = Muted, modifier = Modifier.padding(32.dp)) }
         byDay.forEach { (_, day) ->
             item {
                 val first = day.first().releasedAt
