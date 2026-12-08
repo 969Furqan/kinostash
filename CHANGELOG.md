@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.9
+
+- **Desktop Settings: search.** The same settings search as the phone, above the section list: type what you're after and click a result to open its section.
+
 ## 0.21.8
 
 - **Settings: search.** A search box at the top of Settings finds options by name or by what they do (try "mobile data", "subtitle delay" or "VLC") and opens the page they're on.

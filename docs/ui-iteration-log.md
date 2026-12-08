@@ -269,3 +269,8 @@ for a few).
 - `SettingsIndex` (labels + keywords per `SettingsPage`, word-prefix match via `SearchTop.norm`);
   phone Settings has a search field whose results open the matching page. Unit tested, including
   that every page is reachable.
+
+## Pass 38: desktop settings search
+
+- Desktop SettingsPage: search field over the section list using `SettingsIndex`, limited to the
+  sections that page shows (Addons and Library have their own desktop pages).

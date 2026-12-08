@@ -70,6 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Clear
 import app.kinostash.android.Core
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.data.AddonClient
@@ -502,7 +504,36 @@ fun SettingsPage() {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
             PageTitle("Settings")
-            sections.forEach { s ->
+            var find by remember { mutableStateOf("") }
+            Row(
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Surface2).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                    if (find.isEmpty()) Text("Search settings", color = Muted, fontSize = 14.sp)
+                    androidx.compose.foundation.text.BasicTextField(
+                        find, { find = it }, singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent), modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (find.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clickable { find = "" })
+            }
+            if (find.isNotBlank()) {
+                // Addons and the library have their own pages on desktop: only what this page can open.
+                val hits = remember(find) { app.kinostash.android.ui.SettingsIndex.search(find).filter { it.page in sections } }
+                if (hits.isEmpty()) Text("No setting matches.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 30.dp, vertical = 8.dp))
+                hits.forEach { h ->
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(if (h.page == current) Surface2 else Color.Transparent).clickable { current = h.page }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(h.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("In ${h.page.title}", fontSize = 12.sp, color = Muted)
+                    }
+                }
+            } else sections.forEach { s ->
                 val selected = s == current
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
