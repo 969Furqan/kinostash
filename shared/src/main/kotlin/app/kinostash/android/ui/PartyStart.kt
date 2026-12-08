@@ -44,7 +44,22 @@ import app.kinostash.android.groups.PartySession
 fun BoxScope.PartyStartOverlay(s: PartySession) {
     val lobby by s.lobby.collectAsState()
     val count by s.countdown.collectAsState()
+    val status by s.status.collectAsState()
     PartyStartView(lobby, count, s.isHost)
+    // Someone is buffering: say who the party is waiting for, on screen (not only in the top bar).
+    status?.takeIf { lobby == null && count == null && it.startsWith("Waiting for") }?.let { PartyWaitingPill(it) }
+}
+
+@Composable
+fun BoxScope.PartyWaitingPill(text: String) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.align(Alignment.TopCenter).padding(top = 72.dp).clip(RoundedCornerShape(50)).background(Color(0xDD101218))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+        Text("  $text", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable

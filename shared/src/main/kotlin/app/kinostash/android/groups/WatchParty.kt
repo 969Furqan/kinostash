@@ -186,6 +186,12 @@ class PartySession(
         watching.value = present.size + 1
         val p = party() ?: run { _status.value = "The watch party ended"; return }
         val relayNow = groups.relayNow()
+        // The host left and passed the party on.
+        if (lastHost != null && lastHost != p.hostId) {
+            chat.value = (chat.value + ChatLine("", "", if (p.hostId == me) "You're the host now" else "${p.hostName} is the host now", now, false)).takeLast(100)
+            if (p.hostId == me) groups.platformToast("You're now hosting the watch party")
+        }
+        lastHost = p.hostId
 
         // Tell others when we're stuck buffering, so the host can wait for us.
         val buf = player.isBuffering()
@@ -295,11 +301,24 @@ class PartySession(
     fun setEveryoneCanControl(on: Boolean) { party()?.takeIf { it.hostId == me }?.let { publish(it.copy(everyone = on)) } }
     fun everyoneCanControl() = party()?.everyone == true
 
-    /** Leaving: the host ends the party for everyone. */
+    /**
+     * Leaving. When the host leaves and others are still watching, the party passes to one of them
+     * (it carries on from where it is); the last one out ends it.
+     */
     fun stop() {
         if (WatchParties.current == ref.partyId) WatchParties.current = null
         job?.cancel()
         groups.send(ref.groupId, "leave")
-        if (party()?.hostId == me) groups.endParty(ref.groupId)
+        val p = party() ?: return
+        if (p.hostId != me) return
+        val now = System.currentTimeMillis()
+        val next = present.entries.filter { it.key != me && now - it.value < 40_000 }.maxByOrNull { it.value }?.key
+        if (next == null) { groups.endParty(ref.groupId); return }
+        val name = groups.live.value[ref.groupId]?.members?.find { it.id == next }?.name ?: ready[next]?.first ?: "Someone"
+        val relayNow = groups.relayNow()
+        val pos = runCatching { player.positionMs() }.getOrNull() ?: p.expectedAt(relayNow)
+        groups.putParty(ref.groupId, p.copy(hostId = next, hostName = name, positionMs = pos, at = relayNow, holdFor = null))
     }
+
+    private var lastHost: String? = null
 }

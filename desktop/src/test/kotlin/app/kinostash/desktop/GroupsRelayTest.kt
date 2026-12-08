@@ -172,6 +172,12 @@ class GroupsRelayTest {
         waitFor(8_000) { host.playing && guest.playing }
         assertTrue("host ${host.pos} guest ${guest.pos}", abs(host.pos - guest.pos) < 1_000 && host.pos in 120_000..125_000)
         assertNull(hostSession.lobby.value)
+        // The host leaves: the party passes to Ben and keeps going instead of ending.
+        hostSession.stop()
+        waitFor(6_000) { b.live.value[g.id]?.party?.hostId == b.myId }
+        assertEquals("Ben", b.live.value[g.id]!!.party!!.hostName)
+        Thread.sleep(1_000)
+        assertTrue("the party carries on", b.live.value[g.id]?.party != null && guest.playing)
         scope.cancel()
     }
 

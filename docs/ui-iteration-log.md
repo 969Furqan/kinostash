@@ -447,3 +447,6 @@ for a few).
 
 ## Pass 83: watch nights for episodes
 - `TitleActions.planNight(meta, groupId, at, video)` (episode meta with season/episode, streams for the episode id) and `nextToWatch(meta)`. `PlanNightDialog(type, id, videoId)`: an episode, or the next one for a show. Menus: show title menu (phone/desktop), episode menu (phone DetailScreen, desktop EpisodeRow). `startNight` labels "S2E3 · Title". Relay test extended with an episode night.
+
+## Pass 84: host handoff and waiting banner
+- `PartySession.stop()`: a leaving host publishes the party with the most recently present member as host (position and time refreshed, hold cleared); ends it only when alone. Sessions notice a host change (chat line, toast for the new host via `Groups.platformToast`). `PartyStartOverlay` shows `PartyWaitingPill` for "Waiting for …" statuses. Relay test extended (host leaves, guest becomes host, party continues).

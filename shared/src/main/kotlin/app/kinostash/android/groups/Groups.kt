@@ -277,6 +277,8 @@ class Groups(
 
     fun cancelNight(groupId: String, id: String) = del(groupId, "n:$id")
 
+    internal fun platformToast(text: String) = platform.toast(text)
+
     private val reminded = mutableSetOf<String>()
 
     /** Reminders for planned nights while the app is open: 15 minutes before, and when it's time. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.55
+- **Watch parties survive the host leaving.** If the host closes the player while others are still watching, the party passes to the person who was most recently active and carries on from the same point, instead of ending for everyone. The chat says "Ben is the host now", and the new host gets a message. The last person to leave ends it.
+- **"Waiting for Ben…" on screen.** When the party pauses because someone is buffering, a small banner at the top of the video says who it's waiting for (before, this was only in the top bar when the controls were showing).
+
 ## 0.21.54
 - **Watch nights for shows and episodes.** Movie nights now work for series too:
   - Long-press a show (right-click on desktop) → **Plan a watch night (next episode)…** plans the next episode you haven't watched.
