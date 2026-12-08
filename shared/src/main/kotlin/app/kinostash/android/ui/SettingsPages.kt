@@ -1,6 +1,7 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.foundation.background
@@ -83,6 +84,43 @@ fun GeneralSettings() {
             color = Muted, fontSize = 12.sp,
         )
         app.kinostash.android.data.QualityPref.entries.forEach { q -> ChoiceRow(q.label, quality == q) { quality = q; s.quality = q } }
+    }
+    ClearDataSection()
+}
+
+/** Recent searches and cached pictures/subtitles: each can be cleared on its own. */
+@Composable
+private fun ClearDataSection() {
+    val searches by Core.searches.items.collectAsState()
+    val ctx = coil3.compose.LocalPlatformContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var cached by remember { mutableStateOf<Long?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(tick) {
+        cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Images.cachedBytes(Core.platform.cacheDir) }.getOrNull() }
+    }
+    Section("Clear data") {
+        Text("Your library, watch history and downloads are never touched here.", color = Muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Recent searches", fontSize = 14.sp)
+                Text(if (searches.isEmpty()) "None saved" else "${searches.size} saved", color = Muted, fontSize = 12.sp)
+            }
+            androidx.compose.material3.TextButton(enabled = searches.isNotEmpty(), onClick = { Core.searches.clear(); Core.platform.toast("Recent searches cleared") }) { Text("Clear") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cached pictures and subtitles", fontSize = 14.sp)
+                Text(cached?.let { app.kinostash.android.downloads.formatBytes(it) } ?: "…", color = Muted, fontSize = 12.sp)
+            }
+            androidx.compose.material3.TextButton(enabled = (cached ?: 0) > 0, onClick = {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { Images.clearCache(ctx, Core.platform.cacheDir) }
+                    Core.platform.toast("Cache cleared")
+                    tick++
+                }
+            }) { Text("Clear") }
+        }
     }
 }
 

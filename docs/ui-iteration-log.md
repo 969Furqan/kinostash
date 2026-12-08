@@ -328,3 +328,9 @@ for a few).
 - Shared `DownloadFilter` (+ `available`: only with 4+ titles and when a filter narrows the list;
   unit tested). Phone Downloads chips under the storage card; desktop pills above the groups.
   A filter that stops matching falls back to All.
+
+## Pass 49: clear data
+
+- General settings "Clear data": recent searches (`SearchHistory.clear`) and the image/subtitle
+  cache (`Images.cachedBytes` / `Images.clearCache`: Coil memory + disk cache, cache/subs), sized
+  off the main thread. Leaves the server temp and update folders alone. Indexed for search.

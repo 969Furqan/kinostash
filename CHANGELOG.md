@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.20
+
+- **Settings → General: Clear data.** Clear your recent searches, or the cached posters, backgrounds and subtitle files (the size is shown). Your library, watch history and downloads aren't affected. Both can also be found with the settings search.
+
 ## 0.21.19
 
 - **Downloads: filters.** Once you have a few titles downloaded and they're in different states, chips above the list narrow it to what's Downloading, Ready, or Paused or failed, each with a count. On the phone and the desktop.

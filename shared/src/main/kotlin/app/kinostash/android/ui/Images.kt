@@ -24,6 +24,19 @@ object Images {
         }
     }
 
+    /** Bytes the cached pictures and subtitles take on disk. */
+    fun cachedBytes(cacheDir: File): Long = listOf("images", "subs").sumOf { d ->
+        File(cacheDir, d).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    /** Clear cached pictures (disk and memory) and downloaded subtitle files; they come back as needed. */
+    fun clearCache(ctx: coil3.PlatformContext, cacheDir: File) {
+        val loader = SingletonImageLoader.get(ctx)
+        loader.memoryCache?.clear()
+        loader.diskCache?.clear()
+        File(cacheDir, "subs").deleteRecursively()
+    }
+
     /** Fetch [url] into the caches now, so it shows instantly when it's needed (e.g. the next banner). */
     @androidx.compose.runtime.Composable
     fun Preload(url: String?) {
