@@ -290,3 +290,8 @@ for a few).
 
 - `ShareTitle` (name + year + IMDb/Kitsu link, unit tested): phone DetailScreen share icon
   button (system share sheet), desktop DetailPage "Copy link" (clipboard only, no file).
+
+## Pass 42: surprise me
+
+- `LibraryPick.pick` (unwatched from what's shown, avoids the previous pick; unit tested): phone
+  Library chip after the sort chip, desktop Library button (respects type and category filters).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.13
+
+- **Library: Surprise me.** Can't decide? Tap "Surprise me" in your Library to open a random title you haven't finished. It respects the filters you've picked (e.g. only Movies or a category) and never picks the same one twice in a row. On the phone and the desktop.
+
 ## 0.21.12
 
 - **Share a title.** Title pages have a Share button on the phone and a Copy link button on the desktop. They send the name and year with a link to the title's IMDb page, or its Kitsu page for anime.

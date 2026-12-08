@@ -46,3 +46,12 @@ object LibraryWatch {
         }
     }
 }
+
+/** "Surprise me": a random title you haven't finished, from what's shown, never the same one twice in a row. */
+object LibraryPick {
+    fun pick(shown: List<LibraryItem>, watch: Map<String, WatchState>, last: String?, random: kotlin.random.Random = kotlin.random.Random): LibraryItem? {
+        val open = shown.filter { watch[it.id]?.watched != true }
+        val pool = open.filter { it.id != last }.ifEmpty { open }
+        return pool.randomOrNull(random)
+    }
+}

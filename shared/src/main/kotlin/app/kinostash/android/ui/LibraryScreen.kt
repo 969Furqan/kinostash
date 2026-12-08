@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.layout.size
@@ -152,6 +153,15 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                                 }
                             }
                         }
+                    }
+                    // A random unfinished title from what's shown (filters apply).
+                    if (shown.any { watch[it.id]?.watched != true }) item(key = "surprise") {
+                        var last by remember { mutableStateOf<String?>(null) }
+                        androidx.compose.material3.AssistChip(
+                            onClick = { app.kinostash.android.data.LibraryPick.pick(shown, watch, last)?.let { last = it.id; onOpen(it.type, it.id) } },
+                            label = { Text("Surprise me") },
+                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Casino, null) },
+                        )
                     }
                     items(filters, key = { it.first ?: "all" }) { (v, l, n) ->
                         Box(Modifier.combinedClickable(onClick = { filter = v }, onLongClick = { if (v?.startsWith("cat:") == true) editCategory = l })) {

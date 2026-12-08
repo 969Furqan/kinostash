@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Casino
 import app.kinostash.android.Core
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.data.AddonClient
@@ -218,6 +219,12 @@ fun LibraryPage(nav: DesktopNav) {
                 val nWatched = library.count { watch[it.id]?.watched == true }
                 Dropdown(listOf("Watched or not", "Unwatched", "Watched")[seen], listOf("Watched or not", "Unwatched (${library.size - nWatched})", "Watched ($nWatched)")) { seen = it }
                 Dropdown(sorts[sort], sorts) { sort = it }
+                Spacer(Modifier.weight(1f))
+                var last by remember { mutableStateOf<String?>(null) }
+                val pool = library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }
+                if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {
+                    app.kinostash.android.data.LibraryPick.pick(pool, watch, last)?.let { last = it.id; nav.openTitle(it.type, it.id) }
+                }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White) }
             }
         }
         Spacer(Modifier.height(12.dp))
