@@ -134,3 +134,10 @@ for a few).
 - Sort chip (Recently added / A–Z / Next episode), counts on filter chips, filtering and sorting
   memoized outside the grid builder, a message for empty filters; watch history grouped under day
   headers with a progress strip on unfinished posters. Screenshot fixture now seeds a library.
+
+## Pass 15: search duplicates, desktop library and downloads
+
+- `SearchDedupe` (shared): each title once across search sections (by id, and by name + year),
+  empty sections dropped, an addon's collapsed catalogs retitled "Type · Addon"; unit tested.
+- Desktop Library: Next-episode sort, counts in menus, filter-aware empty message. Desktop
+  Downloads: group summary with progress/failures and bulk Retry/Resume, status-coloured bars.

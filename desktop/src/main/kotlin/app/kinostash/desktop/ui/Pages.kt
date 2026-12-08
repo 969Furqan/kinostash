@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -183,7 +184,7 @@ fun LibraryPage(nav: DesktopNav) {
     var type by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableIntStateOf(0) }
-    val sorts = listOf("Recently added", "Recently watched", "A–Z")
+    val sorts = listOf("Recently added", "Recently watched", "A–Z", "Next episode")
     Column(Modifier.fillMaxSize()) {
         PageTitle("Library")
         Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -191,8 +192,9 @@ fun LibraryPage(nav: DesktopNav) {
             Pill("History", tab == 1) { tab = 1 }
             if (tab == 0) {
                 Spacer(Modifier.width(16.dp))
-                Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types", "Movies", "Series")) { type = listOf(null, "movie", "series")[it] }
-                if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.keys) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
+                val nMovies = library.count { it.type == "movie" }; val nSeries = library.count { it.type == "series" }
+                Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types (${library.size})", "Movies ($nMovies)", "Series ($nSeries)")) { type = listOf(null, "movie", "series")[it] }
+                if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.map { (k, v) -> "$k (${v.count { id -> library.any { it.id == id } }})" }) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
                 Dropdown(sorts[sort], sorts) { sort = it }
             }
         }
@@ -201,10 +203,22 @@ fun LibraryPage(nav: DesktopNav) {
             val list = remember(library, type, category, cats, sort, watchOrder) {
                 val rank = watchOrder.withIndex().associate { (i, id) -> id to i }
                 library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }.let { l ->
-                    when (sort) { 1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }; 2 -> l.sortedBy { it.name.lowercase() }; else -> l.sortedByDescending { it.addedAt } }
+                    when (sort) {
+                        1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+                        2 -> l.sortedBy { it.name.lowercase().removePrefix("the ") }
+                        3 -> l.sortedWith(compareBy<app.kinostash.android.data.LibraryItem> { Core.upcoming.nextFor(it.id)?.releasedAt ?: Long.MAX_VALUE }.thenByDescending { it.addedAt })
+                        else -> l.sortedByDescending { it.addedAt }
+                    }
                 }
             }
-            if (list.isEmpty()) Text("Nothing in your library yet. Right-click any title and choose “Add to library”.", color = Muted, modifier = Modifier.padding(32.dp))
+            if (list.isEmpty()) Text(
+                when {
+                    library.isEmpty() -> "Nothing in your library yet. Right-click any title and choose “Add to library”."
+                    category != null -> "Nothing in “$category”${if (type != null) " of this type" else ""} yet. Right-click a title to add it to this category."
+                    else -> "No ${if (type == "movie") "movies" else "series"} in your library yet."
+                },
+                color = Muted, modifier = Modifier.padding(32.dp),
+            )
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp), Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
@@ -345,7 +359,23 @@ fun DownloadsPage() {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(head.groupName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("${g.size} item${if (g.size == 1) "" else "s"} · ${formatBytes(g.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal })}", color = Muted, fontSize = 12.sp)
+                            val failed = g.filter { it.status == DownloadStatus.FAILED }
+                            val unfinished = g.filter { it.status.isActive || it.status == DownloadStatus.PAUSED }
+                            val pct = unfinished.takeIf { it.isNotEmpty() }?.let { u -> (u.sumOf { it.bytesDone }.toDouble() / u.sumOf { it.bytesTotal }.coerceAtLeast(1)).times(100).toInt().coerceIn(0, 100) }
+                            Text(
+                                listOfNotNull(
+                                    "${g.size} item${if (g.size == 1) "" else "s"} · ${formatBytes(g.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal })}",
+                                    pct?.let { if (unfinished.any { it.status.isActive }) "downloading $it%" else "paused at $it%" },
+                                    failed.size.takeIf { it > 0 }?.let { "$it failed" },
+                                ).joinToString(" · "),
+                                color = if (failed.size == g.size) Color(0xFFFF8A80) else Muted, fontSize = 12.sp,
+                            )
+                        }
+                        val failed = g.filter { it.status == DownloadStatus.FAILED }
+                        val paused = g.filter { it.status == DownloadStatus.PAUSED }
+                        when {
+                            failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }) { Text(if (failed.size > 1) "Retry ${failed.size}" else "Retry", color = Accent) }
+                            paused.isNotEmpty() && g.none { it.status.isActive } -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume", color = Accent) }
                         }
                         TextButton(onClick = { confirm = g }) { Text("Delete all", color = Muted) }
                     }
@@ -379,7 +409,11 @@ private fun DownloadLine(d: DownloadItem) {
             Text(d.episode?.let { e -> "S${d.season}E$e" + (d.episodeTitle?.let { " · $it" } ?: "") } ?: d.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!done) {
                 Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth().height(4.dp), color = Accent)
+                LinearProgressIndicator(
+                    progress = { d.progress }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = when (d.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
+                    trackColor = Surface2, gapSize = 0.dp, drawStopIndicator = {},
+                )
             }
             Text(statusOf(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -387,7 +421,7 @@ private fun DownloadLine(d: DownloadItem) {
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }
         if (!done) {
             if (d.status.isActive) IconButton(onClick = { OfflineDownloads.pause(d.id) }) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
-            else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(Icons.Outlined.Refresh, "Resume", tint = Color.White) }
+            else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.PlayCircle, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume", tint = Color.White) }
         } else IconButton(onClick = { d.filePath?.let { runCatching { Desktop.getDesktop().open(File(it).parentFile) } } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
         IconButton(onClick = { OfflineDownloads.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted) }
     }

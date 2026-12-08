@@ -126,7 +126,7 @@ class AddonRepository(platform: Platform) {
                         .filter { !needsIds || AnimeIds.isAnime(it) },
                 )
             },
-            merge = { list -> list.filter { it.items.isNotEmpty() }.distinctBy { it.key } },
+            merge = { list -> SearchDedupe.apply(list.filter { it.items.isNotEmpty() }.distinctBy { it.key }) },
         )
     }
 

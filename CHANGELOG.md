@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.4
+
+- **Search:** no more duplicate rows. Addons that answer a search the same way from several
+  catalogs (e.g. Kitsu Trending / Popular / Top Rated) show one section, and a title appears only
+  once, in the first section that has it, even when another addon lists it under a different id.
+- **Desktop library:** sort by next episode, counts in the type and category menus, and a clearer
+  message when a filter is empty.
+- **Desktop downloads:** titles show "downloading N%" / "paused at N%" and failures, with a
+  one-click Retry or Resume; paused and failed bars are grey and red.
+
 ## 0.19.3
 
 - **Library:** sort by recently added, A–Z, or next episode; filter chips show how many titles
