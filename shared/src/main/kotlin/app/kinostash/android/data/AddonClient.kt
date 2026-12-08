@@ -158,6 +158,9 @@ object AddonClient {
             status = m.optStr("status"),
             cast = m.optJSONArray("cast").strings(),
             director = m.optJSONArray("director").strings(),
+            // Cinemeta: trailerStreams [{ytId}] or the older trailers [{source, type}].
+            trailerYt = m.optJSONArray("trailerStreams")?.optJSONObject(0)?.optStr("ytId")
+                ?: m.optJSONArray("trailers")?.let { t -> (0 until t.length()).map { t.getJSONObject(it) }.firstOrNull { it.optString("type", "Trailer") == "Trailer" }?.optStr("source") },
         )
     }
 

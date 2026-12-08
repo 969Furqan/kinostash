@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.material.icons.outlined.Movie
 import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
@@ -195,6 +196,11 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 OutlinedButton(onClick = { TitleActions.setMovieWatched(m, !watched) }) {
                     Icon(Icons.Outlined.Check, null, tint = if (watched) Accent else Color.White); Spacer(Modifier.width(6.dp))
                     Text(if (watched) "Watched" else "Mark watched", color = Color.White)
+                }
+            }
+            m.trailerYt?.let { yt ->
+                OutlinedButton(onClick = { Core.platform.openUrl("https://www.youtube.com/watch?v=$yt") }) {
+                    Icon(Icons.Outlined.Movie, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Trailer", color = Color.White)
                 }
             }
         }

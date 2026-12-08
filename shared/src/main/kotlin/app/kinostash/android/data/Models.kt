@@ -79,6 +79,8 @@ data class MetaDetail(
     val status: String? = null,
     val cast: List<String> = emptyList(),
     val director: List<String> = emptyList(),
+    /** YouTube id of the first trailer, if the addon lists one. */
+    val trailerYt: String? = null,
 )
 
 /** A stream from a stream addon: a torrent ([infoHash]) or a direct link ([url]). */

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0
+
+- **Title pages:** Play / Resume now sits right under the title, before the description; long
+  descriptions are cut to three lines with **More**; and there's a **Watch trailer** link (phone)
+  and **Trailer** button (desktop) when the addon lists one.
+
 ## 0.19.9
 
 - **Catalog grids ("See all" and genres):** pages you've already loaded come back instantly when

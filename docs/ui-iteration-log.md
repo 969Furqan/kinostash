@@ -171,3 +171,9 @@ for a few).
 - `CatalogPages` LRU (12 entries, 30 min) restores loaded pages per catalog + genre; load errors
   surface as Retry rather than an empty grid; small back-to-top FAB past item 30. New `catalog`
   screenshot.
+
+## Pass 21: title page
+
+- Description/director/cast moved to an `AboutTitle` item after the play row (3-line clamp with
+  More/Less via hasVisualOverflow, animateContentSize); `MetaDetail.trailerYt` parsed from
+  Cinemeta trailerStreams/trailers and offered on phone and desktop.

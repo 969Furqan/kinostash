@@ -1,5 +1,8 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.animation.animateContentSize
 import app.kinostash.android.Core
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -219,9 +222,6 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         )
                     } ?: m.status?.let { Text("Status: $it", color = Muted, fontSize = 13.sp) }
                 }
-                m.description?.let { Text(it, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis) }
-                if (m.director.isNotEmpty()) Text("Director: " + m.director.take(3).joinToString(", "), color = Muted, fontSize = 13.sp)
-                if (m.cast.isNotEmpty()) Text("Cast: " + m.cast.take(6).joinToString(", "), color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (!isSeries) {
@@ -278,6 +278,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 }
             }
         }
+        if (!isSeries) item(key = "about") { AboutTitle(m) }
         if (isSeries) {
             // Continue: the episode in progress, else the next after the last watched, else the first.
             item(key = "continue") {
@@ -320,6 +321,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     }
                 }
             }
+            item(key = "about") { AboutTitle(m, Modifier.padding(top = 12.dp)) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val seasonRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -642,4 +644,30 @@ enum class EpisodeSort(val label: String) {
     NUMBER_ASC("Episode 1 → last"), NUMBER_DESC("Last → episode 1"),
     DATE_NEWEST("Newest first"), DATE_OLDEST("Oldest first"),
     UNWATCHED_FIRST("Unwatched first"), TITLE("Title A–Z"),
+}
+
+/** Description (three lines, tap for all of it), director, cast and the trailer. */
+@Composable
+private fun AboutTitle(m: MetaDetail, modifier: Modifier = Modifier) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(m.id) { mutableStateOf(false) }
+    var overflows by remember(m.id) { mutableStateOf(false) }
+    Column(modifier.padding(horizontal = 16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        m.description?.let { d ->
+            Text(
+                d, fontSize = 14.sp, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+                modifier = Modifier.clickable(enabled = overflows || expanded) { expanded = !expanded },
+            )
+            if (overflows || expanded) Text(if (expanded) "Less" else "More", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { expanded = !expanded })
+        }
+        if (m.director.isNotEmpty()) Text("Director: " + m.director.take(3).joinToString(", "), color = Muted, fontSize = 13.sp)
+        if (m.cast.isNotEmpty()) Text("Cast: " + m.cast.take(if (expanded) 12 else 6).joinToString(", "), color = Muted, fontSize = 13.sp, maxLines = if (expanded) 4 else 2, overflow = TextOverflow.Ellipsis)
+        m.trailerYt?.let { yt ->
+            androidx.compose.material3.TextButton(onClick = { Core.platform.openUrl("https://www.youtube.com/watch?v=$yt") }, contentPadding = PaddingValues(0.dp)) {
+                Icon(Icons.Outlined.Movie, null, tint = Accent, modifier = Modifier.size(18.dp))
+                Text("  Watch trailer", color = Accent)
+            }
+        }
+    }
 }
