@@ -37,7 +37,7 @@ object SettingsIndex {
         Entry("Hide cam copies and extras", SettingsPage.ADDONS, "cam ts trailers samples junk"),
         Entry("Torrent speed", SettingsPage.SERVER, "streaming server peers connections cache"),
         Entry("Server status and log", SettingsPage.SERVER, "streaming server debug"),
-        Entry("Version and licences", SettingsPage.ABOUT, "about developer open source"),
+        Entry("Version and licences", SettingsPage.ABOUT, "about developer open source support patreon donate"),
     )
 
     /** Entries matching every word of [query] (as word starts) in the label, keywords or page title. */

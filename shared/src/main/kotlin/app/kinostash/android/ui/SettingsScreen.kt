@@ -617,6 +617,17 @@ private fun AboutCard() {
             Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}")
         }) { Text("Source code on GitHub", color = Accent) }
     }
+    if (Support.enabled) Section("Support Kinostash") {
+        Text(
+            "Kinostash is free and has no ads. If you enjoy it, you can support its development on Patreon. " +
+                "Entirely optional: everything in the app stays free either way.",
+            color = Muted, fontSize = 13.sp,
+        )
+        androidx.compose.material3.Button(
+            onClick = { Core.platform.openUrl(Support.PATREON_URL) },
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent, contentColor = androidx.compose.ui.graphics.Color(0xFF1A1205)),
+        ) { Text("Support on Patreon", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
     Section("Licences") {
         Text(
             "Kinostash is open source (MIT). Not affiliated with Stremio. It uses Stremio addons and Stremio's streaming server " +

@@ -46,6 +46,10 @@ fun WhatsNew() {
         title = { Text("What's new in $version") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { ReleaseNotes.Body(n) } },
         confirmButton = { TextButton(onClick = { notes = null }) { Text("Nice", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        // One quiet, optional link, only here after an update.
+        dismissButton = if (Support.enabled) ({
+            TextButton(onClick = { Core.platform.openUrl(Support.PATREON_URL) }) { Text("Support Kinostash", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }) else null,
     )
 }
 
