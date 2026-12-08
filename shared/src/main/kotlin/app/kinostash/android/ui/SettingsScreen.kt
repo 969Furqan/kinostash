@@ -60,22 +60,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.outlined.ContentPaste
 import app.kinostash.android.server.ServerState
 import kotlinx.coroutines.launch
 
 enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     GENERAL("General", "Start page, preferred quality", androidx.compose.material.icons.Icons.Outlined.Tune),
-    HOME("Home rows", "Genre rows, which rows show and their order", androidx.compose.material.icons.Icons.Outlined.Home),
+    HOME("Home rows", "Which rows show, and their order", androidx.compose.material.icons.Icons.Outlined.Home),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
     DOWNLOADS("Downloads", "Wi-Fi only, storage", androidx.compose.material.icons.Icons.Outlined.Download),
     LIBRARY("Library & notifications", "New-episode alerts", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
     ACCOUNT("Stremio account", "Sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
-    ADDONS("Addons", "Addons and stream sources (TorrentsDB, AIOStreams…)", androidx.compose.material.icons.Icons.Outlined.Extension),
+    ADDONS("Addons", "Catalogs and stream sources", androidx.compose.material.icons.Icons.Outlined.Extension),
     SERVER("Streaming server", "Torrent speed, status, log", androidx.compose.material.icons.Icons.Outlined.Dns),
     ABOUT("About", "Version, developer, licences", androidx.compose.material.icons.Icons.Outlined.Info),
 }
+
+/** What an addon provides, in words (internal ones like the addon catalog are left out). */
+private val RESOURCE_LABELS = mapOf("catalog" to "Catalogs", "meta" to "Info", "stream" to "Streams", "subtitles" to "Subtitles")
+
+private val SETTINGS_GROUPS = listOf(
+    "WATCHING" to listOf(SettingsPage.GENERAL, SettingsPage.HOME, SettingsPage.PLAYER, SettingsPage.SUBTITLES),
+    "YOUR STUFF" to listOf(SettingsPage.ADDONS, SettingsPage.ACCOUNT, SettingsPage.DOWNLOADS, SettingsPage.LIBRARY),
+    "APP" to listOf(SettingsPage.SERVER, SettingsPage.UPDATES, SettingsPage.ABOUT),
+).also { groups -> check(groups.flatMap { it.second }.toSet() == SettingsPage.entries.toSet()) }
 
 @Composable
 fun SettingsScreen() {
@@ -88,19 +101,24 @@ fun SettingsScreen() {
         val p = page
         if (p == null) {
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            SettingsPage.entries.forEach { sp ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Surface1),
-                    modifier = Modifier.fillMaxWidth().clickable { page = sp },
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(sp.icon, null, tint = Accent)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(sp.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(sp.subtitle, fontSize = 12.sp, color = Muted)
+            // Grouped lists, so the whole menu fits on about one screen.
+            SETTINGS_GROUPS.forEach { (heading, pages) ->
+                Text(heading, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth()) {
+                    pages.forEachIndexed { i, sp ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 56.dp), color = Surface2)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { page = sp }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(sp.icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(18.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(sp.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(sp.subtitle, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted)
                         }
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted)
                     }
                 }
             }
@@ -239,7 +257,15 @@ private fun AddonsCard() {
     Section("Addons") {
         Text("Paste an addon link (https://…/manifest.json or stremio://…). Configure Torrentio at torrentio.strem.fun/configure and paste its link here.", color = Muted, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("Addon URL") }, modifier = Modifier.weight(1f))
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            OutlinedTextField(
+                url, { url = it }, singleLine = true, placeholder = { Text("Addon URL") }, modifier = Modifier.weight(1f),
+                trailingIcon = {
+                    if (url.isEmpty()) IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }) {
+                        Icon(Icons.Outlined.ContentPaste, "Paste", tint = Muted)
+                    }
+                },
+            )
             Spacer(Modifier.width(8.dp))
             Button(
                 enabled = url.isNotBlank(),
@@ -253,18 +279,36 @@ private fun AddonsCard() {
                 },
             ) { Text("Add") }
         }
+        var removing by remember { mutableStateOf<app.kinostash.android.data.Addon?>(null) }
         addons.forEachIndexed { i, a ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(a.logo, null, contentScale = ContentScale.Fit, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)))
+                // Addons without a (working) logo get their initials instead of a blank gap.
+                var logoFailed by remember(a.logo) { mutableStateOf(false) }
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    if (a.logo.isNullOrBlank() || logoFailed) Avatar(a.name, 36.dp)
+                    else AsyncImage(a.logo, null, contentScale = ContentScale.Fit, onError = { logoFailed = true }, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)))
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(a.resources.keys.joinToString(" · ") + " · v${a.version}", color = Muted, fontSize = 12.sp, maxLines = 1)
+                    Text(
+                        (a.resources.keys.mapNotNull { RESOURCE_LABELS[it] }.distinct() + listOfNotNull(a.version?.toString()?.takeIf { it.isNotBlank() }?.let { "v$it" })).joinToString(" · "),
+                        color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 IconButton(enabled = i > 0, onClick = { repo.move(a, up = true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
                 IconButton(enabled = i < addons.lastIndex, onClick = { repo.move(a, up = false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
-                IconButton(onClick = { repo.remove(a) }) { Icon(Icons.Outlined.Delete, "Remove", tint = Muted) }
+                IconButton(onClick = { removing = a }) { Icon(Icons.Outlined.Delete, "Remove", tint = Muted) }
             }
+        }
+        removing?.let { a ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { removing = null },
+                title = { Text("Remove ${a.name}?") },
+                text = { Text("Its catalogs and streams disappear from Kinostash. You can add it again with its link.") },
+                confirmButton = { TextButton(onClick = { repo.remove(a); removing = null }) { Text("Remove", color = Color(0xFFFF8A80)) } },
+                dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            )
         }
         if (addons.isEmpty()) {
             OutlinedButton(onClick = { scope.launch { repo.ensureDefaults() } }) { Text("Install default addons") }

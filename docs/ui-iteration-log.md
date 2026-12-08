@@ -153,3 +153,9 @@ for a few).
 - `Avatar` (name-coloured initials, optional online dot) for me / groups / members, stacked member
   faces on group cards; shared downloads get posters, thin status bars, Retry/Resume and a bulk
   "Download all missing"; download state collected as whole-percent derived state.
+
+## Pass 18: Settings
+
+- Menu regrouped into three divided list cards with one-line subtitles. Addon rows: Avatar
+  fallback for missing/broken logos, friendly resource labels without wrapping (the "stray dot"
+  was a third resource wrapped to a hidden line), paste-from-clipboard, remove confirmation.

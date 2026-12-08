@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.7
+
+- **Settings:** the menu is grouped (Watching, Your stuff, App) into compact lists, so it nearly
+  fits on one screen.
+- **Addons:** addons without a logo show their initials; each says what it provides in words
+  ("Catalogs · Info · v3.0.14", no more stray dot); a paste button fills the link field; removing
+  an addon asks first.
+
 ## 0.19.6
 
 - **Groups:** coloured initials for you, your groups and members (with an online dot), a row of
