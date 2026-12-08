@@ -77,6 +77,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
     }
     var attempt by remember { mutableStateOf(0) }
+    val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     LaunchedEffect(type, videoId, attempt) {
         streams = null
         // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
@@ -156,7 +157,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shown = list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }
+            // What you played last time for this video first, marked.
+            val shown = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, lastKey)
             items(shown, contentType = { "stream" }) { s ->
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
@@ -171,6 +173,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             androidx.compose.foundation.layout.FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                if (s.key == lastKey) StreamTag("Last played", strong = true)
                                 s.quality?.let { StreamTag(it.uppercase(), strong = true) }
                                 s.sizeLabel?.let { StreamTag(it) }
                                 s.seeders?.let { StreamTag("$it seeds") }

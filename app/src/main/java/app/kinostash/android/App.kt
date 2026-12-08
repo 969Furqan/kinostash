@@ -22,6 +22,7 @@ class App : Application() {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 // Peers are found while the player opens, not after.
                 if (req.filePath == null) Core.warmUp(req.stream)
+                Core.lastStreams.record(req.videoId, req.stream)
                 app.kinostash.android.player.PlayerActivity.start(this@App, req)
             }
             override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) = app.kinostash.android.player.PlayerActivity.startDownload(this@App, d)

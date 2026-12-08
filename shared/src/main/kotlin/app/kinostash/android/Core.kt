@@ -35,6 +35,8 @@ object Core {
         private set
     lateinit var searches: SearchHistory
         private set
+    lateinit var lastStreams: app.kinostash.android.data.LastStreams
+        private set
     lateinit var watchSync: WatchSync
         private set
     lateinit var groups: app.kinostash.android.groups.Groups
@@ -62,6 +64,7 @@ object Core {
         upcoming = Upcoming(platform, addons, library)
         settings = AppSettings(platform)
         searches = SearchHistory(platform)
+        lastStreams = app.kinostash.android.data.LastStreams(platform)
         watchSync = WatchSync(platform, history, account)
         history.onChange = { metaId -> watchSync.onLocalChange(metaId) }
         groups = app.kinostash.android.groups.Groups(platform)

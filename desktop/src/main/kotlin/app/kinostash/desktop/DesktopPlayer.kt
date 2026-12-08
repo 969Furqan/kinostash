@@ -76,6 +76,7 @@ object DesktopPlayer : PlayerLauncher {
     }
 
     override fun play(req: PlayRequest) {
+        Core.lastStreams.record(req.videoId, req.stream)
         if (Core.settings.player != PlayerChoice.BUILT_IN) {
             Core.appScope.launch { openExternally(req) }
             return

@@ -52,3 +52,16 @@ class StorageSplitTest {
         assertEquals(0f to 0f, app.kinostash.android.ui.StorageSplit.fractions(0, 0, 0))
     }
 }
+
+class LastStreamsTest {
+    private fun s(h: String) = app.kinostash.android.data.StreamItem("A", "1080p", "", h, 0, null, emptyList(), null)
+    @Test fun lastPlayedMovesToTheFrontAndTheRestKeepTheirOrder() {
+        val out = app.kinostash.android.data.LastStreams.pinFirst(listOf(s("a"), s("b"), s("c")), "c/0")
+        assertEquals(listOf("c", "a", "b"), out.map { it.infoHash })
+    }
+    @Test fun unknownOrMissingKeyLeavesTheListAlone() {
+        val list = listOf(s("a"), s("b"))
+        assertEquals(list, app.kinostash.android.data.LastStreams.pinFirst(list, "zz/0"))
+        assertEquals(list, app.kinostash.android.data.LastStreams.pinFirst(list, null))
+    }
+}

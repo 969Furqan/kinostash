@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.4
+
+- **Streams: Last played.** The stream you played last time for a movie or episode is listed first, marked "Last played", so you can go back to the same source in one tap. On the phone and the desktop.
+
 ## 0.21.3
 
 - **Downloads: Storage card.** A bar shows how much space your downloads take (watched and unwatched) and how much is left, and warns when the drive is getting full. Downloads you've finished watching can be cleared in one tap, with a confirmation first. On the phone and the desktop.

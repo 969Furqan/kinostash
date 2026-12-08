@@ -439,6 +439,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     var more by remember(videoId) { mutableStateOf(false) }
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
     var tag by remember(videoId) { mutableStateOf<String?>(null) }
+    val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
     val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
     LaunchedEffect(videoId) {
@@ -489,7 +490,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }) { s ->
+            items(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, lastKey)) { s ->
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
@@ -500,6 +501,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
                             s.quality?.let { app.kinostash.android.ui.StreamTag(it.uppercase(), strong = true) }
                             s.sizeLabel?.let { app.kinostash.android.ui.StreamTag(it) }
                             s.seeders?.let { app.kinostash.android.ui.StreamTag("$it seeds") }

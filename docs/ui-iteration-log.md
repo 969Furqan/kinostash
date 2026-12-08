@@ -238,3 +238,9 @@ for a few).
   unwatched / watched downloads / free (`StorageSplit.fractions`, unit tested), low-space warning,
   "Free N GB" clean-up of watched downloads via `AutoClean` with a confirmation. Recounts only when
   a download completes or something is watched (collectDerived).
+
+## Pass 33: last played stream
+
+- `LastStreams` (Core.lastStreams, last_streams.json, 300 newest): both player launchers record
+  the stream key per videoId; phone StreamsScreen and desktop StreamsPanel pin it first
+  (`pinFirst`, unit tested) with a "Last played" tag.
