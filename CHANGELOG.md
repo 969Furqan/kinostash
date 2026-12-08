@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.37
+- Downloads keep moving: a download that crawls (under 150 KB/s for 90 seconds, e.g. a torrent with few seeders) no longer holds up the queue. Up to 2 more downloads start alongside it.
+- The next torrent in the queue starts finding peers while the current ones download, so it begins at speed when its turn comes.
+
 ## 0.21.36
 - Faster direct downloads (debrid and other HTTP links): big files are fetched over 4 connections at once when the host allows it, which can be several times faster on hosts that limit each connection. Pausing and resuming keep each part's progress. Hosts that refuse parallel parts fall back to a single connection automatically.
 

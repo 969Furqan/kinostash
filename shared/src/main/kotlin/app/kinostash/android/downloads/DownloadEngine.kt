@@ -62,6 +62,10 @@ abstract class DownloadEngine {
     private val retryAt = ConcurrentHashMap<String, Long>()
     private val failures = ConcurrentHashMap<String, Int>()
     private var lastFlush = 0L
+    /** When each running download dropped below [SLOW_SPEED] (cleared once it speeds up). */
+    private val slowSince = ConcurrentHashMap<String, Long>()
+    /** Torrents already started ahead of their turn. */
+    private val warmed = ConcurrentHashMap.newKeySet<String>()
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -163,6 +167,11 @@ abstract class DownloadEngine {
         val netOk = networkAllowed()
         val streaming = OfflineDownloads.streaming.value
         val active = items.filter { it.status.isActive }.sortedBy { it.addedAt }
+        val now = System.currentTimeMillis()
+        val running = active.filter { it.status == DownloadStatus.DOWNLOADING && jobs[it.id]?.isActive == true }
+        slowSince.keys.retainAll(running.map { it.id }.toSet())
+        running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
+        val slots = Slots.count(OfflineDownloads.MAX_ACTIVE, slowSince.values, now)
         active.forEachIndexed { index, item ->
             when {
                 streaming -> {
@@ -178,7 +187,8 @@ abstract class DownloadEngine {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.WAITING_FOR_WIFI, speed = 0) }
                     }
                 }
-                index >= OfflineDownloads.MAX_ACTIVE -> {
+                // Over the limit: wait (one already running is left to finish, no stop-start churn).
+                index >= slots && jobs[item.id]?.isActive != true -> {
                     stopJob(item.id)
                     if (item.status != DownloadStatus.QUEUED) {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0) }
@@ -191,6 +201,13 @@ abstract class DownloadEngine {
                     jobs[item.id] = job
                     job.start()
                 }
+            }
+        }
+        // The next torrent in line finds its peers now, so it starts at speed when its turn comes.
+        if (netOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
+            val hash = next.infoHash!!
+            if (warmed.add(hash)) scope.launch(Dispatchers.IO) {
+                runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(hash, next.trackers) }
             }
         }
     }
@@ -465,9 +482,21 @@ abstract class DownloadEngine {
     companion object {
         private val SPEED_KEYS = listOf("btDownloadSpeedSoftLimit", "btDownloadSpeedHardLimit", "btMaxConnections")
         private const val BOOST_SPEED = 100L * 1024 * 1024 // 100 MB/s, i.e. effectively uncapped
+        /** Below this a running download counts as slow (bytes/s). */
+        const val SLOW_SPEED = 150L * 1024
         /** Peer connections per torrent while downloading (the server's default is 55). */
         private const val BOOST_CONNECTIONS = 200
         const val STREAMING_NOTE = "Paused while you're streaming"
     }
 }
 
+
+/** How many downloads may run at once: extra slots while some crawl, so they don't block the queue. */
+object Slots {
+    /** A download this slow for this long frees a slot for the next one. */
+    const val SLOW_FOR_MS = 90_000L
+    const val MAX_EXTRA = 2
+
+    fun count(base: Int, slowSince: Collection<Long>, now: Long): Int =
+        base + minOf(MAX_EXTRA, slowSince.count { now - it >= SLOW_FOR_MS })
+}

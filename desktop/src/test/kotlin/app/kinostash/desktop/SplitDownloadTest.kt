@@ -97,3 +97,14 @@ class SplitDownloadTest {
         assertNull(Segments.load(f, 11)) // another file size: start over
     }
 }
+
+class SlotsTest {
+    @Test fun slowDownloadsFreeExtraSlotsUpToTwo() {
+        val now = 1_000_000L
+        val s = app.kinostash.android.downloads.Slots
+        assertEquals(2, s.count(2, emptyList(), now))
+        assertEquals(2, s.count(2, listOf(now - 10_000), now)) // slow only briefly
+        assertEquals(3, s.count(2, listOf(now - s.SLOW_FOR_MS), now))
+        assertEquals(4, s.count(2, List(3) { now - 200_000 }, now))
+    }
+}
