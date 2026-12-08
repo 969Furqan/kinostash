@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -213,7 +214,7 @@ private fun TopBar(nav: DesktopNav) {
                 BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth().onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) Core.addons.warmSearch() }.onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })

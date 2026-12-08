@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.StateFlow
@@ -112,7 +113,9 @@ class AddonRepository(platform: Platform) {
         fanOut(
             targets, timeoutMs = 8_000,
             fetch = { (a, c) ->
-                if (anime) runCatching { AnimeIds.ensure() }
+                // Movie/series results need the anime ID list to be filtered; anime catalogs don't.
+                val needsIds = anime && c.type in listOf("movie", "series")
+                if (needsIds) runCatching { AnimeIds.ensure() }
                 // Several catalogs share a name (e.g. Cinemeta's "Popular" for movies and for
                 // series), so the key includes the addon, type and catalog id.
                 val typeLabel = c.type.replaceFirstChar { it.uppercase() }
@@ -120,11 +123,30 @@ class AddonRepository(platform: Platform) {
                     key = "${a.transportUrl}|${c.type}|${c.id}",
                     title = "${c.name} · $typeLabel · ${a.name}",
                     items = AddonClient.catalog(a, c, search = query.trim()).distinctBy { it.type + it.id }
-                        .filter { !anime || AnimeIds.isAnime(it) },
+                        .filter { !needsIds || AnimeIds.isAnime(it) },
                 )
             },
             merge = { list -> list.filter { it.items.isNotEmpty() }.distinctBy { it.key } },
         )
+    }
+
+    @Volatile private var warmedAt = 0L
+
+    /**
+     * Open connections to the search addons now (the search box got focus), so the first search
+     * doesn't also pay for connecting: on a phone that can be most of a second. At most once a minute.
+     */
+    fun warmSearch() {
+        val now = System.currentTimeMillis()
+        if (now - warmedAt < 60_000) return
+        warmedAt = now
+        _addons.value.filter { a -> a.catalogs.any { it.supportsSearch } }.forEach { a ->
+            background.launch {
+                runCatching {
+                    AddonClient.http.newCall(okhttp3.Request.Builder().url(a.transportUrl).header("User-Agent", "Kinostash").build()).execute().close()
+                }
+            }
+        }
     }
 
     suspend fun search(query: String, type: String? = null): List<SearchSection> = searchFlow(query, type).last().items

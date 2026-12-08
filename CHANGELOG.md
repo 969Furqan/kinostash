@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Search, even quicker:** tapping the search box opens the connection to the search addons
+  straight away, so the first search doesn't wait for it, and typing waits 0.15 s. On the Anime
+  tab, anime catalogs no longer wait for the anime ID list.
 - **Desktop Home banner:** backdrops and logos show immediately (no wait for details, no flash of
   a stretched poster), the next one is loaded ahead, it holds still while your mouse is over it,
   and arrows on the sides step through.
