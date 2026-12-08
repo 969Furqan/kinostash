@@ -118,6 +118,18 @@ private fun AppearanceSection() {
             }
         }
         Spacer(Modifier.height(14.dp))
+        Text("Text size", fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextSize.entries.forEach { t ->
+                androidx.compose.material3.FilterChip(
+                    Appearance.textSize == t, { Appearance.textSize = t },
+                    { Text(t.label, fontSize = (13 * t.scale).sp) },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text("Background", fontSize = 14.sp)
         BackgroundStyle.entries.forEach { b ->
             Row(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.39
+- **Text size.** Settings › General › Appearance › Text size: Default, Large or Extra large, across the whole app (on top of your system's own text size).
+- Title pages: the Library / Categories / Share buttons wrap onto a second line instead of squeezing the last one when text is large.
+
 ## 0.21.38
 - **Colour themes.** Settings › General › Appearance: pick an accent colour (Amber, Coral, Rose, Violet, Blue, Teal or Green) and a background (Dark, true Black for OLED screens, or Midnight blue). The whole app recolours straight away, on the phone and the desktop, and remembers your choice.
 

@@ -36,11 +36,13 @@ class ScreenshotTest {
         name: String, seconds: Int = 8, widthDp: Int = 412, heightDp: Int = 900,
         accent: app.kinostash.android.ui.AccentColor = app.kinostash.android.ui.AccentColor.AMBER,
         background: app.kinostash.android.ui.BackgroundStyle = app.kinostash.android.ui.BackgroundStyle.DARK,
+        textSize: app.kinostash.android.ui.TextSize = app.kinostash.android.ui.TextSize.DEFAULT,
         content: @Composable () -> Unit,
     ) {
         if (only != null && name !in only) return
         app.kinostash.android.ui.Appearance.accent = accent
         app.kinostash.android.ui.Appearance.background = background
+        app.kinostash.android.ui.Appearance.textSize = textSize
         val density = 2f
         val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
             // Like the app's Scaffold: background colour and the light content colour.
@@ -106,6 +108,8 @@ class ScreenshotTest {
         shot("theme-rose-black", 10, accent = app.kinostash.android.ui.AccentColor.ROSE, background = app.kinostash.android.ui.BackgroundStyle.BLACK) {
             app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> })
         }
+        shot("text-largest-home", 12, textSize = app.kinostash.android.ui.TextSize.LARGEST) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("text-largest-detail", 10, textSize = app.kinostash.android.ui.TextSize.LARGEST) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }
         // Desktop pages, at window size.

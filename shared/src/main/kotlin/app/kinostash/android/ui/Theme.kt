@@ -27,11 +27,17 @@ enum class BackgroundStyle(val label: String, val description: String, val bg: C
     MIDNIGHT("Midnight", "Deep blue", Color(0xFF0A1226), Color(0xFF132039), Color(0xFF1C2B4B), Color(0xFFA9B5D0)),
 }
 
+/** Text size across the app, on top of the system's own setting. */
+enum class TextSize(val label: String, val scale: Float) {
+    DEFAULT("Default", 1f), LARGE("Large", 1.12f), LARGEST("Extra large", 1.25f),
+}
+
 /** The current look. Changing it recolours the whole app at once (colours below are read from here). */
 object Appearance {
     private val prefs by lazy { Core.platform.prefs("appearance") }
     private val accentState = mutableStateOf(AccentColor.AMBER)
     private val backgroundState = mutableStateOf(BackgroundStyle.DARK)
+    private val textSizeState = mutableStateOf(TextSize.DEFAULT)
     private var loaded = false
 
     private fun load() {
@@ -40,6 +46,7 @@ object Appearance {
         runCatching {
             accentState.value = AccentColor.entries.find { it.name == prefs.getString("accent", null) } ?: AccentColor.AMBER
             backgroundState.value = BackgroundStyle.entries.find { it.name == prefs.getString("background", null) } ?: BackgroundStyle.DARK
+            textSizeState.value = TextSize.entries.find { it.name == prefs.getString("text_size", null) } ?: TextSize.DEFAULT
         }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
     }
 
@@ -50,6 +57,10 @@ object Appearance {
     var background: BackgroundStyle
         get() { load(); return backgroundState.value }
         set(v) { backgroundState.value = v; runCatching { prefs.edit().putString("background", v.name).apply() } }
+
+    var textSize: TextSize
+        get() { load(); return textSizeState.value }
+        set(v) { textSizeState.value = v; runCatching { prefs.edit().putString("text_size", v.name).apply() } }
 }
 
 val Accent: Color get() = Appearance.accent.color
@@ -79,5 +90,13 @@ fun KinostashTheme(content: @Composable () -> Unit) {
             onSurfaceVariant = bg.muted,
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scale = Appearance.textSize.scale
+    MaterialTheme(colorScheme = scheme) {
+        if (scale == 1f) content()
+        else androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),
+            content = content,
+        )
+    }
 }

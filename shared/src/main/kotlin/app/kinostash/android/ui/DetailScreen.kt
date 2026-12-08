@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.kinostash.android.ui
 
 import androidx.compose.foundation.clickable
@@ -202,7 +204,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         .joinToString("  ·  "),
                     color = Muted, fontSize = 13.sp,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Wraps onto a second line with large text instead of squeezing the last button.
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { if (inLibrary) LibraryUndo.remove(m.id) else Core.library.add(libItem) }) {
                         Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
                         Spacer(Modifier.width(6.dp))

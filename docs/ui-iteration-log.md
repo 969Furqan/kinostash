@@ -399,3 +399,6 @@ for a few).
 
 ## Pass 67: colour themes
 - Theme.kt: `AccentColor`, `BackgroundStyle` and `Appearance` (prefs "appearance", Compose state). `Accent`, `AccentDim`, `Bg`, `Surface1/2` and `Muted` became getters, so every screen follows the choice without per-screen changes; KinostashTheme rebuilds the colour scheme. Gradients that hard-coded the dark background now use `Bg`. Appearance section (swatches + background previews) in General settings, two SettingsIndex entries. Screenshot test takes a look per shot; new theme shots.
+
+## Pass 68: text size
+- `TextSize` (1.0 / 1.12 / 1.25) in `Appearance`, applied in KinostashTheme by scaling `LocalDensity.fontScale`. Chips in the Appearance section; SettingsIndex entry. DetailScreen action buttons in a FlowRow. Screenshot shots at Extra large.
