@@ -1,5 +1,9 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.VideoLibrary
 import app.kinostash.android.Core
 import androidx.compose.material.icons.outlined.Close
@@ -289,6 +293,10 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
 @Composable
 private fun ReleaseList(list: List<EpisodeRelease>, onOpen: (String, String) -> Unit) {
     val groups = list.groupBy { dayKey(it.releasedAt) }
+    val watchedIds by Core.history.watchedIds.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var starting by remember { mutableStateOf<String?>(null) }
+    val now = System.currentTimeMillis()
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         groups.forEach { (_, eps) ->
             item(key = "h" + eps.first().releasedAt) {
@@ -309,7 +317,27 @@ private fun ReleaseList(list: List<EpisodeRelease>, onOpen: (String, String) -> 
                     Column(Modifier.weight(1f)) {
                         Text(e.showName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOf(e.code, e.title).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(timeLabel(e.releasedAt), fontSize = 12.sp, color = Muted)
+                        Text(
+                            timeLabel(e.releasedAt) + (if (e.releasedAt > now) " · " + countdown(e.releasedAt - now) else ""),
+                            fontSize = 12.sp, color = if (e.releasedAt > now) Accent else Muted,
+                        )
+                    }
+                    when {
+                        e.videoId in watchedIds -> androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.CheckCircle, "Watched", tint = Accent, modifier = Modifier.padding(12.dp))
+                        e.releasedAt <= now -> androidx.compose.material3.IconButton(enabled = starting == null, onClick = {
+                            // Straight to the episode: your download, or the best stream.
+                            starting = e.videoId
+                            scope.launch {
+                                val meta = MetaCache.get("series", e.metaId) ?: runCatching { Core.addons.meta("series", e.metaId) }.getOrNull()?.also { MetaCache.put(it) }
+                                val video = meta?.videos?.find { it.id == e.videoId }
+                                val problem = if (meta != null && video != null) TitleActions.playBest(meta, video) else "Couldn't load this episode"
+                                problem?.let { Core.platform.toast(it) }
+                                starting = null
+                            }
+                        }) {
+                            if (starting == e.videoId) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Accent)
+                            else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.PlayCircle, "Play", tint = Accent)
+                        }
                     }
                 }
             }
@@ -337,3 +365,13 @@ fun dayLabel(ms: Long): String {
 private fun timeLabel(ms: Long): String = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(ms))
 
 private fun clockLabel(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+/** "in 45m", "in 5h", "in 3 days". */
+private fun countdown(ms: Long): String {
+    val min = ms / 60_000
+    return when {
+        min < 60 -> "in ${min.coerceAtLeast(1)}m"
+        min < 48 * 60 -> "in ${min / 60}h"
+        else -> "in ${min / (24 * 60)} days"
+    }
+}

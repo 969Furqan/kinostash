@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.6
+
+- **Library → New episodes:** each aired episode has a **Play** button that starts it straight away
+  (your download or the best stream), and a ✓ once you've watched it.
+- **Library → Upcoming:** a countdown next to each air time ("in 5h", "in 3 days").
+
 ## 0.20.5
 
 - **Player: time left / ends at.** Tap (or click) the time at the right of the seek bar to switch

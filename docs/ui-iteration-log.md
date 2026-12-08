@@ -204,3 +204,8 @@ for a few).
 
 - Shared `TimeLabel` (length / remaining / end clock, speed-aware, persisted) used by both seek
   bars; unit tested.
+
+## Pass 27: episode lists
+
+- `ReleaseList`: watched check, one-tap play via `TitleActions.playBest` (meta from MetaCache or
+  the addons, spinner while starting), countdown for future air times.
