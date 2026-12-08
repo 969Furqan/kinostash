@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -445,8 +446,15 @@ fun DownloadsPage() {
                     chips.forEach { (f, n) -> Pill(if (f == app.kinostash.android.downloads.DownloadFilter.ALL) f.label else "${f.label} ($n)", effective == f) { filter = f } }
                 }
             }
-            items(shownGroups, key = { it.first().groupKey }) { g ->
+            // "Downloading first" puts a heading above each section (Downloading, Ready to watch, …).
+            val sections = if (sort == app.kinostash.android.downloads.DownloadSort.SMART) shownGroups.map { app.kinostash.android.downloads.DownloadSort.section(it) } else emptyList()
+            val sectioned = sections.distinct().size > 1
+            itemsIndexed(shownGroups, key = { _, g -> g.first().groupKey }) { i, g ->
                 val head = g.first()
+                Column {
+                if (sectioned && (i == 0 || sections[i - 1] != sections[i])) {
+                    Box(Modifier.padding(bottom = 10.dp)) { app.kinostash.android.ui.DownloadSectionTitle(sections[i].label, sections.count { it == sections[i] }) }
+                }
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface1).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AsyncImage(head.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Surface2))
@@ -475,6 +483,7 @@ fun DownloadsPage() {
                     }
                     Spacer(Modifier.height(8.dp))
                     g.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }, { it.addedAt })).forEach { d -> DownloadLine(d) }
+                }
                 }
             }
         }
@@ -513,7 +522,7 @@ private fun DownloadLine(d: DownloadItem) {
                     trackColor = Surface2, gapSize = 0.dp, drawStopIndicator = {},
                 )
             }
-            Text(if (done) "${formatBytes(d.bytesTotal)} · ${d.subtitle}" else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (done) listOf(formatBytes(d.bytesTotal), app.kinostash.android.downloads.DownloadStatusText.subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }

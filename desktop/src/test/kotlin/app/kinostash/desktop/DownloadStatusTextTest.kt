@@ -10,6 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadStatusTextTest {
+    @Test fun tidySubtitle() {
+        val d = DownloadItem("x", "T", "2160P · 1.4 GB · Torrentio", null, "movie", "tt1", "tt1", "http://x", null, null, null)
+        assertEquals("4K · 1.4 GB · Torrentio", DownloadStatusText.subtitle(d))
+        assertEquals("4K · Torrentio", DownloadStatusText.subtitle(d, dropSize = true))
+    }
+
     private val base = DownloadItem("x", "T", "", null, "movie", "tt1", "tt1", "http://x", null, null, null)
 
     @Test fun timeLeftFromSpeed() {

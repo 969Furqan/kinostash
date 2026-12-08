@@ -27,10 +27,10 @@ enum class DownloadSort(val label: String) {
     SMART("Downloading first"), NEWEST("Newest"), NAME("A–Z"), SIZE("Largest");
 
     fun sort(groups: List<List<DownloadItem>>): List<List<DownloadItem>> = when (this) {
-        // What's downloading now first, then newest; titles where everything failed last.
+        // In sections: downloading now, ready to watch, not finished, failed; newest first within each.
         SMART -> groups.sortedWith(
             compareBy<List<DownloadItem>>(
-                { g -> if (g.any { it.status.isActive }) 0 else if (g.all { it.status == DownloadStatus.FAILED }) 2 else 1 },
+                { g -> section(g).ordinal },
                 { g -> -g.maxOf { it.addedAt } },
             ),
         )
@@ -39,7 +39,18 @@ enum class DownloadSort(val label: String) {
         SIZE -> groups.sortedByDescending { g -> g.sumOf { maxOf(it.bytesTotal, it.bytesDone) } }
     }
 
+    /** The headings the "Downloading first" order splits the list into. */
+    enum class Section(val label: String) { DOWNLOADING("Downloading"), READY("Ready to watch"), UNFINISHED("Not finished"), FAILED("Failed") }
+
     companion object {
+        /** Which section a title goes in. */
+        fun section(g: List<DownloadItem>): Section = when {
+            g.any { it.status.isActive } -> Section.DOWNLOADING
+            g.all { it.status == DownloadStatus.COMPLETED } -> Section.READY
+            g.all { it.status == DownloadStatus.FAILED } -> Section.FAILED
+            else -> Section.UNFINISHED
+        }
+
         private val prefs by lazy { app.kinostash.android.Core.platform.prefs("downloads_view") }
         /** The order you picked last time. */
         var saved: DownloadSort

@@ -69,13 +69,16 @@ fun StorageCard(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Storage", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("Storage", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Downloads use ${formatBytes(used)}", color = Muted, fontSize = 12.sp)
+            }
             Text(
                 if (low) "Low: ${formatBytes(free)} free" else "${formatBytes(free)} free",
                 color = if (low) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, fontWeight = if (low) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
-        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Surface2)) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(FreeColor)) {
             if (fo > 0f) Box(Modifier.fillMaxHeight().weight(fo.coerceAtLeast(0.005f)).background(Accent))
             if (fw > 0f) Box(Modifier.fillMaxHeight().weight(fw.coerceAtLeast(0.005f)).background(Accent.copy(alpha = 0.45f)))
             val rest = 1f - fo - fw
@@ -84,13 +87,14 @@ fun StorageCard(modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (used > watchedSize) Legend(Accent, "Unwatched ${formatBytes(used - watchedSize)}")
             if (watchedSize > 0) Legend(Accent.copy(alpha = 0.45f), "Watched ${formatBytes(watchedSize)}")
+            Legend(FreeColor, "Free")
         }
         if (watched.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${watched.size} watched download${if (watched.size == 1) "" else "s"}",
+                "${watched.size} already watched",
                 color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { confirm = true }) { Text("Free ${formatBytes(watchedSize)}", color = Accent, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = { confirm = true }) { Text("Delete them · ${formatBytes(watchedSize)}", color = Accent, fontWeight = FontWeight.SemiBold) }
         }
     }
     if (confirm) AlertDialog(
@@ -108,6 +112,9 @@ fun StorageCard(modifier: Modifier = Modifier) {
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
     )
 }
+
+/** Free space: visible against the card in every background style. */
+private val FreeColor get() = Muted.copy(alpha = 0.28f)
 
 @Composable
 private fun Legend(color: Color, label: String) {

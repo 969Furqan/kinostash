@@ -423,3 +423,6 @@ for a few).
 
 ## Pass 75: streams in plain language
 - `data/StreamLabels` (quality "4K", seed health FAST/GOOD/SLOW/POOR with labels). `StreamTag` gains `quiet` (outlined) and `dot`; shared `StreamFacts` used on the phone streams list and the desktop detail streams. Test: StreamLabelsTest.
+
+## Pass 76: downloads at a glance
+- `DownloadSort.Section` + `section(group)`; SMART orders by section (downloading, ready, unfinished, failed) and both lists show `DownloadSectionTitle` headings when more than one section is present. StorageCard copy and a visible free-space colour. `DownloadStatusText.subtitle(d, dropSize)` tidies quality names and drops the duplicate size. Tests: sortOrders extended, tidySubtitle.

@@ -31,6 +31,10 @@ class DownloadFilterTest {
         assertEquals(listOf("Brazil", "The Abyss", "Cube"), names(DownloadSort.SIZE.sort(all)))
         assertEquals(listOf("Brazil", "Cube", "The Abyss"), names(DownloadSort.NEWEST.sort(all)))
         assertEquals(listOf("Cube", "Brazil", "The Abyss"), names(DownloadSort.SMART.sort(all)))
+        val d = t("Dune", 3, 9, DownloadStatus.PAUSED); val e = t("Eden", 3, 8, DownloadStatus.FAILED)
+        assertEquals(listOf("Cube", "Brazil", "The Abyss", "Dune", "Eden"), names(DownloadSort.SMART.sort(all + listOf(d, e))))
+        assertEquals(DownloadSort.Section.UNFINISHED, DownloadSort.section(d))
+        assertEquals(DownloadSort.Section.FAILED, DownloadSort.section(e))
     }
 }
 

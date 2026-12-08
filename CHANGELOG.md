@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.47
+- **Downloads in sections.** With the default order, the list is split under headings (Downloading, Ready to watch, Not finished, Failed), each with a count, so you can see at a glance what's ready and what needs a look (phone and desktop).
+- **Clearer storage card:** "Downloads use 1.3 GB", a visible "Free" part of the bar, and "1 already watched · Delete them · 1.3 GB" instead of "Free 1.3 GB".
+- Download details read "1080p" / "4K" and no longer show the size twice on desktop.
+
 ## 0.21.46
 - **Streams are easier to compare.** Each stream says how quickly it's likely to start: a green "Fast", "Good", amber "Slow" or red "Few sources", next to the seed count. 2160p is shown as "4K" (tags, filters and the Play button). Codec details (HDR, HEVC, REMUX…) are outlined, so quality, size and speed stand out.
 

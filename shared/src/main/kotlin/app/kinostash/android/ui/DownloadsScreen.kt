@@ -137,7 +137,18 @@ fun DownloadsScreen() {
                     }
                 }
             }
-            items(shownGroups, key = { "g:" + it.key }, contentType = { "group" }) { g -> GroupCard(g) { openKey = g.key } }
+            // "Downloading first" splits the list under headings, so it's clear what's ready and what needs a look.
+            val sectioned = sort == app.kinostash.android.downloads.DownloadSort.SMART &&
+                shownGroups.map { app.kinostash.android.downloads.DownloadSort.section(it.items) }.distinct().size > 1
+            shownGroups.forEachIndexed { i, g ->
+                if (sectioned) {
+                    val sec = app.kinostash.android.downloads.DownloadSort.section(g.items)
+                    if (i == 0 || app.kinostash.android.downloads.DownloadSort.section(shownGroups[i - 1].items) != sec) {
+                        item(key = "sec:" + sec.name, contentType = "section") { DownloadSectionTitle(sec.label, shownGroups.count { app.kinostash.android.downloads.DownloadSort.section(it.items) == sec }) }
+                    }
+                }
+                item(key = "g:" + g.key, contentType = "group") { GroupCard(g) { openKey = g.key } }
+            }
         } else {
             item(key = "gh:" + open.key) { GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items }) }
             val sorted = open.items.sortedWith(
@@ -348,7 +359,7 @@ private fun DownloadRow(
                     DownloadStatusTag(item)
                 }
                 if (item.subtitle.isNotBlank()) {
-                    Text(item.subtitle, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.kinostash.android.downloads.DownloadStatusText.subtitle(item), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(6.dp))
                 if (!done) {
@@ -395,4 +406,12 @@ fun DownloadStatusTag(item: DownloadItem) {
         label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
     )
+}
+
+@Composable
+internal fun DownloadSectionTitle(label: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label.uppercase(), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text("  $count", color = Muted.copy(alpha = 0.7f), fontSize = 12.sp)
+    }
 }
