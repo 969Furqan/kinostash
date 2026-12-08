@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Casino
 import app.kinostash.android.Core
+import app.kinostash.desktop.DesktopPlatform
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.MetaPreview
@@ -90,7 +91,6 @@ import app.kinostash.android.ui.Surface1
 import app.kinostash.android.ui.Surface2
 import app.kinostash.android.ui.dayLabel
 import coil3.compose.AsyncImage
-import java.awt.Desktop
 import java.io.File
 
 // --- Discover ------------------------------------------------------------------------------
@@ -424,7 +424,7 @@ fun DownloadsPage() {
             if (active.isNotEmpty()) OutlinedButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) { Text("Pause all", color = Color.White) }
             else if (paused.isNotEmpty()) OutlinedButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume all", color = Color.White) }
             if (active.isNotEmpty() || paused.isNotEmpty()) Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { runCatching { Desktop.getDesktop().open(dir.apply { mkdirs() }) } }) {
+            OutlinedButton(onClick = { (Core.platform as? DesktopPlatform)?.openFolder(dir) }) {
                 Icon(Icons.Outlined.Folder, null, tint = Accent); Text("  Open folder", color = Color.White)
             }
             Spacer(Modifier.width(8.dp))
@@ -530,7 +530,7 @@ private fun DownloadLine(d: DownloadItem) {
         if (!done) {
             if (d.status.isActive) IconButton(onClick = { OfflineDownloads.pause(d.id) }) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
             else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.PlayCircle, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume", tint = Color.White) }
-        } else IconButton(onClick = { d.filePath?.let { runCatching { Desktop.getDesktop().open(File(it).parentFile) } } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
+        } else IconButton(onClick = { d.filePath?.let { (Core.platform as? DesktopPlatform)?.openFolder(File(it).parentFile) } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
         IconButton(onClick = { OfflineDownloads.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted) }
     }
 }

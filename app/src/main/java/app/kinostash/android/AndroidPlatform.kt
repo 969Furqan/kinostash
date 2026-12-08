@@ -25,8 +25,17 @@ class AndroidPlatform(private val ctx: Context) : Platform {
         Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() }
     }
 
+    @Volatile private var lastOpen = "" to 0L
+
     override fun openUrl(url: String) {
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val now = System.currentTimeMillis()
+        if (lastOpen.first == url && now - lastOpen.second < 1500) return
+        lastOpen = url to now
+        // Posted so the tap finishes (and its ripple fades) before the browser starts.
+        Handler(Looper.getMainLooper()).post {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { toast("No browser found to open this link") }
+        }
     }
 
     override fun shareText(title: String, text: String) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.59
+- Links that open the browser (trailers, Terms, addon set-up, GitHub, VLC download) no longer freeze the app or leave the button stuck pressed while the browser starts. On Windows a short "Opening in your browser…" note appears straight away, and a double click opens the page only once.
+- "Show in folder" and "Open folder" in Downloads no longer hold up the window either.
+
 ## 0.21.58
 - **"Watch together" row on Home.** Shows you track with a group now get their own row on Home (phone) and the board (desktop), next to Continue watching: each says what the group watches next and with whom ("Next: S1E5 · with Couch crew"), separate from where you are on your own in Continue watching. Tap to open the show, with Watch together now and Plan a night. On the All, Series and Anime tabs.
 

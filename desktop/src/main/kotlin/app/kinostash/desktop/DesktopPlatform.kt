@@ -30,10 +30,32 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override fun toast(message: String, long: Boolean) { messages.tryEmit(message) }
 
+    /** Last link opened and when, so a double click opens it only once. */
+    @Volatile private var lastOpen = "" to 0L
+
     override fun openUrl(url: String) {
-        runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure {
-            runCatching { ProcessBuilder("cmd", "/c", "start", "", url).start() }
+        val now = System.currentTimeMillis()
+        if (lastOpen.first == url && now - lastOpen.second < 1500) return
+        lastOpen = url to now
+        if (url.startsWith("http")) toast("Opening in your browser…")
+        // Starting the browser can take seconds; doing it here would freeze the window (and
+        // the pressed button) until it opens.
+        background("open-url") {
+            runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure {
+                runCatching { ProcessBuilder("cmd", "/c", "start", "", url).start() }
+            }
         }
+    }
+
+    /** Shows [dir] in Explorer without holding up the window. */
+    fun openFolder(dir: File) = background("open-folder") {
+        runCatching { Desktop.getDesktop().open(dir.apply { mkdirs() }) }.onFailure {
+            runCatching { ProcessBuilder("explorer", dir.absolutePath).start() }
+        }
+    }
+
+    private fun background(name: String, block: () -> Unit) {
+        Thread(block, name).apply { isDaemon = true }.start()
     }
 
     override fun isOnline(): Boolean = runCatching {

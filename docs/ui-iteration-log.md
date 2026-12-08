@@ -459,3 +459,6 @@ for a few).
 
 ## Pass 87: "Watch together" row
 - `TogetherRow.entries` (next together episode when the show's details are known, else "After S1E4"; most recently active first). `rememberTogetherRow()` (loads missing show details once) feeds a row on phone Home and the desktop board (All/Series/Anime tabs). Test: TogetherTest.homeRowSaysWhatsNextWithWhom.
+
+## Pass 88: links open without freezing (0.21.59)
+- Desktop `openUrl` and folder opening run on a background thread, with a quick toast and a 1.5 s double-click guard; Android posts `startActivity` after the tap so the ripple finishes, and says so if no browser is found.
