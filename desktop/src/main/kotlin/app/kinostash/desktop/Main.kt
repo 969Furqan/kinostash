@@ -128,6 +128,7 @@ fun main(args: Array<String>) {
                     DesktopPlayer.Overlay() // the player opens inside this window
                     UpdatePrompt()
                     app.kinostash.desktop.ui.ShortcutHelpDialog()
+                    app.kinostash.android.ui.UndoHost(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp))
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }

@@ -216,7 +216,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                     )
                 }
             }
-            OutlinedButton(onClick = { if (inLib) Core.library.remove(m.id) else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis())) }) {
+            OutlinedButton(onClick = { if (inLib) app.kinostash.android.ui.LibraryUndo.remove(m.id) else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis())) }) {
                 Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Accent); Spacer(Modifier.width(6.dp))
                 Text(if (inLib) "In library" else "Add to library", color = Color.White)
             }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.34
+- Removing a title from your library can be undone: an "Undo" bar appears at the bottom for a few seconds and puts it back in the same place and categories. Phone and desktop, from every place you can remove a title.
+- The Continue watching undo now uses the same bar.
+
 ## 0.21.33
 - Downloads: sort the list by Downloading first (as before), Newest, A–Z or Largest, on the phone and the desktop, once you have a few titles. The choice is remembered.
 

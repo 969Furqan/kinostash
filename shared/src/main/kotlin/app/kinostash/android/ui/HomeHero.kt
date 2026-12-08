@@ -146,7 +146,7 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
                 ) { Icon(Icons.Outlined.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Details", fontWeight = FontWeight.Bold) }
                 OutlinedButton(
                     onClick = {
-                        if (inLib) Core.library.remove(p.id)
+                        if (inLib) LibraryUndo.remove(p.id)
                         else Core.library.add(LibraryItem(p.id, p.type, p.name, p.poster, System.currentTimeMillis()))
                     },
                     shape = RoundedCornerShape(50),

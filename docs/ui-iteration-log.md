@@ -384,3 +384,6 @@ for a few).
 
 ## Pass 62: downloads sort
 - New `DownloadSort` (SMART / NEWEST / NAME / SIZE, saved in prefs "downloads_view"). Phone: sort chip with a menu at the start of the filter row; desktop: "Sort:" dropdown before the filter pills. Shown with 4+ titles. DownloadFilterTest.sortOrders.
+
+## Pass 63: undo library removal
+- ContinueUndo.kt replaced by `Undo.kt`: a global `Undo` (one pending action, 8 s), `ContinueUndo`, `LibraryUndo` and `UndoHost` (phone Scaffold snackbarHost, desktop Main overlay). New `Library.restore(item, categories)`. Every remove call site uses `LibraryUndo.remove`. LibraryRestoreTest.

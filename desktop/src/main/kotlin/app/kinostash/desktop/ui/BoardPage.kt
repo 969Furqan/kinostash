@@ -107,7 +107,6 @@ fun BoardPage(nav: DesktopNav) {
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
     val releases by Core.upcoming.releases.collectAsState()
-    val cwUndo by app.kinostash.android.ui.ContinueUndo.pending.collectAsState()
     val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
     var featured by remember(tab) {
         mutableStateOf(
@@ -153,7 +152,6 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
         }
-        if (cwUndo != null) item(key = "cw-undo") { app.kinostash.android.ui.ContinueUndoBar(Modifier.padding(32.dp, 8.dp)) }
         if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
             AnimeCatalogPrompt(Modifier.padding(32.dp, 8.dp).widthIn(max = 760.dp))
         }
@@ -281,7 +279,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
                     Icon(Icons.Outlined.Info, null); Spacer(Modifier.width(6.dp)); Text("Details & watch", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(onClick = {
-                    if (inLib) Core.library.remove(preview.id) else Core.library.add(LibraryItem(preview.id, preview.type, preview.name, preview.poster, System.currentTimeMillis()))
+                    if (inLib) app.kinostash.android.ui.LibraryUndo.remove(preview.id) else Core.library.add(LibraryItem(preview.id, preview.type, preview.name, preview.poster, System.currentTimeMillis()))
                 }) {
                     Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Color.White); Spacer(Modifier.width(6.dp))
                     Text(if (inLib) "In library" else "Add to library", color = Color.White)
@@ -380,7 +378,7 @@ private fun SearchTopCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onOpen, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1C1300))) { Text("Open", fontWeight = FontWeight.Bold) }
                 OutlinedButton(onClick = {
-                    if (inLibrary) Core.library.remove(m.id)
+                    if (inLibrary) app.kinostash.android.ui.LibraryUndo.remove(m.id)
                     else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis()))
                 }) {
                     Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))

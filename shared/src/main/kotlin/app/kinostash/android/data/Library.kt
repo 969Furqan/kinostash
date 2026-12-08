@@ -81,6 +81,16 @@ class Library(platform: Platform) {
         if (_categories.value.values.any { id in it }) saveCategories(_categories.value.mapValues { it.value - id })
     }
 
+    /** Undo a [remove]: back in its place (by date added) and in its categories. */
+    @Synchronized
+    fun restore(item: LibraryItem, categories: Set<String>) {
+        if (!contains(item.id)) {
+            commit((_items.value + item).sortedByDescending { it.addedAt })
+            onChange?.invoke(item, true)
+        }
+        if (categories.isNotEmpty()) saveCategories(_categories.value.mapValues { (k, v) -> if (k in categories) v + item.id else v })
+    }
+
     /** Merge items (e.g. from a Stremio account), keeping what's already here. */
     @Synchronized
     fun merge(items: List<LibraryItem>): Int {

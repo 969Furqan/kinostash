@@ -193,7 +193,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
         text = {
             Column {
                 MenuItem(if (inLibrary) "Remove from library" else "Add to library") {
-                    if (inLibrary) Core.library.remove(id) else Core.library.add(item); onDismiss()
+                    if (inLibrary) LibraryUndo.remove(id) else Core.library.add(item); onDismiss()
                 }
                 MenuItem("Add to category…") { showCategories = true }
                 MenuItem("Mark as watched") {

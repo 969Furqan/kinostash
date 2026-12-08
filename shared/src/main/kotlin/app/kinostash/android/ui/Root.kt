@@ -82,6 +82,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
 
     Scaffold(
         containerColor = Bg,
+        snackbarHost = { UndoHost(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) },
         bottomBar = {
             if (stack.isEmpty()) NavigationBar(containerColor = Surface1) {
                 val downloading by NavBadges.activeDownloads()

@@ -88,7 +88,7 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
         }
         buildList {
             addAll(extra)
-            add(ContextMenuItem(if (inLib) "Remove from library" else "Add to library") { if (inLib) Core.library.remove(id) else Core.library.add(item) })
+            add(ContextMenuItem(if (inLib) "Remove from library" else "Add to library") { if (inLib) app.kinostash.android.ui.LibraryUndo.remove(id) else Core.library.add(item) })
             add(ContextMenuItem("Add to category…") { categories = true })
             add(ContextMenuItem("Mark as watched") {
                 withMeta { m -> if (type == "movie" || m.videos.isEmpty()) TitleActions.setMovieWatched(m, true) else TitleActions.setWatched(m, TitleActions.aired(m), true) }

@@ -203,7 +203,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     color = Muted, fontSize = 13.sp,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { if (inLibrary) Core.library.remove(m.id) else Core.library.add(libItem) }) {
+                    OutlinedButton(onClick = { if (inLibrary) LibraryUndo.remove(m.id) else Core.library.add(libItem) }) {
                         Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
                         Spacer(Modifier.width(6.dp))
                         Text(if (inLibrary) "In library" else "Add to library")
