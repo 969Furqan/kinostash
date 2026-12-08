@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.kinostash.android.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import app.kinostash.android.Core
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -157,14 +161,21 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     ) {
                         // The whole card plays; no separate play icon, so the text gets the width.
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                // Size and seeders up top: the description below is cut to two lines.
-                                listOfNotNull(s.quality?.uppercase(), s.sizeLabel, s.seeders?.let { "$it seeders" }, s.sourceLabel).joinToString(" · ") +
-                                    (if (downloaded) " · on phone" else if (inQueue) " · downloading" else ""),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                fontSize = 12.sp, color = Accent, fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The facts as small tags (they wrap instead of being cut off); the description below is two lines.
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                s.quality?.let { StreamTag(it.uppercase(), strong = true) }
+                                s.sizeLabel?.let { StreamTag(it) }
+                                s.seeders?.let { StreamTag("$it seeds") }
+                                s.tags.take(3).forEach { StreamTag(it) }
+                                if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                if (s.addonName.contains(" + ")) Text("  ${s.sourceLabel}", fontSize = 12.sp, color = Muted, maxLines = 1)
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
                         }
@@ -193,4 +204,14 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
     }
+}
+
+@Composable
+private fun StreamTag(text: String, strong: Boolean = false) {
+    Text(
+        text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        color = if (strong) androidx.compose.ui.graphics.Color(0xFF1A1205) else androidx.compose.ui.graphics.Color(0xFFD0D3DA),
+        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+            .background(if (strong) Accent else Surface2).padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }

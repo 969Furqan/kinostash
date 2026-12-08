@@ -331,8 +331,8 @@ fun StreamSources() {
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Hide cam and telesync copies", fontSize = 14.sp)
-            Text("Recordings made in cinemas, usually poor picture and sound.", color = Muted, fontSize = 12.sp)
+            Text("Hide cam copies and extras", fontSize = 14.sp)
+            Text("Cinema recordings (poor picture and sound), and featurettes or samples instead of the film.", color = Muted, fontSize = 12.sp)
         }
         androidx.compose.material3.Switch(
             checked = hideJunk,

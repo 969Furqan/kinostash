@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.1
+
+- **Streams list:** quality, size and seeders are tags that wrap instead of a line that got cut
+  off, plus picture and sound tags (HDR, HDR10+, DV, REMUX, HEVC, AV1, 10-bit, Atmos); the sources
+  a merged stream came from sit beside its name.
+- **Fewer wrong picks:** "Hide cam copies and extras" now also hides featurettes, bonus discs and
+  samples that used to show up among the real film's streams.
+
 ## 0.20.0
 
 - **Title pages:** Play / Resume now sits right under the title, before the description; long

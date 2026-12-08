@@ -177,3 +177,9 @@ for a few).
 - Description/director/cast moved to an `AboutTitle` item after the play row (3-line clamp with
   More/Less via hasVisualOverflow, animateContentSize); `MetaDetail.trailerYt` parsed from
   Cinemeta trailerStreams/trailers and offered on phone and desktop.
+
+## Pass 22: streams list
+
+- `StreamItem.tags` (regex over name/description/filename), FlowRow of `StreamTag` pills (quality
+  highlighted, up to 3 tech tags), source credit beside the name; `StreamAggregator` treats
+  featurettes/samples/bonus discs as junk. Unit tests for both.

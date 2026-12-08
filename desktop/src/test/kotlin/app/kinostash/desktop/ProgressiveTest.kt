@@ -99,4 +99,16 @@ class StreamAggregatorTest {
         ))
         assertEquals(listOf("h3", "h2", "h1"), out.map { it.infoHash })
     }
+
+    @Test fun extrasAndSamplesAreJunk() {
+        org.junit.Assert.assertTrue(StreamAggregator.isJunk(s("T", "a", 1, "x", file = "The Shawshank Redemption (1994) Featurettes 2160p.mkv")))
+        org.junit.Assert.assertTrue(StreamAggregator.isJunk(s("T", "a", 1, "Movie.2010.1080p.sample.mkv")))
+        org.junit.Assert.assertFalse(StreamAggregator.isJunk(s("T", "a", 1, "The.Shawshank.Redemption.1994.2160p.BluRay.REMUX")))
+    }
+
+    @Test fun tagsDescribePictureAndSound() {
+        val t = s("T", "a", 1, "The.Shawshank.Redemption.1994.UHD.BluRay.2160p.DTS-HD.MA.5.1.DV.HEVC.HYBRID.REMUX.Atmos").tags
+        org.junit.Assert.assertEquals(listOf("DV", "REMUX", "HEVC", "Atmos"), t)
+        org.junit.Assert.assertEquals(listOf("HDR10+", "10-bit"), s("T", "a", 1, "Film 2160p HDR10+ 10bit").tags)
+    }
 }

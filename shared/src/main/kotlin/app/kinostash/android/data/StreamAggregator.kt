@@ -12,10 +12,14 @@ object StreamAggregator {
     private val ORDER = listOf("2160p", "1080p", "720p", "480p")
     private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
 
-    /** A cam/telesync/screener release, judged by its name and file name. */
+    // Bonus material and samples, not the film itself.
+    private val EXTRAS = Regex("""(?i)(?<![a-z])(featurettes?|sample|bonus disc|special features)(?![a-z])""")
+
+    /** A cam/telesync/screener release, or extras/samples, judged by its name and file name. */
     fun isJunk(s: StreamItem): Boolean {
         val text = listOfNotNull(s.filename, s.description.lineSequence().firstOrNull(), s.name).joinToString(" ")
-        return JUNK.containsMatchIn(text.replace('.', ' ').replace('_', ' ').replace('-', ' '))
+        val words = text.replace('.', ' ').replace('_', ' ').replace('-', ' ')
+        return JUNK.containsMatchIn(words) || EXTRAS.containsMatchIn(words)
     }
 
     fun aggregate(streams: List<StreamItem>, hideJunk: Boolean = true): List<StreamItem> {

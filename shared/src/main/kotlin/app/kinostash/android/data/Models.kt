@@ -104,6 +104,12 @@ data class StreamItem(
     }
 
     /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
+    /** Picture and sound details worth knowing before you pick (HDR, DV, HEVC, REMUX, Atmos…). */
+    val tags: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val t = listOfNotNull(name, description, filename).joinToString(" ").replace('.', ' ').replace('_', ' ')
+        STREAM_TAGS.filter { (_, re) -> re.containsMatchIn(t) }.map { it.first }
+            .let { l -> if ("HDR10+" in l) l - "HDR" else l }
+    }
     val sourceLabel: String get() = addonName.split(" + ").let { if (it.size > 1) "${it[0]} +${it.size - 1}" else addonName }
 
     /** Stable key for "is this exact stream already downloaded". */
@@ -117,3 +123,14 @@ data class StreamItem(
 }
 
 data class SubtitleItem(val id: String, val url: String, val lang: String)
+
+private val STREAM_TAGS = listOf(
+    "DV" to Regex("""(?i)(?<![a-z])(dv|dovi|dolby ?vision)(?![a-z])"""),
+    "HDR10+" to Regex("""(?i)hdr10(\+|plus)"""),
+    "HDR" to Regex("""(?i)(?<![a-z])hdr(10)?(?![a-z+])"""),
+    "REMUX" to Regex("""(?i)(?<![a-z])remux(?![a-z])"""),
+    "HEVC" to Regex("""(?i)(?<![a-z])(hevc|x265|h ?265)(?![a-z0-9])"""),
+    "AV1" to Regex("""(?i)(?<![a-z])av1(?![a-z0-9])"""),
+    "10-bit" to Regex("""(?i)10 ?bit"""),
+    "Atmos" to Regex("""(?i)(?<![a-z])atmos(?![a-z])"""),
+)
