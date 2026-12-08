@@ -321,10 +321,26 @@ fun DownloadSettings() {
     Section("Network") {
         ToggleRow("Download on Wi-Fi only", "Downloads pause on mobile data and continue on Wi-Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
     }
+    SmartDownloadsSection()
     AutoDeleteSection()
     Section("Storage") {
         Text(OfflineDownloads.rootDir().absolutePath, color = Muted, fontSize = 12.sp)
         Text("Downloads are stored in Kinostash's own folder and are removed if you uninstall the app.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun SmartDownloadsSection() {
+    var ahead by remember { mutableStateOf(app.kinostash.android.downloads.SmartDownloads.ahead) }
+    Section("Smart downloads") {
+        Text(
+            "When you finish watching a downloaded episode, the next ones download by themselves, so there's always " +
+                "something ready to watch offline. Pairs well with Auto-delete watched below.",
+            color = Muted, fontSize = 12.sp,
+        )
+        listOf(0 to "Off", 1 to "Next episode", 2 to "Next 2 episodes", 3 to "Next 3 episodes").forEach { (n, l) ->
+            ChoiceRow(l, ahead == n) { ahead = n; app.kinostash.android.downloads.SmartDownloads.ahead = n }
+        }
     }
 }
 

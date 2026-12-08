@@ -26,4 +26,23 @@ class NextEpisodeTest {
         val m = meta(v(1, 1), v(1, 2, released = "2999-01-01T00:00:00.000Z"))
         assertNull(TitleActions.nextEpisode(m, "tt1:1:1"))
     }
+
+    @Test fun smartDownloadsPickTheNextAiredEpisodes() {
+        val m = meta(v(1, 1), v(1, 2), v(0, 1), v(1, 3), v(2, 1), v(2, 2, released = "2999-01-01T00:00:00.000Z"))
+        val next = app.kinostash.android.downloads.SmartDownloads.nextEpisodes(m, "tt1:1:2", 3).map { it.id }
+        assertEquals(listOf("tt1:1:3", "tt1:2:1"), next) // specials and unaired episodes left out
+        assertEquals(emptyList<String>(), app.kinostash.android.downloads.SmartDownloads.nextEpisodes(m, "tt1:1:2", 0).map { it.id })
+    }
+
+    @Test fun finishHookFiresOnceAndNotForSyncedHistory() {
+        val h = app.kinostash.android.data.WatchHistory(TestPlatform("smart-hook"))
+        val fired = mutableListOf<String>()
+        h.onFinished = { fired += it.videoId }
+        fun e(id: String, pos: Long) = app.kinostash.android.data.WatchEntry(id, "tt1", "series", "Show", null, null, pos, 2_400_000, System.currentTimeMillis())
+        h.update(e("tt1:1:1", 600_000), notify = false)
+        h.update(e("tt1:1:1", 2_390_000)) // watched to the end
+        h.update(e("tt1:1:1", 2_395_000)) // still finished: no second call
+        h.update(e("tt1:1:2", 2_399_000), notify = false) // synced: no call
+        assertEquals(listOf("tt1:1:1"), fired)
+    }
 }

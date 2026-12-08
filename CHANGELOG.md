@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.43
+- **Smart downloads.** Settings › Downloads › Smart downloads: when you finish watching a downloaded episode, the next 1, 2 or 3 episodes download by themselves, so there's always something ready offline. Off unless you turn it on. Episodes you've already seen or already have are skipped. Pairs well with Auto-delete watched.
+
 ## 0.21.42
 - Downloads: the top of the page sums up what's in progress, e.g. "2 downloading · 4.2 MB/s · about 18 min left", with one progress bar for all of it (phone). The desktop header says the same.
 

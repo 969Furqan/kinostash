@@ -411,3 +411,6 @@ for a few).
 
 ## Pass 71: overall download progress
 - `DownloadStatusText.overall` (count, speed, done/total, time left once every size is known and speed is steady). Phone DownloadsHeader shows its line and a ProgressBar; desktop header uses its line. DownloadStatusTextTest.overallAcrossDownloads.
+
+## Pass 72: smart downloads
+- `WatchHistory.onFinished` (once per video watched to the end in the player; not for synced history). New `SmartDownloads` (prefs "downloads" `smart_ahead` 0–3, `nextEpisodes`, `onFinished` → `TitleActions.autoDownload` for aired, unwatched, not-yet-downloaded episodes after a downloaded one). Settings section + SettingsIndex entry. Tests in NextEpisodeTest.

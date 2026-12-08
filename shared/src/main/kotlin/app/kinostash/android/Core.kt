@@ -67,6 +67,7 @@ object Core {
         lastStreams = app.kinostash.android.data.LastStreams(platform)
         watchSync = WatchSync(platform, history, account)
         history.onChange = { metaId -> watchSync.onLocalChange(metaId) }
+        history.onFinished = { e -> app.kinostash.android.downloads.SmartDownloads.onFinished(e) }
         groups = app.kinostash.android.groups.Groups(platform)
         // Stremio account: push library changes, and pull the account's library and watched state on start.
         library.onChange = { item, added ->
