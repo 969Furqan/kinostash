@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.17
+
+- **Resume buttons say how much is left.** On a title's page, Resume shows the time remaining, e.g. "Resume · 26m left" for a movie or "Resume S1E3 · 12m left" for an episode (desktop too).
+
 ## 0.21.16
 
 - **Desktop: History by day.** The Library's History tab groups what you watched under Today, Yesterday and earlier dates (with how many titles each), and shows the time you watched each one and whether you finished it.

@@ -182,7 +182,13 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
             ) {
                 Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp))
-                Text((if (resume != null) "Resume " else "Watch ") + TitleActions.label(target).substringBefore(" · "), fontWeight = FontWeight.Bold)
+                Text(
+                    listOfNotNull(
+                        (if (resume != null) "Resume " else "Watch ") + TitleActions.label(target).substringBefore(" · "),
+                        if (resume != null) lastWatched?.let { app.kinostash.android.ui.timeLeft(it) } else null,
+                    ).joinToString(" · "),
+                    fontWeight = FontWeight.Bold,
+                )
             }
             if (isMovie && TitleActions.downloaded(m.id) != null) Button(
                 onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),

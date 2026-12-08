@@ -254,7 +254,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                                 when {
                                     starting -> "Finding a stream…"
                                     d != null -> "Play downloaded"
-                                    h != null && !h.finished && h.positionMs > 30_000 -> "Resume"
+                                    h != null && !h.finished && h.positionMs > 30_000 -> listOfNotNull("Resume", timeLeft(h)).joinToString(" · ")
                                     else -> "Play"
                                 },
                                 maxLines = 1,
@@ -313,7 +313,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             Text(
                                 when {
                                     starting -> "Finding a stream…"
-                                    target == resume -> "Resume $code"
+                                    target == resume -> listOfNotNull("Resume $code", lastWatched?.let { timeLeft(it) }).joinToString(" · ")
                                     target.id in watchedIds || watchedIds.isEmpty() -> "Play $code"
                                     else -> "Next: $code"
                                 },

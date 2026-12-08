@@ -312,3 +312,8 @@ for a few).
 
 - Desktop LibraryPage History: full-span day headers (dayLabel + count), posters with episode,
   clock time and "watched"; shared `dayKey`/`clockLabel` made internal for reuse. Capped at 300.
+
+## Pass 46: time left on Resume
+
+- Phone DetailScreen (movie and series play buttons) and desktop DetailPage (series) append
+  `timeLeft(entry)` to Resume labels.
