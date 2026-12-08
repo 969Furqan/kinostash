@@ -115,6 +115,7 @@ class ScreenshotTest {
         // Desktop pages, at window size.
         shot("desktop-board", 12, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
+        shot("desktop-downloads-tall", 4, widthDp = 1200, heightDp = 1300) { app.kinostash.desktop.ui.DownloadsPage() }
     }
 
     /** Sample downloads, history and library, written where the app reads them. */

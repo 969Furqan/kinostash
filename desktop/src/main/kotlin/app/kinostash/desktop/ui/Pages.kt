@@ -523,6 +523,7 @@ private fun DownloadLine(d: DownloadItem) {
                 )
             }
             Text(if (done) listOf(formatBytes(d.bytesTotal), app.kinostash.android.downloads.DownloadStatusText.subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            app.kinostash.android.ui.FasterCopyButton(d)
         }
         Spacer(Modifier.width(8.dp))
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }

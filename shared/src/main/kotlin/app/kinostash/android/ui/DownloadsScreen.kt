@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Bolt
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import app.kinostash.android.Core
 import androidx.compose.foundation.background
@@ -374,6 +376,7 @@ private fun DownloadRow(
                     color = if (item.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted,
                     fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+                FasterCopyButton(item)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (done) {
@@ -413,5 +416,29 @@ internal fun DownloadSectionTitle(label: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Text("  $count", color = Muted.copy(alpha = 0.7f), fontSize = 12.sp)
+    }
+}
+
+/** "Find a faster copy" under a torrent download that's stuck (or failed): swaps it for a better-seeded one. */
+@Composable
+internal fun FasterCopyButton(item: DownloadItem) {
+    val stuck by app.kinostash.android.downloads.FasterCopy.stuck.collectAsState()
+    if (!item.isTorrent || item.videoId == null) return
+    if (item.id !in stuck && item.status != DownloadStatus.FAILED) return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember(item.id) { mutableStateOf(false) }
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.TextButton(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch { Core.platform.toast(app.kinostash.android.downloads.FasterCopy.switch(item)); busy = false }
+            },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+        ) {
+            Icon(Icons.Outlined.Bolt, null, tint = Accent, modifier = Modifier.size(16.dp))
+            Text(if (busy) " Looking for a faster copy…" else " Find a faster copy", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (item.id in stuck) Text("  Few people are sharing this one", color = Muted, fontSize = 11.sp)
     }
 }

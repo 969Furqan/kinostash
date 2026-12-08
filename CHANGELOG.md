@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.49
+- **Stuck torrent? Find a faster copy.** When a torrent download has been crawling for 3 minutes (under 40 KB/s with fewer than 5 peers), or has failed, it shows "⚡ Find a faster copy". One tap looks through your addons for the best-seeded other torrent of the same episode or movie, at the same quality when there is one (at least 20 seeds), and swaps the download for it. Phone and desktop.
+
 ## 0.21.48
 - **Faster finish for direct downloads.** A download split over several connections used to wait at the end for its slowest connection. Now a connection that finishes its part takes over half of what the slowest one has left, so all connections keep working until the end. In a test with one slow connection the download finished about 30% sooner. Paused downloads still resume where they stopped.
 

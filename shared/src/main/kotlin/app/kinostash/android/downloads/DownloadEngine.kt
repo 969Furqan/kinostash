@@ -432,7 +432,8 @@ abstract class DownloadEngine {
     private suspend fun pollTorrentStats(id: String, streamUrl: String, hash: String) {
         val base = streamUrl.substringBefore("?").substringBefore("/$hash")
         val started = System.currentTimeMillis()
-        while (true) {
+        val startBytes = store.get(id)?.bytesDone ?: 0L
+        try { while (true) {
             runCatching {
                 http.newCall(Request.Builder().url("$base/$hash/stats.json").build()).execute().use { r ->
                     if (!r.isSuccessful) return@use
@@ -440,6 +441,8 @@ abstract class DownloadEngine {
                     val peers = o.optInt("peers", -1)
                     val speed = o.optDouble("downloadSpeed", 0.0).toLong()
                     val stalled = store.get(id)?.bytesDone == 0L && System.currentTimeMillis() - started > 180_000
+                    val got = (store.get(id)?.bytesDone ?: 0L) - startBytes
+                    FasterCopy.mark(id, FasterCopy.isStuck(System.currentTimeMillis() - started, got, peers))
                     store.update(id, persist = false) {
                         it.copy(
                             peers = peers, torrentSpeed = speed,
@@ -449,7 +452,7 @@ abstract class DownloadEngine {
                 }
             }
             delay(3_000)
-        }
+        } } finally { FasterCopy.mark(id, false) }
     }
 
     private fun finish(id: String, part: File, size: Long, contentType: String?) {

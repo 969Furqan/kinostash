@@ -429,3 +429,6 @@ for a few).
 
 ## Pass 77: no slow tail on split downloads
 - `Segments.steal()` splits the range with the most left (both halves at least `MIN_STEAL` / 2; ranges' `end` is now movable, locked per range); each split-download worker loops over stolen ranges after its own. Writes keep only bytes still inside the range. Saved progress is ordered by start, so resume still validates. Tests: steal unit test, slow-connection integration test.
+
+## Pass 78: swap a stuck torrent for a better-seeded copy
+- `downloads/FasterCopy`: `stuck` StateFlow fed by `pollTorrentStats` (`isStuck` after `GRACE_MS`, average below `SLOW_SPEED`, under 5 peers; cleared when polling stops), `pick` (other infoHash, at least `MIN_SEEDS`, same quality first), `switch` (enqueue the new copy with the same meta, delete the old). `FasterCopyButton` on the phone DownloadRow and desktop DownloadLine. New screenshot `desktop-downloads-tall`. Test: FasterCopyTest.
