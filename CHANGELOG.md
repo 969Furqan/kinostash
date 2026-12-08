@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.3
+
+- **Downloads: Storage card.** A bar shows how much space your downloads take (watched and unwatched) and how much is left, and warns when the drive is getting full. Downloads you've finished watching can be cleared in one tap, with a confirmation first. On the phone and the desktop.
+
 ## 0.21.2
 
 - **Search: Top result.** When a title's name matches what you typed, it gets a card at the top of the results with Open and Library buttons, on the phone and on the desktop.

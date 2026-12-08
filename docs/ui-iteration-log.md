@@ -231,3 +231,10 @@ for a few).
   it, then rating) and `libraryMatches` (every query word as a word start, accent-insensitive).
   Phone and desktop search show a Top result card (Open, Library toggle) and an "In your
   library" row. Unit tested; LaunchTest scrolls to its title now that the card sits above it.
+
+## Pass 32: downloads storage
+
+- Shared `StorageCard` (phone Downloads list and desktop Downloads page): bar split into
+  unwatched / watched downloads / free (`StorageSplit.fractions`, unit tested), low-space warning,
+  "Free N GB" clean-up of watched downloads via `AutoClean` with a confirmation. Recounts only when
+  a download completes or something is watched (collectDerived).

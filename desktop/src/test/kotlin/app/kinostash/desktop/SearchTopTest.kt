@@ -40,3 +40,15 @@ class SearchTopTest {
         assertEquals(emptyList<String>(), SearchTop.libraryMatches("ad", items).map { it.id })
     }
 }
+
+class StorageSplitTest {
+    @Test fun splitsWatchedOtherAndFree() {
+        val (w, o) = app.kinostash.android.ui.StorageSplit.fractions(watched = 25, downloads = 50, free = 50)
+        assertEquals(0.25f, w, 0.001f); assertEquals(0.25f, o, 0.001f)
+    }
+    @Test fun watchedNeverExceedsDownloadsAndEmptyDriveIsSafe() {
+        val (w, o) = app.kinostash.android.ui.StorageSplit.fractions(watched = 90, downloads = 50, free = 0)
+        assertEquals(1f, w, 0.001f); assertEquals(0f, o, 0.001f)
+        assertEquals(0f to 0f, app.kinostash.android.ui.StorageSplit.fractions(0, 0, 0))
+    }
+}

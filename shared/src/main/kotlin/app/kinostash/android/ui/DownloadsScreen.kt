@@ -100,6 +100,7 @@ fun DownloadsScreen() {
     ) {
         if (open == null) {
             item(key = "header") { DownloadsHeader(items) }
+            item(key = "storage") { StorageCard() }
             item(key = "wifi") { WifiOnlyCard(wifiOnly) { OfflineDownloads.setWifiOnly(it) } }
             if (groups.isEmpty()) item(key = "empty") {
                 EmptyState(
@@ -168,7 +169,8 @@ private fun DownloadsHeader(items: List<DownloadItem>) {
                 buildList {
                     add("${completed.size} offline · ${formatBytes(completed.sumOf { it.bytesTotal })}")
                     if (active.isNotEmpty()) add("${active.size} downloading" + active.sumOf { it.speed }.let { if (it > 0) " · ${formatBytes(it)}/s" else "" })
-                    if (free != Long.MAX_VALUE) add("${formatBytes(free)} free")
+                    // Free space is on the storage card when there are downloads.
+                    if (free != Long.MAX_VALUE && completed.isEmpty()) add("${formatBytes(free)} free")
                 }.joinToString(" · "),
                 color = Muted, fontSize = 13.sp,
             )

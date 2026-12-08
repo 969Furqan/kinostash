@@ -386,6 +386,7 @@ fun DownloadsPage() {
         }
         if (items.isEmpty()) Text("No downloads yet. Open a title and use ⬇ to save episodes or movies for offline viewing.", color = Muted, modifier = Modifier.padding(32.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 0.dp, 32.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item(key = "storage") { app.kinostash.android.ui.StorageCard(Modifier.widthIn(max = 720.dp)) }
             items(groups, key = { it.first().groupKey }) { g ->
                 val head = g.first()
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface1).padding(16.dp)) {
