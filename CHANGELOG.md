@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.7
+
+- **Desktop Calendar:** episodes that have aired get a **Play** button (your download or the best
+  stream) and a ✓ once watched, like the phone's New episodes.
+
 ## 0.20.6
 
 - **Library → New episodes:** each aired episode has a **Play** button that starts it straight away

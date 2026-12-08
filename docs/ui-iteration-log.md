@@ -209,3 +209,7 @@ for a few).
 
 - `ReleaseList`: watched check, one-tap play via `TitleActions.playBest` (meta from MetaCache or
   the addons, spinner while starting), countdown for future air times.
+
+## Pass 28: desktop calendar
+
+- Calendar cards: watched check and one-tap play (same flow as the phone's ReleaseList).

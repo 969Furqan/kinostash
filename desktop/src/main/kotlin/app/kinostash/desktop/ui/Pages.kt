@@ -1,5 +1,9 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.TitleActions
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.outlined.CheckCircle
 import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -267,6 +271,9 @@ fun CalendarPage(nav: DesktopNav) {
     val releases by Core.upcoming.releases.collectAsState()
     var refreshing by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() }; refreshing = false }
+    val watchedIds by Core.history.watchedIds.collectAsState()
+    val scope = rememberCoroutineScope()
+    var starting by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     val shown = releases.filter { it.releasedAt > now - 7 * 86_400_000L }.sortedBy { it.releasedAt }
     val byDay = shown.groupBy { dayKey(it.releasedAt) }
@@ -300,6 +307,22 @@ fun CalendarPage(nav: DesktopNav) {
                                 Text(r.showName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(r.code + " · " + r.title, color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(r.releasedAt)), color = if (past) Muted else Accent, fontSize = 12.sp)
+                            }
+                            when {
+                                r.videoId in watchedIds -> Icon(Icons.Outlined.CheckCircle, "Watched", tint = Accent, modifier = Modifier.padding(8.dp))
+                                past -> IconButton(enabled = starting == null, onClick = {
+                                    starting = r.videoId
+                                    scope.launch {
+                                        val meta = app.kinostash.android.ui.MetaCache.get("series", r.metaId)
+                                            ?: runCatching { Core.addons.meta("series", r.metaId) }.getOrNull()?.also { app.kinostash.android.ui.MetaCache.put(it) }
+                                        val video = meta?.videos?.find { it.id == r.videoId }
+                                        (if (meta != null && video != null) TitleActions.playBest(meta, video) else "Couldn't load this episode")?.let { Core.platform.toast(it) }
+                                        starting = null
+                                    }
+                                }) {
+                                    if (starting == r.videoId) CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                    else Icon(Icons.Outlined.PlayCircle, "Play", tint = Accent)
+                                }
                             }
                         }
                     }
