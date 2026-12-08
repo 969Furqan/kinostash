@@ -498,3 +498,6 @@ for a few).
 
 ## Pass 99: keep "Wi-Fi" on one line (0.21.70)
 - narrow-downloads showed "Download on Wi-" / "Fi only". Displayed strings use a non-breaking hyphen (U+2011) in DownloadsScreen, SettingsScreen, SettingsPages and DownloadStatusText; the glyph renders in the screenshot font. SettingsIndex keeps "Wi-Fi" so typing "wi-fi" in settings search still matches. Note: SplitDownloadTest failed once under full-suite load and passed 3/3 alone (timing-sensitive).
+
+## Pass 100: download speed limit (0.21.71)
+- SpeedLimit: a token bucket shared by every connection (holds at most 1 s of allowance, rate read live and cached in memory), called after each read in the single-stream and split loops. With a limit set, boostServerSpeed gives the streaming server the same cap instead of 100 MB/s. Settings → Downloads "Download speed" (No limit / 1 / 2 / 5 / 10 MB/s), plus a settings search entry. SpeedLimitTest; SplitDownloadTest now reports the item's error on failure.

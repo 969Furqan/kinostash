@@ -91,9 +91,11 @@ abstract class DownloadEngine {
             }
             val saved = org.json.JSONObject()
             for (k in SPEED_KEYS) saved.put(k, current.opt(k) ?: org.json.JSONObject.NULL)
+            // With a speed limit set, the server keeps to it too (rather than racing ahead of what we read).
+            val cap = SpeedLimit.bytesPerSec.takeIf { it > 0 } ?: BOOST_SPEED
             postSettings(base, org.json.JSONObject().apply {
-                put("btDownloadSpeedSoftLimit", BOOST_SPEED)
-                put("btDownloadSpeedHardLimit", BOOST_SPEED)
+                put("btDownloadSpeedSoftLimit", cap)
+                put("btDownloadSpeedHardLimit", cap)
                 put("btMaxConnections", BOOST_CONNECTIONS)
             })
             savedCaps = saved
@@ -275,6 +277,7 @@ abstract class DownloadEngine {
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
+                            SpeedLimit.take(n)
                             out.write(buf, 0, n)
                             done += n
                             bytesSinceTick += n
@@ -369,6 +372,7 @@ abstract class DownloadEngine {
                                     while (!range.complete) {
                                         val n = input.read(buf, 0, minOf(buf.size.toLong(), range.size - range.done).coerceAtLeast(1).toInt())
                                         if (n < 0) throw IOException("Connection ended early")
+                                        SpeedLimit.take(n)
                                         // The range's end may have moved (another connection took its back half): keep only what's still ours.
                                         synchronized(range) {
                                             val keep = minOf(n.toLong(), range.size - range.done).toInt()

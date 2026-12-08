@@ -27,6 +27,7 @@ object SettingsIndex {
         Entry("Download on Wi-Fi only", SettingsPage.DOWNLOADS, "mobile data cellular network"),
         Entry("Download storage", SettingsPage.DOWNLOADS, "space folder location"),
         Entry("Smart downloads", SettingsPage.DOWNLOADS, "next episode automatically download ahead offline"),
+        Entry("Download speed", SettingsPage.DOWNLOADS, "limit cap throttle bandwidth slow down"),
         Entry("Auto-delete watched downloads", SettingsPage.DOWNLOADS, "clean up free space remove"),
         Entry("New-episode notifications", SettingsPage.LIBRARY, "alerts notify episodes"),
         Entry("Check for updates", SettingsPage.UPDATES, "version update automatically"),

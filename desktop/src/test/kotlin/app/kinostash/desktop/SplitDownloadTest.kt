@@ -75,7 +75,7 @@ class SplitDownloadTest {
 
     @Test fun bigDirectDownloadUsesSeveralConnections() {
         val (done, parallel) = run("split-ok", refuseParts = false)
-        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(bytes, File(done.filePath!!).readBytes())
         assertTrue("parallel connections: $parallel", parallel >= Segments.CONNECTIONS)
         assertTrue(File(done.filePath!!).parentFile.listFiles()!!.none { it.name.startsWith("download.") })
@@ -85,7 +85,7 @@ class SplitDownloadTest {
         val requests = AtomicInteger()
         val started = System.currentTimeMillis()
         val (done, _) = run("split-steal", refuseParts = false, slowFirst = true, requests = requests)
-        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(bytes, File(done.filePath!!).readBytes())
         // Probe + 4 parts, plus at least one extra connection that took over half of the slow part.
         assertTrue("requests: ${requests.get()}", requests.get() > 1 + Segments.CONNECTIONS)
@@ -95,7 +95,7 @@ class SplitDownloadTest {
 
     @Test fun hostRefusingPartsFallsBackToOneConnection() {
         val (done, _) = run("split-refused", refuseParts = true)
-        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(bytes, File(done.filePath!!).readBytes())
         assertNull(done.error)
     }

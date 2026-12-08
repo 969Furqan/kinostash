@@ -323,10 +323,24 @@ fun DownloadSettings() {
         ToggleRow("Download on Wi‑Fi only", "Downloads pause on mobile data and continue on Wi‑Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
     }
     SmartDownloadsSection()
+    SpeedLimitSection()
     AutoDeleteSection()
     Section("Storage") {
         Text(OfflineDownloads.rootDir().absolutePath, color = Muted, fontSize = 12.sp)
         Text("Downloads are stored in Kinostash's own folder and are removed if you uninstall the app.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun SpeedLimitSection() {
+    val sl = app.kinostash.android.downloads.SpeedLimit
+    var limit by remember { mutableStateOf(sl.bytesPerSec) }
+    Section("Download speed") {
+        Text(
+            "Cap how fast downloads go, all together, to leave room for someone watching or working on the same connection.",
+            color = Muted, fontSize = 12.sp,
+        )
+        sl.CHOICES.forEach { b -> ChoiceRow(sl.label(b), limit == b) { limit = b; sl.bytesPerSec = b } }
     }
 }
 

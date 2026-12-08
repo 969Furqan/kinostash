@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.71
+- New in Settings → Downloads: **Download speed**. Cap all downloads together at 1, 2, 5 or 10 MB/s to leave room for someone watching or working on the same connection. The default is no limit, and a change applies right away, even to downloads already running.
+
 ## 0.21.70
 - "Wi-Fi" no longer splits across two lines ("Wi-" / "Fi") on small screens or with large text, in Downloads and Settings.
 
