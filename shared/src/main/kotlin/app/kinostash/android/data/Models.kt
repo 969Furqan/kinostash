@@ -134,3 +134,8 @@ private val STREAM_TAGS = listOf(
     "10-bit" to Regex("""(?i)10 ?bit"""),
     "Atmos" to Regex("""(?i)(?<![a-z])atmos(?![a-z])"""),
 )
+
+object StreamTags {
+    /** Every tag, in display order (for filters). */
+    val ORDER: List<String> get() = STREAM_TAGS.map { it.first }
+}

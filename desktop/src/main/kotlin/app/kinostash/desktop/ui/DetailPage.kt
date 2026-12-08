@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.kinostash.desktop.ui
 
 import androidx.compose.material.icons.outlined.Movie
@@ -436,6 +438,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
     var more by remember(videoId) { mutableStateOf(false) }
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
+    var tag by remember(videoId) { mutableStateOf<String?>(null) }
     // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
     val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
     LaunchedEffect(videoId) {
@@ -479,12 +482,14 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             }
         }
         val qualities = QUALITIES.filter { q -> list.any { it.quality == q } }
-        if (qualities.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            item { Pill("All", quality == null) { quality = null } }
-            items(qualities) { q -> Pill(q, quality == q) { quality = q } }
+        val tagsHere = remember(list) { app.kinostash.android.data.StreamTags.ORDER.filter { t -> list.any { t in it.tags } } }
+        if (qualities.size > 1 || tagsHere.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { Pill("All", quality == null && tag == null) { quality = null; tag = null } }
+            if (qualities.size > 1) items(qualities) { q -> Pill(q, quality == q) { quality = if (quality == q) null else q } }
+            items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(list.filter { quality == null || it.quality == quality }) { s ->
+            items(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }) { s ->
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
@@ -494,8 +499,15 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(s.quality?.uppercase(), s.sourceLabel).joinToString(" · "), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(s.name.lines().firstOrNull().orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            s.quality?.let { app.kinostash.android.ui.StreamTag(it.uppercase(), strong = true) }
+                            s.sizeLabel?.let { app.kinostash.android.ui.StreamTag(it) }
+                            s.seeders?.let { app.kinostash.android.ui.StreamTag("$it seeds") }
+                            s.tags.forEach { app.kinostash.android.ui.StreamTag(it) }
+                            if (have) app.kinostash.android.ui.StreamTag("Downloaded", strong = true)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(s.name.lines().firstOrNull().orEmpty() + "  ·  " + s.sourceLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     app.kinostash.android.ui.ShareStreamButton(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))

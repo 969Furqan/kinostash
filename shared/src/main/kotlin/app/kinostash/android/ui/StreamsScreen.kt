@@ -70,6 +70,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     // Some addons haven't answered yet.
     var more by remember { mutableStateOf(false) }
     var quality by remember { mutableStateOf<String?>(null) }
+    var tag by remember { mutableStateOf<String?>(null) } // e.g. only HDR or only REMUX
     // Which torrent files are queued or downloading (not their progress).
     val queued by OfflineDownloads.store.items.collectDerived { all ->
         // Pair -> finished? (recomposes when one finishes, so "downloaded" shows up)
@@ -141,16 +142,21 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
         val qualities = QUALITY_ORDER.filter { q -> list.any { it.quality == q } }
-        if (qualities.size > 1) {
+        val tagsHere = remember(list) { app.kinostash.android.data.StreamTags.ORDER.filter { t -> list.any { t in it.tags } } }
+        if (qualities.size > 1 || tagsHere.isNotEmpty()) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(quality == null, { quality = null }, { Text("All") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim)) }
-                items(qualities) { q ->
-                    FilterChip(quality == q, { quality = q }, { Text(q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+                item { FilterChip(quality == null && tag == null, { quality = null; tag = null }, { Text("All") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim)) }
+                if (qualities.size > 1) items(qualities) { q ->
+                    FilterChip(quality == q, { quality = if (quality == q) null else q }, { Text(q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+                }
+                // Picture/sound filters, after the qualities; they combine with a quality.
+                items(tagsHere) { t ->
+                    FilterChip(tag == t, { tag = if (tag == t) null else t }, { Text(t) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
                 }
             }
         }
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shown = list.filter { quality == null || it.quality == quality }
+            val shown = list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }
             items(shown, contentType = { "stream" }) { s ->
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
@@ -207,7 +213,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
 }
 
 @Composable
-private fun StreamTag(text: String, strong: Boolean = false) {
+internal fun StreamTag(text: String, strong: Boolean = false) {
     Text(
         text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         color = if (strong) androidx.compose.ui.graphics.Color(0xFF1A1205) else androidx.compose.ui.graphics.Color(0xFFD0D3DA),

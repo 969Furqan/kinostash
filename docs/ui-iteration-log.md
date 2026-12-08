@@ -183,3 +183,8 @@ for a few).
 - `StreamItem.tags` (regex over name/description/filename), FlowRow of `StreamTag` pills (quality
   highlighted, up to 3 tech tags), source credit beside the name; `StreamAggregator` treats
   featurettes/samples/bonus discs as junk. Unit tests for both.
+
+## Pass 23: stream filters, desktop stream tags
+
+- Tag filter chips (only tags present in the list) combined with quality, toggle-off on re-tap;
+  `StreamTag` shared with the desktop StreamsPanel, which now shows the same tag row.

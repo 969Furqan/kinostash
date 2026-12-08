@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.2
+
+- **Filter streams by picture and sound:** next to the quality chips there are chips for the tags
+  the streams have (DV, HDR10+, HDR, REMUX, HEVC, AV1, 10-bit, Atmos), on phone and desktop; they
+  combine with a quality (e.g. 2160p + DV). Tap a chosen chip again to clear it.
+- **Desktop streams panel:** the same tags as the phone (quality, size, seeds, HDR/DV/…), and a
+  "Downloaded" tag on streams you already have.
+
 ## 0.20.1
 
 - **Streams list:** quality, size and seeders are tags that wrap instead of a line that got cut
