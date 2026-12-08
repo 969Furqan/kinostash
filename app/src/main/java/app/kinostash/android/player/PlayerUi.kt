@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Lock
@@ -96,7 +97,7 @@ import app.kinostash.android.ui.Muted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
+private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED, SLEEP }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -342,6 +343,9 @@ fun PlayerUi(a: PlayerActivity) {
                     IconButton(onClick = { sheet = Sheet.SOURCES; touch() }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
                 }
                 IconButton(onClick = { sheet = Sheet.SPEED; touch() }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
+                IconButton(onClick = { sheet = Sheet.SLEEP; touch() }) {
+                    Icon(Icons.Outlined.Bedtime, "Sleep timer", tint = if (SleepTimer.mode.value != null) app.kinostash.android.ui.Accent else Color.White)
+                }
                 IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
                     androidx.compose.material3.BadgedBox(badge = {
                         val n = a.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0
@@ -379,6 +383,7 @@ fun PlayerUi(a: PlayerActivity) {
             Sheet.AUDIO -> TrackDialog(a, C.TRACK_TYPE_AUDIO, "Audio") { sheet = Sheet.NONE }
             Sheet.SOURCES -> SourcesDialog(a) { sheet = Sheet.NONE }
             Sheet.SPEED -> SpeedDialog(a) { sheet = Sheet.NONE }
+            Sheet.SLEEP -> SleepDialog(a.req.metaType == "series") { sheet = Sheet.NONE }
             Sheet.NONE -> Unit
         }
     }
@@ -535,6 +540,29 @@ private fun SpeedDialog(a: PlayerActivity, onClose: () -> Unit) {
                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
                     TrackRow("${s}×", a.speed.floatValue == s) { a.setSpeed(s); onClose() }
                 }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun SleepDialog(series: Boolean, onClose: () -> Unit) {
+    // Ticks so the remaining time stays current while the dialog is open.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val mode = SleepTimer.mode.value
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Sleep timer") },
+        text = {
+            Column {
+                SleepTimer.label(now)?.let { Text(it, color = app.kinostash.android.ui.Accent, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+                TrackRow("Off", mode == null) { SleepTimer.cancel(); onClose() }
+                SleepTimer.CHOICES_MIN.forEach { m ->
+                    TrackRow(if (m >= 60) "${m / 60} h${if (m % 60 > 0) " ${m % 60} min" else ""}" else "$m minutes", false) { SleepTimer.setMinutes(m); onClose() }
+                }
+                if (series) TrackRow("End of this episode", mode == SleepTimer.Mode.EndOfEpisode) { SleepTimer.setEndOfEpisode(); onClose() }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },

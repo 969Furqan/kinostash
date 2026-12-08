@@ -349,6 +349,10 @@ class PlayerSession(initial: PlayRequest) {
                     val t = p.status().time()
                     if (t >= 0) positionMs.longValue = t
                     upNext.onProgress(t, durationMs.longValue)
+                    if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
+                        withContext(Dispatchers.Main) { wantsPlay = false; p.controls().setPause(true); KeepAwake.set(false) }
+                        Core.platform.toast("Sleep timer: paused")
+                    }
                     if (activeCues.isNotEmpty()) cues.value = SubtitleParser.at(activeCues, t - subtitleDelayMs.intValue)
                 }
                 delay(200)

@@ -154,6 +154,7 @@ class PlayerActivity : ComponentActivity() {
                 player?.let { p ->
                     positionMs.longValue = p.currentPosition
                     upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
+                    if (SleepTimer.consumeIfDue() && p.isPlaying) { p.pause(); Core.platform.toast("Sleep timer: paused") }
                     durationMs.longValue = p.duration.takeIf { it != C.TIME_UNSET } ?: 0
                     bufferedMs.longValue = p.bufferedPosition
                 }

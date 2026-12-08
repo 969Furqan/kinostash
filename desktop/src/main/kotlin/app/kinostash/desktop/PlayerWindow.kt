@@ -1,6 +1,7 @@
 package app.kinostash.desktop
 
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -391,6 +392,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         modifier = Modifier.clickable { app.kinostash.android.player.TimeLabel.next(); touch() },
                     )
                     Spacer(Modifier.width(8.dp))
+                    SleepButton(series = s.req.metaType == "series", onTouch = { touch() })
                     IconButton(onClick = { showKeys = !showKeys; touch() }) { Icon(Icons.Outlined.Keyboard, "Keyboard shortcuts (H)", tint = Color.White) }
                     IconButton(onClick = { s.toggleMute(); touch() }) {
                         Icon(if (s.muted.value) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, if (s.muted.value) "Unmute (M)" else "Mute (M)", tint = Color.White)
@@ -647,6 +649,35 @@ private fun ShortcutsPanel(modifier: Modifier, onClose: () -> Unit) {
                 Text(k, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
                 Text(what, color = Color.White, fontSize = 13.sp)
             }
+        }
+    }
+}
+
+/** Sleep timer: pause after a while, or stop when the episode ends (no Up next). */
+@Composable
+private fun SleepButton(series: Boolean, onTouch: () -> Unit) {
+    val timer = app.kinostash.android.player.SleepTimer
+    var open by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(timer.mode.value) { while (timer.mode.value is app.kinostash.android.player.SleepTimer.Mode.At) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true; onTouch() }.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val on = timer.mode.value != null
+            Icon(Icons.Outlined.Bedtime, "Sleep timer", tint = if (on) Accent else Color.White)
+            timer.label(now)?.let { Text(" " + it.removePrefix("Sleep in ").replace("Stops after this episode", "End of ep."), color = Accent, fontSize = 12.sp) }
+        }
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Off") }, onClick = { timer.cancel(); open = false })
+            timer.CHOICES_MIN.forEach { m ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (m >= 60) "${m / 60} h${if (m % 60 > 0) " ${m % 60} min" else ""}" else "$m minutes") },
+                    onClick = { timer.setMinutes(m); open = false },
+                )
+            }
+            if (series) androidx.compose.material3.DropdownMenuItem(text = { Text("End of this episode") }, onClick = { timer.setEndOfEpisode(); open = false })
         }
     }
 }

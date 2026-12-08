@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.5
+
+- **Player: Sleep timer.** Tap the moon icon (phone: top bar; desktop: control bar) to pause after 15, 30, 45, 60 or 90 minutes, or, for series, to stop at the end of the current episode instead of playing the next one. The timer carries over when Up next starts the next episode, and the icon turns gold while it's on.
+
 ## 0.21.4
 
 - **Streams: Last played.** The stream you played last time for a movie or episode is listed first, marked "Last played", so you can go back to the same source in one tap. On the phone and the desktop.

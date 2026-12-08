@@ -244,3 +244,10 @@ for a few).
 - `LastStreams` (Core.lastStreams, last_streams.json, 300 newest): both player launchers record
   the stream key per videoId; phone StreamsScreen and desktop StreamsPanel pin it first
   (`pinFirst`, unit tested) with a "Last played" tag.
+
+## Pass 34: sleep timer
+
+- Shared `SleepTimer` (global, so it survives Up next): timed pause or end-of-episode stop.
+  Both players check `consumeIfDue` in their position loops; `UpNext` skips its countdown and
+  autoplay when stopping after the episode. Phone: moon icon + dialog; desktop: moon button with
+  remaining time and a dropdown. Unit tested.

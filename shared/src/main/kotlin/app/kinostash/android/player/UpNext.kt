@@ -78,7 +78,8 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
             Core.addons.prefetchStreams(meta.type, video.id)
         }
         when {
-            left <= CARD_MS && !dismissed && job == null -> job = scope.launch {
+            // Sleep timer set to stop after this episode: no countdown to the next one.
+            left <= CARD_MS && !dismissed && job == null && !SleepTimer.stopsAfterEpisode -> job = scope.launch {
                 for (s in COUNTDOWN_S downTo 1) { countdown.value = s; delay(1_000) }
                 playNow()
             }
@@ -89,6 +90,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
 
     /** The episode ended. Returns true if the next one is starting (so the player shouldn't just close). */
     fun onEnded(): Boolean {
+        if (SleepTimer.consumeEndOfEpisode()) { Core.platform.toast("Sleep timer: stopped after this episode"); return false }
         if (next.value == null || dismissed) return false
         playNow()
         return true
