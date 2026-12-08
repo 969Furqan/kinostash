@@ -129,6 +129,12 @@ private fun AppearanceSection() {
                 )
             }
         }
+        Spacer(Modifier.height(6.dp))
+        ToggleRow(
+            "High contrast",
+            "Brighter grey text and more distinct cards. Easier to read from the sofa or in bright light.",
+            Appearance.highContrast,
+        ) { Appearance.highContrast = it }
         Spacer(Modifier.height(14.dp))
         Text("Background", fontSize = 14.sp)
         BackgroundStyle.entries.forEach { b ->

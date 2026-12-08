@@ -89,6 +89,7 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
             GENERAL -> listOfNotNull(
                 "Theme: ${Appearance.accent.label}, ${Appearance.background.label}",
                 Appearance.textSize.takeIf { it != TextSize.DEFAULT }?.let { "${it.label} text" },
+                "high contrast".takeIf { Appearance.highContrast },
                 when (val q = Core.settings.quality) {
                     app.kinostash.android.data.QualityPref.BEST -> "fastest streams"
                     app.kinostash.android.data.QualityPref.HIGHEST -> "highest quality"

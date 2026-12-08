@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.72
+- New in Settings → General → Appearance: **High contrast**. Grey secondary text turns near-white, main text goes pure white, and cards and outlines stand out more from the background. This makes the app easier to read from the sofa, on a TV or in bright light, and works with every accent colour, background and text size.
+
 ## 0.21.71
 - New in Settings → Downloads: **Download speed**. Cap all downloads together at 1, 2, 5 or 10 MB/s to leave room for someone watching or working on the same connection. The default is no limit, and a change applies right away, even to downloads already running.
 

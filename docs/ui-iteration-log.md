@@ -501,3 +501,6 @@ for a few).
 
 ## Pass 100: download speed limit (0.21.71)
 - SpeedLimit: a token bucket shared by every connection (holds at most 1 s of allowance, rate read live and cached in memory), called after each read in the single-stream and split loops. With a limit set, boostServerSpeed gives the streaming server the same cap instead of 100 MB/s. Settings → Downloads "Download speed" (No limit / 1 / 2 / 5 / 10 MB/s), plus a settings search entry. SpeedLimitTest; SplitDownloadTest now reports the item's error on failure.
+
+## Pass 101: high contrast (0.21.72)
+- Appearance.highContrast (persisted): Muted becomes #D9DCE3, Surface1/Surface2 lighten 4%/10% toward white, onSurface/onBackground go white, outline/outlineVariant brighter. Because Muted/Surface* are read from state everywhere, the whole app follows. Toggle under Text size, a settings search entry, "high contrast" in the General summary. Screenshots: contrast-downloads, contrast-detail.

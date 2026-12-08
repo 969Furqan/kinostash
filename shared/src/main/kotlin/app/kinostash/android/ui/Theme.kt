@@ -38,6 +38,7 @@ object Appearance {
     private val accentState = mutableStateOf(AccentColor.AMBER)
     private val backgroundState = mutableStateOf(BackgroundStyle.DARK)
     private val textSizeState = mutableStateOf(TextSize.DEFAULT)
+    private val contrastState = mutableStateOf(false)
     private var loaded = false
 
     private fun load() {
@@ -47,6 +48,7 @@ object Appearance {
             accentState.value = AccentColor.entries.find { it.name == prefs.getString("accent", null) } ?: AccentColor.AMBER
             backgroundState.value = BackgroundStyle.entries.find { it.name == prefs.getString("background", null) } ?: BackgroundStyle.DARK
             textSizeState.value = TextSize.entries.find { it.name == prefs.getString("text_size", null) } ?: TextSize.DEFAULT
+            contrastState.value = prefs.getBoolean("high_contrast", false)
         }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
     }
 
@@ -61,34 +63,43 @@ object Appearance {
     var textSize: TextSize
         get() { load(); return textSizeState.value }
         set(v) { textSizeState.value = v; runCatching { prefs.edit().putString("text_size", v.name).apply() } }
+
+    /** Brighter secondary text and more distinct cards, for reading from a distance or in sunlight. */
+    var highContrast: Boolean
+        get() { load(); return contrastState.value }
+        set(v) { contrastState.value = v; runCatching { prefs.edit().putBoolean("high_contrast", v).apply() } }
 }
+
+/** Secondary text in high contrast: near-white, still a step below the main text. */
+private val HighContrastMuted = Color(0xFFD9DCE3)
 
 val Accent: Color get() = Appearance.accent.color
 /** The accent toned down for selected chips and other filled backgrounds. */
 val AccentDim: Color get() = lerp(Appearance.background.surface2, Appearance.accent.color, 0.45f)
 val Bg: Color get() = Appearance.background.bg
-val Surface1: Color get() = Appearance.background.surface1
-val Surface2: Color get() = Appearance.background.surface2
-val Muted: Color get() = Appearance.background.muted
+val Surface1: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface1, Color.White, 0.04f) else it.surface1 }
+val Surface2: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface2, Color.White, 0.10f) else it.surface2 }
+val Muted: Color get() = if (Appearance.highContrast) HighContrastMuted else Appearance.background.muted
 
 @Composable
 fun KinostashTheme(content: @Composable () -> Unit) {
     val accent = Appearance.accent
     val bg = Appearance.background
-    val scheme = remember(accent, bg) {
+    val hc = Appearance.highContrast
+    val scheme = remember(accent, bg, hc) {
         darkColorScheme(
             primary = accent.color,
             onPrimary = lerp(accent.color, Color.Black, 0.85f),
             secondary = Color(0xFF8FC7FF),
             background = bg.bg,
-            surface = bg.surface1,
-            surfaceVariant = bg.surface2,
-            surfaceContainer = bg.surface1,
-            surfaceContainerHigh = bg.surface2,
-            onBackground = Color(0xFFECEDEF),
-            onSurface = Color(0xFFECEDEF),
-            onSurfaceVariant = bg.muted,
-        )
+            surface = Surface1,
+            surfaceVariant = Surface2,
+            surfaceContainer = Surface1,
+            surfaceContainerHigh = Surface2,
+            onBackground = if (hc) Color.White else Color(0xFFECEDEF),
+            onSurface = if (hc) Color.White else Color(0xFFECEDEF),
+            onSurfaceVariant = Muted,
+        ).let { if (hc) it.copy(outline = Color(0xFFB8BCC6), outlineVariant = Color(0xFF7A7F8A)) else it }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scale = Appearance.textSize.scale
