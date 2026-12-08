@@ -31,3 +31,17 @@ publishes it unsigned. One-time setup after SignPath approves the project:
 From then on every release waits at "Sign the installer" until you approve the signing request on
 signpath.io (it waits up to 2 hours; re-run the job if you miss it). The workflow checks the signature
 before publishing.
+
+## Update safety (checked before 1.0)
+
+- **Android signing key.** Every release from v0.3.0 to v0.21.91 is signed with the same certificate:
+  `SHA-256 e42877499a89e11574695cf7232a7a50d83d0089279f592de41f7a910e553126`.
+  Android installs an update only if it's signed with this key, so the keystore behind the
+  `KINOSTASH_KEYSTORE_BASE64` secret must never be lost or replaced. Keep an offline copy of the
+  `.jks` file and its passwords somewhere safe (a password manager and a USB stick).
+  Check a release with: `apksigner verify --print-certs kinostash-X.Y.Z-universal.apk`.
+- **Version numbers only go up** (`shared/.../update/VersionCodes.kt`, checked by `VersionCodesTest`):
+  - Android `versionCode` = major·1,000,000 + minor·1,000 + patch. Until 0.21.91 it was ·10,000/·100,
+    which would have collided at patch 100 (0.21.100 = 0.22.0 = 2200).
+  - Windows MSI version = (major+1).minor.patch, because 0.x releases were installed as 1.x.y;
+    1.0.0 therefore installs as 2.0.0 and upgrades cleanly.

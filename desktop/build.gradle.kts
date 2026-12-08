@@ -52,7 +52,8 @@ compose.desktop {
             copyright = "© 2026 Furqan Azhar. MIT licence."
             licenseFile.set(rootProject.file("LICENSE"))
             // Installers need a version >= 1.0.0: 0.x.y is packaged as 1.x.y (always increasing).
-            packageVersion = appVersion.substringBefore('-').split('.').let { p -> if (p[0] == "0") "1.${p.getOrElse(1) { "0" }}.${p.getOrElse(2) { "0" }}" else p.joinToString(".") }
+            // (major+1).minor.patch: 0.x already installed as 1.x, so 1.0.0 must be 2.0.0 to upgrade (shared VersionCodes.windows).
+            packageVersion = appVersion.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }.let { p -> "${p.getOrElse(0) { 0 } + 1}.${p.getOrElse(1) { 0 }}.${p.getOrElse(2) { 0 }}" }
             // Bundled extras (e.g. libVLC on Windows), placed in <resources>/<os>/ by CI.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             modules("java.net.http", "jdk.unsupported", "java.naming", "java.sql")

@@ -22,12 +22,13 @@ android {
         applicationId = "app.kinostash.android"
         minSdk = 28
         targetSdk = 35
-        // Version comes from the VERSION file at the repo root; the code is derived from
-        // it (0.3.0 -> 300, 1.2.3 -> 10203) so every release is an upgrade for the in-app updater.
+        // Version comes from the VERSION file at the repo root; the code is derived from it
+        // (0.21.92 -> 21092, 1.2.3 -> 1002003) so every release is an upgrade. Same rule as
+        // shared VersionCodes.android (VersionCodesTest checks this build against it).
         val vName = propOrEnv("VERSION_NAME") ?: rootProject.file("VERSION").readText().trim()
         val vParts = vName.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)
         versionName = vName
-        versionCode = propOrEnv("VERSION_CODE")?.toIntOrNull() ?: (vParts[0] * 10000 + vParts[1] * 100 + vParts[2])
+        versionCode = propOrEnv("VERSION_CODE")?.toIntOrNull() ?: (vParts[0] * 1_000_000 + minOf(vParts[1], 999) * 1_000 + minOf(vParts[2], 999))
         // GitHub repository whose Releases the in-app updater checks.
         buildConfigField("String", "UPDATE_REPO", "\"${propOrEnv("UPDATE_REPO") ?: "969Furqan/kinostash"}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

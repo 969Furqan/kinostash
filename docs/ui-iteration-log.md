@@ -590,3 +590,8 @@ for a few).
 - Prefs.all() (Android typed, desktop text); Android SharedPrefs now read forgivingly (text → int/long/bool/set) so Windows backups can't ClassCastException.
 - Platform.exportFile/importFile/restartApp: Android FilePickActivity (SAF CreateDocument/OpenDocument) + RestartActivity in ":restart" process (App.onCreate skips init there); desktop AWT FileDialog + relaunch of the installed exe.
 - Settings → "Library & backup" page section; search entry. BackupTest (3), PrefsRestoreTest (Robolectric). 155 tests.
+
+
+## 0.21.92 — Update path (1.0 item 5)
+- VersionCodes (shared) + app/desktop build formulas: Android code major·1e6+minor·1e3+patch (old ·1e4/·1e2 collided at patch 100); MSI (major+1).minor.patch (1.0.0 → 2.0.0 > 1.21.x). VersionCodesTest (monotonic path through 0.21.100 → 1.0.0 → 2.0.0, build files mirror the rule) + app VersionCodeBuildTest (BuildConfig matches).
+- apksigner audit: v0.3.0, v0.10.0, v0.19.9, v0.21.91 share cert e4287749…3126. Recorded in RELEASING.md with keystore backup note.

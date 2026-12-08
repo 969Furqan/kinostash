@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.92
+- Update safety for 1.0: version numbers that Android and Windows use to recognise an update were fixed so they can only go up. Before, release 0.21.100 and 0.22.0 would have looked identical to Android (so the update would refuse to install), and the future 1.0 would have looked *older* than today's version to the Windows installer. Nothing changes for you now; it just means updates keep installing from here to 1.0 and beyond.
+- Checked: every release since 0.3.0 is signed with the same key, so updating from any old version works.
+
 ## 0.21.91
 - New: **Backup and restore** (Settings → Library & backup). "Back up now" saves your library, categories, watch history, search history, addons, per-show choices and settings to one file. On Android it goes wherever you choose (Files, Drive…); on Windows, the usual Save dialog. "Restore…" shows what's in a backup (date, device, how many titles) before replacing anything, then restarts Kinostash to finish.
 - Backups move between phone and Windows in either direction. Sign-ins, group identities, folder paths and downloaded videos are left out on purpose.
