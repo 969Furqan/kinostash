@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.44
+- Settings: the General and Downloads entries show what's set right now (e.g. "Theme: Teal, Midnight · Large text · 1080p", "Wi-Fi only · smart downloads on"), and the other descriptions mention the newer options.
+
 ## 0.21.43
 - **Smart downloads.** Settings › Downloads › Smart downloads: when you finish watching a downloaded episode, the next 1, 2 or 3 episodes download by themselves, so there's always something ready offline. Off unless you turn it on. Episodes you've already seen or already have are skipped. Pairs well with Auto-delete watched.
 

@@ -588,7 +588,7 @@ fun SettingsPage() {
         }
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 16.dp, bottom = 32.dp)) {
             Text(current.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(current.subtitle, color = Muted, fontSize = 13.sp)
+            Text(current.summary, color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             Box(Modifier.widthIn(max = 820.dp)) { SettingsPageContent(current) }
         }

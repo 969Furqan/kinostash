@@ -414,3 +414,6 @@ for a few).
 
 ## Pass 72: smart downloads
 - `WatchHistory.onFinished` (once per video watched to the end in the player; not for synced history). New `SmartDownloads` (prefs "downloads" `smart_ahead` 0–3, `nextEpisodes`, `onFinished` → `TitleActions.autoDownload` for aired, unwatched, not-yet-downloaded episodes after a downloaded one). Settings section + SettingsIndex entry. Tests in NextEpisodeTest.
+
+## Pass 73: settings at a glance
+- `SettingsPage.summary` (live text for GENERAL and DOWNLOADS, the static subtitle elsewhere), used on the phone menu and the desktop section header. Updated static subtitles.

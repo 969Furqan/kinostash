@@ -70,17 +70,37 @@ import app.kinostash.android.server.ServerState
 import kotlinx.coroutines.launch
 
 enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    GENERAL("General", "Start page, preferred quality", androidx.compose.material.icons.Icons.Outlined.Tune),
+    GENERAL("General", "Theme, text size, start page, quality", androidx.compose.material.icons.Icons.Outlined.Tune),
     HOME("Home rows", "Which rows show, and their order", androidx.compose.material.icons.Icons.Outlined.Home),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
-    DOWNLOADS("Downloads", "Wi-Fi only, storage", androidx.compose.material.icons.Icons.Outlined.Download),
+    DOWNLOADS("Downloads", "Wi-Fi only, smart downloads, auto-delete", androidx.compose.material.icons.Icons.Outlined.Download),
     LIBRARY("Library & notifications", "New-episode alerts", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
     ACCOUNT("Stremio account", "Sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
     ADDONS("Addons", "Catalogs and stream sources", androidx.compose.material.icons.Icons.Outlined.Extension),
     SERVER("Streaming server", "Torrent speed, status, log", androidx.compose.material.icons.Icons.Outlined.Dns),
-    ABOUT("About", "Version, developer, licences", androidx.compose.material.icons.Icons.Outlined.Info),
+    ABOUT("About", "Version, developer, licences", androidx.compose.material.icons.Icons.Outlined.Info);
+
+    /** The subtitle with what's set now where that's more useful, e.g. "Theme: Teal, Midnight · Large text". */
+    val summary: String get() = runCatching {
+        when (this) {
+            GENERAL -> listOfNotNull(
+                "Theme: ${Appearance.accent.label}, ${Appearance.background.label}",
+                Appearance.textSize.takeIf { it != TextSize.DEFAULT }?.let { "${it.label} text" },
+                when (val q = Core.settings.quality) {
+                    app.kinostash.android.data.QualityPref.BEST -> "fastest streams"
+                    app.kinostash.android.data.QualityPref.HIGHEST -> "highest quality"
+                    else -> q.label
+                },
+            ).joinToString(" · ")
+            DOWNLOADS -> listOfNotNull(
+                if (app.kinostash.android.downloads.OfflineDownloads.wifiOnly.value) "Wi-Fi only" else "Any network",
+                if (app.kinostash.android.downloads.SmartDownloads.ahead > 0) "smart downloads on" else "smart downloads off",
+            ).joinToString(" · ")
+            else -> subtitle
+        }
+    }.getOrDefault(subtitle)
 }
 
 /** What an addon provides, in words (internal ones like the addon catalog are left out). */
@@ -146,7 +166,7 @@ fun SettingsScreen() {
                             Spacer(Modifier.width(18.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(sp.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(sp.subtitle, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sp.summary, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted)
                         }
