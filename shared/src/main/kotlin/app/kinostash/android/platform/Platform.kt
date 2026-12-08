@@ -33,6 +33,8 @@ interface Platform {
     /** Disposable cache (subtitles, images…). */
     val cacheDir: File
     val appVersion: String
+    /** The system, for problem reports: OS version and, on phones, the model. */
+    val deviceInfo: String get() = app.kinostash.android.data.ProblemLog.systemLine()
     fun prefs(name: String): Prefs
     /** A short message to the user. */
     fun toast(message: String, long: Boolean = false)

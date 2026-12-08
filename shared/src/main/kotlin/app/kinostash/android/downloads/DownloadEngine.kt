@@ -328,6 +328,10 @@ abstract class DownloadEngine {
             System.err.println("DownloadEngine: download $id failed (attempt $count): $t")
             if (count >= 8) {
                 store.update(id) { it.copy(status = DownloadStatus.FAILED, speed = 0, error = t.message ?: t.javaClass.simpleName) }
+                val d = store.items.value.find { it.id == id }
+                app.kinostash.android.data.ProblemLog.record(
+                    "Download", "Gave up after $count attempts: ${d?.title ?: id} (${if (d?.infoHash != null) "torrent" else "link"}) · ${t.message ?: t.javaClass.simpleName}", t,
+                )
             } else {
                 retryAt[id] = System.currentTimeMillis() + 10_000L * count
                 store.update(id) {

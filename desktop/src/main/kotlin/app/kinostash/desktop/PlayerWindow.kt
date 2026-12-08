@@ -333,6 +333,13 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         // Centre: error / buffering / play-pause
         val err = s.error.value
         when {
+            err != null && s.problem.value != null -> app.kinostash.android.ui.ProblemView(s.problem.value!!, onFix = { f ->
+                when (f) {
+                    app.kinostash.android.data.PlaybackProblem.Fix.RETRY -> s.retry()
+                    app.kinostash.android.data.PlaybackProblem.Fix.OTHER_SOURCE -> sheet = Sheet.SOURCES
+                    app.kinostash.android.data.PlaybackProblem.Fix.EXTERNAL -> { DesktopPlayer.playExternally(s.req); onClose() }
+                }
+            }, modifier = Modifier.align(Alignment.Center))
             err != null -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
                 if (s.engineMissing.value) TextButton(onClick = { DesktopPlayer.playExternally(s.req); onClose() }) { Text("Open in VLC", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }

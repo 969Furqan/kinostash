@@ -15,6 +15,7 @@ object CrashReporter {
 
     fun install(ctx: Context) {
         file = File(ctx.filesDir, "last_crash.txt")
+        app.kinostash.android.data.ProblemLog.init(ctx.filesDir)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
@@ -25,6 +26,7 @@ object CrashReporter {
                         "(API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\nThread: ${thread.name}\n\n$sw",
                 )
             }
+            runCatching { app.kinostash.android.data.ProblemLog.record("Crash", "The app closed unexpectedly (thread ${thread.name})", error) }
             previous?.uncaughtException(thread, error)
         }
     }

@@ -223,6 +223,7 @@ class PlayerSession(initial: PlayRequest) {
     val title = mutableStateOf(initial.title)
     val status = mutableStateOf<String?>("Loading…")
     val error = mutableStateOf<String?>(null)
+    val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
     val positionMs = mutableLongStateOf(0)
@@ -310,13 +311,13 @@ class PlayerSession(initial: PlayRequest) {
             ),
         )
         mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun playing(mediaPlayer: MediaPlayer) { isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; KeepAwake.set(true) }
+            override fun playing(mediaPlayer: MediaPlayer) { isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; problem.value = null; KeepAwake.set(true) }
             override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
             override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { isBuffering.value = newCache < 100f }
             override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = newLength }
             override fun elementaryStreamAdded(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) { tracksVersion.intValue++ }
-            override fun error(mediaPlayer: MediaPlayer) { error.value = "This video couldn't be played. Try another source." }
+            override fun error(mediaPlayer: MediaPlayer) { showProblem("VLC_PLAYBACK_ERROR") }
             override fun finished(mediaPlayer: MediaPlayer) {
                 saveProgress(force = true)
                 // A series goes on to the next episode (which replaces this window's video).
@@ -364,7 +365,7 @@ class PlayerSession(initial: PlayRequest) {
     }
 
     private suspend fun start(resumeAt: Long?) {
-        error.value = null
+        error.value = null; problem.value = null
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, scope)
         val p = mp ?: return
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: req.stream?.let { OfflineDownloads.completedFileFor(it) }
@@ -581,6 +582,25 @@ class PlayerSession(initial: PlayRequest) {
         attachParty(ref)
     }
     fun seekBy(deltaMs: Long) { mp?.let { seekTo(it.status().time() + deltaMs) } }
+    /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
+    private fun showProblem(code: String) {
+        val torrent = req.stream?.infoHash != null && online
+        val p = app.kinostash.android.data.PlaybackProblem.explain(code, null, torrent = torrent, local = !online)
+        problem.value = p
+        error.value = p.title
+        app.kinostash.android.data.ProblemLog.record(
+            "Player (Windows)",
+            "${p.title} [${p.code}] · ${req.metaType} ${req.videoId} · ${if (!online) "downloaded" else if (torrent) "torrent" else "link"} · ${status.value ?: ""}",
+        )
+    }
+
+    /** Try the same source again from where it stopped. */
+    fun retry() {
+        val pos = positionMs.longValue
+        error.value = null; problem.value = null
+        scope.launch { start(resumeAt = pos.takeIf { it > 0 }) }
+    }
+
     fun seekTo(ms: Long) {
         val d = durationMs.longValue
         mp?.controls()?.setTime(if (d > 0) ms.coerceIn(0, d - 1000) else ms.coerceAtLeast(0))

@@ -575,3 +575,11 @@ for a few).
 - shared player/SkipIntro.kt: EpisodeRef (tt:S:E / kitsu:id:E), SkipTimes (ARM id map → MAL; split seasons resolved with Kitsu episodeCount; AniSkip v2 op/ed with episodeLength; raw answer persisted per videoId and filtered ±20 s against the real length; prefetch on download enqueue), SkipLearner (prefs per metaId), JumpDetector (merges double-tap bursts, ignores jumps before 3 s of real playback and app seeks), SkipSession, SkipPill (auto-skip + Undo, hidden for credits while Up next shows).
 - Android PlayerActivity/PlayerUi and desktop DesktopPlayer/PlayerWindow wired (party seeks marked as app seeks; S shortcut). Settings toggle + search entry.
 - Found via live check: ConcurrentHashMap can't cache "not on AniSkip" (null) → synchronized HashMap. SkipIntroTest (6) + opt-in SkipTimesLiveCheck.
+
+
+## 0.21.90 — Plain-language errors + problem reports (1.0 items 1 & 2)
+- shared data/ProblemLog.kt: ProblemLog (problems.log in filesDir, 60 entries, redact URLs→host, magnets, 40-hex hashes; report = version + Platform.deviceInfo + newest first) and PlaybackProblem.explain(code, httpStatus, torrent, local) → title/detail/fixes/code.
+- ui/ProblemView (shared) on Android PlayerUi + desktop PlayerWindow; PlayerActivity.showProblem/retry (HTTP status from InvalidResponseCodeException), DesktopPlayer.showProblem/retry (VLC error, generic + Retry).
+- Recorded: player errors, stream server start failures, downloads failing after 8 attempts, uncaught exceptions (Android CrashReporter + desktop Main handler).
+- Settings → About → Problem reports (View and send dialog: mailto DEV_EMAIL, share/copy, clear) + search entry. Platform.deviceInfo (Android: release, API, maker, model).
+- ProblemLogTest (3) + "problem" screenshot.

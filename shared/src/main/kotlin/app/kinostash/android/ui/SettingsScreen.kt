@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Search
@@ -625,6 +626,7 @@ private fun AboutCard() {
             Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}")
         }) { Text("Source code on GitHub", color = Accent) }
     }
+    ProblemReportsSection()
     if (Support.enabled) Section("Support Kinostash") {
         Text(
             "Kinostash is free and has no ads. If you enjoy it, you can support its development on Patreon. " +
@@ -669,5 +671,49 @@ fun SettingsPageContent(p: SettingsPage) {
                 SettingsPage.SERVER -> ServerCard()
                 SettingsPage.ABOUT -> AboutCard()
             }
+    }
+}
+
+
+/** What went wrong recently on this device, to look at and send when something misbehaves. Nothing is sent by itself. */
+@Composable
+private fun ProblemReportsSection() {
+    var count by remember { mutableStateOf(app.kinostash.android.data.ProblemLog.count()) }
+    var preview by remember { mutableStateOf<String?>(null) }
+    Section("Problem reports") {
+        Text(
+            if (count == 0) "Nothing has gone wrong recently. If playback fails, a download gives up or the app crashes, it's noted here so you can send it."
+            else "$count problem${if (count == 1) "" else "s"} noted on this device. Links and torrent hashes are blanked out, and nothing is sent unless you send it.",
+            color = Muted, fontSize = 12.sp,
+        )
+        if (count > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { preview = app.kinostash.android.data.ProblemLog.report(Core.platform.deviceInfo) }) { Text("View and send", color = Accent, maxLines = 1) }
+            TextButton(onClick = { app.kinostash.android.data.ProblemLog.clear(); count = 0 }) { Text("Clear", color = Muted, maxLines = 1) }
+        }
+    }
+    preview?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Problem report") },
+            text = {
+                androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(text, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, lineHeight = 15.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val body = java.net.URLEncoder.encode(text.take(6_000), "UTF-8").replace("+", "%20")
+                    val subject = java.net.URLEncoder.encode("Kinostash problem report (${Core.platform.appVersion})", "UTF-8").replace("+", "%20")
+                    Core.platform.openUrl("mailto:$DEV_EMAIL?subject=$subject&body=$body")
+                    preview = null
+                }) { Text("Email to developer", color = Accent, maxLines = 1) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { Core.platform.shareText("Kinostash problem report", text); preview = null }) { Text("Share / copy", maxLines = 1) }
+                    TextButton(onClick = { preview = null }) { Text("Close", color = Muted, maxLines = 1) }
+                }
+            },
+        )
     }
 }

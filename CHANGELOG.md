@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.90
+- Playback errors in plain words: instead of codes like "ERROR_CODE_IO_UNSPECIFIED", the player says what happened ("This copy stopped sending data", "This link no longer works", "Your device can't play this video's format"…) with the buttons that help: **Retry** (picks up where it stopped), **Try another source**, or **Open in another player**. The raw code is still one tap away under "Details". Phone and Windows.
+- New: **Settings → About → Problem reports**. Playback errors, downloads that give up, and crashes are noted on your device (the last 60). "View and send" shows the report, then **Email to developer** or **Share / copy**. Links, magnets and torrent hashes are blanked out, and nothing is sent unless you send it.
+
 ## 0.21.89
 - New: **Skip intro / Skip credits**. A button appears at the bottom right during an episode's opening and ending (phone and Windows; press **S** on Windows).
   - Anime: times come from the AniSkip community database, matched to your exact copy's length, and work for IMDb (Cinemeta) and Kitsu episodes, including seasons split into parts.

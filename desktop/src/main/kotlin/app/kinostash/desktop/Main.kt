@@ -36,6 +36,12 @@ val APP_VERSION: String = System.getProperty("kinostash.version") ?: DesktopPlat
 fun main(args: Array<String>) {
     val platform = DesktopPlatform(APP_VERSION)
     Core.init(platform)
+    // Anything that would crash a background thread goes into the problem log (Settings → About).
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+        runCatching { app.kinostash.android.data.ProblemLog.record("Crash", "Unexpected error (thread ${t.name})", e) }
+        previous?.uncaughtException(t, e) ?: e.printStackTrace()
+    }
     Core.server = DesktopServer()
     Core.updates = DesktopUpdates()
     Core.player = DesktopPlayer

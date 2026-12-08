@@ -79,6 +79,8 @@ class PlayerActivity : ComponentActivity() {
     // UI state (read by PlayerUi)
     val status = mutableStateOf<String?>("Loading…")
     val error = mutableStateOf<String?>(null)
+    /** The current error in plain words with its fixes (null for plain messages like "Nothing to play"). */
+    val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
     /** False until the first picture is on screen; the loading screen shows until then. */
@@ -141,12 +143,13 @@ class PlayerActivity : ComponentActivity() {
                             retryWithoutSubtitles()
                             return
                         }
-                        val cause = generateSequence(e.cause) { it.cause }.lastOrNull()
-                        error.value = "Playback error: ${e.errorCodeName}" + (cause?.message?.let { "\n${it.take(200)}" } ?: "")
+                        val http = generateSequence<Throwable>(e) { it.cause }
+                            .firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode }
+                        showProblem(e.errorCodeName, http, e)
                     }
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                        if (state == Player.STATE_READY) { status.value = null; error.value = null }
+                        if (state == Player.STATE_READY) { status.value = null; error.value = null; problem.value = null }
                         if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
@@ -176,7 +179,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Resolve what to play and start it. [resumeAt] overrides the saved position (source switches). */
     private suspend fun start(resumeAt: Long?) {
-        error.value = null
+        error.value = null; problem.value = null
         // Skip intro / credits for this episode (kept across source switches of the same episode).
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, lifecycleScope)
         val s = req.stream
@@ -188,7 +191,7 @@ class PlayerActivity : ComponentActivity() {
                 OfflineDownloads.setStreaming(true) // downloads step aside while you watch
                 status.value = "Starting streaming server…"
                 val ok = runCatching { App.instance.server.ensureRunning() }
-                if (ok.isFailure) { error.value = "Streaming server failed: ${ok.exceptionOrNull()?.message}"; return }
+                if (ok.isFailure) { showProblem("STREAM_SERVER", null, ok.exceptionOrNull()); return }
                 status.value = "Finding peers…"
                 Uri.parse(App.instance.server.torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
@@ -479,6 +482,28 @@ class PlayerActivity : ComponentActivity() {
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }
+    }
+
+    /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
+    private fun showProblem(code: String, httpStatus: Int?, cause: Throwable?) {
+        val local = currentUri?.scheme == "file"
+        val p = app.kinostash.android.data.PlaybackProblem.explain(code, httpStatus, torrent = req.stream?.infoHash != null && !local, local = local)
+        problem.value = p
+        error.value = p.title
+        val root = cause?.let { generateSequence(it) { c -> c.cause }.last() }
+        app.kinostash.android.data.ProblemLog.record(
+            "Player",
+            "${p.title} [${p.code}] · ${req.metaType} ${req.videoId} · ${if (local) "downloaded" else if (req.stream?.infoHash != null) "torrent" else "link"}" +
+                (root?.message?.let { "\n${it.take(300)}" } ?: ""),
+            cause,
+        )
+    }
+
+    /** Try the same source again from where it stopped. */
+    fun retry() {
+        val pos = player?.currentPosition ?: 0
+        error.value = null; problem.value = null
+        lifecycleScope.launch { start(resumeAt = pos.takeIf { it > 0 }) }
     }
 
     fun openExternally() {

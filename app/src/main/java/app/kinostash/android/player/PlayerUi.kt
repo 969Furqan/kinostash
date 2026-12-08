@@ -293,7 +293,16 @@ fun PlayerUi(a: PlayerActivity) {
         // Centre: buffering spinner with status + play/pause, or the big play/pause when controls are shown.
         val err = a.error.value
         val showBuffer = a.firstFrame.value && (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0
-        if (err != null) {
+        val prob = a.problem.value
+        if (err != null && prob != null) {
+            app.kinostash.android.ui.ProblemView(prob, onFix = { f ->
+                when (f) {
+                    app.kinostash.android.data.PlaybackProblem.Fix.RETRY -> a.retry()
+                    app.kinostash.android.data.PlaybackProblem.Fix.OTHER_SOURCE -> sheet = Sheet.SOURCES
+                    app.kinostash.android.data.PlaybackProblem.Fix.EXTERNAL -> a.openExternally()
+                }
+            }, modifier = Modifier.align(Alignment.Center))
+        } else if (err != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))

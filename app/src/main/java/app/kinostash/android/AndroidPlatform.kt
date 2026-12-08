@@ -18,6 +18,8 @@ class AndroidPlatform(private val ctx: Context) : Platform {
     override val filesDir: File get() = ctx.filesDir
     override val cacheDir: File get() = ctx.cacheDir
     override val appVersion: String get() = BuildConfig.VERSION_NAME
+    override val deviceInfo: String
+        get() = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
     override fun prefs(name: String): Prefs = SharedPrefs(ctx.getSharedPreferences(name, Context.MODE_PRIVATE))
 
