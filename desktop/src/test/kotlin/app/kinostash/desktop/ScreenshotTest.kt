@@ -93,6 +93,7 @@ class ScreenshotTest {
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }
         // Desktop pages, at window size.
+        shot("desktop-board", 12, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
     }
 

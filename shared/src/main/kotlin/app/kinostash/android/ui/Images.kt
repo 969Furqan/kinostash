@@ -23,4 +23,13 @@ object Images {
                 .build()
         }
     }
+
+    /** Fetch [url] into the caches now, so it shows instantly when it's needed (e.g. the next banner). */
+    @androidx.compose.runtime.Composable
+    fun Preload(url: String?) {
+        val ctx = coil3.compose.LocalPlatformContext.current
+        androidx.compose.runtime.LaunchedEffect(url) {
+            if (url != null) SingletonImageLoader.get(ctx).enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).build())
+        }
+    }
 }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Desktop Home banner:** backdrops and logos show immediately (no wait for details, no flash of
+  a stretched poster), the next one is loaded ahead, it holds still while your mouse is over it,
+  and arrows on the sides step through.
+- **"See all" catalogs:** after switching genre, more titles keep loading as you scroll (they
+  could stop before), the next page starts loading earlier, and long lists stay smooth.
 - **Up next (series):** in the last 30 seconds of an episode, a card counts down from 10 and plays
   the next one (your download, or the best stream). Tap **Play now** or **Cancel**. The next
   episode's streams are fetched a few minutes early so it starts right away. This works in both

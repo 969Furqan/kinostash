@@ -51,8 +51,6 @@ import app.kinostash.android.data.MetaPreview
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-/** Backdrop and title logo for IMDb ids straight from Metahub (no details request needed). */
-private fun metahub(kind: String, id: String) = if (id.startsWith("tt")) "https://images.metahub.space/$kind/medium/$id/img" else null
 
 /** The titles the hero cycles through for [tab]: the first catalog's top 8 (cached first, then fresh). */
 @Composable
@@ -111,11 +109,11 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
     // Non-IMDb titles (anime catalogs etc.) need their details for a backdrop.
     var detail by remember(p.id) { mutableStateOf(MetaCache.get(p.type, p.id)) }
     LaunchedEffect(p.id) {
-        if (detail == null && metahub("background", p.id) == null) detail = Core.addons.meta(p.type, p.id)?.also { MetaCache.put(it) }
+        if (detail == null && Artwork.backdrop(p.id) == null) detail = Core.addons.meta(p.type, p.id)?.also { MetaCache.put(it) }
     }
     val inLib by Core.library.items.collectDerived(p.id) { list -> list.any { it.id == p.id } }
-    val backdrop = detail?.background ?: metahub("background", p.id) ?: p.poster
-    val logo = detail?.logo ?: metahub("logo", p.id)
+    val backdrop = detail?.background ?: Artwork.backdrop(p.id) ?: p.poster
+    val logo = detail?.logo ?: Artwork.logo(p.id)
     var logoFailed by remember(p.id) { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().clickable { onOpen(p.type, p.id) }) {

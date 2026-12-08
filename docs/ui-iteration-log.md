@@ -105,3 +105,13 @@ for a few).
 - Up next card for series in both players.
 - Title page (phone): taller backdrop with the title's logo, which replaces the plain-text name
   when there is a logo.
+
+## Pass 11: desktop banner, catalog grid
+
+- `Artwork` (Metahub backdrop/logo for IMDb ids) is shared by the phone hero, the title page and
+  the desktop banner. The desktop banner no longer waits for details, preloads the next backdrop
+  (`Images.Preload`), pauses on hover, has side arrows, keeps a fixed description height so the
+  buttons don't jump, and watches only its own title's library state.
+- Catalog grid: the "near the end" check is keyed on the current grid state (it used to keep
+  watching the first genre's grid), loads about three rows early, and merging pages uses a set.
+- Screenshot harness draws the desktop Home (`desktop-board`).

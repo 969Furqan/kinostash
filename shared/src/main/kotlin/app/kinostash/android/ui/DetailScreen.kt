@@ -168,7 +168,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         return unwatchedOf(ordered.drop(lastWatchedIdx + 1))
     }
 
-    val logo = m.logo ?: m.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/logo/medium/$it/img" }
+    val logo = m.logo ?: Artwork.logo(m.id)
     var logoFailed by remember(m.id) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 24.dp)) {

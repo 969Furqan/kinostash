@@ -1,6 +1,10 @@
 package app.kinostash.desktop.ui
 
 import app.kinostash.android.ui.collectDerived
+import app.kinostash.android.ui.Surface1
+import app.kinostash.android.ui.Images
+import app.kinostash.android.ui.Artwork
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -211,27 +217,47 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
     }
 }
 
-/** Big featured banner that cycles through the first catalog's top titles. */
+/**
+ * Big featured banner that cycles through the first catalog's top titles. Backdrops and logos come
+ * straight from Metahub (no wait for details), the next backdrop is fetched ahead, and it stays put
+ * while the mouse is over it; arrows on the sides step through by hand.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
     var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(items) { while (true) { delay(9_000); index = (index + 1) % items.size } }
-    val preview = items[index]
+    var hovered by remember { mutableStateOf(false) }
+    LaunchedEffect(items, hovered, index) {
+        if (hovered) return@LaunchedEffect
+        delay(9_000); index = (index + 1) % items.size
+    }
+    val preview = items[index.coerceIn(0, items.lastIndex)]
     var detail by remember(preview.id) { mutableStateOf(MetaCache.get(preview.type, preview.id)) }
-    LaunchedEffect(preview.id) { if (detail == null) detail = Core.addons.meta(preview.type, preview.id)?.also { MetaCache.put(it) } }
-    val library by Core.library.items.collectAsState()
-    val inLib = library.any { it.id == preview.id }
+    LaunchedEffect(preview.id) { if (detail == null) detail = runCatching { Core.addons.meta(preview.type, preview.id) }.getOrNull()?.also { MetaCache.put(it) } }
+    val inLib by Core.library.items.collectDerived(preview.id) { list -> list.any { it.id == preview.id } }
+    fun backdropOf(p: MetaPreview, d: MetaDetail?) = d?.background ?: Artwork.backdrop(p.id) ?: p.poster
+    // The next title's backdrop, so moving on shows it at once.
+    items.getOrNull((index + 1) % items.size)?.let { n -> Images.Preload(backdropOf(n, MetaCache.get(n.type, n.id))) }
 
-    Box(Modifier.fillMaxWidth().height(440.dp)) {
-        Crossfade(detail?.background ?: preview.poster) { img ->
-            AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Box(
+        Modifier.fillMaxWidth().height(440.dp)
+            .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Enter) { hovered = true }
+            .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) { hovered = false },
+    ) {
+        Crossfade(backdropOf(preview, detail)) { img ->
+            AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
         }
         Box(Modifier.fillMaxSize().background(SideScrim))
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0xFF0E0F13)))))
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 40.dp).widthIn(max = 560.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 56.dp).widthIn(max = 560.dp)) {
             val d = detail
-            if (d?.logo != null) AsyncImage(d.logo, d.name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(110.dp).widthIn(max = 420.dp))
-            else Text(preview.name, fontSize = 42.sp, fontWeight = FontWeight.Black)
+            val logo = d?.logo ?: Artwork.logo(preview.id)
+            var logoFailed by remember(preview.id) { mutableStateOf(false) }
+            if (logo != null && !logoFailed) AsyncImage(
+                logo, preview.name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+                onError = { logoFailed = true }, modifier = Modifier.height(110.dp).widthIn(max = 420.dp),
+            )
+            else Text(preview.name, fontSize = 42.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             // Not out yet: say when it is.
             val out = preview.releasedAt?.takeIf { it > System.currentTimeMillis() }?.let { "Out " + UpcomingMovies.longDate(it) }
@@ -240,7 +266,8 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
                 color = Color(0xFFDDE0E6), fontSize = 14.sp,
             )
             Spacer(Modifier.height(10.dp))
-            d?.description?.let { Text(it, color = Color(0xFFC4C8D0), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            // Same height with or without the description, so the buttons don't jump when it arrives.
+            Text(d?.description.orEmpty(), color = Color(0xFFC4C8D0), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { nav.openTitle(preview.type, preview.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
@@ -251,6 +278,21 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
                 }) {
                     Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Color.White); Spacer(Modifier.width(6.dp))
                     Text(if (inLib) "In library" else "Add to library", color = Color.White)
+                }
+            }
+        }
+        // Step through by hand (shown while the mouse is over the banner).
+        if (hovered && items.size > 1) {
+            listOf(Alignment.CenterStart to -1, Alignment.CenterEnd to 1).forEach { (align, step) ->
+                Box(
+                    Modifier.align(align).padding(horizontal = 10.dp).size(40.dp).clip(CircleShape).background(Color(0x66000000))
+                        .clickable { index = (index + step + items.size) % items.size },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (step < 0) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                        if (step < 0) "Previous" else "Next", tint = Color.White,
+                    )
                 }
             }
         }

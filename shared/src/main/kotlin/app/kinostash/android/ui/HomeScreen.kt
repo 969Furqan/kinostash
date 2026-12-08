@@ -331,7 +331,8 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         for (attempt in 0 until 4) {
             val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }.getOrDefault(emptyList())
             // Anime addons list each season separately; with IMDb ids several seasons become one title.
-            val fresh = page.distinctBy { it.id }.filter { p -> items.none { it.id == p.id } }
+            val have = items.mapTo(HashSet(items.size * 2)) { it.id }
+            val fresh = page.distinctBy { it.id }.filter { it.id !in have }
             if (fresh.isEmpty()) { end = true; break }
             fetched += page.size
             val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
@@ -341,7 +342,9 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         loading = false
     }
     LaunchedEffect(source, current) { more() }
-    val nearEnd by remember { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 9 } == true } }
+    // Keyed on the grid: each genre has its own grid state, and the check must watch the current one.
+    // Starts the next page about three rows early, so scrolling rarely reaches the end.
+    val nearEnd by remember(grid) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 18 } == true } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
 
     Column(Modifier.fillMaxSize()) {
