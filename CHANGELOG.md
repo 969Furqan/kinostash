@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.76
+- Faster torrent downloads: a download now reads four parts of the file at once, the way direct-link downloads already do. More peers send pieces at the same time instead of everyone working near one spot. When one part finishes, its connection helps with the slowest remaining part. Downloads already partway through carry on as before.
+
 ## 0.21.75
 - "Play" and "Download best" with a preferred quality (for example 1080p) no longer pick a copy almost nobody is sharing. If every copy in that quality has fewer than 5 seeders while a lower quality has 20 or more, the better-shared one is used, so it starts quickly and doesn't stall. If nothing else is well shared, your preferred quality is kept.
 

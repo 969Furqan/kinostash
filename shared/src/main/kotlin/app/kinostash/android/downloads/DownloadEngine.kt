@@ -236,8 +236,14 @@ abstract class DownloadEngine {
             // Default-language subtitles go along with the video, for offline playback.
             scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(start) } }
             val url = resolveUrl(start)
-            // Direct links: several connections at once when the host allows it (big files only).
-            if (start.infoHash == null && id !in noSplit && (segFile.exists() || !part.exists() || part.length() == 0L)) {
+            start.infoHash?.let { hash ->
+                statsJobs.remove(id)?.cancel()
+                statsJobs[id] = scope.launch(Dispatchers.IO) { pollTorrentStats(id, url, hash) }
+            }
+            // Several connections at once when the source allows it (big files only). For a torrent this
+            // means reading four parts of the file at once, so the streaming server fetches pieces for all
+            // four from different peers instead of crawling from start to end near one spot.
+            if (id !in noSplit && (segFile.exists() || !part.exists() || part.length() == 0L)) {
                 val total = probeRanges(url)
                 if (total != null && total >= Segments.MIN_SIZE) {
                     downloadSplit(id, url, part, segFile, total)
@@ -247,10 +253,6 @@ abstract class DownloadEngine {
                 if (segFile.exists()) { segFile.delete(); part.delete() }
             }
             var done = if (part.exists()) part.length() else 0L
-            start.infoHash?.let { hash ->
-                statsJobs.remove(id)?.cancel()
-                statsJobs[id] = scope.launch(Dispatchers.IO) { pollTorrentStats(id, url, hash) }
-            }
             val req = Request.Builder().url(url).header("Range", "bytes=$done-").build()
             val call = http.newCall(req)
             calls[id] = call

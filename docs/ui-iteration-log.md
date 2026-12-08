@@ -513,3 +513,6 @@ for a few).
 
 ## Pass 104: skip barely-shared copies (0.21.75)
 - StreamPicker.pick (quality preference): the first quality in order whose best torrent has < 5 seeds is held as a fallback, and the next quality whose best is direct or has >= 20 seeds wins. Covers play-best, download-best and smart downloads. Screens checked: narrow-search (phone, largest text) and contrast-desktop-detail, no fixes needed.
+
+## Pass 105: split torrent downloads (0.21.76)
+- downloadSplit was direct-links only; torrents read the server stream sequentially, so server.js prioritised pieces around a single position. Now torrents go through probeRanges/downloadSplit too (4 ranges + work stealing), with the stats poller (peers, PeerRefresh, FasterCopy) started before either path. In-progress single-stream .part files keep the single path. Not yet tried against a live swarm; the split path's SplitRefused fallback covers a server that won't serve ranges.
