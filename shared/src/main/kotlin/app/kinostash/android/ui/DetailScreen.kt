@@ -179,7 +179,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         item {
             Box(Modifier.fillMaxWidth().height(320.dp)) {
                 AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x880E0F13), 0.25f to Color.Transparent, 0.6f to Color(0x660E0F13), 1f to Bg)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.53f), 0.25f to Color.Transparent, 0.6f to Bg.copy(alpha = 0.4f), 1f to Bg)))
                 // The title's logo on the backdrop (its name below stays as text when there's none).
                 if (logo != null && !logoFailed) AsyncImage(
                     logo, m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,

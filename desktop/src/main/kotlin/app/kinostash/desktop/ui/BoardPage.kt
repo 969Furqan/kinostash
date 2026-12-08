@@ -253,7 +253,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
             AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
         }
         Box(Modifier.fillMaxSize().background(SideScrim))
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0xFF0E0F13)))))
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, app.kinostash.android.ui.Bg))))
         Column(Modifier.align(Alignment.CenterStart).padding(start = 56.dp).widthIn(max = 560.dp)) {
             val d = detail
             val logo = d?.logo ?: Artwork.logo(preview.id)

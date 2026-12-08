@@ -396,3 +396,6 @@ for a few).
 
 ## Pass 66: download queue throughput
 - `Slots.count`: base 2 slots plus one per download slow (< `SLOW_SPEED` 150 KB/s) for 90 s, at most +2; running jobs over the limit are left to finish (no churn). The first queued torrent past the slots is started early via `/create` (once per hash). SlotsTest.
+
+## Pass 67: colour themes
+- Theme.kt: `AccentColor`, `BackgroundStyle` and `Appearance` (prefs "appearance", Compose state). `Accent`, `AccentDim`, `Bg`, `Surface1/2` and `Muted` became getters, so every screen follows the choice without per-screen changes; KinostashTheme rebuilds the colour scheme. Gradients that hard-coded the dark background now use `Bg`. Appearance section (swatches + background previews) in General settings, two SettingsIndex entries. Screenshot test takes a look per shot; new theme shots.

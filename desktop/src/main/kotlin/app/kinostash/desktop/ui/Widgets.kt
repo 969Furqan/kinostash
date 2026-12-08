@@ -200,8 +200,8 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, modifie
 }
 
 /** Dark gradient used over background art. */
-val Scrim = Brush.verticalGradient(listOf(Color(0x330E0F13), Color(0xCC0E0F13), Color(0xFF0E0F13)))
-val SideScrim = Brush.horizontalGradient(listOf(Color(0xF20E0F13), Color(0xB30E0F13), Color(0x000E0F13)))
+val Scrim: Brush get() = Brush.verticalGradient(listOf(app.kinostash.android.ui.Bg.copy(alpha = 0.2f), app.kinostash.android.ui.Bg.copy(alpha = 0.8f), app.kinostash.android.ui.Bg))
+val SideScrim: Brush get() = Brush.horizontalGradient(listOf(app.kinostash.android.ui.Bg.copy(alpha = 0.95f), app.kinostash.android.ui.Bg.copy(alpha = 0.7f), app.kinostash.android.ui.Bg.copy(alpha = 0f)))
 
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {

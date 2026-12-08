@@ -120,7 +120,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     Box(Modifier.fillMaxSize()) {
         AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(SideScrim))
-        Box(Modifier.fillMaxSize().background(Color(0x660E0F13)))
+        Box(Modifier.fillMaxSize().background(app.kinostash.android.ui.Bg.copy(alpha = 0.4f)))
         Row(Modifier.fillMaxSize()) {
             Info(m, Modifier.weight(1f).fillMaxHeight(), onPlay = { v -> playOrPick(m, v) { streamsFor = it } }, onShowStreams = { streamsFor = it })
             Column(Modifier.width(460.dp).fillMaxHeight().background(Color(0xE617191F))) {

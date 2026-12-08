@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Check
 import app.kinostash.android.Core
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +72,7 @@ fun GeneralSettings() {
     val s = Core.settings
     var start by remember { mutableStateOf(s.startPage) }
     var quality by remember { mutableStateOf(s.quality) }
+    AppearanceSection()
     Section("Open the app on") {
         listOf("home" to "Home", "library" to "Library", "downloads" to "Downloads").forEach { (v, l) ->
             ChoiceRow(l, start == v) { start = v; s.startPage = v }
@@ -86,6 +88,56 @@ fun GeneralSettings() {
         app.kinostash.android.data.QualityPref.entries.forEach { q -> ChoiceRow(q.label, quality == q) { quality = q; s.quality = q } }
     }
     ClearDataSection()
+}
+
+/** Accent colour and background shade; the app recolours as you pick. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceSection() {
+    Section("Appearance") {
+        Text("Accent colour", fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AccentColor.entries.forEach { a ->
+                val selected = Appearance.accent == a
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { Appearance.accent = a }.padding(2.dp)) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(a.color)
+                            .then(if (selected) Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Outlined.Check, "Selected",
+                            tint = androidx.compose.ui.graphics.lerp(a.color, androidx.compose.ui.graphics.Color.Black, 0.8f),
+                        )
+                    }
+                    Text(a.label, fontSize = 11.sp, color = if (selected) androidx.compose.ui.graphics.Color.White else Muted, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Background", fontSize = 14.sp)
+        BackgroundStyle.entries.forEach { b ->
+            Row(
+                Modifier.fillMaxWidth().clickable { Appearance.background = b }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = Appearance.background == b, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Accent))
+                Spacer(Modifier.width(8.dp))
+                // A small preview of the shades.
+                Row(Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, Surface2, RoundedCornerShape(6.dp))) {
+                    listOf(b.bg, b.surface1, b.surface2).forEach { c -> androidx.compose.foundation.layout.Box(Modifier.size(14.dp, 22.dp).background(c)) }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(b.label, fontSize = 14.sp)
+                    Text(b.description, fontSize = 12.sp, color = Muted)
+                }
+            }
+        }
+    }
 }
 
 /** Recent searches and cached pictures/subtitles: each can be cleared on its own. */

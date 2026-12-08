@@ -7,6 +7,8 @@ object SettingsIndex {
     data class Entry(val label: String, val page: SettingsPage, val keywords: String = "")
 
     val ENTRIES: List<Entry> = listOf(
+        Entry("Appearance: accent colour", SettingsPage.GENERAL, "theme color colour accent look style"),
+        Entry("Appearance: background", SettingsPage.GENERAL, "theme dark black oled amoled midnight blue look"),
         Entry("Open the app on", SettingsPage.GENERAL, "start page startup launch"),
         Entry("Preferred quality", SettingsPage.GENERAL, "resolution 4k 2160p 1080p 720p"),
         Entry("Clear recent searches", SettingsPage.GENERAL, "search history privacy delete"),

@@ -32,8 +32,15 @@ class ScreenshotTest {
     private val out = System.getenv("KS_SHOTS")?.let(::File)
     private val only = System.getenv("KS_SHOTS_ONLY")?.split(',')?.map { it.trim() }?.toSet()
 
-    private fun shot(name: String, seconds: Int = 8, widthDp: Int = 412, heightDp: Int = 900, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String, seconds: Int = 8, widthDp: Int = 412, heightDp: Int = 900,
+        accent: app.kinostash.android.ui.AccentColor = app.kinostash.android.ui.AccentColor.AMBER,
+        background: app.kinostash.android.ui.BackgroundStyle = app.kinostash.android.ui.BackgroundStyle.DARK,
+        content: @Composable () -> Unit,
+    ) {
         if (only != null && name !in only) return
+        app.kinostash.android.ui.Appearance.accent = accent
+        app.kinostash.android.ui.Appearance.background = background
         val density = 2f
         val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
             // Like the app's Scaffold: background colour and the light content colour.
@@ -90,6 +97,14 @@ class ScreenshotTest {
                 }
             }
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF203040))) { app.kinostash.android.player.UpNextCard(u, Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(24.dp)) }
+        }
+        shot("settings-general", 3) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.GENERAL) } }
+        // The same screens in other looks.
+        shot("theme-teal-midnight", 10, accent = app.kinostash.android.ui.AccentColor.TEAL, background = app.kinostash.android.ui.BackgroundStyle.MIDNIGHT) {
+            app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {})
+        }
+        shot("theme-rose-black", 10, accent = app.kinostash.android.ui.AccentColor.ROSE, background = app.kinostash.android.ui.BackgroundStyle.BLACK) {
+            app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> })
         }
         shot("groups", 3) { app.kinostash.android.ui.GroupsScreen() }
         shot("root", 10) { app.kinostash.android.ui.Root() }

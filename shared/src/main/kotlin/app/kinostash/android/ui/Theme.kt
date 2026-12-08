@@ -3,26 +3,81 @@ package app.kinostash.android.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import app.kinostash.android.Core
 
-val Accent = Color(0xFFFFB547)       // warm amber: "stash" / film-reel gold
-val AccentDim = Color(0xFF7A5A26)
-val Bg = Color(0xFF0E0F13)
-val Surface1 = Color(0xFF17191F)
-val Surface2 = Color(0xFF20232B)
-val Muted = Color(0xFFA3A8B4)
+/** An accent colour you can pick in Settings → General → Appearance. */
+enum class AccentColor(val label: String, val color: Color) {
+    AMBER("Amber", Color(0xFFFFB547)),     // the original: film-reel gold
+    CORAL("Coral", Color(0xFFFF7A66)),
+    ROSE("Rose", Color(0xFFFF6FA8)),
+    VIOLET("Violet", Color(0xFFB39DFF)),
+    BLUE("Blue", Color(0xFF6FB6FF)),
+    TEAL("Teal", Color(0xFF4FD1C5)),
+    GREEN("Green", Color(0xFF7BD88F)),
+}
 
-private val Scheme = darkColorScheme(
-    primary = Accent,
-    onPrimary = Color(0xFF1C1300),
-    secondary = Color(0xFF8FC7FF),
-    background = Bg,
-    surface = Surface1,
-    surfaceVariant = Surface2,
-    onBackground = Color(0xFFECEDEF),
-    onSurface = Color(0xFFECEDEF),
-    onSurfaceVariant = Muted,
-)
+/** The background shades: [bg] behind everything, cards on [surface1], raised parts on [surface2]. */
+enum class BackgroundStyle(val label: String, val description: String, val bg: Color, val surface1: Color, val surface2: Color, val muted: Color) {
+    DARK("Dark", "Soft charcoal", Color(0xFF0E0F13), Color(0xFF17191F), Color(0xFF20232B), Color(0xFFA3A8B4)),
+    BLACK("Black", "True black, saves battery on OLED screens", Color(0xFF000000), Color(0xFF0F1012), Color(0xFF1A1C20), Color(0xFFA3A8B4)),
+    MIDNIGHT("Midnight", "Deep blue", Color(0xFF0A1226), Color(0xFF132039), Color(0xFF1C2B4B), Color(0xFFA9B5D0)),
+}
+
+/** The current look. Changing it recolours the whole app at once (colours below are read from here). */
+object Appearance {
+    private val prefs by lazy { Core.platform.prefs("appearance") }
+    private val accentState = mutableStateOf(AccentColor.AMBER)
+    private val backgroundState = mutableStateOf(BackgroundStyle.DARK)
+    private var loaded = false
+
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            accentState.value = AccentColor.entries.find { it.name == prefs.getString("accent", null) } ?: AccentColor.AMBER
+            backgroundState.value = BackgroundStyle.entries.find { it.name == prefs.getString("background", null) } ?: BackgroundStyle.DARK
+        }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
+    }
+
+    var accent: AccentColor
+        get() { load(); return accentState.value }
+        set(v) { accentState.value = v; runCatching { prefs.edit().putString("accent", v.name).apply() } }
+
+    var background: BackgroundStyle
+        get() { load(); return backgroundState.value }
+        set(v) { backgroundState.value = v; runCatching { prefs.edit().putString("background", v.name).apply() } }
+}
+
+val Accent: Color get() = Appearance.accent.color
+/** The accent toned down for selected chips and other filled backgrounds. */
+val AccentDim: Color get() = lerp(Appearance.background.surface2, Appearance.accent.color, 0.45f)
+val Bg: Color get() = Appearance.background.bg
+val Surface1: Color get() = Appearance.background.surface1
+val Surface2: Color get() = Appearance.background.surface2
+val Muted: Color get() = Appearance.background.muted
 
 @Composable
-fun KinostashTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Scheme, content = content)
+fun KinostashTheme(content: @Composable () -> Unit) {
+    val accent = Appearance.accent
+    val bg = Appearance.background
+    val scheme = remember(accent, bg) {
+        darkColorScheme(
+            primary = accent.color,
+            onPrimary = lerp(accent.color, Color.Black, 0.85f),
+            secondary = Color(0xFF8FC7FF),
+            background = bg.bg,
+            surface = bg.surface1,
+            surfaceVariant = bg.surface2,
+            surfaceContainer = bg.surface1,
+            surfaceContainerHigh = bg.surface2,
+            onBackground = Color(0xFFECEDEF),
+            onSurface = Color(0xFFECEDEF),
+            onSurfaceVariant = bg.muted,
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}

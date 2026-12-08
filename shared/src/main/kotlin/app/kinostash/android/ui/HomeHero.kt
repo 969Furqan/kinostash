@@ -119,7 +119,7 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
     Box(Modifier.fillMaxSize().clickable { onOpen(p.type, p.id) }) {
         AsyncImage(backdrop, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
         // Fade into the page at the bottom, and darken the left a little behind the text.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg, 0.12f to Color(0x660E0F13), 0.4f to Color.Transparent, 0.75f to Color(0xAA0E0F13), 1f to Bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg, 0.12f to Bg.copy(alpha = 0.4f), 0.4f to Color.Transparent, 0.75f to Bg.copy(alpha = 0.67f), 1f to Bg)))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
             if (logo != null && !logoFailed) {
                 AsyncImage(
