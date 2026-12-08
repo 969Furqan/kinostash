@@ -95,8 +95,11 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
 
     /** Torrents already started by [prewarm] (the server keeps them while they're in use). */
     private val warmed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    /** Torrents someone actually played (a speculative warm-up of these is kept). */
+    private val played = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
-    override fun prewarm(infoHash: String?, trackers: List<String>) {
+    override fun prewarm(infoHash: String?, trackers: List<String>, speculative: Boolean) {
+        if (!speculative) infoHash?.lowercase()?.let { played.add(it) }
         scope.launch {
             runCatching { ensureRunning() }.onFailure { return@launch }
             val hash = infoHash?.lowercase() ?: return@launch
@@ -110,6 +113,22 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 c.inputStream.use { it.readBytes() }
                 c.disconnect()
             }.onFailure { warmed.remove(hash) }
+            if (speculative) {
+                // Not played within a couple of minutes: stop it, so it doesn't use bandwidth in the background.
+                kotlinx.coroutines.delay(2 * 60_000L)
+                val inUse = hash in played || app.kinostash.android.downloads.OfflineDownloads.store.items.value
+                    .any { it.infoHash?.lowercase() == hash && it.status.isActive }
+                if (!inUse) {
+                    runCatching {
+                        (URL("${ServerUrls.BASE_URL}/$hash/remove").openConnection() as HttpURLConnection).run {
+                            connectTimeout = 2_000; readTimeout = 5_000
+                            try { inputStream.use { it.readBytes() } } finally { disconnect() }
+                        }
+                    }
+                    warmed.remove(hash)
+                    return@launch
+                }
+            }
             // Forget it after a while: the server drops idle torrents and would need asking again.
             kotlinx.coroutines.delay(5 * 60_000L); warmed.remove(hash)
         }

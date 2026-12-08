@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.80
+- Faster playback start: once a title's streams load, the copy "Play" would pick starts finding peers in the background. When you press Play, most of the waiting is already done. This only happens on Wi-Fi or Ethernet while no download is running, and a copy you don't play is stopped again after 2 minutes, so it doesn't use your bandwidth.
+
 ## 0.21.79
 - New logo: an amber play button dropping into a "stash" tray (watch it, keep it), on the app's dark background. It's the same on Android and Windows:
   - Android: launcher icon, including a single-colour version for Android 13+ themed icons.

@@ -20,7 +20,8 @@ interface StreamingServer {
 
     /**
      * Start the server if it isn't running, and (given a torrent) start finding its peers right
-     * away, without waiting for the player. Returns at once; failures are ignored.
+     * away, without waiting for the player. Returns at once; failures are ignored. A [speculative]
+     * warm-up (a copy you might play) is dropped again after a couple of minutes unless it's played.
      */
-    fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList()) {}
+    fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList(), speculative: Boolean = false) {}
 }

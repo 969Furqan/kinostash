@@ -50,6 +50,21 @@ object Core {
         if (!::server.isInitialized) return
         runCatching { if (stream == null) server.prewarm() else server.prewarm(stream.infoHash, stream.trackers) }
     }
+    /**
+     * Streams for a title have loaded: start the copy "Play" would pick, so its peers are found
+     * before Play is pressed. Only on Wi-Fi/Ethernet and when no download is running; dropped after
+     * a couple of minutes if it isn't played.
+     */
+    fun warmBest(streams: List<app.kinostash.android.data.StreamItem>) {
+        if (!::server.isInitialized) return
+        runCatching {
+            val best = app.kinostash.android.data.StreamPicker.pick(streams, settings.quality) ?: return
+            val hash = best.infoHash ?: return // direct links start instantly anyway
+            if (!platform.isUnmetered()) return
+            if (app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status.isActive }) return
+            server.prewarm(hash, best.trackers, speculative = true)
+        }
+    }
     lateinit var updates: app.kinostash.android.update.AppUpdates
 
     fun init(platform: Platform) {

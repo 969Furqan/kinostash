@@ -498,6 +498,8 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             more = !p.complete
         }
     }
+    // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
+    LaunchedEffect(streams, more) { if (!more) streams?.let { Core.warmBest(it) } }
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
         OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))

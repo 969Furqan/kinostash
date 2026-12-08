@@ -525,3 +525,6 @@ for a few).
 
 ## Pass 108: logo (0.21.79)
 - Master docs/logo/kinostash.svg (+1024 png). Android: adaptive icon with gradient foreground/background vectors and a monochrome layer. Desktop: icons/kinostash.ico (16-256) as nativeDistributions.windows.iconFile; resources/icon.png as the Window icon (main and fullscreen player). AppIconTest checks both load.
+
+## Pass 109: warm the best copy before Play (0.21.80)
+- Core.warmBest(streams): when every addon has answered (StreamsScreen, desktop DetailPage), the StreamPicker pick is prewarmed with speculative = true (unmetered only, no active downloads). NodeStreamingServer remembers played hashes (non-speculative prewarm from the player); a speculative one not played or downloading after 2 min gets /remove.

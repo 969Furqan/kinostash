@@ -93,6 +93,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             more = !p.complete
         }
     }
+    // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
+    LaunchedEffect(streams, more) { if (!more) streams?.let { Core.warmBest(it) } }
 
     fun request(s: StreamItem) = PlayRequest(
         stream = s, title = title, metaType = type, metaId = metaId, videoId = videoId,
