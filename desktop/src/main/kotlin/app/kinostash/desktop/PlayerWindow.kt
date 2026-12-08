@@ -367,7 +367,12 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF)),
                     )
-                    Text(fmt(dur), color = Color.White, fontSize = 13.sp)
+                    // Click: length / time left / when it ends.
+                    Text(
+                        app.kinostash.android.player.TimeLabel.text(s.positionMs.longValue, dur, s.speed.floatValue),
+                        color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.clickable { app.kinostash.android.player.TimeLabel.next(); touch() },
+                    )
                     Spacer(Modifier.width(16.dp))
                     IconButton(onClick = { s.toggleMute(); touch() }) {
                         Icon(if (s.muted.value) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, if (s.muted.value) "Unmute (M)" else "Mute (M)", tint = Color.White)

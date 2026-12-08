@@ -421,7 +421,12 @@ private fun SeekBar(a: PlayerActivity, onTouch: () -> Unit) {
             },
             colors = SliderDefaults.colors(),
         )
-        Text(fmt(dur), color = Color.White, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
+        // Tap: length / time left / when it ends.
+        Text(
+            app.kinostash.android.player.TimeLabel.text((progress * dur).toLong(), dur, a.speed.floatValue),
+            color = Color.White, fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1,
+            modifier = Modifier.width(72.dp).clickable { app.kinostash.android.player.TimeLabel.next(); onTouch() },
+        )
     }
 }
 

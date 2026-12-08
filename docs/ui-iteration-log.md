@@ -199,3 +199,8 @@ for a few).
 
 - F5 / Ctrl+R in the main window call `HomeRows.refresh()` (+ forced episode schedule refresh);
   the board's featured loader keys on `refreshTick`; desktop Continue watching uses `timeLeft`.
+
+## Pass 26: player time label
+
+- Shared `TimeLabel` (length / remaining / end clock, speed-aware, persisted) used by both seek
+  bars; unit tested.

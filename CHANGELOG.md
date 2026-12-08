@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.5
+
+- **Player: time left / ends at.** Tap (or click) the time at the right of the seek bar to switch
+  between the full length, the time left ("−42:10") and when it ends ("Ends 22:41", allowing for
+  the playback speed). Your choice is remembered, on phone and desktop.
+
 ## 0.20.4
 
 - **Desktop:** press **F5** or **Ctrl+R** to reload Home's rows, banner and episode dates; Continue
