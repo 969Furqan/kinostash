@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.30
+- Player (phone and desktop): the playback speed you pick is remembered per show, so the next episode starts at the same speed. Back to 1× forgets it. Hold-to-2× and watch-party sync don't change the saved speed.
+
 ## 0.21.29
 - Desktop: press F1 (or Ctrl+/), or the keyboard button in the top bar, for a list of the app's keyboard shortcuts.
 

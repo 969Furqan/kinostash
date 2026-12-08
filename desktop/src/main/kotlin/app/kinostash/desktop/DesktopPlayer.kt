@@ -378,6 +378,8 @@ class PlayerSession(initial: PlayRequest) {
         status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
         p.media().play(url, ":start-time=${resume / 1000.0}")
         p.audio().setVolume(volume.intValue)
+        // A new video starts at the speed you use for this show (normal speed otherwise).
+        if (resumeAt == null) speed.floatValue = app.kinostash.android.player.TrackMemory.speed(req.metaId) ?: 1f
         if (speed.floatValue != 1f) p.controls().setRate(speed.floatValue)
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (req.stream?.infoHash != null && local == null) watchTorrent(req.stream!!.infoHash!!)
@@ -557,7 +559,7 @@ class PlayerSession(initial: PlayRequest) {
         positionMs.longValue = ms
     }
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
-    fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v) }
+    fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v) }
     fun setVolume(v: Int) { volume.intValue = v.coerceIn(0, 200); mp?.audio()?.setVolume(volume.intValue) }
     val muted = mutableStateOf(false)
     fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }

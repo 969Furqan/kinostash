@@ -372,3 +372,6 @@ for a few).
 
 ## Pass 58: desktop shortcut list
 - `DesktopShortcuts.help()` builds the list from the sidebar order; `ShortcutHelpDialog` toggled by F1 / Ctrl+/ in Main.kt or the top-bar Keyboard button. ShortcutHelpTest.
+
+## Pass 59: per-show playback speed
+- `TrackMemory.speed`/`rememberSpeed`/`validSpeed` (key `speed:<metaId>`). PlayerActivity applies it after building ExoPlayer and saves in `setSpeed`; DesktopPlayer sets it on each fresh `start` (1× when none) and saves in `setSpeed`. SpeedMemoryTest.

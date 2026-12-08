@@ -20,6 +20,18 @@ object TrackMemory {
         prefs.edit().putString("audio:$metaId", language).apply()
     }
 
+    /** The playback speed you set for this show, or null for normal speed. */
+    fun speed(metaId: String): Float? = prefs.getString("speed:$metaId", null)?.toFloatOrNull()?.let(::validSpeed)
+
+    /** Normal speed (1×) forgets the setting. */
+    fun rememberSpeed(metaId: String, speed: Float) {
+        if (validSpeed(speed) == null) prefs.edit().remove("speed:$metaId").apply()
+        else prefs.edit().putString("speed:$metaId", speed.toString()).apply()
+    }
+
+    /** A speed worth restoring: in range and not 1×. */
+    fun validSpeed(v: Float): Float? = v.takeIf { it in 0.25f..4f && kotlin.math.abs(it - 1f) > 0.01f }
+
     /** [language] null means subtitles were turned off. */
     fun rememberSubtitles(metaId: String, language: String?) {
         val v = language?.takeIf { it.isNotBlank() && it != "und" } ?: if (language == null) OFF else return

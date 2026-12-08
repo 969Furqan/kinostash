@@ -128,6 +128,8 @@ class PlayerActivity : ComponentActivity() {
                     else setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(false)
                     TrackMemory.audio(req.metaId)?.let { setPreferredAudioLanguage(it) }
                 }.build()
+                // The speed you watch this show at (e.g. 1.25× for a slow-paced series).
+                TrackMemory.speed(req.metaId)?.let { speed.floatValue = it; p.setPlaybackSpeed(it) }
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(e: PlaybackException) {
                         // A subtitle the player can't handle shouldn't stop the video: retry once without subtitles.
@@ -359,7 +361,7 @@ class PlayerActivity : ComponentActivity() {
 
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
 
-    fun setSpeed(v: Float) { speed.floatValue = v; player?.setPlaybackSpeed(v) }
+    fun setSpeed(v: Float) { speed.floatValue = v; player?.setPlaybackSpeed(v); TrackMemory.rememberSpeed(req.metaId, v) }
 
     // --- Watch party -------------------------------------------------------------------------
 
