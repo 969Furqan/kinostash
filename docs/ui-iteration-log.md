@@ -435,3 +435,6 @@ for a few).
 
 ## Pass 79: the curtain loading screen
 - `ui/CinemaLoader` + `LoadStage` (steps per source, stage from the status line, curtain opening per stage, facts from MetaDetail and the resume point). Desktop `LoadingBackdrop` uses it; Android shows it until `onRenderedFirstFrame` (new `firstFrame` state) and the buffering spinner only appears after it. Screenshots `loader`, `desktop-loader`. Test: LoadStageTest.
+
+## Pass 80: watch party ready check and countdown
+- `Party.lobby` (JSON "lobby") and `playingAt`/`expectedAt` that treat a future start time as the countdown. `PartySession` sends "ready" events while in the lobby, holds players at the start point, exposes `lobby` (`LobbyState`) and `countdown`; the host starts when `Lobby.shouldStart` (all present members ready, 15 s alone, 45 s at most) with `at = now + 3 s`. `WatchParties.start(lobby = true)` from both players. `PartyStartOverlay`/`PartyStartView` (ready card, film-leader countdown ring). Screenshots `party-lobby`, `party-countdown`. Test: GroupsRelayTest.readyCheckThenCountdown (two instances through the real relay).

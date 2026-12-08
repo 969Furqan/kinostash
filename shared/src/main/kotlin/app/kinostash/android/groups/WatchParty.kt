@@ -37,14 +37,14 @@ object WatchParties {
     @Volatile var current: String? = null
 
     /** Start a party in [groupId] for what's playing (you become the host). */
-    fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true): PartyRef {
+    fun start(groupId: String, req: PlayRequest, positionMs: Long, playing: Boolean, everyone: Boolean = true, lobby: Boolean = false): PartyRef {
         val g = Core.groups
         val id = java.util.UUID.randomUUID().toString().take(8)
         g.putParty(
             groupId,
             Party(
                 id, g.myId, g.myName, req.title, req.metaType, req.metaId, req.videoId, req.metaName, req.poster, req.label,
-                req.stream, playing, positionMs, g.relayNow(), 1f, everyone,
+                req.stream, playing && !lobby, positionMs, g.relayNow(), 1f, everyone, lobby = lobby,
             ),
         )
         return PartyRef(groupId, id, host = true)
@@ -68,6 +68,23 @@ object WatchParties {
     }
 }
 
+/** When the host starts a party after the ready check. */
+object Lobby {
+    /** Start anyway after this long, even if someone isn't ready. */
+    const val MAX_WAIT = 45_000L
+    /** With nobody else joined yet, wait this long for them. */
+    const val ALONE_WAIT = 15_000L
+    /** The countdown everyone sees before playback starts together. */
+    const val COUNTDOWN = 3_000L
+
+    fun shouldStart(elapsedMs: Long, others: Int, othersReady: Int, meReady: Boolean): Boolean = when {
+        elapsedMs >= MAX_WAIT -> true
+        !meReady -> false
+        others == 0 -> elapsedMs >= ALONE_WAIT
+        else -> othersReady >= others
+    }
+}
+
 /**
  * Keeps one player in sync with its group's party. The host's play/pause/seek go to everyone; others
  * follow: a big difference is fixed by seeking, a small one by playing 5% faster or slower until
@@ -85,6 +102,16 @@ class PartySession(
     /** "Waiting for Sam…" etc. */
     val status: StateFlow<String?> = _status
     val watching = MutableStateFlow(1)
+    /** In the ready check: "2 of 3 ready" and who's still loading; null otherwise. */
+    val lobby = MutableStateFlow<LobbyState?>(null)
+    /** Seconds left before playback starts together; null when not counting down. */
+    val countdown = MutableStateFlow<Int?>(null)
+
+    data class LobbyState(val ready: Int, val total: Int, val waitingFor: List<String>)
+
+    private val ready = mutableMapOf<String, Pair<String, Boolean>>() // member -> (name, ready)
+    private var readySent: Boolean? = null
+    private var lobbySince = 0L
     /** New chat messages / reactions since the chat panel was last open. */
     val unread = MutableStateFlow(0)
     fun markRead() { unread.value = 0 }
@@ -125,8 +152,9 @@ class PartySession(
                     when (e.type) {
                         "chat" -> { chat.value = (chat.value + ChatLine(e.from, e.name, e.data.optString("text"), System.currentTimeMillis(), false)).takeLast(100); unread.value++ }
                         "react" -> { reactions.value = (reactions.value + Reaction(e.data.optString("emoji"), e.name, System.currentTimeMillis())).takeLast(20); unread.value++ }
-                        "join" -> { chat.value = (chat.value + ChatLine("", "", "${e.name} joined", System.currentTimeMillis(), false)).takeLast(100); groups.send(ref.groupId, "here") }
-                        "leave" -> { present.remove(e.from); buffering.remove(e.from); chat.value = (chat.value + ChatLine("", "", "${e.name} left", System.currentTimeMillis(), false)).takeLast(100) }
+                        "ready" -> { ready[e.from] = e.name to e.data.optBoolean("on") }
+                        "join" -> { readySent = null; chat.value = (chat.value + ChatLine("", "", "${e.name} joined", System.currentTimeMillis(), false)).takeLast(100); groups.send(ref.groupId, "here") }
+                        "leave" -> { present.remove(e.from); buffering.remove(e.from); ready.remove(e.from); chat.value = (chat.value + ChatLine("", "", "${e.name} left", System.currentTimeMillis(), false)).takeLast(100) }
                         "buffer" -> if (e.data.optBoolean("on")) buffering[e.from] = e.name to System.currentTimeMillis() else buffering.remove(e.from)
                     }
                 }
@@ -149,6 +177,44 @@ class PartySession(
         // Tell others when we're stuck buffering, so the host can wait for us.
         val buf = player.isBuffering()
         if (buf != iBuffer) { iBuffer = buf; groups.send(ref.groupId, "buffer", JSONObject().put("on", buf)) }
+
+        // Ready check: load, then wait paused at the start point until everyone's ready.
+        if (p.lobby) {
+            countdown.value = null
+            if (lobbySince == 0L) lobbySince = now
+            val meReady = !buf
+            if (readySent != meReady) { readySent = meReady; groups.send(ref.groupId, "ready", JSONObject().put("on", meReady)) }
+            val others = present.keys.filter { it != me }
+            val othersReady = others.count { ready[it]?.second == true }
+            lobby.value = LobbyState(
+                othersReady + (if (meReady) 1 else 0), others.size + 1,
+                others.filter { ready[it]?.second != true }.mapNotNull { ready[it]?.first ?: groups.live.value[ref.groupId]?.members?.find { m -> m.id == it }?.name },
+            )
+            _status.value = "Getting ready · ${lobby.value!!.ready} of ${lobby.value!!.total}"
+            // Players start on their own once loaded: hold them at the party's start point.
+            if (!buf) {
+                if (player.isPlaying()) player.pause()
+                if (abs(player.positionMs() - p.positionMs) > 1_500) player.seekTo(p.positionMs)
+            }
+            if (p.hostId == me && Lobby.shouldStart(now - lobbySince, others.size, othersReady, meReady)) {
+                publish(p.copy(lobby = false, playing = true, positionMs = p.positionMs, at = relayNow + Lobby.COUNTDOWN))
+            }
+            prevPlaying = player.isPlaying(); prevPos = player.positionMs(); prevAt = now
+            return
+        }
+        lobby.value = null
+        // Countdown: everyone starts at the same moment.
+        if (p.playing && relayNow < p.at) {
+            countdown.value = ((p.at - relayNow + 999) / 1000).toInt()
+            _status.value = "Starting in ${countdown.value}…"
+            if (!buf) {
+                if (player.isPlaying()) player.pause()
+                if (abs(player.positionMs() - p.positionMs) > 1_500) player.seekTo(p.positionMs)
+            }
+            prevPlaying = player.isPlaying(); prevPos = player.positionMs(); prevAt = now
+            return
+        }
+        countdown.value = null
 
         // Host: hold everyone while a member buffers (at most 30 s each), then resume.
         if (p.hostId == me) {
@@ -185,7 +251,7 @@ class PartySession(
         if (p.hostId == me && p.playing && relayNow - p.at > 20_000) publish(p.copy(positionMs = local, at = relayNow))
 
         // Follow the party.
-        if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing }
+        if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing; _status.value = p.holdFor?.let { "Waiting for $it…" } }
         if (buf) return
         val diff = expected - local
         when {

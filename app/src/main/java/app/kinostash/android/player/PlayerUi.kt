@@ -1,5 +1,6 @@
 package app.kinostash.android.player
 
+import app.kinostash.android.ui.PartyStartOverlay
 import app.kinostash.android.Core
 import android.graphics.Color as AColor
 import androidx.annotation.OptIn
@@ -401,6 +402,7 @@ fun PlayerUi(a: PlayerActivity) {
     }
     // Party chat sits beside the video (which shrinks), never on top of it.
     a.party.value?.let { ps -> if (partyChat) app.kinostash.android.ui.PartyChatPanel(ps, onClose = { partyChat = false }, modifier = Modifier.align(Alignment.CenterEnd)) }
+    a.party.value?.let { ps -> PartyStartOverlay(ps) }
     }
 }
 

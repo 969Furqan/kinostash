@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.ui.PartyStartOverlay
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.animation.AnimatedVisibility
@@ -423,6 +424,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     }
     // Party chat sits beside the video (which shrinks), never on top of it.
     s.party.value?.let { ps -> if (partyChat) app.kinostash.android.ui.PartyChatPanel(ps, onClose = { partyChat = false }, modifier = Modifier.align(Alignment.CenterEnd)) }
+    s.party.value?.let { ps -> PartyStartOverlay(ps) }
     }
 }
 

@@ -86,9 +86,13 @@ data class Party(
     val everyone: Boolean,
     /** Host paused automatically while someone buffers. */
     val holdFor: String? = null,
+    /** Ready check: everyone loads the video and waits; the host starts a countdown when all are ready. */
+    val lobby: Boolean = false,
 ) {
+    /** Playing at relay time [now] (a start time in the future is the countdown). */
+    fun playingAt(now: Long) = playing && now >= at
     /** Where playback should be at relay time [now]. */
-    fun expectedAt(now: Long) = if (playing) positionMs + ((now - at) * rate).toLong() else positionMs
+    fun expectedAt(now: Long) = if (playingAt(now)) positionMs + ((now - at) * rate).toLong() else positionMs
 }
 
 /** Live state of one group as seen through the relay. */
@@ -471,7 +475,7 @@ private fun metaFrom(o: JSONObject) = DownloadMeta(
 private fun partyJson(p: Party) = JSONObject().put("id", p.id).put("host", p.hostId).put("hostName", p.hostName).put("title", p.title)
     .put("type", p.metaType).put("metaId", p.metaId).put("videoId", p.videoId).put("metaName", p.metaName).put("poster", p.poster).put("label", p.label)
     .put("stream", p.stream?.let(::streamJson)).put("playing", p.playing).put("pos", p.positionMs).put("at", p.at).put("rate", p.rate.toDouble())
-    .put("everyone", p.everyone).put("hold", p.holdFor)
+    .put("everyone", p.everyone).put("hold", p.holdFor).put("lobby", p.lobby)
 
 private fun partyFrom(o: JSONObject) = runCatching {
     Party(
@@ -480,5 +484,6 @@ private fun partyFrom(o: JSONObject) = runCatching {
         o.optString("label").takeIf { it.isNotBlank() && it != "null" }, o.optJSONObject("stream")?.let(::streamFrom),
         o.optBoolean("playing"), o.optLong("pos"), o.optLong("at"), o.optDouble("rate", 1.0).toFloat(), o.optBoolean("everyone"),
         o.optString("hold").takeIf { it.isNotBlank() && it != "null" },
+        o.optBoolean("lobby"),
     )
 }.getOrNull()

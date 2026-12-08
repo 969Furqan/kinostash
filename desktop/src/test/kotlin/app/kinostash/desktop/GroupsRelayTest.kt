@@ -116,6 +116,41 @@ class GroupsRelayTest {
         scope.cancel()
     }
 
+    /** Ready check: nobody plays until everyone has loaded; then a countdown and everyone starts together. */
+    @Test fun readyCheckThenCountdown() {
+        val a = Groups(TestPlatform("ra")); val b = Groups(TestPlatform("rb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("ready-check", "correct horse battery", "Ready") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("ready-check", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { (a.live.value[g.id]?.members?.size ?: 0) == 2 }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val host = FakePlayer(); val guest = FakePlayer().apply { buffering = true; play() } // the guest is still loading
+        host.seekTo(120_000)
+        val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234567", 0, null, emptyList(), "m.mkv")
+        val req = app.kinostash.android.player.PlayRequest(stream, "Film", "movie", "tt9", "tt9", "Film", null, null)
+        // As WatchParties.start(…, lobby = true) does, but on this test's own Groups instance.
+        val party = app.kinostash.android.groups.Party("p1", a.myId, a.myName, req.title, req.metaType, req.metaId, req.videoId, req.metaName, null, null, stream, false, 120_000, a.relayNow(), 1f, true, lobby = true)
+        a.putParty(g.id, party)
+        val ref = PartyRef(g.id, party.id, host = true)
+        val hostSession = PartySession(ref, host, scope, a); hostSession.start()
+        waitFor { b.live.value[g.id]?.party?.lobby == true }
+        GuestSession(b, PartyRef(g.id, ref.partyId, host = false), guest, scope).start()
+        // While the guest loads, the host waits (paused) and says who it's waiting for.
+        waitFor(8_000) { hostSession.lobby.value?.waitingFor == listOf("Ben") }
+        Thread.sleep(1_000)
+        assertTrue("nobody plays during the ready check", !host.playing && a.live.value[g.id]?.party?.lobby == true)
+        // The guest is ready: a countdown, then both play from the same point.
+        guest.buffering = false
+        waitFor(6_000) { hostSession.countdown.value != null }
+        assertTrue(!host.playing)
+        waitFor(8_000) { host.playing && guest.playing }
+        assertTrue("host ${host.pos} guest ${guest.pos}", abs(host.pos - guest.pos) < 1_000 && host.pos in 120_000..125_000)
+        assertNull(hostSession.lobby.value)
+        scope.cancel()
+    }
+
     /** Your own devices (same Stremio account) keep separate downloads; other people still get shares. */
     @Test fun sameAccountDevicesDontShareDownloads() {
         val phone = Groups(TestPlatform("phone")) { "Me@Example.com" }

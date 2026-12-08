@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.ui.PartyStartView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,6 +124,15 @@ class ScreenshotTest {
             )
         }
         shot("loader", 4, content = loader)
+        shot("party-lobby", 4, widthDp = 900, heightDp = 420) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                loader()
+                PartyStartView(app.kinostash.android.groups.PartySession.LobbyState(2, 3, listOf("Ben")), null, host = true)
+            }
+        }
+        shot("party-countdown", 4, widthDp = 900, heightDp = 420) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) { loader(); PartyStartView(null, 3, host = true) }
+        }
         shot("desktop-loader", 4, widthDp = 1200, heightDp = 700, content = loader)
         shot("desktop-downloads-tall", 4, widthDp = 1200, heightDp = 1300) { app.kinostash.desktop.ui.DownloadsPage() }
     }

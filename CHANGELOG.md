@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.51
+- **Watch parties start together.** Starting a party now opens a ready check: everyone's player loads and waits at the same point, and a card shows "2 of 3 ready · waiting for Ben". When everyone is ready, a 3-2-1 countdown (a ring sweeping like an old film leader) runs on every screen and playback starts at the same moment for all. The host never waits forever: it starts after 15 s if nobody has joined, or after 45 s at most. Joining a party that's already playing works as before. Phone and desktop.
+
 ## 0.21.50
 - **A new loading screen: the curtain.** While a title loads, its artwork drifts slowly behind cinema-style black bars, and the bars draw back a little with each step until the picture takes over. The steps are named (Connecting → Finding peers → Buffering for torrents; Connecting → Buffering for direct links; Opening for downloads), the current one pulses, and facts about the title rotate underneath while you wait: where you'll pick up, year · runtime · genres, IMDb rating, director, cast. Fades out as the first picture appears. Phone and desktop.
 

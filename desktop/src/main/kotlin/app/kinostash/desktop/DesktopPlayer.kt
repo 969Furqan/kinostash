@@ -548,7 +548,7 @@ class PlayerSession(initial: PlayRequest) {
 
     /** Turn what's playing into a watch party in [groupId] (you host it). */
     fun startParty(groupId: String) {
-        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, mp?.status()?.time() ?: 0, wantsPlay)
+        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, mp?.status()?.time() ?: 0, wantsPlay, lobby = true)
         req = req.copy(party = ref)
         attachParty(ref)
     }
