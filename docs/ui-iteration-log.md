@@ -121,3 +121,10 @@ for a few).
 - Group cards show progress for paused items too (grey bar, "paused at N%"), failed titles get an
   inline Retry and paused ones an inline Resume, and every bar uses one plain `ProgressBar`
   (no gap or end dot; red for failed items).
+
+## Pass 13: Home search always reachable
+
+- Search field and tabs moved out of the LazyColumn into a fixed header (hairline divider once
+  the list is scrolled); re-tapping the current tab scrolls to the top; a new query scrolls the
+  list to its start; the remaining unkeyed items got stable keys so scroll anchoring holds while
+  many addons' rows load.

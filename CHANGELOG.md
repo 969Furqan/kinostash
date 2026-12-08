@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.2
+
+- **Home:** the search box and the tabs stay pinned at the top while you scroll, so search is
+  always one tap away (with many addons installed the list could lose its way back up to it).
+  Tap the tab you're on to jump back to the top; new search results start at the top.
+
 ## 0.19.1
 
 - **Downloads:** paused downloads show how far along they are ("paused at 25%", grey bar), and

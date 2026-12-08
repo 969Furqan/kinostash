@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.items
@@ -130,46 +132,54 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         ) { onOpen(m.type, m.id) }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = listStates.getValue(tab), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 4.dp)
-                    .onFocusChanged { if (it.isFocused) Core.addons.warmSearch() },
-                placeholder = { Text(HomeTabs.searchHint(tab)) },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Clear, "Clear") } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); Core.searches.add(query) }),
-            )
+    val listState = listStates.getValue(tab)
+    val scope = rememberCoroutineScope()
+    // New results start at the top of the list.
+    LaunchedEffect(query.isBlank(), tab) { if (query.isNotBlank()) listState.scrollToItem(0) }
+
+    Column(Modifier.fillMaxSize()) {
+    // Search and tabs stay pinned at the top, however far down the list is scrolled.
+    Column(Modifier.fillMaxWidth().background(Bg)) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp)
+                .onFocusChanged { if (it.isFocused) Core.addons.warmSearch() },
+            placeholder = { Text(HomeTabs.searchHint(tab)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Clear, "Clear") } },
+            singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); Core.searches.add(query) }),
+        )
+        // Narrow phones can't fit every tab: the row scrolls, towards whichever end the selected tab is at.
+        val tabScroll = rememberScrollState()
+        LaunchedEffect(tab) {
+            val max = snapshotFlow { tabScroll.maxValue }.first { it != Int.MAX_VALUE } // measured
+            val i = HomeTabs.TABS.indexOfFirst { it.first == tab }
+            tabScroll.animateScrollTo(if (i >= HomeTabs.TABS.size / 2) max else 0)
         }
-        stickyHeader(key = "tabs") {
-            // Narrow phones can't fit every tab: the row scrolls, towards whichever end the selected tab is at.
-            val tabScroll = rememberScrollState()
-            LaunchedEffect(tab) {
-                val max = snapshotFlow { tabScroll.maxValue }.first { it != Int.MAX_VALUE } // measured
-                val i = HomeTabs.TABS.indexOfFirst { it.first == tab }
-                tabScroll.animateScrollTo(if (i >= HomeTabs.TABS.size / 2) max else 0)
-            }
-            Row(
-                Modifier.fillMaxWidth().background(Bg).fadeEnd().horizontalScroll(tabScroll).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HomeTabs.TABS.forEach { (t, label) ->
-                    FilterChip(
-                        selected = tab == t, onClick = { HomeTabs.current = t },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
-                    )
-                }
+        Row(
+            Modifier.fillMaxWidth().fadeEnd().horizontalScroll(tabScroll).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HomeTabs.TABS.forEach { (t, label) ->
+                FilterChip(
+                    // Tapping the tab you're on goes back to the top.
+                    selected = tab == t, onClick = { if (tab == t) scope.launch { listState.animateScrollToItem(0) } else HomeTabs.current = t },
+                    label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                )
             }
         }
+        if (listState.canScrollBackward) androidx.compose.material3.HorizontalDivider(color = Surface2)
+    }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (query.isBlank()) {
             if (tab != HomeTabs.UPCOMING && addons.isNotEmpty()) item(key = "hero-$tab", contentType = "hero") {
                 HomeHero(rememberHeroItems(tab), onOpen, Modifier.padding(top = 6.dp, bottom = 4.dp))
             }
-            if (recentSearches.isNotEmpty()) item {
+            if (recentSearches.isNotEmpty()) item(key = "recent") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(recentSearches.take(12), key = { it }) { q ->
                         AssistChip(
@@ -209,9 +219,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 AnimeCatalogPrompt(Modifier.padding(16.dp, 8.dp))
             }
             when {
-                addons.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+                addons.isEmpty() -> item(key = "loading") { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
                 tab == HomeTabs.UPCOMING -> upcomingItems(upcoming, upcomingEpisodes, poster) { onOpen(it.type, it.id) }
-                rows.isEmpty() -> item {
+                rows.isEmpty() -> item(key = "empty") {
                     Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
                 }
                 else -> items(rows, key = { it.key }, contentType = { "row" }) { row ->
@@ -231,7 +241,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                         items(6) { PosterPlaceholder() }
                     }
                 }
-                r.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "Nothing found for “${query.trim()}”", "Check the spelling, or try another tab (Movies, Series, Anime).") }
+                r.isEmpty() -> item(key = "no-results") { EmptyState(Icons.Outlined.SearchOff, "Nothing found for “${query.trim()}”", "Check the spelling, or try another tab (Movies, Series, Anime).") }
                 else -> items(r, key = { it.key }) { section ->
                     SectionTitle(section.title)
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -240,6 +250,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 }
             }
         }
+    }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
     dismissCw?.let { e ->
