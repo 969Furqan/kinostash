@@ -375,6 +375,8 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                 val h = history.find { it.videoId == v.id }
                 val d = TitleActions.downloaded(v.id, downloads)
                 val busy = TitleActions.downloading(v.id, downloads)
+                // Switching seasons, filters or sort crossfades and slides the rows instead of swapping them in one frame.
+                Box(Modifier.animateItem()) {
                 EpisodeRow(
                     m, v, watched = watched(v), progress = h?.let { if (it.finished) 1f else it.progress },
                     downloaded = d != null, downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
@@ -383,6 +385,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                     onStreams = { onStreams(v) },
                     onSelect = { selected = selected + v.id },
                 )
+                }
             }
         }
         if (selecting) Row(Modifier.fillMaxWidth().background(Surface2).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -448,7 +451,7 @@ private fun EpisodeRow(
         }
     }) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (hovered || selected) Surface2 else Color.Transparent)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(androidx.compose.animation.animateColorAsState(if (hovered || selected) Surface2 else Color.Transparent, app.kinostash.android.ui.Motion.color(), label = "ep").value)
                 .hoverable(hover).clickable(onClick = onClick).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

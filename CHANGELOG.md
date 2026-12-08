@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.86
+- Shows: switching seasons, the episode filter or sort order crossfades the episode list instead of swapping it in one frame (phone and Windows).
+- Windows: the episode row highlight eases in on hover.
+
 ## 0.21.85
 - Downloads: progress bars creep forward smoothly between updates instead of stepping once a second, and fade to grey or red when a download pauses or fails (phone and Windows).
 

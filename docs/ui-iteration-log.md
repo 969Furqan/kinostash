@@ -551,3 +551,8 @@ for a few).
 
 ## 0.21.85 — Gliding download bars
 - New shared `GlidingBar`: animateFloatAsState with an 800 ms linear tween (matches the ~1 s progress tick, so motion looks continuous) plus animateColorAsState for status colour. Used by the phone ProgressBar and the desktop episode download rows.
+
+
+## 0.21.86 — Season switch crossfade
+- Episode rows (already keyed by video id) wrapped with `Modifier.animateItem()` on phone DetailScreen and desktop DetailPage, so a season/filter/sort change fades out old rows and fades in new ones; reorders slide.
+- Desktop EpisodeRow hover/selected background via animateColorAsState.
