@@ -474,3 +474,6 @@ for a few).
 
 ## Pass 91: stall rescue for torrent streams (0.21.62)
 - server.js keeps dead-quiet wires and (DHT) only looks up once per run; PeerSearch only re-runs from a paused state. StallWatch: buffering <16 KB/s for 15 s -> /remove + /create (min 60, max 250 peers) and reload at the same position (skipped if a download uses the torrent); still stuck 20 s later -> suggest a copy with >= max(20, 2x) seeds.
+
+## Pass 92: catch up on shows watched together (0.21.63)
+- TogetherShow.catchUp (episodes after my furthest, up to the together point) and rangeLabel; TogetherGroupCard shows the count/range and "Watch S1E4 on your own". Screenshot: together-behind.

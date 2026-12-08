@@ -34,6 +34,25 @@ data class TogetherShow(
         return ordered.firstOrNull { point == null || it.second > point }?.first
     }
 
+    /**
+     * Episodes [me] still has to watch to reach the group: those after my own furthest one, up to
+     * and including the last one watched together. Empty when I'm caught up or ahead.
+     */
+    fun catchUp(episodes: List<Video>, me: String): List<Video> {
+        val p = point ?: return emptyList()
+        val mine = members[me]
+        return episodes.filter { (it.season ?: 1) > 0 }.mapNotNull { v -> Ep.of(v)?.let { v to it } }
+            .filter { (_, e) -> e <= p && (mine == null || e > mine) }
+            .sortedBy { it.second }.map { it.first }
+    }
+
+    /** "S1E3", "S1E3–S1E5" or "S1E9–S2E2" for a run of episodes. */
+    fun rangeLabel(eps: List<Video>): String? {
+        val first = eps.firstOrNull()?.let { Ep.of(it) } ?: return null
+        val last = eps.lastOrNull()?.let { Ep.of(it) } ?: return null
+        return if (first == last || eps.size == 1) first.label else "${first.label}–${last.label}"
+    }
+
     /** "You're 3 ahead", "You're caught up", "You're 1 behind" relative to the together point. */
     fun yourPosition(me: String): String? {
         val mine = members[me] ?: return if (point == null) null else "You haven't watched any yet"

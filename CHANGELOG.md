@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.63
+- Shows you watch together: when the group has moved on without you, the show's card says what to catch up on ("To catch up: 3 episodes (S1E4–S1E6)"), with a button to watch the first of them on your own.
+
 ## 0.21.62
 - Torrent streams that stall mid-film ("2 peers · 0 B/s" for ages) now fix themselves:
   - After about 15 seconds without data, the player reconnects. The torrent is restarted on the streaming server, which looks for people sharing it from scratch, and playback continues from the same moment. Before, you had to close and reopen the video.

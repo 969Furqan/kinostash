@@ -95,6 +95,18 @@ internal fun TogetherGroupCard(m: MetaDetail, groupId: String, groupName: String
             color = Color.White, fontSize = 14.sp,
         )
         t.yourPosition(me)?.let { Text(it, color = Muted, fontSize = 13.sp) }
+        // Missed some while the group watched on: what to catch up on, and a way to start.
+        val missed = remember(t, m.videos) { t.catchUp(TitleActions.aired(m), me) }
+        if (missed.isNotEmpty()) {
+            Text(
+                "To catch up: ${if (missed.size == 1) "1 episode" else "${missed.size} episodes"} (${t.rangeLabel(missed)})",
+                color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+            TextButton(
+                onClick = { scope.launch { TitleActions.playBest(m, missed.first())?.let { Core.platform.toast(it) } } },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+            ) { Text("Watch ${Ep.of(missed.first())?.label ?: "it"} on your own", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
         // Everyone else, furthest first.
         val others = t.members.filterKeys { it != me }.entries.sortedByDescending { it.value }
         if (others.isNotEmpty()) Text(

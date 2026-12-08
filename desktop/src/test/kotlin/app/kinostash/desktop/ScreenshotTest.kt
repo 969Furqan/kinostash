@@ -155,6 +155,14 @@ class ScreenshotTest {
                 mapOf(me to app.kinostash.android.groups.Ep.of("tt0903747:2:1")!!, "ben" to app.kinostash.android.groups.Ep.of("tt0903747:1:6")!!))
             androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.kinostash.android.ui.TogetherGroupCard(m, "g", "Couch crew", t, mapOf("ben" to "Ben")) }
         }
+        shot("together-behind", 4, heightDp = 460) {
+            val eps = (1..2).flatMap { se -> (1..8).map { e -> app.kinostash.android.data.Video("tt0903747:$se:$e", "Episode $e", se, e, "2010-01-01T00:00:00.000Z", null) } }
+            val m = app.kinostash.android.data.MetaDetail("tt0903747", "series", "Breaking Bad", null, null, null, null, null, null, emptyList(), null, eps)
+            val me = app.kinostash.android.Core.groups.myId
+            val t = app.kinostash.android.groups.TogetherShow("series", "tt0903747", "Breaking Bad", null, "x", app.kinostash.android.groups.Ep.of("tt0903747:1:6"),
+                mapOf(me to app.kinostash.android.groups.Ep.of("tt0903747:1:3")!!, "ben" to app.kinostash.android.groups.Ep.of("tt0903747:1:6")!!))
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { app.kinostash.android.ui.TogetherGroupCard(m, "g", "Couch crew", t, mapOf("ben" to "Ben")) }
+        }
         shot("movie-nights", 4, heightDp = 420) {
             val now = System.currentTimeMillis()
             fun night(id: String, title: String, imdb: String, at: Long) = app.kinostash.android.groups.MovieNight(
