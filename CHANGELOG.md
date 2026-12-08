@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - **Search, even quicker:** tapping the search box opens the connection to the search addons
   straight away, so the first search doesn't wait for it, and typing waits 0.15 s. On the Anime
