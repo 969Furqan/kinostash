@@ -593,7 +593,7 @@ fun SettingsPage() {
                 val selected = s == current
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Surface2 else Color.Transparent).clickable { current = s }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(androidx.compose.animation.animateColorAsState(if (selected) Surface2 else Color.Transparent, app.kinostash.android.ui.Motion.color(), label = "settingsItem").value).clickable { current = s }.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(s.icon, null, tint = if (selected) Accent else Muted)
@@ -602,11 +602,17 @@ fun SettingsPage() {
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 16.dp, bottom = 32.dp)) {
-            Text(current.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(current.summary, color = Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.widthIn(max = 820.dp)) { SettingsPageContent(current) }
+        // Each page opens at its top (they don't share one scroll position), easing in beside the list.
+        androidx.compose.animation.AnimatedContent(
+            targetState = current, transitionSpec = { app.kinostash.android.ui.Motion.swap().using(null) },
+            modifier = Modifier.weight(1f).fillMaxHeight(), label = "settingsPage",
+        ) { page ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 16.dp, bottom = 32.dp)) {
+                Text(page.title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text(page.summary, color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.widthIn(max = 820.dp)) { SettingsPageContent(page) }
+            }
         }
     }
 }

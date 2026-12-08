@@ -528,3 +528,8 @@ for a few).
 
 ## Pass 109: warm the best copy before Play (0.21.80)
 - Core.warmBest(streams): when every addon has answered (StreamsScreen, desktop DetailPage), the StreamPicker pick is prewarmed with speculative = true (unmetered only, no active downloads). NodeStreamingServer remembers played hashes (non-speculative prewarm from the player); a speculative one not played or downloading after 2 min gets /remove.
+
+## Pass 110: page motion + settings scroll fix (0.21.81)
+- Motion.kt: forward/back (horizontal slide 1/5 + fade, emphasized-decelerate in, quick out), through (fade + 0.96 scale-in after a 70 ms beat), swap (fade + small rise), color tween. Phone Root and DesktopRoot wrap pages in AnimatedContent keyed by NavKey (tab/section, depth, page); direction from depth, tab/section change fades through; PartyInvites moved outside the animated content. Sidebar and settings-list highlights use animateColorAsState.
+- Settings: one verticalScroll was shared by every sub-page. Now AnimatedContent per page with its own rememberScrollState (menu keeps a hoisted one) on phone; desktop content pane per page likewise.
+- Hero dots interpolate width/colour from pager position + offset fraction (follows the finger).

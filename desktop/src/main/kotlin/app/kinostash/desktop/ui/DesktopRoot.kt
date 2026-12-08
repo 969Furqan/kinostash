@@ -168,26 +168,51 @@ fun DesktopRoot() {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             TopBar(nav)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                val p = nav.current
-                holder.SaveableStateProvider("${nav.stack.size}/$p") {
-                    app.kinostash.android.ui.PartyInvites(Modifier.align(Alignment.TopCenter).padding(8.dp).zIndex(10f))
-                    when (p.kind) {
-                        Page.Kind.HOME -> BoardPage(nav)
-                        Page.Kind.DISCOVER -> DiscoverPage(nav)
-                        Page.Kind.LIBRARY -> LibraryPage(nav)
-                        Page.Kind.CALENDAR -> CalendarPage(nav)
-                        Page.Kind.DOWNLOADS -> DownloadsPage()
-                        Page.Kind.GROUPS -> app.kinostash.android.ui.GroupsScreen(wide = true)
-                        Page.Kind.ADDONS -> AddonsPage()
-                        Page.Kind.SETTINGS -> SettingsPage()
-                        Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id)
-                        Page.Kind.SEARCH -> SearchPage(nav, p.query, p.type)
+                // Opening a title slides in from the right, back slides from the left, sections fade through.
+                androidx.compose.animation.AnimatedContent(
+                    targetState = NavKey(nav.stack.first().kind, nav.stack.size, nav.current),
+                    transitionSpec = {
+                        val from = initialState.page; val to = targetState.page
+                        val fromDepth = initialState.depth; val toDepth = targetState.depth
+                        when {
+                            initialState.section != targetState.section -> app.kinostash.android.ui.Motion.through()
+                            toDepth > fromDepth -> app.kinostash.android.ui.Motion.forward()
+                            toDepth < fromDepth -> app.kinostash.android.ui.Motion.back()
+                            from.kind == to.kind -> app.kinostash.android.ui.Motion.swap() // e.g. a new search
+                            else -> app.kinostash.android.ui.Motion.through()
+                        }.using(null)
+                    },
+                    contentKey = { it.key },
+                    label = "pages",
+                ) { k ->
+                    val p = k.page
+                    holder.SaveableStateProvider(k.key) {
+                        Box(Modifier.fillMaxSize().background(Bg)) {
+                            when (p.kind) {
+                                Page.Kind.HOME -> BoardPage(nav)
+                                Page.Kind.DISCOVER -> DiscoverPage(nav)
+                                Page.Kind.LIBRARY -> LibraryPage(nav)
+                                Page.Kind.CALENDAR -> CalendarPage(nav)
+                                Page.Kind.DOWNLOADS -> DownloadsPage()
+                                Page.Kind.GROUPS -> app.kinostash.android.ui.GroupsScreen(wide = true)
+                                Page.Kind.ADDONS -> AddonsPage()
+                                Page.Kind.SETTINGS -> SettingsPage()
+                                Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id)
+                                Page.Kind.SEARCH -> SearchPage(nav, p.query, p.type)
+                            }
+                        }
                     }
                 }
+                app.kinostash.android.ui.PartyInvites(Modifier.align(Alignment.TopCenter).padding(8.dp).zIndex(10f))
             }
         }
     }
     }
+}
+
+/** Where the desktop app is: the sidebar section, how deep, and the page shown. */
+private data class NavKey(val section: Page.Kind, val depth: Int, val page: Page) {
+    val key get() = "$depth/$page"
 }
 
 @Composable
@@ -248,12 +273,12 @@ private fun SideItemBody(label: String, icon: ImageVector, selected: Boolean, ba
     val hovered by hover.collectIsHoveredAsState()
     Column(
         Modifier.width(76.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) AccentDim.copy(alpha = 0.55f) else if (hovered) Surface2 else Color.Transparent)
+            .background(androidx.compose.animation.animateColorAsState(if (selected) AccentDim.copy(alpha = 0.55f) else if (hovered) Surface2 else Color.Transparent, app.kinostash.android.ui.Motion.color(), label = "side").value)
             .hoverable(hover).clickable(onClick = onClick).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            Icon(icon, label, tint = if (selected) Accent else if (badge) Accent else Color(0xFFD6D8DE), modifier = Modifier.size(26.dp))
+            Icon(icon, label, tint = androidx.compose.animation.animateColorAsState(if (selected) Accent else if (badge) Accent else Color(0xFFD6D8DE), app.kinostash.android.ui.Motion.color(), label = "sideIcon").value, modifier = Modifier.size(26.dp))
             if (count > 0) Text(
                 if (count > 99) "99+" else "$count", color = Color(0xFF1A1205), fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp).clip(RoundedCornerShape(8.dp)).background(Accent).padding(horizontal = 5.dp),

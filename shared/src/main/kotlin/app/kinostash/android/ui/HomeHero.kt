@@ -91,12 +91,16 @@ fun HomeHero(items: List<MetaPreview>, onOpen: (type: String, id: String) -> Uni
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].id }) { page ->
             HeroPage(items[page], onOpen)
         }
-        // Page dots: the current one is a longer amber bar.
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Page dots: the current one is a longer amber bar that follows the swipe, stretching from one
+        // dot to the next as the page moves (not jumping once it lands).
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val position = pager.currentPage + pager.currentPageOffsetFraction
             items.indices.forEach { i ->
+                val near = (1f - kotlin.math.abs(position - i)).coerceIn(0f, 1f)
+                val eased = androidx.compose.animation.core.FastOutSlowInEasing.transform(near)
                 Box(
-                    Modifier.animateContentSize().height(6.dp).width(if (i == pager.currentPage) 18.dp else 6.dp)
-                        .clip(CircleShape).background(if (i == pager.currentPage) Accent else Color(0x55FFFFFF)),
+                    Modifier.height(6.dp).width(androidx.compose.ui.unit.lerp(6.dp, 20.dp, eased))
+                        .clip(CircleShape).background(androidx.compose.ui.graphics.lerp(Color(0x55FFFFFF), Accent, eased)),
                 )
             }
         }

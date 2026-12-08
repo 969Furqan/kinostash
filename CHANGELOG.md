@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.81
+- Smooth page animations on phone and Windows:
+  - Opening a title or its streams slides the new page in from the right, and going back slides it in from the left.
+  - Switching tabs (phone) or sidebar sections (Windows) fades through with a slight zoom.
+  - Settings pages slide in and out on the phone, and ease in beside the list on Windows.
+- The Windows sidebar and settings list highlights fade between items instead of jumping.
+- The Home banner's page indicator follows your swipe: the amber pill stretches from one dot to the next as the banner moves.
+- Fixed: in Settings, opening another section after scrolling down in one no longer opens it already scrolled down. Every section starts at the top, and going back to the settings menu keeps your place.
+
 ## 0.21.80
 - Faster playback start: once a title's streams load, the copy "Play" would pick starts finding peers in the background. When you press Play, most of the waiting is already done. This only happens on Wi-Fi or Ethernet while no download is running, and a copy you don't play is stopped again after 2 minutes, so it doesn't use your bandwidth.
 

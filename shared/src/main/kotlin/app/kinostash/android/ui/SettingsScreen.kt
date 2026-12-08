@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
@@ -119,11 +120,17 @@ fun SettingsScreen() {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var find by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     PlatformBackHandler(enabled = page != null) { page = null }
+    // The menu keeps its own scroll position; every page opens at its top (pages don't share one).
+    val menuScroll = rememberScrollState()
+    androidx.compose.animation.AnimatedContent(
+        targetState = page,
+        transitionSpec = { (if (targetState != null) Motion.forward() else Motion.back()).using(null) },
+        label = "settings",
+    ) { p ->
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Bg).verticalScroll(if (p == null) menuScroll else rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val p = page
         if (p == null) {
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             androidx.compose.material3.OutlinedTextField(
@@ -182,6 +189,7 @@ fun SettingsScreen() {
             }
             SettingsPageContent(p)
         }
+    }
     }
 }
 

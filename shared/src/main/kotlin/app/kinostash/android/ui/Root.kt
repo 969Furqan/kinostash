@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -105,35 +107,58 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
             }
         },
     ) { pad ->
-        holder.SaveableStateProvider("$tab/${stack.size}/${current.encode()}") {
-            androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
-                PartyInvites(Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp).zIndexTop())
-                when (current.kind) {
-                    Screen.HOME -> HomeScreen(
-                        onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
-                        onCatalog = { key, g -> push(Screen(Screen.CATALOG, key, g.orEmpty())) },
-                        onOpenDownloads = { tab = Screen.DOWNLOADS },
-                    )
-                    Screen.CATALOG -> CatalogScreen(current.type, current.id.ifEmpty { null }, onBack = { pop() }, onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
-                    Screen.LIBRARY -> LibraryScreen(
-                        onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
-                        onSearch = { q -> PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME },
-                    )
-                    Screen.DOWNLOADS -> DownloadsScreen()
-                    Screen.SETTINGS -> SettingsScreen()
-                    Screen.GROUPS -> GroupsScreen()
-                    Screen.DETAIL -> DetailScreen(
-                        type = current.type, id = current.id, onBack = { pop() },
-                        onPickVideo = { videoId -> push(Screen(Screen.STREAMS, current.type, current.id, videoId)) },
-                    )
-                    Screen.STREAMS -> StreamsScreen(
-                        type = current.type, metaId = current.id, videoId = current.videoId,
-                        onBack = { pop() }, onOpenDownloads = { tab = Screen.DOWNLOADS },
-                    )
+        androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
+            // Deeper pages slide in from the right, back slides from the left, tabs fade through.
+            androidx.compose.animation.AnimatedContent(
+                targetState = NavKey(tab, stack.size, current),
+                transitionSpec = {
+                    when {
+                        initialState.tab != targetState.tab -> Motion.through()
+                        targetState.depth > initialState.depth -> Motion.forward()
+                        targetState.depth < initialState.depth -> Motion.back()
+                        else -> Motion.through()
+                    }.using(null)
+                },
+                contentKey = { it.key },
+                label = "pages",
+            ) { k ->
+                val shown = k.screen
+                holder.SaveableStateProvider(k.key) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Bg)) {
+                        when (shown.kind) {
+                            Screen.HOME -> HomeScreen(
+                                onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
+                                onCatalog = { key, g -> push(Screen(Screen.CATALOG, key, g.orEmpty())) },
+                                onOpenDownloads = { tab = Screen.DOWNLOADS },
+                            )
+                            Screen.CATALOG -> CatalogScreen(shown.type, shown.id.ifEmpty { null }, onBack = { pop() }, onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
+                            Screen.LIBRARY -> LibraryScreen(
+                                onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
+                                onSearch = { q -> PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME },
+                            )
+                            Screen.DOWNLOADS -> DownloadsScreen()
+                            Screen.SETTINGS -> SettingsScreen()
+                            Screen.GROUPS -> GroupsScreen()
+                            Screen.DETAIL -> DetailScreen(
+                                type = shown.type, id = shown.id, onBack = { pop() },
+                                onPickVideo = { videoId -> push(Screen(Screen.STREAMS, shown.type, shown.id, videoId)) },
+                            )
+                            Screen.STREAMS -> StreamsScreen(
+                                type = shown.type, metaId = shown.id, videoId = shown.videoId,
+                                onBack = { pop() }, onOpenDownloads = { tab = Screen.DOWNLOADS },
+                            )
+                        }
+                    }
                 }
             }
+            PartyInvites(Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp).zIndexTop())
         }
     }
+}
+
+/** Where the phone app is: which tab, how deep in its stack, and the screen shown. */
+private data class NavKey(val tab: String, val depth: Int, val screen: Screen) {
+    val key get() = "$tab/$depth/${screen.encode()}"
 }
 
 /** "Update available" prompt from the automatic check. */
