@@ -530,7 +530,9 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, lastKey)) { s ->
+            // What "Play" would pick (by your quality setting and the most seeders), marked in the list.
+            val bestKey = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)?.key
+            items(app.kinostash.android.data.LastStreams.pinFirst(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, bestKey), lastKey)) { s ->
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
@@ -553,6 +555,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     Column(Modifier.weight(1f)) {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
+                            if (s.key == bestKey) app.kinostash.android.ui.StreamTag("★ Best pick", strong = true)
                             s.quality?.let { app.kinostash.android.ui.StreamTag(it.uppercase(), strong = true) }
                             s.sizeLabel?.let { app.kinostash.android.ui.StreamTag(it) }
                             s.seeders?.let { app.kinostash.android.ui.StreamTag("$it seeds") }

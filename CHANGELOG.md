@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.41
+- **Streams: Best pick.** The stream that Play and Download choose for you (your preferred quality, most seeders) is marked "★ Best pick" and listed first, right under the one you played last time, so it's clear which to tap. Phone and desktop.
+
 ## 0.21.40
 - **Downloads explain themselves.** Each download has a coloured tag (Downloading, Queued, On hold, Retrying, Waiting for Wi-Fi, Paused, Ready, Failed) and a plain line about what's going on: time left while downloading ("12 min left"), "Starts when another download finishes" when queued, "Paused while you stream" during playback.
 - Errors are in plain words, e.g. "The source refused the download (its link may have expired)" instead of "HTTP 403", "The connection dropped · retrying" instead of a technical message.

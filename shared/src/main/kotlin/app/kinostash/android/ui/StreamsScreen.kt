@@ -161,7 +161,9 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         linkMenu?.let { StreamLinkDialog(it) { linkMenu = null } }
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // What you played last time for this video first, marked.
-            val shown = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, lastKey)
+            // Last played first, then the best pick (what Play chooses), then the rest.
+            val pinned = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, best?.key)
+            val shown = app.kinostash.android.data.LastStreams.pinFirst(pinned, lastKey)
             items(shown, contentType = { "stream" }) { s ->
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
@@ -178,6 +180,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
+                                if (best != null && s.key == best.key) StreamTag("★ Best pick", strong = true)
                                 s.quality?.let { StreamTag(it.uppercase(), strong = true) }
                                 s.sizeLabel?.let { StreamTag(it) }
                                 s.seeders?.let { StreamTag("$it seeds") }

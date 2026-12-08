@@ -405,3 +405,6 @@ for a few).
 
 ## Pass 69: download status in plain words
 - New shared `DownloadStatusText` (tag + tone, `timeLeft`, `friendlyError`, `detail`) and `DownloadStatusTag` composable, used by the phone DownloadRow and desktop DownloadLine (old statusLine/statusOf removed). DownloadStatusTextTest.
+
+## Pass 70: best pick in the streams list
+- Phone StreamsScreen and desktop DetailPage streams: `StreamPicker.pick` result tagged "★ Best pick" and pinned (LastStreams.pinFirst, then last played above it).
