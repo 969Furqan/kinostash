@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.36
+- Faster direct downloads (debrid and other HTTP links): big files are fetched over 4 connections at once when the host allows it, which can be several times faster on hosts that limit each connection. Pausing and resuming keep each part's progress. Hosts that refuse parallel parts fall back to a single connection automatically.
+
 ## 0.21.35
 - Faster torrent downloads: while downloads run, the streaming server keeps up to 200 peer connections per torrent (up from about 55), and each download starts its torrent with a wider peer search (80–400 peers instead of 40–200 for streaming). Everything goes back to normal when downloads finish.
 

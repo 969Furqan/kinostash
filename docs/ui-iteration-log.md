@@ -390,3 +390,6 @@ for a few).
 
 ## Pass 64: faster torrent downloads
 - DownloadEngine raises `btMaxConnections` to 200 alongside the speed caps (saved and restored with them) and POSTs `/create` with `peerSearch` min 80 / max 400 before reading a torrent. `ServerUrls.createBody` takes min/max. ServerUrlsTest.
+
+## Pass 65: multi-connection direct downloads
+- New `Segments` (4 byte ranges, progress saved in `download.segments`). DownloadEngine probes with `Range: bytes=0-0`; files of 32 MB+ on hosts that answer 206 are fetched in parallel with positional FileChannel writes into a preallocated part file. A failing part cancels the others; a host refusing parts (non-206) switches that download to one connection at once. Torrents are unchanged. SplitDownloadTest runs real downloads against a local server (byte-identical, 4 connections, fallback).

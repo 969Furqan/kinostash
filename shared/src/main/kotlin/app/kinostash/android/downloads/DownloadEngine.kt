@@ -52,6 +52,12 @@ abstract class DownloadEngine {
     private val store get() = OfflineDownloads.store
     private val jobs = ConcurrentHashMap<String, Job>()
     private val calls = ConcurrentHashMap<String, Call>()
+    /** The parallel range requests of split (multi-connection) downloads. */
+    private val rangeCalls = ConcurrentHashMap<String, MutableSet<Call>>()
+    /** Downloads whose host refused parallel range requests: these use one connection. */
+    private val noSplit = ConcurrentHashMap.newKeySet<String>()
+
+    private class SplitRefused(msg: String) : IOException(msg)
     private val statsJobs = ConcurrentHashMap<String, Job>()
     private val retryAt = ConcurrentHashMap<String, Long>()
     private val failures = ConcurrentHashMap<String, Int>()
@@ -115,6 +121,7 @@ abstract class DownloadEngine {
     /** Stop all transfers (the app/service is going away). */
     fun shutdown() {
         calls.values.forEach { runCatching { it.cancel() } }
+        rangeCalls.values.flatten().forEach { runCatching { it.cancel() } }
         scope.cancel()
         if (savedCaps != null) kotlin.concurrent.thread(name = "restore-speed-caps") { restoreServerSpeed() }
         store.flush(force = true)
@@ -141,6 +148,7 @@ abstract class DownloadEngine {
     private fun stopJob(id: String) {
         statsJobs.remove(id)?.cancel()
         calls.remove(id)?.let { runCatching { it.cancel() } }
+        rangeCalls.remove(id)?.forEach { runCatching { it.cancel() } }
         jobs.remove(id)?.cancel()
     }
 
@@ -201,11 +209,22 @@ abstract class DownloadEngine {
         val start = store.get(id) ?: return
         val dir = OfflineDownloads.itemDir(id).apply { mkdirs() }
         val part = File(dir, "download.part")
+        val segFile = File(dir, "download.segments")
         try {
             store.update(id) { it.copy(status = DownloadStatus.DOWNLOADING, error = null) }
             // Default-language subtitles go along with the video, for offline playback.
             scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(start) } }
             val url = resolveUrl(start)
+            // Direct links: several connections at once when the host allows it (big files only).
+            if (start.infoHash == null && id !in noSplit && (segFile.exists() || !part.exists() || part.length() == 0L)) {
+                val total = probeRanges(url)
+                if (total != null && total >= Segments.MIN_SIZE) {
+                    downloadSplit(id, url, part, segFile, total)
+                    return
+                }
+                // Can't split (any more): a half-done split file is useless to a single stream.
+                if (segFile.exists()) { segFile.delete(); part.delete() }
+            }
             var done = if (part.exists()) part.length() else 0L
             start.infoHash?.let { hash ->
                 statsJobs.remove(id)?.cancel()
@@ -262,7 +281,11 @@ abstract class DownloadEngine {
             if (!current.status.isActive) return // cancelled because it was paused/deleted
             // Stopped on purpose (streaming started / Wi-Fi lost): not a failure, no retry backoff.
             if (OfflineDownloads.streaming.value || !networkAllowed()) {
-                store.update(id, persist = false) { it.copy(bytesDone = part.length(), speed = 0) }
+                store.update(id, persist = false) { it.copy(bytesDone = Segments.progressOf(part, segFile), speed = 0) }
+                return
+            }
+            if (t is SplitRefused) { // not a failure: go again right away, over one connection
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = 0) }
                 return
             }
             val count = (failures[id] ?: 0) + 1
@@ -273,15 +296,94 @@ abstract class DownloadEngine {
             } else {
                 retryAt[id] = System.currentTimeMillis() + 10_000L * count
                 store.update(id) {
-                    it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = part.length(), error = "Retrying… (${t.message ?: "connection problem"})")
+                    it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = "Retrying… (${t.message ?: "connection problem"})")
                 }
             }
         } finally {
             calls.remove(id)
+            rangeCalls.remove(id)
             statsJobs.remove(id)?.cancel()
             jobs.remove(id)
             store.update(id, persist = false) { it.copy(peers = -1, torrentSpeed = 0) }
         }
+    }
+
+    /** The file's size if the host serves byte ranges (needed to split it), else null. */
+    private fun probeRanges(url: String): Long? = runCatching {
+        http.newCall(Request.Builder().url(url).header("Range", "bytes=0-0").build()).execute().use { r ->
+            if (r.code != 206) return null
+            r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()?.takeIf { it > 0 }
+        }
+    }.getOrNull()
+
+    /** Download [total] bytes over [Segments.CONNECTIONS] connections, resuming saved progress. */
+    private suspend fun downloadSplit(id: String, url: String, part: File, segFile: File, total: Long) {
+        val seg = Segments.load(segFile, total)?.takeIf { part.exists() } ?: Segments.plan(total).also { part.delete() }
+        store.update(id) { it.copy(bytesTotal = total, bytesDone = seg.doneBytes) }
+        var contentType: String? = null
+        val mine = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
+        rangeCalls[id] = mine
+        try {
+            java.io.RandomAccessFile(part, "rw").use { raf ->
+                if (raf.length() != total) raf.setLength(total)
+                val channel = raf.channel
+                kotlinx.coroutines.coroutineScope {
+                    val workers = seg.ranges.filter { !it.complete }.map { r ->
+                        launch(Dispatchers.IO) {
+                          try {
+                            val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${r.next}-${r.end}").build())
+                            mine += call
+                            call.execute().use { resp ->
+                                if (resp.code != 206) throw SplitRefused("HTTP ${resp.code} for a part of the file")
+                                contentType = contentType ?: resp.header("Content-Type")
+                                val input = resp.body?.byteStream() ?: throw IOException("Empty response")
+                                val buf = ByteArray(128 * 1024)
+                                while (!r.complete) {
+                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), r.size - r.done).toInt())
+                                    if (n < 0) throw IOException("Connection ended early")
+                                    val bb = java.nio.ByteBuffer.wrap(buf, 0, n)
+                                    var pos = r.next
+                                    while (bb.hasRemaining()) pos += channel.write(bb, pos)
+                                    r.done += n
+                                }
+                            }
+                            mine -= call
+                          } catch (t: Throwable) {
+                            // Stop the other connections too (their blocking reads ignore coroutine cancellation).
+                            mine.forEach { runCatching { it.cancel() } }
+                            throw t
+                          }
+                        }
+                    }
+                    // Progress once a second; progress saved every few seconds; stop when paused.
+                    val ticker = launch {
+                        var last = seg.doneBytes; var lastAt = System.currentTimeMillis(); var saved = lastAt
+                        while (true) {
+                            delay(1_000)
+                            val now = System.currentTimeMillis(); val d = seg.doneBytes
+                            failures.remove(id)
+                            store.update(id, persist = false) { it.copy(bytesDone = d, speed = (d - last) * 1000 / maxOf(1, now - lastAt), status = DownloadStatus.DOWNLOADING, error = null) }
+                            last = d; lastAt = now
+                            if (now - saved > 5_000) { seg.save(segFile); saved = now }
+                            if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
+                        }
+                    }
+                    try { workers.forEach { it.join() } } finally { ticker.cancel() }
+                    // A worker that failed already cancelled this scope; join() doesn't rethrow, so check.
+                    workers.firstOrNull { it.isCancelled }?.let { if (!seg.complete) throw IOException("A part of the download failed") }
+                }
+            }
+        } catch (t: SplitRefused) {
+            // The host won't serve parts in parallel: start again over a single connection.
+            noSplit += id
+            segFile.delete(); part.delete()
+            throw t
+        } finally {
+            if (segFile.exists() || part.exists()) seg.save(segFile)
+        }
+        if (!seg.complete) throw IOException("Connection ended early (${seg.doneBytes}/$total)")
+        segFile.delete()
+        finish(id, part, total, contentType)
     }
 
     /**
