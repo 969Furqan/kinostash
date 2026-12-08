@@ -304,7 +304,7 @@ abstract class DownloadEngine {
                 return
             }
             if (refreshing.remove(id)) { // fresh peer search: straight back in line, keeping what we have
-                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = null) }
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
                 return
             }
             if (t is SplitRefused) { // not a failure: go again right away, over one connection
@@ -526,6 +526,7 @@ abstract class DownloadEngine {
         /** Peer connections per torrent while downloading (the server's default is 55). */
         private const val BOOST_CONNECTIONS = 200
         const val STREAMING_NOTE = "Paused while you're streaming"
+        const val REFRESH_NOTE = "Finding more people sharing this file"
     }
 }
 

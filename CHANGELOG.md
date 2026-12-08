@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.69
+- Downloads: while a crawling torrent looks for fresh peers, its card says "Reconnecting · Finding more people sharing this file…" instead of "Queued".
+
 ## 0.21.68
 - Torrent downloads that slow to a crawl partway ("2 peers · 0 B/s" while many more people share the file) now look for fresh peers by themselves. After about a minute and a quarter of crawling, the download restarts its peer search and carries on from where it was, without losing anything already downloaded. This happens at most once every 5 minutes.
 

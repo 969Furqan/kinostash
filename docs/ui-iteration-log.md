@@ -492,3 +492,6 @@ for a few).
 
 ## Pass 97: fresh peers for crawling downloads (0.21.68)
 - server.js searches for peers once per torrent start, so long downloads bled peers. PeerRefresh.sample(speed, peers, bytesDone): < 32 KB/s with <= 6 peers for 75 s (bytes already received; zero-byte cases stay with FasterCopy) -> refresh, at most every 5 min. DownloadEngine.refreshPeers marks the id, GETs /{hash}/remove and cancels the read; the catch requeues it without a failure count, and resolveUrl re-creates the torrent with the wide (80-400 peers) search and resumes via Range. Tested in PeerRefreshTest.
+
+## Pass 98: say when a download is reconnecting (0.21.69)
+- The peer refresh requeues with error = DownloadEngine.REFRESH_NOTE; DownloadStatusText maps it to the "Reconnecting" tag and a "Finding more people sharing this file… · N%" detail (cleared as soon as it downloads again).

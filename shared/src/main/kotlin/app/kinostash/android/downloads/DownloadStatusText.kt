@@ -9,6 +9,7 @@ object DownloadStatusText {
         DownloadStatus.DOWNLOADING -> (if (i.bytesDone > 0) "Downloading" else "Starting") to Tone.ACTIVE
         DownloadStatus.QUEUED -> when {
             i.error == DownloadEngine.STREAMING_NOTE -> "On hold" to Tone.WAITING
+            i.error == DownloadEngine.REFRESH_NOTE -> "Reconnecting" to Tone.WAITING
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
@@ -95,6 +96,7 @@ object DownloadStatusText {
             }
             DownloadStatus.QUEUED -> when {
                 i.error == DownloadEngine.STREAMING_NOTE -> "Paused while you stream; carries on afterwards" + if (i.bytesDone > 0) " · $pct" else ""
+                i.error == DownloadEngine.REFRESH_NOTE -> "Finding more people sharing this file… · $pct"
                 i.error != null -> listOfNotNull(friendlyError(i.error), pct.takeIf { i.bytesDone > 0 }).joinToString(" · ")
                 i.bytesDone > 0 -> "Starts when another download finishes · $pct"
                 else -> "Starts when another download finishes"

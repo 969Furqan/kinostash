@@ -35,6 +35,7 @@ class DownloadStatusTextTest {
     @Test fun tagsSayWhatsHappening() {
         assertEquals("On hold", DownloadStatusText.tag(base.copy(error = DownloadEngine.STREAMING_NOTE)).first)
         assertEquals("Retrying", DownloadStatusText.tag(base.copy(error = "Retrying… (x)")).first)
+        assertEquals("Reconnecting", DownloadStatusText.tag(base.copy(error = DownloadEngine.REFRESH_NOTE)).first)
         assertEquals("Ready", DownloadStatusText.tag(base.copy(status = DownloadStatus.COMPLETED)).first)
         assertEquals("Starting", DownloadStatusText.tag(base.copy(status = DownloadStatus.DOWNLOADING)).first)
     }
