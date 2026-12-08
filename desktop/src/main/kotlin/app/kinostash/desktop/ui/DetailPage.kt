@@ -493,7 +493,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
         OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
-        Core.platform.toast("Added to Downloads · ${s.quality ?: ""} ${s.sizeLabel ?: ""}".trim())
+        Core.platform.toast("Added to Downloads · ${app.kinostash.android.data.StreamLabels.quality(s.quality) ?: ""} ${s.sizeLabel ?: ""}".trim())
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp, 12.dp, 16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -510,7 +510,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         val best = StreamPicker.pick(list, Core.settings.quality)
         if (best != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${best.quality ?: "auto"}", fontWeight = FontWeight.Bold)
+                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(onClick = { download(best) }, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White) }
         }
@@ -526,7 +526,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         val tagsHere = remember(list) { app.kinostash.android.data.StreamTags.ORDER.filter { t -> list.any { t in it.tags } } }
         if (qualities.size > 1 || tagsHere.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item { Pill("All", quality == null && tag == null) { quality = null; tag = null } }
-            if (qualities.size > 1) items(qualities) { q -> Pill(q, quality == q) { quality = if (quality == q) null else q } }
+            if (qualities.size > 1) items(qualities) { q -> Pill(app.kinostash.android.data.StreamLabels.quality(q) ?: q, quality == q) { quality = if (quality == q) null else q } }
             items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -556,10 +556,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
                             if (s.key == bestKey) app.kinostash.android.ui.StreamTag("★ Best pick", strong = true)
-                            s.quality?.let { app.kinostash.android.ui.StreamTag(it.uppercase(), strong = true) }
-                            s.sizeLabel?.let { app.kinostash.android.ui.StreamTag(it) }
-                            s.seeders?.let { app.kinostash.android.ui.StreamTag("$it seeds") }
-                            s.tags.forEach { app.kinostash.android.ui.StreamTag(it) }
+                            app.kinostash.android.ui.StreamFacts(s, maxDetails = 6)
                             if (have) app.kinostash.android.ui.StreamTag("Downloaded", strong = true)
                         }
                         Spacer(Modifier.height(4.dp))

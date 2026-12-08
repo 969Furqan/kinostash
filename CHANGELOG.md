@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.46
+- **Streams are easier to compare.** Each stream says how quickly it's likely to start: a green "Fast", "Good", amber "Slow" or red "Few sources", next to the seed count. 2160p is shown as "4K" (tags, filters and the Play button). Codec details (HDR, HEVC, REMUX…) are outlined, so quality, size and speed stand out.
+
 ## 0.21.45
 - **Downloads keep full speed with the screen off (Android).** While something is downloading, the app keeps the phone and its Wi-Fi from dropping into power saving, which used to slow downloads right down or stall them once the screen turned off. Released as soon as nothing is transferring.
 - **Desktop:** the PC doesn't go to sleep halfway through a download (the screen can still turn off).

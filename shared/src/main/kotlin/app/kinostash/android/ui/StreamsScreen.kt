@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -118,7 +121,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                     modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${best.quality ?: "best"}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "best"}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
                         OfflineDownloads.enqueue(best,
@@ -150,7 +153,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(quality == null && tag == null, { quality = null; tag = null }, { Text("All") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim)) }
                 if (qualities.size > 1) items(qualities) { q ->
-                    FilterChip(quality == q, { quality = if (quality == q) null else q }, { Text(q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+                    FilterChip(quality == q, { quality = if (quality == q) null else q }, { Text(app.kinostash.android.data.StreamLabels.quality(q) ?: q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
                 }
                 // Picture/sound filters, after the qualities; they combine with a quality.
                 items(tagsHere) { t ->
@@ -181,10 +184,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             ) {
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
                                 if (best != null && s.key == best.key) StreamTag("★ Best pick", strong = true)
-                                s.quality?.let { StreamTag(it.uppercase(), strong = true) }
-                                s.sizeLabel?.let { StreamTag(it) }
-                                s.seeders?.let { StreamTag("$it seeds") }
-                                s.tags.take(3).forEach { StreamTag(it) }
+                                StreamFacts(s)
                                 if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
                             }
                             Spacer(Modifier.height(4.dp))
@@ -247,11 +247,42 @@ private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun StreamTag(text: String, strong: Boolean = false) {
-    Text(
-        text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-        color = if (strong) androidx.compose.ui.graphics.Color(0xFF1A1205) else androidx.compose.ui.graphics.Color(0xFFD0D3DA),
-        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
-            .background(if (strong) Accent else Surface2).padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+internal fun StreamTag(text: String, strong: Boolean = false, quiet: Boolean = false, dot: androidx.compose.ui.graphics.Color? = null) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
+    Row(
+        // Quiet tags (codec details) are outlined so the facts that matter (quality, size, speed) stand out.
+        Modifier.clip(shape).then(
+            if (quiet) Modifier.border(1.dp, Surface2, shape) else Modifier.background(if (strong) Accent else Surface2),
+        ).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(
+            text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            color = when {
+                strong -> androidx.compose.ui.graphics.Color(0xFF1A1205)
+                quiet -> Muted
+                else -> androidx.compose.ui.graphics.Color(0xFFD0D3DA)
+            },
+        )
+    }
+}
+
+/** The stream's facts as tags: quality, size, how fast it should start, then picture/sound details. */
+@Composable
+internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: Int = 3) {
+    app.kinostash.android.data.StreamLabels.quality(s.quality)?.let { StreamTag(it, strong = true) }
+    s.sizeLabel?.let { StreamTag(it) }
+    app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)?.let { StreamTag(it, dot = healthColor(s.seeders)) }
+    s.tags.take(maxDetails).forEach { StreamTag(it, quiet = true) }
+}
+
+internal fun healthColor(seeders: Int?): androidx.compose.ui.graphics.Color = when (app.kinostash.android.data.StreamLabels.health(seeders)) {
+    app.kinostash.android.data.StreamLabels.Health.FAST -> androidx.compose.ui.graphics.Color(0xFF5BD18B)
+    app.kinostash.android.data.StreamLabels.Health.GOOD -> androidx.compose.ui.graphics.Color(0xFFA5D46A)
+    app.kinostash.android.data.StreamLabels.Health.SLOW -> androidx.compose.ui.graphics.Color(0xFFFFB74D)
+    else -> androidx.compose.ui.graphics.Color(0xFFEF7070)
 }
