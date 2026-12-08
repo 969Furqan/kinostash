@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,9 +114,7 @@ fun GroupsScreen(wide: Boolean = false) {
             Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { dialog = "name" }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(AccentDim), contentAlignment = Alignment.Center) {
-                Text(Core.groups.myName.take(1).uppercase(), fontWeight = FontWeight.Bold)
-            }
+            Avatar(Core.groups.myName)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(Core.groups.myName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -132,7 +131,7 @@ fun GroupsScreen(wide: Boolean = false) {
             val l = live[g.id]
             Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth().widthIn(max = 900.dp).clickable { open = g.id }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Groups, null, tint = Accent, modifier = Modifier.size(32.dp))
+                    Avatar(l?.name ?: g.name, 44.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(l?.name ?: g.name, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -146,6 +145,18 @@ fun GroupsScreen(wide: Boolean = false) {
                             ).joinToString(" · "),
                             color = Muted, fontSize = 12.sp,
                         )
+                        val members = l?.members.orEmpty()
+                        if (members.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                members.sortedByDescending { it.seen }.take(6).forEachIndexed { i, m ->
+                                    Box(Modifier.offset(x = (-8 * i).dp)) {
+                                        Box(Modifier.clip(CircleShape).background(Surface1).padding(2.dp)) { Avatar(m.name, 24.dp) }
+                                    }
+                                }
+                                if (members.size > 6) Text("+${members.size - 6}", color = Muted, fontSize = 12.sp, modifier = Modifier.offset(x = (-8 * 6 + 4).dp))
+                            }
+                        }
                         // Under the details, so a long title doesn't squeeze them.
                         l?.party?.let { p ->
                             Spacer(Modifier.height(8.dp))
@@ -175,7 +186,10 @@ fun GroupsScreen(wide: Boolean = false) {
 @Composable
 private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
     val live by Core.groups.live.collectAsState()
-    val downloads by OfflineDownloads.store.items.collectAsState()
+    // Per video: status and whole-percent progress, so the page redraws on a percent, not every byte tick.
+    val downloads by OfflineDownloads.store.items.collectDerived { items ->
+        items.associate { it.videoId to Triple(it.status, (it.progress * 100).toInt(), it.id) }
+    }
     val l = live[g.id]
     val host = l?.hostId == Core.groups.myId
     // A party is already running: opening the group joins it (once per party).
@@ -229,9 +243,9 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
         Section("Members") {
             val now = Core.groups.relayNow()
             l?.members.orEmpty().forEach { m ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (now - m.seen < 5 * 60_000) Color(0xFF7CFC9A) else Muted))
-                    Spacer(Modifier.width(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                    Avatar(m.name, 32.dp, online = now - m.seen < 5 * 60_000)
+                    Spacer(Modifier.width(12.dp))
                     Text(m.name + (if (m.id == Core.groups.myId) " (you)" else if (Core.groups.isMyOtherDevice(m)) " (your other device)" else "") + (if (m.id == l?.hostId) " · host" else ""), modifier = Modifier.weight(1f))
                     Text(if (now - m.seen < 5 * 60_000) "online" else "seen ${dayLabel(m.seen)}", color = Muted, fontSize = 12.sp)
                 }
@@ -247,9 +261,18 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             ToggleRow("Download what this group shares", "Off: shared items are listed here but not downloaded.", g.autoDownload) { Core.groups.setAutoDownload(g.id, it) }
             val list = l?.downloads.orEmpty()
             if (list.isEmpty()) Text("Nothing shared yet.", color = Muted, fontSize = 13.sp)
+            val missing = list.filter { downloads[it.meta.videoId] == null && !Core.groups.fromMyOtherDevice(it) }
+            if (missing.size > 1) TextButton(onClick = { missing.forEach { OfflineDownloads.enqueue(it.stream, it.meta) } }) {
+                Text("Download all ${missing.size} missing", color = Accent)
+            }
             list.reversed().forEach { d ->
-                val mine = downloads.firstOrNull { it.videoId == d.meta.videoId }
+                val mine = downloads[d.meta.videoId]?.let { (st, pct, id) -> MineDl(st, pct, id) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    coil3.compose.AsyncImage(
+                        d.meta.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(6.dp)).background(Surface2),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(d.meta.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -257,13 +280,25 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                                 mine == null && Core.groups.fromMyOtherDevice(d) -> "Shared from your other device · not on this one"
                                 mine == null -> "Not on this device"
                                 mine.status == DownloadStatus.COMPLETED -> "Downloaded here"
-                                else -> "Downloading here · ${(mine.progress * 100).toInt()}%"
+                                mine.status == DownloadStatus.FAILED -> "Download failed here"
+                                mine.status == DownloadStatus.PAUSED -> "Paused here · ${mine.pct}%"
+                                else -> "Downloading here · ${mine.pct}%"
                             },
-                            color = if (mine?.status == DownloadStatus.COMPLETED) Accent else Muted, fontSize = 12.sp,
+                            color = when (mine?.status) { DownloadStatus.COMPLETED -> Accent; DownloadStatus.FAILED -> Color(0xFFFF8A80); else -> Muted }, fontSize = 12.sp,
                         )
+                        if (mine != null && mine.status != DownloadStatus.COMPLETED) {
+                            Spacer(Modifier.height(4.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { mine.pct / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                                color = if (mine.status.isActive) Accent else Muted, trackColor = Surface2, gapSize = 0.dp, drawStopIndicator = {},
+                            )
+                        }
                     }
                     if (mine == null) TextButton(onClick = { OfflineDownloads.enqueue(d.stream, d.meta) }) { Text("Download", color = Accent) }
-                    else if (mine.status == DownloadStatus.COMPLETED) IconButton(onClick = { Core.player.playDownload(mine) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Accent) }
+                    else if (mine.status == DownloadStatus.FAILED || mine.status == DownloadStatus.PAUSED) TextButton(onClick = { OfflineDownloads.resume(mine.id) }) { Text(if (mine.status == DownloadStatus.FAILED) "Retry" else "Resume", color = Accent) }
+                    else if (mine.status == DownloadStatus.COMPLETED) IconButton(onClick = {
+                        OfflineDownloads.store.items.value.firstOrNull { it.id == mine.id }?.let { Core.player.playDownload(it) }
+                    }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Accent) }
                     if (host) IconButton(onClick = { Core.groups.unshareDownload(g.id, d.id) }) { Icon(Icons.Outlined.Delete, "Stop sharing", tint = Muted) }
                 }
             }
@@ -493,3 +528,22 @@ fun ShareStreamButton(stream: app.kinostash.android.data.StreamItem, meta: app.k
     }
     if (pick) PickGroupDialog("Download for which group?", onlyHosted = true) { g -> pick = false; if (g != null) share(g) }
 }
+
+/** A round initial for a person or group, coloured from the name so each one is recognisable. */
+@Composable
+internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp = 36.dp, online: Boolean? = null) {
+    val palette = listOf(0xFF8E6A2E, 0xFF2E6A8E, 0xFF6A2E8E, 0xFF2E8E5A, 0xFF8E2E4A, 0xFF5A5A8E)
+    val bg = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
+    Box {
+        Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Text(name.trim().split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase().ifEmpty { "?" },
+                fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp, color = Color.White)
+        }
+        if (online != null) Box(
+            Modifier.align(Alignment.BottomEnd).size(size * 0.3f).clip(CircleShape).background(Bg).padding(2.dp)
+                .clip(CircleShape).background(if (online) Color(0xFF7CFC9A) else Muted),
+        )
+    }
+}
+
+private data class MineDl(val status: DownloadStatus, val pct: Int, val id: String)

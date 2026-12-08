@@ -147,3 +147,9 @@ for a few).
 - `LibraryWatch.states` (shared, unit tested): movies watched/in progress from history; series
   watched when every aired episode (from Upcoming's schedule) is watched, else "N unwatched" with
   a share-watched bar. Used for poster labels, badges and Watched/Unwatched filters on both apps.
+
+## Pass 17: Groups
+
+- `Avatar` (name-coloured initials, optional online dot) for me / groups / members, stacked member
+  faces on group cards; shared downloads get posters, thin status bars, Retry/Resume and a bulk
+  "Download all missing"; download state collected as whole-percent derived state.

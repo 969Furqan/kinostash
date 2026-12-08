@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.6
+
+- **Groups:** coloured initials for you, your groups and members (with an online dot), a row of
+  member faces on each group card, and posters on shared downloads with a progress bar, Retry /
+  Resume, and **Download all missing**. The group page no longer redraws on every download tick.
+
 ## 0.19.5
 
 - **Library: watched status.** Posters say "Watched", "40% watched" or "3 unwatched" (episodes
