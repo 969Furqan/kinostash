@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.8
+
+- **Settings: search.** A search box at the top of Settings finds options by name or by what they do (try "mobile data", "subtitle delay" or "VLC") and opens the page they're on.
+
 ## 0.21.7
 
 - **Desktop: keyboard navigation.** Ctrl+F (or Ctrl+K) jumps to the search box; Ctrl+1 to Ctrl+7 open the sidebar's sections in order (Home, Discover, Library, Calendar, Downloads, Groups, Addons) and Ctrl+8 opens Settings. In the search box, Esc clears what you typed.

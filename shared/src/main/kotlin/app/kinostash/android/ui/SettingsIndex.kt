@@ -1,0 +1,43 @@
+package app.kinostash.android.ui
+
+import app.kinostash.android.data.SearchTop
+
+/** What's on each settings page, so the settings search can point to the right one. */
+object SettingsIndex {
+    data class Entry(val label: String, val page: SettingsPage, val keywords: String = "")
+
+    val ENTRIES: List<Entry> = listOf(
+        Entry("Open the app on", SettingsPage.GENERAL, "start page startup launch"),
+        Entry("Preferred quality", SettingsPage.GENERAL, "resolution 4k 2160p 1080p 720p"),
+        Entry("Which rows show on Home", SettingsPage.HOME, "catalogs rows order reorder hide"),
+        Entry("Play with", SettingsPage.PLAYER, "external player vlc mx"),
+        Entry("Double-tap to seek", SettingsPage.PLAYER, "skip seconds forward back"),
+        Entry("Brightness and volume gestures", SettingsPage.PLAYER, "swipe gestures brightness volume"),
+        Entry("Swipe sideways to seek", SettingsPage.PLAYER, "gesture scrub"),
+        Entry("Continue where I left off", SettingsPage.PLAYER, "resume position"),
+        Entry("Subtitle language", SettingsPage.SUBTITLES, "default language captions"),
+        Entry("Subtitle style", SettingsPage.SUBTITLES, "size colour color background outline position"),
+        Entry("Subtitle timing", SettingsPage.SUBTITLES, "delay sync offset"),
+        Entry("Download on Wi-Fi only", SettingsPage.DOWNLOADS, "mobile data cellular network"),
+        Entry("Download storage", SettingsPage.DOWNLOADS, "space folder location"),
+        Entry("Auto-delete watched downloads", SettingsPage.DOWNLOADS, "clean up free space remove"),
+        Entry("New-episode notifications", SettingsPage.LIBRARY, "alerts notify episodes"),
+        Entry("Check for updates", SettingsPage.UPDATES, "version update automatically"),
+        Entry("Stremio account", SettingsPage.ACCOUNT, "sign in login import library sync"),
+        Entry("Addons", SettingsPage.ADDONS, "install remove torrentio catalogs sources"),
+        Entry("Hide cam copies and extras", SettingsPage.ADDONS, "cam ts trailers samples junk"),
+        Entry("Torrent speed", SettingsPage.SERVER, "streaming server peers connections cache"),
+        Entry("Server status and log", SettingsPage.SERVER, "streaming server debug"),
+        Entry("Version and licences", SettingsPage.ABOUT, "about developer open source"),
+    )
+
+    /** Entries matching every word of [query] (as word starts) in the label, keywords or page title. */
+    fun search(query: String): List<Entry> {
+        val q = SearchTop.norm(query).split(' ').filter { it.isNotEmpty() }
+        if (q.isEmpty()) return emptyList()
+        return ENTRIES.filter { e ->
+            val words = SearchTop.norm("${e.label} ${e.keywords} ${e.page.title}").split(' ')
+            q.all { qw -> words.any { it.startsWith(qw) } }
+        }
+    }
+}

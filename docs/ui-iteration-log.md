@@ -263,3 +263,9 @@ for a few).
 - `DesktopShortcuts` (nav + search FocusRequester): window keys Ctrl+F/K focus search,
   Ctrl+1…8 switch sections. Search box: Esc clears first; a non-focusable Popup lists recent
   searches while the box is focused and empty (kept open while hovered so clicks land).
+
+## Pass 37: settings search
+
+- `SettingsIndex` (labels + keywords per `SettingsPage`, word-prefix match via `SearchTop.norm`);
+  phone Settings has a search field whose results open the matching page. Unit tested, including
+  that every page is reachable.

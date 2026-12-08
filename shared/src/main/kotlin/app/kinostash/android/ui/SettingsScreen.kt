@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Clear
 import app.kinostash.android.Core
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -93,6 +95,7 @@ private val SETTINGS_GROUPS = listOf(
 @Composable
 fun SettingsScreen() {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var find by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     PlatformBackHandler(enabled = page != null) { page = null }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -101,6 +104,34 @@ fun SettingsScreen() {
         val p = page
         if (p == null) {
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            androidx.compose.material3.OutlinedTextField(
+                value = find, onValueChange = { find = it }, singleLine = true,
+                placeholder = { Text("Search settings") },
+                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null) },
+                trailingIcon = { if (find.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(androidx.compose.material.icons.Icons.Outlined.Clear, "Clear") } },
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+            )
+            if (find.isNotBlank()) {
+                val hits = remember(find) { SettingsIndex.search(find) }
+                if (hits.isEmpty()) Text("No setting matches “${find.trim()}”.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
+                else Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth()) {
+                    hits.forEachIndexed { i, h ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 56.dp), color = Surface2)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { page = h.page }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(h.page.icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(18.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(h.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("In ${h.page.title}", fontSize = 12.sp, color = Muted)
+                            }
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted)
+                        }
+                    }
+                }
+            } else
             // Grouped lists, so the whole menu fits on about one screen.
             SETTINGS_GROUPS.forEach { (heading, pages) ->
                 Text(heading, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
