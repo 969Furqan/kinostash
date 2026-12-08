@@ -126,7 +126,9 @@ fun BoardPage(nav: DesktopNav) {
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
     LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
 
-    LazyColumn(Modifier.fillMaxSize(), state = listStates.getValue(tab), contentPadding = PaddingValues(bottom = 32.dp)) {
+    val boardList = listStates.getValue(tab)
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = boardList, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "offline") { app.kinostash.android.ui.OfflineBanner(onOpenDownloads = { nav.go(Page.Kind.DOWNLOADS) }, modifier = Modifier.padding(horizontal = 16.dp)) }
         // Always present (a placeholder until it loads) so the list doesn't start scrolled past it.
         item(key = "hero-$tab") {
@@ -178,6 +180,8 @@ fun BoardPage(nav: DesktopNav) {
             rows.isEmpty() -> item { Text("No rows here. Switch some on in Settings → Home rows.", color = Muted, modifier = Modifier.padding(32.dp)) }
             else -> items(rows, key = { it.key }) { row -> HomeRowView(row, tab, nav) }
         }
+    }
+    BackToTop(boardList)
     }
 }
 

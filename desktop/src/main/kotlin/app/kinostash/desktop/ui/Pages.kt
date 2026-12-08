@@ -159,13 +159,16 @@ fun DiscoverPage(nav: DesktopNav) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        Box(Modifier.weight(1f)) {
         LazyVerticalGrid(
-            GridCells.Adaptive(160.dp), state = grid, modifier = Modifier.weight(1f),
+            GridCells.Adaptive(160.dp), state = grid, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             items(shown, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
             if (!loading && shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.", color = Muted) }
+        }
+        BackToTop(grid)
         }
     }
 }
@@ -255,8 +258,10 @@ fun LibraryPage(nav: DesktopNav) {
                 },
                 color = Muted, modifier = Modifier.padding(32.dp),
             )
+            val libGrid = rememberLazyGridState()
+            Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
-                GridCells.Adaptive(160.dp), Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
+                GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), libGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 items(list, key = { it.id }) { it ->
@@ -268,14 +273,18 @@ fun LibraryPage(nav: DesktopNav) {
                     }
                 }
             }
+            BackToTop(libGrid)
+            }
         } else {
             val history by Core.history.entries.collectAsState()
             // Newest first, one poster per title, under a heading per day (Today, Yesterday, …).
             val byDay = remember(history) {
                 history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.take(300).groupBy { dayKey(it.updatedAt) }
             }
+            val historyGrid = rememberLazyGridState()
+            Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
-                GridCells.Adaptive(160.dp), Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
+                GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), historyGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (byDay.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing watched yet.", color = Muted) }
@@ -293,6 +302,8 @@ fun LibraryPage(nav: DesktopNav) {
                         }
                     }
                 }
+            }
+            BackToTop(historyGrid)
             }
         }
     }

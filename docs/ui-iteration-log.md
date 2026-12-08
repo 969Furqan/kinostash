@@ -378,3 +378,6 @@ for a few).
 
 ## Pass 60: forget per-show choices
 - `TrackMemory` keeps a "shows" set and gains `forgetAll()`. ClearDataSection lists the count with a Forget button; new SettingsIndex entry.
+
+## Pass 61: desktop back to top
+- New `BackToTop.kt` (BoxScope extensions for LazyGridState / LazyListState). Wrapped the Discover, Library and History grids and the Board list in a Box with the button, like the phone catalog grid.

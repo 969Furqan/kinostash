@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.32
+- Desktop: a "Back to top" button appears once you're a few screens down Home, Discover, the Library grid and History.
+
 ## 0.21.31
 - Settings › General › Clear data: "Per-show player choices" shows how many shows have a remembered audio language, subtitles or speed, and can forget them all. Also findable in the settings search.
 
