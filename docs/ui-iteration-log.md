@@ -519,3 +519,6 @@ for a few).
 
 ## Pass 106: slow torrents aren't failures (0.21.77)
 - With four parallel reads, one part of a thin swarm can exceed the 120 s read timeout. For torrent items a SocketTimeoutException now requeues after 5 s with REFRESH_NOTE and doesn't count towards the 8-failure limit; dead swarms are still handled by FasterCopy / PeerRefresh in the stats poller.
+
+## Pass 107: optional Patreon support (0.21.78)
+- Support.PATREON_URL (https://www.patreon.com/furqanazhar) gates a "Support Kinostash" section in Settings -> About and a dismissButton in the What's new dialog; settings search keywords patreon / support / donate. No other placements, no prompts.

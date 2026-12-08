@@ -7,7 +7,7 @@ package app.kinostash.android.ui
  */
 object Support {
     /** The Patreon page, e.g. "https://www.patreon.com/yourname". Empty hides every support link. */
-    const val PATREON_URL = ""
+    const val PATREON_URL = "https://www.patreon.com/furqanazhar"
 
     val enabled: Boolean get() = PATREON_URL.startsWith("https://")
 }

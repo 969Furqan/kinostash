@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.78
+- Kinostash stays free with no ads. If you'd like to support its development, there's now a "Support Kinostash" section in Settings → About with a link to Patreon, plus an optional "Support Kinostash" button on the "What's new" screen after updates. Nothing else changes and nothing pops up.
+
 ## 0.21.77
 - Slow torrents are no longer marked "failed" just because the next piece took a long time to arrive. The download shows "Reconnecting" and tries again a few seconds later. Torrents that really are dead are still swapped for a better-shared copy, as before.
 
