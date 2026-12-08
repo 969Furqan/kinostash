@@ -620,3 +620,7 @@ for a few).
 
 ## 0.21.97 — More themes
 - BackgroundStyle MOCHA, PLUM, FOREST (muted text tuned per shade); AccentColor LIME, SAND. Backups carry them by name. settings-general-mocha screenshot.
+
+
+## 0.21.98 — Theme changes fade
+- Theme.kt: Live colour states (accent, bg, surface1/2, muted) driven by animateColorAsState (450 ms) in KinostashTheme via SideEffect; getters fall back to targets before first composition. Material colour scheme built from the animated values; AccentDim derived from Surface2/Accent.

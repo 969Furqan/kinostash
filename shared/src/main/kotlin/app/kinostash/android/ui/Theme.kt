@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -85,13 +86,29 @@ object Appearance {
 /** Secondary text in high contrast: near-white, still a step below the main text. */
 private val HighContrastMuted = Color(0xFFD9DCE3)
 
-val Accent: Color get() = Appearance.accent.color
+/**
+ * The colours on screen right now. While the theme changes they glide from the old shades to the
+ * new ones (set by [KinostashTheme]); before the theme is first shown they are the targets.
+ */
+private object Live {
+    val accent = mutableStateOf<Color?>(null)
+    val bg = mutableStateOf<Color?>(null)
+    val surface1 = mutableStateOf<Color?>(null)
+    val surface2 = mutableStateOf<Color?>(null)
+    val muted = mutableStateOf<Color?>(null)
+}
+
+private fun targetSurface1() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface1, Color.White, 0.04f) else it.surface1 }
+private fun targetSurface2() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface2, Color.White, 0.10f) else it.surface2 }
+private fun targetMuted() = if (Appearance.highContrast) HighContrastMuted else Appearance.background.muted
+
+val Accent: Color get() = Live.accent.value ?: Appearance.accent.color
 /** The accent toned down for selected chips and other filled backgrounds. */
-val AccentDim: Color get() = lerp(Appearance.background.surface2, Appearance.accent.color, 0.45f)
-val Bg: Color get() = Appearance.background.bg
-val Surface1: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface1, Color.White, 0.04f) else it.surface1 }
-val Surface2: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface2, Color.White, 0.10f) else it.surface2 }
-val Muted: Color get() = if (Appearance.highContrast) HighContrastMuted else Appearance.background.muted
+val AccentDim: Color get() = lerp(Surface2, Accent, 0.45f)
+val Bg: Color get() = Live.bg.value ?: Appearance.background.bg
+val Surface1: Color get() = Live.surface1.value ?: targetSurface1()
+val Surface2: Color get() = Live.surface2.value ?: targetSurface2()
+val Muted: Color get() = Live.muted.value ?: targetMuted()
 /** Light grey text over pictures, made white in high contrast. */
 val Color.orWhiteInContrast: Color get() = if (Appearance.highContrast) Color.White else this
 /** Hints a step quieter than [Muted] (counts, shortcut hints); full [Muted] in high contrast. */
@@ -99,22 +116,30 @@ val MutedFaint: Color get() = if (Appearance.highContrast) Muted else Muted.copy
 
 @Composable
 fun KinostashTheme(content: @Composable () -> Unit) {
-    val accent = Appearance.accent
-    val bg = Appearance.background
     val hc = Appearance.highContrast
-    val scheme = remember(accent, bg, hc) {
+    // Changing the accent, background or contrast fades the whole app over a moment.
+    val spec = androidx.compose.animation.core.tween<Color>(450)
+    val accent by androidx.compose.animation.animateColorAsState(Appearance.accent.color, spec, label = "accent")
+    val bg by androidx.compose.animation.animateColorAsState(Appearance.background.bg, spec, label = "bg")
+    val s1 by androidx.compose.animation.animateColorAsState(targetSurface1(), spec, label = "surface1")
+    val s2 by androidx.compose.animation.animateColorAsState(targetSurface2(), spec, label = "surface2")
+    val muted by androidx.compose.animation.animateColorAsState(targetMuted(), spec, label = "muted")
+    androidx.compose.runtime.SideEffect {
+        Live.accent.value = accent; Live.bg.value = bg; Live.surface1.value = s1; Live.surface2.value = s2; Live.muted.value = muted
+    }
+    val scheme = remember(accent, bg, s1, s2, muted, hc) {
         darkColorScheme(
-            primary = accent.color,
-            onPrimary = lerp(accent.color, Color.Black, 0.85f),
+            primary = accent,
+            onPrimary = lerp(accent, Color.Black, 0.85f),
             secondary = Color(0xFF8FC7FF),
-            background = bg.bg,
-            surface = Surface1,
-            surfaceVariant = Surface2,
-            surfaceContainer = Surface1,
-            surfaceContainerHigh = Surface2,
+            background = bg,
+            surface = s1,
+            surfaceVariant = s2,
+            surfaceContainer = s1,
+            surfaceContainerHigh = s2,
             onBackground = if (hc) Color.White else Color(0xFFECEDEF),
             onSurface = if (hc) Color.White else Color(0xFFECEDEF),
-            onSurfaceVariant = Muted,
+            onSurfaceVariant = muted,
         ).let { if (hc) it.copy(outline = Color(0xFFB8BCC6), outlineVariant = Color(0xFF7A7F8A)) else it }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current

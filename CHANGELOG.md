@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.98
+- Changing the accent colour, background or high contrast now fades the whole app smoothly to the new colours instead of switching in one frame.
+
 ## 0.21.97
 - More colour themes: three new backgrounds, **Mocha** (warm brown, easy on the eyes at night), **Plum** (deep purple) and **Forest** (deep green), and two new accent colours, **Lime** and **Sand**. Settings → General → Appearance.
 
