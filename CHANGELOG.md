@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.25
+- Desktop: the search box's recent-searches popup now also shows your past searches that match while you type.
+
 ## 0.21.24
 
 - **Search: suggestions from your recent searches.** While you type on the phone, recent searches that match appear as chips above the results; tap one to search it again.

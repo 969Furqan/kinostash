@@ -280,7 +280,9 @@ private fun TopBar(nav: DesktopNav) {
             else if (!focused) Text("Ctrl+F", color = Muted.copy(alpha = 0.6f), fontSize = 11.sp)
             // Recent searches under the empty box while it has focus (the box keeps the keyboard).
             val below = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.roundToPx() }
-            if ((focused || overRecent) && query.isEmpty() && recent.isNotEmpty()) androidx.compose.ui.window.Popup(
+            // Empty box: recent searches; while typing: the recent ones that match.
+            val listed = remember(query, recent) { if (query.isBlank()) recent.take(8) else app.kinostash.android.data.SearchTop.recentMatches(query, recent) }
+            if ((focused || overRecent) && listed.isNotEmpty()) androidx.compose.ui.window.Popup(
                 offset = androidx.compose.ui.unit.IntOffset(0, below),
                 onDismissRequest = { overRecent = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = false),
@@ -291,8 +293,8 @@ private fun TopBar(nav: DesktopNav) {
                         .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) { overRecent = false }
                         .padding(vertical = 6.dp),
                 ) {
-                    Text("Recent searches", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-                    recent.take(8).forEach { q ->
+                    Text(if (query.isBlank()) "Recent searches" else "From your searches", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                    listed.forEach { q ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
                                 overRecent = false; Core.searches.add(q); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = q))

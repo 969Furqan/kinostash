@@ -357,3 +357,6 @@ for a few).
 
 - `SearchTop.recentMatches` (prefix / word-start, accent-insensitive, 5 max; unit tested): phone
   search shows matching recent searches as chips at the top of the results while typing.
+
+## Pass 54: desktop search suggestions
+- The recent-searches popup under the desktop search box stays useful while typing: it lists recent searches matching the text (word starts, accents ignored) under "From your searches", via `SearchTop.recentMatches`.
