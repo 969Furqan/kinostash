@@ -39,6 +39,7 @@ object Appearance {
     private val backgroundState = mutableStateOf(BackgroundStyle.DARK)
     private val textSizeState = mutableStateOf(TextSize.DEFAULT)
     private val contrastState = mutableStateOf(false)
+    private val titleTintState = mutableStateOf(true)
     private var loaded = false
 
     private fun load() {
@@ -49,6 +50,7 @@ object Appearance {
             backgroundState.value = BackgroundStyle.entries.find { it.name == prefs.getString("background", null) } ?: BackgroundStyle.DARK
             textSizeState.value = TextSize.entries.find { it.name == prefs.getString("text_size", null) } ?: TextSize.DEFAULT
             contrastState.value = prefs.getBoolean("high_contrast", false)
+            titleTintState.value = prefs.getBoolean("title_tint", true)
         }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
     }
 
@@ -68,6 +70,11 @@ object Appearance {
     var highContrast: Boolean
         get() { load(); return contrastState.value }
         set(v) { contrastState.value = v; runCatching { prefs.edit().putBoolean("high_contrast", v).apply() } }
+
+    /** Title pages take a colour from their own artwork (backdrop glow and Play button). */
+    var titleTint: Boolean
+        get() { load(); return titleTintState.value }
+        set(v) { titleTintState.value = v; runCatching { prefs.edit().putBoolean("title_tint", v).apply() } }
 }
 
 /** Secondary text in high contrast: near-white, still a step below the main text. */

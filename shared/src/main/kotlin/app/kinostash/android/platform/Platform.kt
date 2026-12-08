@@ -47,6 +47,8 @@ interface Platform {
     fun exportFile(fileName: String, mime: String, text: String, onDone: (Boolean) -> Unit) { shareText(fileName, text); onDone(true) }
     /** Let the person pick a file; [onPicked] gets its text, or null if they cancelled. */
     fun importFile(mime: String, onPicked: (String?) -> Unit) { onPicked(null) }
+    /** Image requests whose pixels the app reads itself (Android must not use hardware bitmaps for these). */
+    fun readableImage(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
     /** Close and reopen the app (after a restore), so everything reloads from disk. */
     fun restartApp() { toast("Close and reopen Kinostash to finish", long = true) }
     fun isOnline(): Boolean

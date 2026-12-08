@@ -135,6 +135,11 @@ private fun AppearanceSection() {
             "Brighter grey text and more distinct cards. Easier to read from the sofa or in bright light.",
             Appearance.highContrast,
         ) { Appearance.highContrast = it }
+        ToggleRow(
+            "Colour from the artwork",
+            "Each title's page takes a colour from its poster for the glow behind it and the Play button.",
+            Appearance.titleTint,
+        ) { Appearance.titleTint = it }
         Spacer(Modifier.height(14.dp))
         Text("Background", fontSize = 14.sp)
         BackgroundStyle.entries.forEach { b ->

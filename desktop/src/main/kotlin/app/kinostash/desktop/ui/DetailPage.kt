@@ -118,15 +118,18 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     val m = meta ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (failed) Text("Couldn't load details", color = Muted) else CircularProgressIndicator(color = Accent)
     }
+    val tint = app.kinostash.android.ui.TitleTint.remember(m.poster ?: m.background)
+    val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
     val isSeries = m.videos.any { it.season != null } || type == "series"
     var streamsFor by remember(id) { mutableStateOf<Video?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(SideScrim))
+        if (tint != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to accent.copy(alpha = 0.18f))))
         Box(Modifier.fillMaxSize().background(app.kinostash.android.ui.Bg.copy(alpha = 0.4f)))
         Row(Modifier.fillMaxSize()) {
-            Info(m, Modifier.weight(1f).fillMaxHeight(), onPlay = { v -> playOrPick(m, v) { streamsFor = it } }, onShowStreams = { streamsFor = it })
+            Info(m, Modifier.weight(1f).fillMaxHeight(), onPlay = { v -> playOrPick(m, v) { streamsFor = it } }, onShowStreams = { streamsFor = it }, accent = accent)
             Column(Modifier.width(460.dp).fillMaxHeight().background(Color(0xE617191F))) {
                 val sf = streamsFor
                 if (!isSeries) StreamsPanel(m, null, onBack = null)
@@ -145,7 +148,7 @@ private fun playOrPick(m: MetaDetail, v: Video?, pick: (Video) -> Unit) {
 }
 
 @Composable
-private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, onShowStreams: (Video) -> Unit) {
+private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, onShowStreams: (Video) -> Unit, accent: Color = Accent) {
     val library by Core.library.items.collectAsState()
     val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
     val inLib = library.any { it.id == m.id }
@@ -183,7 +186,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
             LaunchedEffect(m.id, target?.id) { Core.addons.prefetchStreams(m.type, if (isMovie) m.id else target?.id ?: return@LaunchedEffect) }
             if (!isMovie && target != null) Button(
                 onClick = { onPlay(target) },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
             ) {
                 Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp))
                 Text(
@@ -195,7 +198,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                  maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (isMovie && TitleActions.downloaded(m.id) != null) Button(
-                onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
             ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play downloaded copy", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             // Not downloaded: play the best stream (picked like the phone's Play), or resume where you were.
             else if (isMovie) {
@@ -205,7 +208,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 Button(
                     onClick = { starting = true; scope.launch { TitleActions.playBest(m, null)?.let { Core.platform.toast(it) }; starting = false } },
                     enabled = !starting,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
                 ) {
                     if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A1205))
                     else Icon(Icons.Outlined.PlayArrow, null)

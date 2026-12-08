@@ -1,5 +1,6 @@
 package app.kinostash.android
 
+import coil3.request.allowHardware
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -62,6 +63,8 @@ class AndroidPlatform(private val ctx: Context) : Platform {
     }
 
     override fun restartApp() = RestartActivity.restart(ctx)
+
+    override fun readableImage(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)
 
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }
     override fun isOnline() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true

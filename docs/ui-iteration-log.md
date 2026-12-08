@@ -600,3 +600,9 @@ for a few).
 ## 0.21.93 — First run (1.0 item 6)
 - ui/Welcome.kt: FirstRun.shouldWelcome (prefs "welcome"; fresh = empty library + history, else marked done so updaters never see it), suggestedLanguage(Locale) from LANGUAGES (now internal). Full-screen Dialog (preview mode for screenshots): anime → installs anime-kitsu addon; subtitle chips; Wi‑Fi switch; Start watching; Restore a backup (Backup.summary → confirm → restore → restartApp).
 - Shown from UpdatePrompt before WhatsNew (both apps). FirstRunTest (2) + "welcome" screenshot.
+
+
+## 0.21.94 — Title-tinted pages
+- ui/TitleTint.kt: pick(ARGB pixels) buckets vivid pixels (s ≥ 0.25, v ≥ 0.2) into 12 hues weighted s·v; needs ≥ 6% weight, returns the bucket mean at s 0.45–0.8, v 0.93. remember(url) decodes a 96×144 copy via Coil, draws it into a 24×36 ImageBitmap off the main thread, caches per URL.
+- Platform.readableImage hook (Android: allowHardware(false)). Appearance.titleTint (prefs "title_tint", default on) + toggle.
+- Phone DetailScreen and desktop DetailPage: animated accent (600 ms) for Play/Resume buttons + bottom glow. TitleTintTest (4).

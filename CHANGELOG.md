@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.94
+- New: each title's page now takes a colour from its own poster. A soft glow behind the page and the Play button pick up the artwork's main colour, fading in smoothly. Grey or black posters keep your chosen accent colour. Turn it off in Settings → Appearance → "Colour from the artwork".
+
 ## 0.21.93
 - New: a welcome screen the first time Kinostash opens on a new device (people updating never see it). Three quick choices: add the anime catalog, the subtitle language (your device's language is suggested), and Wi‑Fi‑only downloads. Plus **"Moving from another device? Restore a backup"**, which brings your library, history, addons and settings over in one step.
 

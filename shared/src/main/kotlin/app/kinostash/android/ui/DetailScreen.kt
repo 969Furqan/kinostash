@@ -126,6 +126,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         }
     }
     val m = meta
+    val tint = TitleTint.remember(m?.poster ?: m?.background)
+    val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
     if (m == null) {
         if (!failed) { Loading(); return }
         Column(Modifier.fillMaxSize()) {
@@ -187,6 +189,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             Box(Modifier.fillMaxWidth().height(320.dp)) {
                 AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.53f), 0.25f to Color.Transparent, 0.6f to Bg.copy(alpha = 0.4f), 1f to Bg)))
+                if (tint != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.85f to accent.copy(alpha = 0.16f), 1f to Color.Transparent)))
                 // The title's logo on the backdrop (its name below stays as text when there's none).
                 if (logo != null && !logoFailed) AsyncImage(
                     logo, m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
@@ -252,7 +255,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         Button(
                             onClick = { scope.launch { TitleActions.playBest(m, null)?.let(::toast) } },
                             enabled = !starting,
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
                         ) {
                             if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
                             else Icon(Icons.Outlined.PlayArrow, null)
@@ -268,7 +271,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             )
                         }
                         androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(m.id) }) {
-                            Text("Choose stream", color = Accent, maxLines = 1)
+                            Text("Choose stream", color = accent, maxLines = 1)
                         }
                     }
                     EntryRow(
@@ -311,7 +314,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         Button(
                             onClick = { scope.launch { TitleActions.playBest(m, target)?.let(::toast) } },
                             enabled = !starting,
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
                         ) {
                             if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
                             else Icon(Icons.Outlined.PlayArrow, null)
@@ -327,7 +330,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             )
                         }
                         androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(target.id) }) {
-                            Text("Streams", color = Accent, maxLines = 1)
+                            Text("Streams", color = accent, maxLines = 1)
                         }
                     }
                 }
