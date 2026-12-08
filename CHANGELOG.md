@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.5
+
+- **Library: watched status.** Posters say "Watched", "40% watched" or "3 unwatched" (episodes
+  aired that you haven't seen), with a progress bar and the ✓ badge on finished titles; a series
+  counts as watched once you're caught up. New **Watched** and **Unwatched** filters (phone chips,
+  desktop menu) with counts.
+
 ## 0.19.4
 
 - **Search:** no more duplicate rows. Addons that answer a search the same way from several

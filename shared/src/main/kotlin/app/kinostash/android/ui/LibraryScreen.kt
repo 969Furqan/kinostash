@@ -63,6 +63,10 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     val categories by Core.library.categories.collectAsState()
     val downloadedIds by rememberDownloadedMetaIds()
     val watchedIds by Core.history.watchedIds.collectAsState()
+    // Resume points per title: only for labels, so rounded to whole percents (not every save).
+    val inProgress by Core.history.entries.collectDerived { h ->
+        h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
+    }
     var menuFor by remember { mutableStateOf<app.kinostash.android.data.LibraryItem?>(null) }
     var newCategory by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf<String?>(null) }
@@ -99,16 +103,26 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     val now = System.currentTimeMillis()
                     releases.filter { it.releasedAt > now }.sortedBy { it.releasedAt }.groupBy { it.metaId }.mapValues { it.value.first() }
                 }
-                val filters = remember(items, categories) {
-                    val ids = items.map { it.id }.toSet()
-                    listOf(Triple<String?, String, Int>(null, "All", items.size), Triple("movie", "Movies", items.count { it.type == "movie" }), Triple("series", "Series", items.count { it.type == "series" })) +
-                        categories.map { (name, set) -> Triple("cat:$name", name, set.count { it in ids }) }
+                val watch = remember(items, releases, watchedIds, inProgress) {
+                    app.kinostash.android.data.LibraryWatch.states(items, releases, watchedIds, inProgress)
                 }
-                val shown = remember(items, categories, filter, sort, nextRelease) {
+                val filters = remember(items, categories, watch) {
+                    val ids = items.map { it.id }.toSet()
+                    listOf(
+                        Triple<String?, String, Int>(null, "All", items.size),
+                        Triple("movie", "Movies", items.count { it.type == "movie" }),
+                        Triple("series", "Series", items.count { it.type == "series" }),
+                        Triple("unwatched", "Unwatched", items.count { watch[it.id]?.watched != true }),
+                        Triple("watched", "Watched", items.count { watch[it.id]?.watched == true }),
+                    ) + categories.map { (name, set) -> Triple("cat:$name", name, set.count { it in ids }) }
+                }
+                val shown = remember(items, categories, filter, sort, nextRelease, watch) {
                     val f = filter
                     val list = when {
                         f == null -> items
                         f.startsWith("cat:") -> items.filter { it.id in (categories[f.removePrefix("cat:")] ?: emptySet()) }
+                        f == "watched" -> items.filter { watch[it.id]?.watched == true }
+                        f == "unwatched" -> items.filter { watch[it.id]?.watched != true }
                         else -> items.filter { it.type == f }
                     }
                     when (sort) {
@@ -144,7 +158,9 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                 }
                 if (shown.isEmpty()) {
                     val name = filters.firstOrNull { it.first == filter }?.second ?: ""
-                    Message(if (filter?.startsWith("cat:") == true) "Nothing in “$name” yet. Long-press a title to add it to this category." else "No ${name.lowercase()} in your library yet.")
+                    Message(if (filter?.startsWith("cat:") == true) "Nothing in “$name” yet. Long-press a title to add it to this category." else if (filter == "watched") "Nothing fully watched yet. Movies you finish and series you're caught up on show up here."
+                        else if (filter == "unwatched") "You've watched everything in your library."
+                        else "No ${name.lowercase()} in your library yet.")
                     return@Column
                 }
                 LazyVerticalGrid(
@@ -155,10 +171,13 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                 ) {
                     items(shown, key = { it.id }, contentType = { "poster" }) { item ->
                         val next = nextRelease[item.id]
+                        val w = watch[item.id]
                         Poster(
-                            item.poster, item.name, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }, width = 108.dp,
+                            item.poster, item.name,
+                            listOfNotNull(w?.label, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }).joinToString(" · ").ifEmpty { null },
+                            width = 108.dp, progress = w?.progress,
                             downloaded = item.id in downloadedIds,
-                            watched = item.type == "movie" && item.id in watchedIds,
+                            watched = w?.watched == true,
                             onLongClick = { menuFor = item },
                         ) { onOpen(item.type, item.id) }
                     }

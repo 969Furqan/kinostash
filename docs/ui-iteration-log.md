@@ -141,3 +141,9 @@ for a few).
   empty sections dropped, an addon's collapsed catalogs retitled "Type · Addon"; unit tested.
 - Desktop Library: Next-episode sort, counts in menus, filter-aware empty message. Desktop
   Downloads: group summary with progress/failures and bulk Retry/Resume, status-coloured bars.
+
+## Pass 16: watched status in the library
+
+- `LibraryWatch.states` (shared, unit tested): movies watched/in progress from history; series
+  watched when every aired episode (from Upcoming's schedule) is watched, else "N unwatched" with
+  a share-watched bar. Used for poster labels, badges and Watched/Unwatched filters on both apps.

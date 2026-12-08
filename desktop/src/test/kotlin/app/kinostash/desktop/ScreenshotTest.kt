@@ -123,6 +123,7 @@ class ScreenshotTest {
             """[
             {"videoId":"tt0903747:1:3","metaId":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","label":"S1E3","positionMs":1200000,"durationMs":2800000,"updatedAt":${now - 1000}},
             {"videoId":"tt0903747:1:1","metaId":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","label":"S1E1","positionMs":1,"durationMs":1,"updatedAt":${now - 9000}},
+            {"videoId":"tt1375666","metaId":"tt1375666","type":"movie","name":"Inception","poster":"${poster("tt1375666")}","label":null,"positionMs":1,"durationMs":1,"updatedAt":${now - 7000}},
             {"videoId":"tt0468569","metaId":"tt0468569","type":"movie","name":"The Dark Knight","poster":"${poster("tt0468569")}","label":null,"positionMs":3000000,"durationMs":9000000,"updatedAt":${now - 2000}}
             ]""",
         )

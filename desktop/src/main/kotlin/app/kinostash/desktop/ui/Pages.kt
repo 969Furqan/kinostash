@@ -180,6 +180,12 @@ fun LibraryPage(nav: DesktopNav) {
     // change far less often than history itself (resume points are saved every few seconds).
     val watchOrder by Core.history.entries.collectDerived { h -> h.sortedByDescending { it.updatedAt }.map { it.metaId }.distinct() }
     val watchedIds by Core.history.watchedIds.collectAsState()
+    val releases by Core.upcoming.releases.collectAsState()
+    val inProgress by Core.history.entries.collectDerived { h ->
+        h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
+    }
+    val watch = remember(library, releases, watchedIds, inProgress) { app.kinostash.android.data.LibraryWatch.states(library, releases, watchedIds, inProgress) }
+    var seen by remember { mutableIntStateOf(0) } // 0 all, 1 unwatched, 2 watched
     var tab by remember { mutableIntStateOf(0) }
     var type by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
@@ -195,14 +201,16 @@ fun LibraryPage(nav: DesktopNav) {
                 val nMovies = library.count { it.type == "movie" }; val nSeries = library.count { it.type == "series" }
                 Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types (${library.size})", "Movies ($nMovies)", "Series ($nSeries)")) { type = listOf(null, "movie", "series")[it] }
                 if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.map { (k, v) -> "$k (${v.count { id -> library.any { it.id == id } }})" }) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
+                val nWatched = library.count { watch[it.id]?.watched == true }
+                Dropdown(listOf("Watched or not", "Unwatched", "Watched")[seen], listOf("Watched or not", "Unwatched (${library.size - nWatched})", "Watched ($nWatched)")) { seen = it }
                 Dropdown(sorts[sort], sorts) { sort = it }
             }
         }
         Spacer(Modifier.height(12.dp))
         if (tab == 0) {
-            val list = remember(library, type, category, cats, sort, watchOrder) {
+            val list = remember(library, type, category, cats, sort, watchOrder, seen, watch) {
                 val rank = watchOrder.withIndex().associate { (i, id) -> id to i }
-                library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }.let { l ->
+                library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) && (seen == 0 || (watch[it.id]?.watched == true) == (seen == 2)) }.let { l ->
                     when (sort) {
                         1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
                         2 -> l.sortedBy { it.name.lowercase().removePrefix("the ") }
@@ -214,6 +222,8 @@ fun LibraryPage(nav: DesktopNav) {
             if (list.isEmpty()) Text(
                 when {
                     library.isEmpty() -> "Nothing in your library yet. Right-click any title and choose “Add to library”."
+                    seen == 2 -> "Nothing fully watched here yet. Movies you finish and series you're caught up on show up here."
+                    seen == 1 -> "You've watched everything here."
                     category != null -> "Nothing in “$category”${if (type != null) " of this type" else ""} yet. Right-click a title to add it to this category."
                     else -> "No ${if (type == "movie") "movies" else "series"} in your library yet."
                 },
@@ -225,7 +235,9 @@ fun LibraryPage(nav: DesktopNav) {
             ) {
                 items(list, key = { it.id }) { it ->
                     val next = Core.upcoming.nextFor(it.id)
-                    DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, next?.let { r -> "S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }, watched = it.type == "movie" && it.id in watchedIds), width = 160.dp) {
+                    val w = watch[it.id]
+                    val sub = listOfNotNull(w?.label, next?.let { r -> "Next S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }).joinToString(" · ").ifEmpty { null }
+                    DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, sub, progress = w?.progress, watched = w?.watched == true), width = 160.dp) {
                         nav.openTitle(it.type, it.id)
                     }
                 }
