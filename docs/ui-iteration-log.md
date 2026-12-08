@@ -547,3 +547,7 @@ for a few).
 - Stream lists keyed via new `UniqueKeys.of` (repeat/blank stream keys get #2, #3…) and rows use `Modifier.animateItem()` for fade + placement; desktop rows wrapped in Box(animateItem) around the ContextMenuArea; hover background via animateColorAsState.
 - Download groups (phone GroupCard + DownloadRow, desktop group Column) use animateItem.
 - UniqueKeysTest added (139 tests).
+
+
+## 0.21.85 — Gliding download bars
+- New shared `GlidingBar`: animateFloatAsState with an 800 ms linear tween (matches the ~1 s progress tick, so motion looks continuous) plus animateColorAsState for status colour. Used by the phone ProgressBar and the desktop episode download rows.

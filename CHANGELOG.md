@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.85
+- Downloads: progress bars creep forward smoothly between updates instead of stepping once a second, and fade to grey or red when a download pauses or fails (phone and Windows).
+
 ## 0.21.84
 - Stream lists: rows fade in as each addon answers and glide to their new places when the list re-sorts or a filter changes, instead of jumping (phone and Windows).
 - Downloads: titles slide smoothly between sections (Downloading → Ready to watch) as they finish.

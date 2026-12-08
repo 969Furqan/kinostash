@@ -316,7 +316,20 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
 private fun ProgressBar(progress: Float?, color: Color) {
     val mod = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
     if (progress == null) LinearProgressIndicator(mod, color = color, trackColor = Color(0x22FFFFFF), gapSize = 0.dp)
-    else LinearProgressIndicator(progress = { progress }, modifier = mod, color = color, trackColor = Color(0x22FFFFFF), gapSize = 0.dp, drawStopIndicator = {})
+    else GlidingBar(progress, color, Color(0x22FFFFFF), mod)
+}
+
+/**
+ * Downloads report progress about once a second; easing linearly over most of that second makes the bar
+ * creep forward continuously instead of stepping. Status colour changes (paused, failed) fade too.
+ */
+@Composable
+fun GlidingBar(progress: Float, color: Color, track: Color, modifier: Modifier) {
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.LinearEasing), label = "progress",
+    )
+    val c by androidx.compose.animation.animateColorAsState(color, Motion.color(), label = "barColor")
+    LinearProgressIndicator(progress = { p }, modifier = modifier, color = c, trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
 }
 
 @Composable

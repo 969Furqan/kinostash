@@ -522,10 +522,10 @@ private fun DownloadLine(d: DownloadItem) {
             }
             if (!done) {
                 Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { d.progress }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                    color = when (d.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
-                    trackColor = Surface2, gapSize = 0.dp, drawStopIndicator = {},
+                app.kinostash.android.ui.GlidingBar(
+                    d.progress,
+                    when (d.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
+                    Surface2, Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
                 )
             }
             Text(if (done) listOf(formatBytes(d.bytesTotal), app.kinostash.android.downloads.DownloadStatusText.subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
