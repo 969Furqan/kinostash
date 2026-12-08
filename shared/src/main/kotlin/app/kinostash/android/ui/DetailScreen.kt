@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -212,6 +213,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         Spacer(Modifier.width(6.dp))
                         Text("Categories")
                     }
+                    OutlinedButton(
+                        onClick = { Core.platform.shareText(m.name, ShareTitle.text(m.name, m.releaseInfo, m.id)) },
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) { Icon(Icons.Outlined.Share, "Share") }
                 }
                 if (isSeries) {
                     val now = System.currentTimeMillis()

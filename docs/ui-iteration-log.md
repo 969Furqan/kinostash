@@ -285,3 +285,8 @@ for a few).
 - Shared `OfflineBanner` (polls `Platform.isOnline` on IO: every 10 s online, 3 s offline): in the
   phone Home's pinned header and at the top of the desktop board, with a Downloads shortcut when
   completed downloads exist. LaunchTest scrolls to the results (Robolectric counts as offline).
+
+## Pass 41: share a title
+
+- `ShareTitle` (name + year + IMDb/Kitsu link, unit tested): phone DetailScreen share icon
+  button (system share sheet), desktop DetailPage "Copy link" (clipboard only, no file).

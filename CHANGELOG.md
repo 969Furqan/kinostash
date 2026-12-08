@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.12
+
+- **Share a title.** Title pages have a Share button on the phone and a Copy link button on the desktop. They send the name and year with a link to the title's IMDb page, or its Kitsu page for anime.
+
 ## 0.21.11
 
 - **Offline banner.** When there's no internet, Home (phone and desktop) says so instead of leaving rows empty, and shows how many downloads are ready to watch, with a button straight to them. It disappears by itself when you're back online.

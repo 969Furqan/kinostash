@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.ContentCopy
 import app.kinostash.android.Core
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
@@ -192,6 +193,16 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
             }
             OutlinedButton(onClick = { categories = true }) {
                 Icon(Icons.Outlined.Label, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Categories", color = Color.White)
+            }
+            OutlinedButton(onClick = {
+                runCatching {
+                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                        java.awt.datatransfer.StringSelection(app.kinostash.android.ui.ShareTitle.text(m.name, m.releaseInfo, m.id)), null,
+                    )
+                }
+                Core.platform.toast("Copied ${m.name} to the clipboard")
+            }) {
+                Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Copy link", color = Color.White)
             }
             if (isMovie) {
                 val watched = history.any { it.videoId == m.id && it.finished }
