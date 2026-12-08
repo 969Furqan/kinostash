@@ -425,6 +425,8 @@ private fun EpisodeRow(
     val hovered by hover.collectIsHoveredAsState()
     val scope = rememberCoroutineScope()
     val future = (v.releasedAt ?: 0) > System.currentTimeMillis()
+    var planNight by remember { mutableStateOf(false) }
+    if (planNight) app.kinostash.android.ui.PlanNightDialog(m.type, m.id, v.id) { planNight = false }
     ContextMenuArea(items = {
         buildList {
             if (downloaded) add(ContextMenuItem("Play downloaded copy") { TitleActions.playIfDownloaded(v.id) })
@@ -437,6 +439,7 @@ private fun EpisodeRow(
             if (!downloaded) add(ContextMenuItem("Download (best)") { scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v)) } })
             else add(ContextMenuItem("Delete download") { TitleActions.downloaded(v.id)?.let { OfflineDownloads.delete(it.id) } })
             add(ContextMenuItem("Select (download several)") { onSelect() })
+            if (Core.groups.groups.value.isNotEmpty()) add(ContextMenuItem("Plan a watch night…") { planNight = true })
         }
     }) {
         Row(

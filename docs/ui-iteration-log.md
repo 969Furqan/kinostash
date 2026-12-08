@@ -444,3 +444,6 @@ for a few).
 
 ## Pass 82: movie nights
 - `groups/MovieNights.kt`: `MovieNight` (relay key `n:<id>`, current until 3 h after, startable from 30 min before), `NightTimes` (options, labels, countdown, reminders). `Groups.planNight` (also shares the download) / `cancelNight`, `GroupLive.nights`, reminder check every 30 s in the existing loop (announce now every 2 min via tick). `WatchParties.startNight` (lobby party, local copy first). `TitleActions.planNight` + `PlanNightDialog`; menu entries on phone and desktop; `MovieNightsSection` on the group page. Tests: NightTimesTest, GroupsRelayTest.movieNightReachesMembers. Screenshot `movie-nights`.
+
+## Pass 83: watch nights for episodes
+- `TitleActions.planNight(meta, groupId, at, video)` (episode meta with season/episode, streams for the episode id) and `nextToWatch(meta)`. `PlanNightDialog(type, id, videoId)`: an episode, or the next one for a show. Menus: show title menu (phone/desktop), episode menu (phone DetailScreen, desktop EpisodeRow). `startNight` labels "S2E3 · Title". Relay test extended with an episode night.

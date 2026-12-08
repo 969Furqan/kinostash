@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.54
+- **Watch nights for shows and episodes.** Movie nights now work for series too:
+  - Long-press a show (right-click on desktop) → **Plan a watch night (next episode)…** plans the next episode you haven't watched.
+  - On a show's page, long-press an episode (right-click on desktop) → **Plan a watch night…** plans that exact episode.
+  - The group page lists them under **Movie & watch nights** as "Show · S2E3 · Title"; the episode downloads to everyone beforehand, and the party shows the episode in the player.
+
 ## 0.21.53
 - **Movie nights.** Long-press a movie (right-click on desktop) → **Plan a movie night…**, pick the group and a time (in 1 hour, tonight at 8 or 9, tomorrow, Friday or Saturday at 8). Everyone in the group sees it under **Movie nights** on the group page, with the time, a countdown and whether it's ready on their device. The best stream is shared with the group, so it downloads to everyone beforehand and nobody streams a weak torrent live. While Kinostash is open you get a reminder 15 minutes before and when it starts. From 30 minutes before, **Start party** starts the watch party with the ready check and countdown, playing your own downloaded copy. The planner or the host can cancel it.
 

@@ -133,6 +133,11 @@ class GroupsRelayTest {
         waitFor { b.live.value[g.id]?.downloads?.any { it.meta.videoId == "tt5" } == true }
         a.cancelNight(g.id, n.id)
         waitFor { b.live.value[g.id]?.nights?.isEmpty() == true }
+        // An episode: the show, season and episode come through too.
+        a.planNight(g.id, null, DownloadMeta("Show · S2E3 · Heist", null, "series", "tt7", "tt7:2:3", "Show", 2, 3, "Heist"), at)
+        waitFor { b.live.value[g.id]?.nights?.size == 1 }
+        val ep = b.live.value[g.id]!!.nights.single().meta
+        assertEquals("tt7:2:3", ep.videoId); assertEquals(2, ep.season); assertEquals(3, ep.episode); assertEquals("Heist", ep.episodeTitle); assertEquals("Show", ep.showName)
     }
 
     /** Ready check: nobody plays until everyone has loaded; then a countdown and everyone starts together. */

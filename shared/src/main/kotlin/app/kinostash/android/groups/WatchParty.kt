@@ -56,7 +56,8 @@ object WatchParties {
         if (local == null && n.stream == null) { Core.platform.toast("Not downloaded here yet, and no stream to play"); return }
         val req = PlayRequest(
             stream = if (local == null) n.stream else null, title = n.meta.title, metaType = n.meta.metaType, metaId = n.meta.metaId, videoId = n.meta.videoId,
-            metaName = n.meta.showName, poster = n.meta.poster, label = n.meta.episodeTitle, filePath = local?.filePath, downloadId = local?.id,
+            metaName = n.meta.showName, poster = n.meta.poster,
+            label = listOfNotNull(n.meta.season?.let { s -> n.meta.episode?.let { "S${s}E$it" } }, n.meta.episodeTitle).joinToString(" · ").ifBlank { null }, filePath = local?.filePath, downloadId = local?.id,
         )
         val ref = start(groupId, req, 0, playing = true, lobby = true)
         Core.player.play(req.copy(party = ref))

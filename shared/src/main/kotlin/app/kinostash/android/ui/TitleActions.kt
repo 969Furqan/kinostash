@@ -139,13 +139,18 @@ object TitleActions {
 
     /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
     /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
-    suspend fun planNight(meta: MetaDetail, groupId: String, at: Long): String {
-        val stream = StreamPicker.pick(Core.addons.streams(meta.type, meta.id), Core.settings.quality, forDownload = true)
-        val dmeta = DownloadMeta(meta.name, meta.poster, meta.type, meta.id, meta.id, meta.name)
+    suspend fun planNight(meta: MetaDetail, groupId: String, at: Long, video: Video? = null): String {
+        val videoId = video?.id ?: meta.id
+        val stream = StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true)
+        val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
+        val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
         Core.groups.planNight(groupId, stream, dmeta, at)
-        return "Movie night planned: ${meta.name}, ${app.kinostash.android.groups.NightTimes.label(at, System.currentTimeMillis())}" +
+        return "${if (video != null) "Watch night" else "Movie night"} planned: $title, ${app.kinostash.android.groups.NightTimes.label(at, System.currentTimeMillis())}" +
             if (stream == null) " (no stream found to download ahead)" else ""
     }
+
+    /** For a whole show: the next episode to watch (first aired one not watched yet), else the first aired one. */
+    fun nextToWatch(meta: MetaDetail): Video? = aired(meta).let { a -> a.firstOrNull { !Core.history.isWatched(it.id) } ?: a.firstOrNull() }
 
     suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id
@@ -228,7 +233,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                         onDismiss()
                     }
                 }
-                if (type == "movie" && Core.groups.groups.value.isNotEmpty()) MenuItem("Plan a movie night…") { planNight = true }
+                if (Core.groups.groups.value.isNotEmpty()) MenuItem(if (type == "movie") "Plan a movie night…" else "Plan a watch night (next episode)…") { planNight = true }
                 if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
@@ -286,7 +291,7 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
 
 /** Plan a movie night for a movie: pick the group (when you're in several), then the time. */
 @Composable
-fun PlanNightDialog(type: String, id: String, onDone: () -> Unit) {
+fun PlanNightDialog(type: String, id: String, videoId: String? = null, onDone: () -> Unit) {
     val groups by Core.groups.groups.collectAsState()
     var group by remember { mutableStateOf(groups.singleOrNull()) }
     val scope = rememberCoroutineScope()
@@ -295,7 +300,7 @@ fun PlanNightDialog(type: String, id: String, onDone: () -> Unit) {
     val options = remember { app.kinostash.android.groups.NightTimes.options(System.currentTimeMillis()) }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("When's movie night?") },
+        title = { Text(if (type == "movie") "When's movie night?" else "When's watch night?") },
         text = {
             Column {
                 Text("Everyone in ${Core.groups.live.value[g.id]?.name ?: g.name} gets it on their list and a reminder, and it downloads to their devices beforehand.", color = Muted, fontSize = 13.sp)
@@ -303,8 +308,16 @@ fun PlanNightDialog(type: String, id: String, onDone: () -> Unit) {
                 options.forEach { (label, at) ->
                     MenuItem(label) {
                         scope.launch {
-                            val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
-                            Core.platform.toast(if (meta != null) TitleActions.planNight(meta, g.id, at) else "Couldn't load details")
+                            val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+                            // A show: the episode picked, or the next one to watch.
+                            val video = meta?.takeIf { type != "movie" && it.videos.isNotEmpty() }?.let { m -> videoId?.let { v -> m.videos.find { it.id == v } } ?: TitleActions.nextToWatch(m) }
+                            Core.platform.toast(
+                                when {
+                                    meta == null -> "Couldn't load details"
+                                    type != "movie" && meta.videos.isNotEmpty() && video == null -> "No aired episodes to plan"
+                                    else -> TitleActions.planNight(meta, g.id, at, video)
+                                },
+                            )
                             onDone()
                         }
                     }

@@ -98,7 +98,7 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
             add(ContextMenuItem("Mark as not watched") {
                 withMeta { m -> if (type == "movie" || m.videos.isEmpty()) TitleActions.setMovieWatched(m, false) else TitleActions.setWatched(m, m.videos, false) }
             })
-            if (type == "movie" && Core.groups.groups.value.isNotEmpty()) add(ContextMenuItem("Plan a movie night…") { planNight = true })
+            if (Core.groups.groups.value.isNotEmpty()) add(ContextMenuItem(if (type == "movie") "Plan a movie night…" else "Plan a watch night (next episode)…") { planNight = true })
             if (type == "movie") add(ContextMenuItem("Download (best)") { withMeta { m -> Core.platform.toast(TitleActions.autoDownload(m, null)) } })
             if (Core.groups.hostedGroups().isNotEmpty()) add(ContextMenuItem(if (type == "movie") "Download for a group…" else "Download unwatched for a group…") {
                 forGroup = { gid -> withMeta { m -> if (type == "movie") Core.platform.toast(TitleActions.autoDownload(m, null, gid)) else TitleActions.queueDownloads(m, TitleActions.aired(m).filter { !Core.history.isWatched(it.id) }, gid) } }

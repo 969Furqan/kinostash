@@ -578,9 +578,9 @@ internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.andr
     // Re-read the clock every 30 s so "in 12 min" and the Start button keep up.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
-    Section("Movie nights") {
+    Section("Movie & watch nights") {
         if (nights.isEmpty()) {
-            Text("Plan one from any movie: long-press it (right-click on desktop) → Plan a movie night. Everyone gets a reminder, " +
+            Text("Plan one from any movie, show or episode: long-press it (right-click on desktop) → Plan a movie night / watch night. Everyone gets a reminder, " +
                 "and it downloads to their devices beforehand so nobody streams live.", color = Muted, fontSize = 12.sp)
         }
         nights.forEach { n ->

@@ -101,6 +101,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val downloads by OfflineDownloads.store.items.collectDerived(id) { all -> all.filter { it.metaId == id || it.videoId?.startsWith(id) == true } }
     val library by Core.library.items.collectAsState()
     var episodeMenu by remember { mutableStateOf<Video?>(null) }
+    // Planning a watch night for one episode (its id), then the dialog.
+    var planNightFor by remember { mutableStateOf<String?>(null) }
+    planNightFor?.let { vid -> PlanNightDialog(type, id, vid) { planNightFor = null } }
     var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var titleMenu by remember { mutableStateOf(false) }
     var seasonMenu by remember { mutableStateOf(false) }
@@ -587,6 +590,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         val idx = m.videos.indexOf(v)
                         TitleActions.setWatched(m, m.videos.take(idx + 1).filter { (it.season ?: 1) > 0 }, true); episodeMenu = null
                     }
+                    if (Core.groups.groups.value.isNotEmpty()) MenuItem("Plan a watch night…") { episodeMenu = null; planNightFor = v.id }
                     if (Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") {
                         episodeMenu = null; forGroup = { gid -> scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v, gid)) } }
                     }
