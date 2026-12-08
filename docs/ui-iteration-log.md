@@ -516,3 +516,6 @@ for a few).
 
 ## Pass 105: split torrent downloads (0.21.76)
 - downloadSplit was direct-links only; torrents read the server stream sequentially, so server.js prioritised pieces around a single position. Now torrents go through probeRanges/downloadSplit too (4 ranges + work stealing), with the stats poller (peers, PeerRefresh, FasterCopy) started before either path. In-progress single-stream .part files keep the single path. Not yet tried against a live swarm; the split path's SplitRefused fallback covers a server that won't serve ranges.
+
+## Pass 106: slow torrents aren't failures (0.21.77)
+- With four parallel reads, one part of a thin swarm can exceed the 120 s read timeout. For torrent items a SocketTimeoutException now requeues after 5 s with REFRESH_NOTE and doesn't count towards the 8-failure limit; dead swarms are still handled by FasterCopy / PeerRefresh in the stats poller.

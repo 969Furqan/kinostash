@@ -316,6 +316,13 @@ abstract class DownloadEngine {
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = 0) }
                 return
             }
+            // A torrent waiting a long time for its next piece isn't broken, just slow: try again soon,
+            // without counting it towards giving up (the stats poller swaps or refreshes dead ones).
+            if (current.infoHash != null && (t is java.net.SocketTimeoutException || t.cause is java.net.SocketTimeoutException)) {
+                retryAt[id] = System.currentTimeMillis() + 5_000L
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
+                return
+            }
             val count = (failures[id] ?: 0) + 1
             failures[id] = count
             System.err.println("DownloadEngine: download $id failed (attempt $count): $t")

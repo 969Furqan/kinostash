@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.77
+- Slow torrents are no longer marked "failed" just because the next piece took a long time to arrive. The download shows "Reconnecting" and tries again a few seconds later. Torrents that really are dead are still swapped for a better-shared copy, as before.
+
 ## 0.21.76
 - Faster torrent downloads: a download now reads four parts of the file at once, the way direct-link downloads already do. More peers send pieces at the same time instead of everyone working near one spot. When one part finishes, its connection helps with the slowest remaining part. Downloads already partway through carry on as before.
 
