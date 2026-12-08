@@ -193,6 +193,29 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
             if (isMovie && TitleActions.downloaded(m.id) != null) Button(
                 onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
             ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play downloaded copy", fontWeight = FontWeight.Bold) }
+            // Not downloaded: play the best stream (picked like the phone's Play), or resume where you were.
+            else if (isMovie) {
+                val scope = rememberCoroutineScope()
+                var starting by remember { mutableStateOf(false) }
+                val movieEntry = history.firstOrNull { it.videoId == m.id }?.takeIf { !it.finished && it.positionMs > 30_000 }
+                Button(
+                    onClick = { starting = true; scope.launch { TitleActions.playBest(m, null)?.let { Core.platform.toast(it) }; starting = false } },
+                    enabled = !starting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                ) {
+                    if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A1205))
+                    else Icon(Icons.Outlined.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            starting -> "Finding a stream…"
+                            movieEntry != null -> listOfNotNull("Resume", app.kinostash.android.ui.timeLeft(movieEntry)).joinToString(" · ")
+                            else -> "Play"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             OutlinedButton(onClick = { if (inLib) Core.library.remove(m.id) else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis())) }) {
                 Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Accent); Spacer(Modifier.width(6.dp))
                 Text(if (inLib) "In library" else "Add to library", color = Color.White)

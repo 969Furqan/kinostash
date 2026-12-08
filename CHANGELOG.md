@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.18
+
+- **Desktop: Play button for movies.** Movie pages get a main Play button that starts the best stream straight away, like on the phone. It becomes "Resume · 26m left" when you're part-way through, and shows "Finding a stream…" while it picks one. The stream list on the right is still there to choose a different source.
+
 ## 0.21.17
 
 - **Resume buttons say how much is left.** On a title's page, Resume shows the time remaining, e.g. "Resume · 26m left" for a movie or "Resume S1E3 · 12m left" for an episode (desktop too).

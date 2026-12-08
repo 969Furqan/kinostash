@@ -317,3 +317,8 @@ for a few).
 
 - Phone DetailScreen (movie and series play buttons) and desktop DetailPage (series) append
   `timeLeft(entry)` to Resume labels.
+
+## Pass 47: desktop movie Play
+
+- Desktop DetailPage Info: for movies without a download, a Play / "Resume · Xm left" button
+  using `TitleActions.playBest` with a spinner, next to Library and Categories.
