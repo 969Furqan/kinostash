@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.7
+
+- **Desktop: keyboard navigation.** Ctrl+F (or Ctrl+K) jumps to the search box; Ctrl+1 to Ctrl+7 open the sidebar's sections in order (Home, Discover, Library, Calendar, Downloads, Groups, Addons) and Ctrl+8 opens Settings. In the search box, Esc clears what you typed.
+- **Desktop: recent searches.** Clicking into the empty search box lists your recent searches; click one to search again, or × to forget it.
+
 ## 0.21.6
 
 - **Catalogs: Hide watched.** Full catalog grids (phone) and Discover (desktop) get a "Hide watched (N)" chip when movies you've watched are in the list. Turn it on and they're left out, with more pages loading to fill the grid. The choice is remembered for every catalog.

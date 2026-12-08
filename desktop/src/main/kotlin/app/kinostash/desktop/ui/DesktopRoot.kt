@@ -63,6 +63,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.ui.input.pointer.onPointerEvent
 import app.kinostash.android.Core
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.AccentDim
@@ -98,6 +101,16 @@ class DesktopNav {
     }
 }
 
+/** Window-wide shortcuts reach the navigation and the search box through this. */
+object DesktopShortcuts {
+    var nav: DesktopNav? = null
+    val search = androidx.compose.ui.focus.FocusRequester()
+    /** Ctrl+1… in sidebar order, then Ctrl+8 for Settings. */
+    val sections: List<Page.Kind> get() = NAV.map { it.kind } + Page.Kind.SETTINGS
+    fun focusSearch() { runCatching { search.requestFocus() } }
+    fun goTo(index: Int) { sections.getOrNull(index)?.let { nav?.go(it) } }
+}
+
 private data class NavItem(val kind: Page.Kind, val label: String, val icon: ImageVector)
 private val NAV = listOf(
     NavItem(Page.Kind.HOME, "Home", Icons.Outlined.Home),
@@ -113,6 +126,7 @@ private val NAV = listOf(
 @Composable
 fun DesktopRoot() {
     val nav = remember { DesktopNav() }
+    DesktopShortcuts.nav = nav
     val holder = rememberSaveableStateHolder()
     PlatformBackHandler(enabled = nav.stack.size > 1) { nav.back() }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
@@ -184,9 +198,13 @@ private fun SideItem(label: String, icon: ImageVector, selected: Boolean, badge:
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TopBar(nav: DesktopNav) {
     var query by remember(nav.current.query) { mutableStateOf(nav.current.query) }
+    var focused by remember { mutableStateOf(false) }
+    var overRecent by remember { mutableStateOf(false) }
+    val recent by Core.searches.items.collectAsState()
     val downloads by DesktopDownloader.summary.collectAsState()
     Row(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         if (nav.stack.size > 1) {
@@ -214,10 +232,45 @@ private fun TopBar(nav: DesktopNav) {
                 BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) Core.addons.warmSearch() }.onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
+                    modifier = Modifier.fillMaxWidth().focusRequester(DesktopShortcuts.search)
+                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) Core.addons.warmSearch() }
+                        .onPreviewKeyEvent { e ->
+                            // Esc: clear what's typed first, then leave the box (then Esc goes back as usual).
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && query.isNotEmpty()) { query = ""; true } else false
+                        }
+                        .onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })
+            else if (!focused) Text("Ctrl+F", color = Muted.copy(alpha = 0.6f), fontSize = 11.sp)
+            // Recent searches under the empty box while it has focus (the box keeps the keyboard).
+            val below = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.roundToPx() }
+            if ((focused || overRecent) && query.isEmpty() && recent.isNotEmpty()) androidx.compose.ui.window.Popup(
+                offset = androidx.compose.ui.unit.IntOffset(0, below),
+                onDismissRequest = { overRecent = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+            ) {
+                Column(
+                    Modifier.width(420.dp).clip(RoundedCornerShape(12.dp)).background(Surface1)
+                        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Enter) { overRecent = true }
+                        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) { overRecent = false }
+                        .padding(vertical = 6.dp),
+                ) {
+                    Text("Recent searches", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                    recent.take(8).forEach { q ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                overRecent = false; Core.searches.add(q); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = q))
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.History, null, tint = Muted, modifier = Modifier.size(16.dp))
+                            Text(q, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                            Icon(Icons.Outlined.Clear, "Remove", tint = Muted, modifier = Modifier.size(16.dp).clickable { Core.searches.remove(q) })
+                        }
+                    }
+                }
+            }
         }
         Spacer(Modifier.weight(1f))
         downloads?.let {

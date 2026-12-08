@@ -79,6 +79,9 @@ fun main(args: Array<String>) {
                 when {
                     e.type != KeyEventType.KeyDown -> false
                     e.key == Key.Escape -> BackDispatcher.back()
+                    // Ctrl+F / Ctrl+K: search; Ctrl+1…8: the sidebar's sections, then Settings.
+                    e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { app.kinostash.desktop.ui.DesktopShortcuts.focusSearch(); true }
+                    e.isCtrlPressed && e.key in NUMBER_KEYS -> { app.kinostash.desktop.ui.DesktopShortcuts.goTo(NUMBER_KEYS.indexOf(e.key)); true }
                     // F5 / Ctrl+R: reload Home's rows, banner and episode dates (like a browser).
                     e.key == Key.F5 || (e.isCtrlPressed && e.key == Key.R) -> {
                         app.kinostash.android.ui.HomeRows.refresh()
@@ -106,3 +109,5 @@ fun main(args: Array<String>) {
         DesktopPlayer.FullscreenWindow()
     }
 }
+
+private val NUMBER_KEYS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight)

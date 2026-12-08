@@ -257,3 +257,9 @@ for a few).
 - `CatalogPrefs.hideWatched` (prefs "catalog"): phone CatalogScreen chip and desktop Discover
   pill, shown only when the loaded grid has watched movies (or the option is on). The grids'
   near-end loaders keep fetching pages, so hidden titles don't leave a short grid.
+
+## Pass 36: desktop keyboard navigation
+
+- `DesktopShortcuts` (nav + search FocusRequester): window keys Ctrl+F/K focus search,
+  Ctrl+1…8 switch sections. Search box: Esc clears first; a non-focusable Popup lists recent
+  searches while the box is focused and empty (kept open while hovered so clicks land).
