@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- **What's new:** after the app updates, it shows once what changed in the new version (the release
+  notes), on phone and desktop. Nothing on a fresh install or when offline.
+- **Update prompt:** release notes read properly (bold headings, bullets, no stray markdown or
+  footer) and scroll when they're long.
+
 ## 0.20.7
 
 - **Desktop Calendar:** episodes that have aired get a **Play** button (your download or the best

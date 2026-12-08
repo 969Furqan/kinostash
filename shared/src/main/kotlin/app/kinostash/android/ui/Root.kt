@@ -127,6 +127,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
 /** "Update available" prompt from the automatic check. */
 @Composable
 fun UpdatePrompt() {
+    WhatsNew() // after an update: what changed
     val scope = rememberCoroutineScope()
     val update by Core.updates.state.collectAsState()
     var dismissed by remember { mutableStateOf<String?>(null) }
@@ -140,7 +141,11 @@ fun UpdatePrompt() {
     AlertDialog(
         onDismissRequest = { dismissed = rel.version },
         title = { Text("Update available: ${rel.version}") },
-        text = { Text(rel.notes.ifBlank { "A new version of Kinostash is ready." }.take(1500)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ReleaseNotes.Body(ReleaseNotes.clean(rel.notes).ifBlank { "A new version of Kinostash is ready." }.take(2000))
+            }
+        },
         confirmButton = {
             TextButton(onClick = {
                 dismissed = rel.version

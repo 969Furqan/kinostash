@@ -213,3 +213,9 @@ for a few).
 ## Pass 28: desktop calendar
 
 - Calendar cards: watched check and one-tap play (same flow as the phone's ReleaseList).
+
+## Pass 29: What's new
+
+- `WhatsNew()` (called from `UpdatePrompt`, so both apps get it): on a version change, fetches the
+  GitHub release body for v<version>; `ReleaseNotes.clean` strips headings/footer, joins wrapped
+  lines, bullets list items; `ReleaseNotes.Body` renders **bold**. Unit tested.
