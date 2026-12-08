@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.31
+- Settings › General › Clear data: "Per-show player choices" shows how many shows have a remembered audio language, subtitles or speed, and can forget them all. Also findable in the settings search.
+
 ## 0.21.30
 - Player (phone and desktop): the playback speed you pick is remembered per show, so the next episode starts at the same speed. Back to 1× forgets it. Hold-to-2× and watch-party sync don't change the saved speed.
 

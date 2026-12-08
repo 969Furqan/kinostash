@@ -121,6 +121,20 @@ private fun ClearDataSection() {
                 }
             }) { Text("Clear") }
         }
+        var shows by remember { mutableStateOf(app.kinostash.android.player.TrackMemory.shows().size) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Per-show player choices", fontSize = 14.sp)
+                Text(
+                    (if (shows > 0) "$shows ${if (shows == 1) "show" else "shows"} · " else "") + "audio language, subtitles and speed",
+                    color = Muted, fontSize = 12.sp,
+                )
+            }
+            androidx.compose.material3.TextButton(onClick = {
+                app.kinostash.android.player.TrackMemory.forgetAll(); shows = 0
+                Core.platform.toast("Per-show choices forgotten")
+            }) { Text("Forget") }
+        }
     }
 }
 

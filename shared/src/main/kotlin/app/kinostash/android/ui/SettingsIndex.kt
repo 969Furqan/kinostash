@@ -11,6 +11,7 @@ object SettingsIndex {
         Entry("Preferred quality", SettingsPage.GENERAL, "resolution 4k 2160p 1080p 720p"),
         Entry("Clear recent searches", SettingsPage.GENERAL, "search history privacy delete"),
         Entry("Clear cached pictures", SettingsPage.GENERAL, "cache images posters storage space"),
+        Entry("Forget per-show player choices", SettingsPage.GENERAL, "audio language subtitles speed remembered reset track memory"),
         Entry("Which rows show on Home", SettingsPage.HOME, "catalogs rows order reorder hide"),
         Entry("Play with", SettingsPage.PLAYER, "external player vlc mx"),
         Entry("Double-tap to seek", SettingsPage.PLAYER, "skip seconds forward back"),

@@ -375,3 +375,6 @@ for a few).
 
 ## Pass 59: per-show playback speed
 - `TrackMemory.speed`/`rememberSpeed`/`validSpeed` (key `speed:<metaId>`). PlayerActivity applies it after building ExoPlayer and saves in `setSpeed`; DesktopPlayer sets it on each fresh `start` (1× when none) and saves in `setSpeed`. SpeedMemoryTest.
+
+## Pass 60: forget per-show choices
+- `TrackMemory` keeps a "shows" set and gains `forgetAll()`. ClearDataSection lists the count with a Forget button; new SettingsIndex entry.

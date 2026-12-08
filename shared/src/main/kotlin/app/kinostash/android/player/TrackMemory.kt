@@ -12,12 +12,22 @@ object TrackMemory {
 
     private val prefs by lazy { Core.platform.prefs("track_memory") }
 
+    /** Shows with a remembered choice (tracked since this list was added). */
+    fun shows(): Set<String> = prefs.getStringSet("shows", null).orEmpty()
+
+    /** Forget every show's audio, subtitle and speed choice. */
+    fun forgetAll() { prefs.edit().clear().apply() }
+
+    private fun put(metaId: String, key: String, value: String) {
+        prefs.edit().putString(key, value).putStringSet("shows", shows() + metaId).apply()
+    }
+
     fun audio(metaId: String): String? = prefs.getString("audio:$metaId", null)
     fun subtitles(metaId: String): String? = prefs.getString("sub:$metaId", null)
 
     fun rememberAudio(metaId: String, language: String?) {
         if (language.isNullOrBlank() || language == "und") return
-        prefs.edit().putString("audio:$metaId", language).apply()
+        put(metaId, "audio:$metaId", language)
     }
 
     /** The playback speed you set for this show, or null for normal speed. */
@@ -26,7 +36,7 @@ object TrackMemory {
     /** Normal speed (1×) forgets the setting. */
     fun rememberSpeed(metaId: String, speed: Float) {
         if (validSpeed(speed) == null) prefs.edit().remove("speed:$metaId").apply()
-        else prefs.edit().putString("speed:$metaId", speed.toString()).apply()
+        else put(metaId, "speed:$metaId", speed.toString())
     }
 
     /** A speed worth restoring: in range and not 1×. */
@@ -35,6 +45,6 @@ object TrackMemory {
     /** [language] null means subtitles were turned off. */
     fun rememberSubtitles(metaId: String, language: String?) {
         val v = language?.takeIf { it.isNotBlank() && it != "und" } ?: if (language == null) OFF else return
-        prefs.edit().putString("sub:$metaId", v).apply()
+        put(metaId, "sub:$metaId", v)
     }
 }
