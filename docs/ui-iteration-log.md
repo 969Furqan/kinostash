@@ -322,3 +322,9 @@ for a few).
 
 - Desktop DetailPage Info: for movies without a download, a Play / "Resume · Xm left" button
   using `TitleActions.playBest` with a spinner, next to Library and Categories.
+
+## Pass 48: download filters
+
+- Shared `DownloadFilter` (+ `available`: only with 4+ titles and when a filter narrows the list;
+  unit tested). Phone Downloads chips under the storage card; desktop pills above the groups.
+  A filter that stops matching falls back to All.

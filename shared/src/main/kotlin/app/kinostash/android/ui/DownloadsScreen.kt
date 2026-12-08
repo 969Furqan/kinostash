@@ -88,6 +88,11 @@ fun DownloadsScreen() {
             ),
         )
     }
+    var filter by rememberSaveable { mutableStateOf(app.kinostash.android.downloads.DownloadFilter.ALL) }
+    val chips = remember(groups) { app.kinostash.android.downloads.DownloadFilter.available(groups.map { it.items }) }
+    // A filter that no longer matches anything (or isn't offered any more) goes back to All.
+    val effective = if (chips.any { it.first == filter && (it.second > 0 || filter == app.kinostash.android.downloads.DownloadFilter.ALL) }) filter else app.kinostash.android.downloads.DownloadFilter.ALL
+    val shownGroups = remember(groups, effective) { groups.filter { effective.matches(it.items) } }
     val open = groups.find { it.key == openKey }
     LaunchedEffect(open == null, openKey) { if (open == null && openKey != null) openKey = null } // group emptied
     PlatformBackHandler(enabled = open != null) { openKey = null }
@@ -109,7 +114,17 @@ fun DownloadsScreen() {
                         "in the background and play with no internet.",
                 )
             }
-            items(groups, key = { "g:" + it.key }, contentType = { "group" }) { g -> GroupCard(g) { openKey = g.key } }
+            if (chips.isNotEmpty()) item(key = "filters") {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(chips, key = { it.first.name }) { (f, n) ->
+                        androidx.compose.material3.FilterChip(
+                            effective == f, { filter = f }, { Text(if (f == app.kinostash.android.downloads.DownloadFilter.ALL) f.label else "${f.label}  $n") },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+                        )
+                    }
+                }
+            }
+            items(shownGroups, key = { "g:" + it.key }, contentType = { "group" }) { g -> GroupCard(g) { openKey = g.key } }
         } else {
             item(key = "gh:" + open.key) { GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items }) }
             val sorted = open.items.sortedWith(
