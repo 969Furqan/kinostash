@@ -524,7 +524,7 @@ fun PartyChatPanel(s: PartySession, onClose: () -> Unit, modifier: Modifier = Mo
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                text, { text = it }, placeholder = { Text("Message") }, singleLine = true,
+                text, { text = it }, placeholder = { Text("Message", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).onPreviewKeyEvent { e ->
                     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter && text.isNotBlank()) { s.sendChat(text); text = ""; true } else false
                 },

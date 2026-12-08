@@ -128,7 +128,7 @@ fun SettingsScreen() {
             Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             androidx.compose.material3.OutlinedTextField(
                 value = find, onValueChange = { find = it }, singleLine = true,
-                placeholder = { Text("Search settings") },
+                placeholder = { Text("Search settings", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null) },
                 trailingIcon = { if (find.isNotEmpty()) IconButton(onClick = { find = "" }) { Icon(androidx.compose.material.icons.Icons.Outlined.Clear, "Clear") } },
                 shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
@@ -313,7 +313,7 @@ private fun AddonsCard() {
         // The link box keeps a usable width; the Add button goes underneath on a narrow screen.
         MainWithAction(minMain = 200.dp, wholeWords = false, main = {
             OutlinedTextField(
-                url, { url = it }, singleLine = true, placeholder = { Text("Addon link") }, modifier = Modifier.fillMaxWidth(),
+                url, { url = it }, singleLine = true, placeholder = { Text("Addon link", maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
                     if (url.isEmpty()) IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }) {
                         Icon(Icons.Outlined.ContentPaste, "Paste", tint = Muted)

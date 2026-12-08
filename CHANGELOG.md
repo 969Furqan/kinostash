@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.74
+- Home on small phones with large text: the search bar stays one line tall. It says just "Search" when "Search movies and series" doesn't fit, instead of wrapping onto two lines and taking extra room at the top.
+- Every other text box (settings search, addon link, group chat, new category) keeps its hint on one line too.
+
 ## 0.21.73
 - High contrast now covers more of the app: descriptions and details over posters and backdrops (Home banner, title pages, the loading screen) turn white, and quieter hints such as section counts and the "Ctrl+F" search hint get brighter too.
 

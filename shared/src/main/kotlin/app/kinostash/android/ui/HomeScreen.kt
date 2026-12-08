@@ -157,7 +157,14 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp)
                 .onFocusChanged { if (it.isFocused) Core.addons.warmSearch() },
-            placeholder = { Text(HomeTabs.searchHint(tab)) },
+            placeholder = {
+                // Too long for a narrow screen with large text: just "Search" rather than a cut-off hint.
+                var short by remember(tab) { mutableStateOf(false) }
+                Text(
+                    if (short) "Search" else HomeTabs.searchHint(tab), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (it.hasVisualOverflow) short = true },
+                )
+            },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Clear, "Clear") } },
             singleLine = true,

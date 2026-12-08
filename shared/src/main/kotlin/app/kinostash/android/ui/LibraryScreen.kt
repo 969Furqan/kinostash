@@ -253,7 +253,7 @@ private fun CategoryNameDialog(title: String, initial: String, onDelete: (() -> 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
-        text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("e.g. Anime, Watch later") }) },
+        text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("e.g. Anime, Watch later", maxLines = 1, overflow = TextOverflow.Ellipsis) }) },
         confirmButton = { androidx.compose.material3.TextButton(enabled = name.isNotBlank(), onClick = { onDone(name.trim()) }) { Text("Save") } },
         dismissButton = {
             Row {

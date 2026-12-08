@@ -507,3 +507,6 @@ for a few).
 
 ## Pass 102: high contrast everywhere (0.21.73)
 - Fixed light-grey text colours (#DDE0E6, #D0D3DA, #C4C8D0, #C9CDD6) over images use Color.orWhiteInContrast (8 places: HomeHero, CinemaLoader, desktop Widgets/BoardPage/DetailPage); faded Muted hints use MutedFaint (full Muted in high contrast).
+
+## Pass 103: one-line search hints (0.21.74)
+- narrow-home showed the pinned search field two lines tall (placeholder wrapped). All placeholders get maxLines = 1 + ellipsis; the Home one switches to "Search" via onTextLayout.hasVisualOverflow when the tab's hint doesn't fit.
