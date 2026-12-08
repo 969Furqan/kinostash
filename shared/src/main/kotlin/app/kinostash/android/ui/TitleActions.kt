@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.height
 import app.kinostash.android.Core
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -137,6 +138,15 @@ object TitleActions {
     }
 
     /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
+    /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
+    suspend fun planNight(meta: MetaDetail, groupId: String, at: Long): String {
+        val stream = StreamPicker.pick(Core.addons.streams(meta.type, meta.id), Core.settings.quality, forDownload = true)
+        val dmeta = DownloadMeta(meta.name, meta.poster, meta.type, meta.id, meta.id, meta.name)
+        Core.groups.planNight(groupId, stream, dmeta, at)
+        return "Movie night planned: ${meta.name}, ${app.kinostash.android.groups.NightTimes.label(at, System.currentTimeMillis())}" +
+            if (stream == null) " (no stream found to download ahead)" else ""
+    }
+
     suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id
         if (groupId != null) {
@@ -175,6 +185,8 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
     val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
 
     if (showCategories) { CategoryDialog(item, onDismiss); return }
+    var planNight by remember { mutableStateOf(false) }
+    if (planNight) { PlanNightDialog(type, id) { planNight = false; onDismiss() }; return }
     var pickGroup by remember { mutableStateOf(false) }
     if (pickGroup) {
         PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
@@ -216,6 +228,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                         onDismiss()
                     }
                 }
+                if (type == "movie" && Core.groups.groups.value.isNotEmpty()) MenuItem("Plan a movie night…") { planNight = true }
                 if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
@@ -268,5 +281,36 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { Core.library.setCategories(item, chosen); onDismiss() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Plan a movie night for a movie: pick the group (when you're in several), then the time. */
+@Composable
+fun PlanNightDialog(type: String, id: String, onDone: () -> Unit) {
+    val groups by Core.groups.groups.collectAsState()
+    var group by remember { mutableStateOf(groups.singleOrNull()) }
+    val scope = rememberCoroutineScope()
+    val g = group
+    if (g == null) { PickGroupDialog("Movie night with which group?", onlyHosted = false) { picked -> if (picked == null) onDone() else group = picked }; return }
+    val options = remember { app.kinostash.android.groups.NightTimes.options(System.currentTimeMillis()) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("When's movie night?") },
+        text = {
+            Column {
+                Text("Everyone in ${Core.groups.live.value[g.id]?.name ?: g.name} gets it on their list and a reminder, and it downloads to their devices beforehand.", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                options.forEach { (label, at) ->
+                    MenuItem(label) {
+                        scope.launch {
+                            val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
+                            Core.platform.toast(if (meta != null) TitleActions.planNight(meta, g.id, at) else "Couldn't load details")
+                            onDone()
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )
 }

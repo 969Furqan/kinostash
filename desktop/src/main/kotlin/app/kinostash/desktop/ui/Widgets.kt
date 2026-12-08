@@ -79,6 +79,8 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
     var categories by remember { mutableStateOf(false) }
     var forGroup by remember { mutableStateOf<((String) -> Unit)?>(null) }
     forGroup?.let { act -> app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g -> forGroup = null; if (g != null) act(g.id) } }
+    var planNight by remember { mutableStateOf(false) }
+    if (planNight) app.kinostash.android.ui.PlanNightDialog(type, id) { planNight = false }
     ContextMenuArea(items = {
         val inLib = Core.library.contains(id)
         val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
@@ -96,6 +98,7 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
             add(ContextMenuItem("Mark as not watched") {
                 withMeta { m -> if (type == "movie" || m.videos.isEmpty()) TitleActions.setMovieWatched(m, false) else TitleActions.setWatched(m, m.videos, false) }
             })
+            if (type == "movie" && Core.groups.groups.value.isNotEmpty()) add(ContextMenuItem("Plan a movie night…") { planNight = true })
             if (type == "movie") add(ContextMenuItem("Download (best)") { withMeta { m -> Core.platform.toast(TitleActions.autoDownload(m, null)) } })
             if (Core.groups.hostedGroups().isNotEmpty()) add(ContextMenuItem(if (type == "movie") "Download for a group…" else "Download unwatched for a group…") {
                 forGroup = { gid -> withMeta { m -> if (type == "movie") Core.platform.toast(TitleActions.autoDownload(m, null, gid)) else TitleActions.queueDownloads(m, TitleActions.aired(m).filter { !Core.history.isWatched(it.id) }, gid) } }

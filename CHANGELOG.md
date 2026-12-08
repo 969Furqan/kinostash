@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.53
+- **Movie nights.** Long-press a movie (right-click on desktop) → **Plan a movie night…**, pick the group and a time (in 1 hour, tonight at 8 or 9, tomorrow, Friday or Saturday at 8). Everyone in the group sees it under **Movie nights** on the group page, with the time, a countdown and whether it's ready on their device. The best stream is shared with the group, so it downloads to everyone beforehand and nobody streams a weak torrent live. While Kinostash is open you get a reminder 15 minutes before and when it starts. From 30 minutes before, **Start party** starts the watch party with the ready check and countdown, playing your own downloaded copy. The planner or the host can cancel it.
+
 ## 0.21.52
 - **Desktop: the search box no longer wraps.** In a narrower window the hint ("Search movies and series") wrapped onto a second line inside the box. It now always stays on one line, shortens to "Search" when there isn't room, and the box keeps a sensible minimum width.
 

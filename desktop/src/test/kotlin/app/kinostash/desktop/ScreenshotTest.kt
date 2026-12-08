@@ -126,6 +126,15 @@ class ScreenshotTest {
             )
         }
         shot("loader", 4, content = loader)
+        shot("movie-nights", 4, heightDp = 420) {
+            val now = System.currentTimeMillis()
+            fun night(id: String, title: String, imdb: String, at: Long) = app.kinostash.android.groups.MovieNight(
+                id, app.kinostash.android.downloads.DownloadMeta(title, "https://images.metahub.space/poster/medium/$imdb/img", "movie", imdb, imdb, title), null, at, "x", "Ann")
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                app.kinostash.android.ui.MovieNightsSection("g", listOf(night("1", "Inception", "tt1375666", now + 10 * 60_000), night("2", "The Shawshank Redemption", "tt0111161", now + 2 * 86_400_000L)), true,
+                    mapOf("tt1375666" to (app.kinostash.android.downloads.DownloadStatus.COMPLETED to 100), "tt0111161" to (app.kinostash.android.downloads.DownloadStatus.DOWNLOADING to 42)))
+            }
+        }
         shot("party-lobby", 4, widthDp = 900, heightDp = 420) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                 loader()

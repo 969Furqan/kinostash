@@ -50,6 +50,18 @@ object WatchParties {
         return PartyRef(groupId, id, host = true)
     }
 
+    /** Start a planned movie night: a party with a ready check, playing your own copy when you have it. */
+    fun startNight(groupId: String, n: MovieNight) {
+        val local = OfflineDownloads.store.items.value.firstOrNull { it.videoId == n.meta.videoId && it.status == DownloadStatus.COMPLETED && it.filePath?.let { f -> java.io.File(f).exists() } == true }
+        if (local == null && n.stream == null) { Core.platform.toast("Not downloaded here yet, and no stream to play"); return }
+        val req = PlayRequest(
+            stream = if (local == null) n.stream else null, title = n.meta.title, metaType = n.meta.metaType, metaId = n.meta.metaId, videoId = n.meta.videoId,
+            metaName = n.meta.showName, poster = n.meta.poster, label = n.meta.episodeTitle, filePath = local?.filePath, downloadId = local?.id,
+        )
+        val ref = start(groupId, req, 0, playing = true, lobby = true)
+        Core.player.play(req.copy(party = ref))
+    }
+
     /**
      * Join a group's party: plays your own downloaded copy when you have it (so nothing is streamed),
      * otherwise the host's stream.

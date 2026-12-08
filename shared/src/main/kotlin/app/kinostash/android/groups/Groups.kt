@@ -104,6 +104,8 @@ data class GroupLive(
     val downloads: List<GroupDownload> = emptyList(),
     val party: Party? = null,
     val error: String? = null,
+    /** Planned movie nights, soonest first. */
+    val nights: List<MovieNight> = emptyList(),
 )
 
 /** Chat / reactions / party signals: sent to whoever is connected, not stored. */
@@ -263,6 +265,38 @@ class Groups(
 
     fun unshareDownload(groupId: String, id: String) = del(groupId, "d:$id")
 
+    // --- movie nights --------------------------------------------------------------------------
+
+    /** Plan a movie night: everyone sees it in the group, gets reminders, and the title downloads to everyone beforehand. */
+    fun planNight(groupId: String, stream: StreamItem?, meta: DownloadMeta, at: Long): String {
+        val id = sha(meta.videoId + "|" + at).take(16)
+        if (stream != null) shareDownload(groupId, stream, meta)
+        put(groupId, "n:$id", JSONObject().put("meta", metaJson(meta)).put("stream", stream?.let(::streamJson)).put("at", at).put("by", myId).put("byName", myName))
+        return id
+    }
+
+    fun cancelNight(groupId: String, id: String) = del(groupId, "n:$id")
+
+    private val reminded = mutableSetOf<String>()
+
+    /** Reminders for planned nights while the app is open: 15 minutes before, and when it's time. */
+    private fun remindNights() {
+        val now = System.currentTimeMillis()
+        _live.value.forEach { (gid, l) ->
+            l.nights.forEach { n ->
+                NightTimes.dueReminders(n, now, reminded).forEach { key ->
+                    reminded += key
+                    val group = l.name ?: _groups.value.firstOrNull { it.id == gid }?.name ?: "Your group"
+                    platform.toast(
+                        if (key.endsWith(":soon")) "$group: movie night in 15 min · ${n.meta.title}"
+                        else "$group: movie night is starting · ${n.meta.title}. Open the group to start the party.",
+                        long = true,
+                    )
+                }
+            }
+        }
+    }
+
     /** Queue the group's shared downloads that aren't on this device yet (each only once). */
     private fun syncDownloads(groupId: String) {
         val g = _groups.value.firstOrNull { it.id == groupId } ?: return
@@ -299,9 +333,11 @@ class Groups(
         if (relayUrl.isBlank()) return
         _groups.value.forEach { connect(it) }
         Core.appScope.launch {
+            var tick = 0
             while (true) {
-                delay(120_000)
-                _groups.value.forEach { announce(it.id) }
+                delay(30_000)
+                runCatching { remindNights() }
+                if (++tick % 4 == 0) _groups.value.forEach { announce(it.id) }
             }
         }
     }
@@ -396,10 +432,16 @@ class Groups(
                     GroupDownload(k.removePrefix("d:"), streamFrom(v.getJSONObject("stream")), metaFrom(v.getJSONObject("meta")), v.optString("by"), v.optLong("at"), v.optString("acct").ifBlank { null })
                 }.getOrNull()
             }.sortedBy { it.addedAt }
+            val now = System.currentTimeMillis()
+            val nights = snap.filterKeys { it.startsWith("n:") }.mapNotNull { (k, v) ->
+                runCatching {
+                    MovieNight(k.removePrefix("n:"), metaFrom(v.getJSONObject("meta")), v.optJSONObject("stream")?.let(::streamFrom), v.getLong("at"), v.optString("by"), v.optString("byName"))
+                }.getOrNull()
+            }.filter { it.current(now) }.sortedBy { it.at }
             update {
                 it.copy(
                     connected = connected ?: it.connected, name = meta?.optString("name"), hostId = meta?.optString("host"),
-                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom),
+                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights,
                 )
             }
             meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }

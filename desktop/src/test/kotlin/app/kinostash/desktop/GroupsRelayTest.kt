@@ -116,6 +116,25 @@ class GroupsRelayTest {
         scope.cancel()
     }
 
+    /** A planned movie night reaches every member, and its title is shared so it downloads ahead. */
+    @Test fun movieNightReachesMembers() {
+        val a = Groups(TestPlatform("na")); val b = Groups(TestPlatform("nb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("film-club", "correct horse battery", "Film club") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("film-club", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { b.live.value[g.id]?.connected == true }
+        val stream = StreamItem("Torrentio", "1080p", "👤 80", "1123456789abcdef0123456789abcdef01234567", 0, null, emptyList(), "f.mkv")
+        val at = System.currentTimeMillis() + 3 * 3600_000L
+        a.planNight(g.id, stream, DownloadMeta("Film", null, "movie", "tt5", "tt5", "Film"), at)
+        waitFor { b.live.value[g.id]?.nights?.size == 1 }
+        val n = b.live.value[g.id]!!.nights.single()
+        assertEquals("Film", n.meta.title); assertEquals(at, n.at); assertEquals("Ann", n.byName); assertEquals(stream.infoHash, n.stream?.infoHash)
+        waitFor { b.live.value[g.id]?.downloads?.any { it.meta.videoId == "tt5" } == true }
+        a.cancelNight(g.id, n.id)
+        waitFor { b.live.value[g.id]?.nights?.isEmpty() == true }
+    }
+
     /** Ready check: nobody plays until everyone has loaded; then a countdown and everyone starts together. */
     @Test fun readyCheckThenCountdown() {
         val a = Groups(TestPlatform("ra")); val b = Groups(TestPlatform("rb"))

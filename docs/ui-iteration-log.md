@@ -441,3 +441,6 @@ for a few).
 
 ## Pass 81: desktop search hint on one line
 - TopBar search hint: one line, no wrap, ellipsis; "Search" when the box is narrower than the full hint; box `widthIn(min = 300.dp)`. TopBar made internal for screenshots `desktop-topbar-narrow` / `desktop-topbar-wide`.
+
+## Pass 82: movie nights
+- `groups/MovieNights.kt`: `MovieNight` (relay key `n:<id>`, current until 3 h after, startable from 30 min before), `NightTimes` (options, labels, countdown, reminders). `Groups.planNight` (also shares the download) / `cancelNight`, `GroupLive.nights`, reminder check every 30 s in the existing loop (announce now every 2 min via tick). `WatchParties.startNight` (lobby party, local copy first). `TitleActions.planNight` + `PlanNightDialog`; menu entries on phone and desktop; `MovieNightsSection` on the group page. Tests: NightTimesTest, GroupsRelayTest.movieNightReachesMembers. Screenshot `movie-nights`.

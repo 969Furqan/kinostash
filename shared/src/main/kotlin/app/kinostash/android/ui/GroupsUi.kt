@@ -219,6 +219,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 }
             }
         }
+        MovieNightsSection(g.id, l?.nights.orEmpty(), host, downloads.mapValues { (_, v) -> v.first to v.second })
         if (g.handle != null) Section("Invite") {
             Text("People join with the group username and its password (Groups → Join a group). Tell them the password privately.", color = Muted, fontSize = 12.sp)
             Text("Group username: ${g.handle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
@@ -567,6 +568,55 @@ object SeenLabel {
             ago < 2 * 86_400_000 -> "seen yesterday"
             ago < 7 * 86_400_000 -> "seen ${ago / 86_400_000} days ago"
             else -> "seen ${dayLabel(seen)}"
+        }
+    }
+}
+
+/** Upcoming movie nights: what, when, whether it's downloaded here, and Start party when it's time. */
+@Composable
+internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.android.groups.MovieNight>, host: Boolean, mine: Map<String?, Pair<DownloadStatus, Int>>) {
+    // Re-read the clock every 30 s so "in 12 min" and the Start button keep up.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
+    Section("Movie nights") {
+        if (nights.isEmpty()) {
+            Text("Plan one from any movie: long-press it (right-click on desktop) → Plan a movie night. Everyone gets a reminder, " +
+                "and it downloads to their devices beforehand so nobody streams live.", color = Muted, fontSize = 12.sp)
+        }
+        nights.forEach { n ->
+            Card(colors = CardDefaults.cardColors(containerColor = if (n.canStart(now)) AccentDim else Surface2)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    coil3.compose.AsyncImage(
+                        n.meta.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.width(44.dp).height(66.dp).clip(RoundedCornerShape(6.dp)).background(Surface1),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(n.meta.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${app.kinostash.android.groups.NightTimes.label(n.at, now)} · ${app.kinostash.android.groups.NightTimes.until(n.at, now)}",
+                            color = Color.White, fontSize = 13.sp,
+                        )
+                        val st = mine[n.meta.videoId]
+                        Text(
+                            when {
+                                st == null -> if (n.stream == null) "Planned by ${n.byName} · will stream" else "Planned by ${n.byName} · not downloaded here yet"
+                                st.first == DownloadStatus.COMPLETED -> "Ready on this device"
+                                st.first == DownloadStatus.FAILED -> "Download failed here"
+                                else -> "Downloading here · ${st.second}%"
+                            },
+                            color = if (st?.first == DownloadStatus.COMPLETED) Accent else Muted, fontSize = 12.sp,
+                        )
+                        // Under the text, so a phone keeps the title and time on one line each.
+                        if (n.canStart(now)) Button(
+                            onClick = { WatchParties.startNight(groupId, n) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) { Icon(Icons.Outlined.Celebration, null, modifier = Modifier.size(18.dp)); Text("  Start party", fontWeight = FontWeight.Bold) }
+                    }
+                    if (host || n.by == Core.groups.myId) IconButton(onClick = { Core.groups.cancelNight(groupId, n.id) }) { Icon(Icons.Outlined.Delete, "Cancel movie night", tint = Muted) }
+                }
+            }
         }
     }
 }
