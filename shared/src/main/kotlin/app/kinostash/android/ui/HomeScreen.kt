@@ -130,6 +130,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val mine = remember(query, tab, libraryItems) {
         app.kinostash.android.data.SearchTop.libraryMatches(query, libraryItems) { HomeTabs.accepts(tab, it.type, it.id) }
     }
+    val suggestions = remember(query, recentSearches) { app.kinostash.android.data.SearchTop.recentMatches(query, recentSearches) }
     val top = remember(query, results) { app.kinostash.android.data.SearchTop.pick(query, results) }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
@@ -253,6 +254,13 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
         } else {
             val r = results
+            if (suggestions.isNotEmpty()) item(key = "search-suggest") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(suggestions, key = { it }) { q ->
+                        AssistChip(onClick = { query = q }, label = { Text(q) }, leadingIcon = { Icon(Icons.Outlined.History, null) })
+                    }
+                }
+            }
             if (top != null) item(key = "search-top") {
                 TopResultCard(top, inLibrary = libraryItems.any { it.id == top.id }, onOpen = { onOpen(top.type, top.id) })
             }

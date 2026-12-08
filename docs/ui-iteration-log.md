@@ -352,3 +352,8 @@ for a few).
 - `SavedWindow` (prefs "desktop" → "window": x,y,w,h,max): restored when its title bar is
   reasonably on a connected screen (`fitsOn`, unit tested); saved 500 ms after moves/resizes
   settle, keeping the floating bounds while maximized.
+
+## Pass 53: recent-search suggestions
+
+- `SearchTop.recentMatches` (prefix / word-start, accent-insensitive, 5 max; unit tested): phone
+  search shows matching recent searches as chips at the top of the results while typing.

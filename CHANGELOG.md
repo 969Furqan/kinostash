@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.24
+
+- **Search: suggestions from your recent searches.** While you type on the phone, recent searches that match appear as chips above the results; tap one to search it again.
+
 ## 0.21.23
 
 - **Desktop: the window opens where you left it.** Kinostash remembers the main window's size and position (and whether it was maximized) and opens the same way next time. If that spot is on a monitor that's no longer connected, it opens at the default size instead.

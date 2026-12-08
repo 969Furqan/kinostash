@@ -65,3 +65,13 @@ class LastStreamsTest {
         assertEquals(list, app.kinostash.android.data.LastStreams.pinFirst(list, null))
     }
 }
+
+class RecentMatchesTest {
+    @Test fun continuesWhatsTyped() {
+        val recent = listOf("Breaking Bad", "bad sisters", "Pokémon", "break", "The Bear")
+        assertEquals(listOf("Breaking Bad", "bad sisters"), SearchTop.recentMatches("bad", recent))
+        assertEquals(listOf("Breaking Bad"), SearchTop.recentMatches("break", recent))
+        assertEquals(listOf("Pokémon"), SearchTop.recentMatches("poke", recent))
+        assertEquals(emptyList<String>(), SearchTop.recentMatches(" ", recent))
+    }
+}

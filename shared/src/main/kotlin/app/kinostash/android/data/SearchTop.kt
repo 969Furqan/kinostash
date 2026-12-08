@@ -9,6 +9,16 @@ object SearchTop {
 
     private fun words(s: String) = norm(s).split(' ').filter { it.isNotEmpty() }
 
+    /** Recent searches that continue what's typed (word starts, accents ignored), newest first, at most [max]. */
+    fun recentMatches(query: String, recent: List<String>, max: Int = 5): List<String> {
+        val q = norm(query)
+        if (q.isEmpty()) return emptyList()
+        return recent.filter { r ->
+            val n = norm(r)
+            n != q && (n.startsWith(q) || n.split(' ').any { it.startsWith(q) })
+        }.distinctBy { norm(it) }.take(max)
+    }
+
     /** Library titles whose name holds every word of [query] (as word starts), newest first. */
     fun libraryMatches(query: String, items: List<LibraryItem>, accepts: (LibraryItem) -> Boolean = { true }): List<LibraryItem> {
         val q = words(query)
