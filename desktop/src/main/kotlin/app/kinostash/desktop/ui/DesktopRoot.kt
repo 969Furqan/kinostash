@@ -66,6 +66,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.foundation.layout.offset
 import app.kinostash.android.Core
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.AccentDim
@@ -169,18 +170,48 @@ private fun Sidebar(nav: DesktopNav) {
             Text("K", color = Color(0xFF1A1205), fontSize = 24.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.height(18.dp))
-        NAV.forEach { item -> SideItem(item.label, item.icon, nav.section == item.kind) { nav.go(item.kind) } }
+        val downloading by app.kinostash.android.ui.NavBadges.activeDownloads()
+        val today = app.kinostash.android.ui.NavBadges.episodesToday()
+        val party = app.kinostash.android.ui.NavBadges.partyRunning()
+        NAV.forEachIndexed { i, item ->
+            val count = when (item.kind) { Page.Kind.DOWNLOADS -> downloading; Page.Kind.CALENDAR -> today; else -> 0 }
+            val hint = when (item.kind) {
+                Page.Kind.DOWNLOADS -> if (downloading > 0) "$downloading downloading" else null
+                Page.Kind.CALENDAR -> if (today > 0) "$today new today" else null
+                Page.Kind.GROUPS -> if (party) "Watch party running" else null
+                else -> null
+            }
+            SideItem(
+                item.label, item.icon, nav.section == item.kind,
+                badge = item.kind == Page.Kind.GROUPS && party, count = count,
+                tooltip = listOfNotNull("${item.label} (Ctrl+${i + 1})", hint).joinToString(" · "),
+            ) { nav.go(item.kind) }
+        }
         Spacer(Modifier.weight(1f))
         val update by Core.updates.state.collectAsState()
         if (update is UpdateState.Available || update is UpdateState.ReadyToInstall) {
             SideItem("Update", Icons.Outlined.SystemUpdate, false, badge = true) { nav.go(Page.Kind.SETTINGS) }
         }
-        SideItem("Settings", Icons.Outlined.Settings, nav.section == Page.Kind.SETTINGS) { nav.go(Page.Kind.SETTINGS) }
+        SideItem("Settings", Icons.Outlined.Settings, nav.section == Page.Kind.SETTINGS, tooltip = "Settings (Ctrl+8)") { nav.go(Page.Kind.SETTINGS) }
     }
 }
 
 @Composable
-private fun SideItem(label: String, icon: ImageVector, selected: Boolean, badge: Boolean = false, onClick: () -> Unit) {
+private fun SideItem(label: String, icon: ImageVector, selected: Boolean, badge: Boolean = false, count: Int = 0, tooltip: String? = null, onClick: () -> Unit) {
+    if (tooltip != null) {
+        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+        androidx.compose.foundation.TooltipArea(
+            tooltip = {
+                Text(tooltip, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Surface2).padding(horizontal = 8.dp, vertical = 4.dp))
+            },
+            delayMillis = 500,
+            tooltipPlacement = androidx.compose.foundation.TooltipPlacement.ComponentRect(Alignment.CenterEnd, Alignment.CenterEnd, androidx.compose.ui.unit.DpOffset(8.dp, 0.dp)),
+        ) { SideItemBody(label, icon, selected, badge, count, onClick) }
+    } else SideItemBody(label, icon, selected, badge, count, onClick)
+}
+
+@Composable
+private fun SideItemBody(label: String, icon: ImageVector, selected: Boolean, badge: Boolean, count: Int, onClick: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     Column(
@@ -191,7 +222,11 @@ private fun SideItem(label: String, icon: ImageVector, selected: Boolean, badge:
     ) {
         Box {
             Icon(icon, label, tint = if (selected) Accent else if (badge) Accent else Color(0xFFD6D8DE), modifier = Modifier.size(26.dp))
-            if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFF6B6B)))
+            if (count > 0) Text(
+                if (count > 99) "99+" else "$count", color = Color(0xFF1A1205), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp).clip(RoundedCornerShape(8.dp)).background(Accent).padding(horizontal = 5.dp),
+            )
+            else if (badge) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFF6B6B)))
         }
         Spacer(Modifier.height(4.dp))
         Text(label, fontSize = 11.sp, color = if (selected) Color.White else Muted, fontWeight = if (selected) FontWeight.SemiBold else null)

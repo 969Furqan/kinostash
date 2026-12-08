@@ -84,10 +84,19 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
         containerColor = Bg,
         bottomBar = {
             if (stack.isEmpty()) NavigationBar(containerColor = Surface1) {
+                val downloading by NavBadges.activeDownloads()
+                val party = NavBadges.partyRunning()
                 TABS.forEach { (t, label, icon) ->
                     NavigationBarItem(
                         selected = tab == t, onClick = { selectTab(t) },
-                        icon = { Icon(icon, null) }, label = { Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
+                        icon = {
+                            androidx.compose.material3.BadgedBox(badge = {
+                                when {
+                                    t == Screen.DOWNLOADS && downloading > 0 -> androidx.compose.material3.Badge(containerColor = Accent, contentColor = androidx.compose.ui.graphics.Color(0xFF1A1205)) { Text(if (downloading > 99) "99+" else "$downloading") }
+                                    t == Screen.GROUPS && party -> androidx.compose.material3.Badge(containerColor = androidx.compose.ui.graphics.Color(0xFFFF6B6B))
+                                }
+                            }) { Icon(icon, null) }
+                        }, label = { Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = AccentDim),
                     )
                 }

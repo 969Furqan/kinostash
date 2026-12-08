@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.14
+
+- **Navigation badges.** The Downloads tab shows how many downloads are running (phone bottom bar and desktop sidebar), and Groups gets a dot while a watch party is on. On the desktop, Calendar shows how many of your episodes air today.
+- **Desktop: sidebar tooltips.** Hovering a sidebar item shows its keyboard shortcut (Ctrl+1…8) and, when there is one, what its badge means.
+
 ## 0.21.13
 
 - **Library: Surprise me.** Can't decide? Tap "Surprise me" in your Library to open a random title you haven't finished. It respects the filters you've picked (e.g. only Movies or a category) and never picks the same one twice in a row. On the phone and the desktop.

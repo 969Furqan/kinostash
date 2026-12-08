@@ -295,3 +295,9 @@ for a few).
 
 - `LibraryPick.pick` (unwatched from what's shown, avoids the previous pick; unit tested): phone
   Library chip after the sort chip, desktop Library button (respects type and category filters).
+
+## Pass 43: navigation badges
+
+- Shared `NavBadges` (active downloads via collectDerived, today's unwatched library episodes
+  (unit tested), party running). Phone NavigationBar uses BadgedBox; desktop SideItem gets a
+  count pill, the party dot and a TooltipArea with the Ctrl shortcut.
