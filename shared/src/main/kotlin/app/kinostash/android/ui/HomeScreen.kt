@@ -462,7 +462,7 @@ internal object CatalogPages {
 }
 
 /** "23m left" / "1h 5m left" for Continue watching, or null without a known length. */
-internal fun timeLeft(e: app.kinostash.android.data.WatchEntry): String? {
+fun timeLeft(e: app.kinostash.android.data.WatchEntry): String? {
     if (e.durationMs <= 60_000 || e.positionMs <= 0) return null
     val min = ((e.durationMs - e.positionMs) / 60_000).toInt().coerceAtLeast(1)
     return if (min >= 60) "${min / 60}h ${min % 60}m left" else "${min}m left"

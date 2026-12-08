@@ -27,6 +27,7 @@ import app.kinostash.android.ui.BackDispatcher
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.android.ui.UpdatePrompt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.key.isCtrlPressed
 
 /** Version of this build (set by the packaging task; "dev" when run from Gradle). */
 val APP_VERSION: String = System.getProperty("kinostash.version") ?: DesktopPlatform::class.java.`package`?.implementationVersion ?: "0.0.0-dev"
@@ -75,7 +76,18 @@ fun main(args: Array<String>) {
             state = state,
             title = listOfNotNull("Kinostash", downloads).joinToString(" — "),
             onKeyEvent = { e ->
-                if (e.type == KeyEventType.KeyDown && (e.key == Key.Escape || e.key == Key.Backspace && false)) BackDispatcher.back() else false
+                when {
+                    e.type != KeyEventType.KeyDown -> false
+                    e.key == Key.Escape -> BackDispatcher.back()
+                    // F5 / Ctrl+R: reload Home's rows, banner and episode dates (like a browser).
+                    e.key == Key.F5 || (e.isCtrlPressed && e.key == Key.R) -> {
+                        app.kinostash.android.ui.HomeRows.refresh()
+                        Core.appScope.launch { runCatching { Core.upcoming.refresh(force = true) } }
+                        platform.toast("Refreshing…")
+                        true
+                    }
+                    else -> false
+                }
             },
         ) {
             window.minimumSize = java.awt.Dimension(720, 520)

@@ -194,3 +194,8 @@ for a few).
 - `PullToRefreshBox` around the Home list; `HomeRows.refresh()` marks the row/catalog caches stale
   (keeping data) and bumps `refreshTick`, which row and hero loaders key on. Continue-watching
   subtitles add remaining time.
+
+## Pass 25: desktop refresh
+
+- F5 / Ctrl+R in the main window call `HomeRows.refresh()` (+ forced episode schedule refresh);
+  the board's featured loader keys on `refreshTick`; desktop Continue watching uses `timeLeft`.

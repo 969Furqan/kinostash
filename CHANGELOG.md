@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.4
+
+- **Desktop:** press **F5** or **Ctrl+R** to reload Home's rows, banner and episode dates; Continue
+  watching shows the time left, like the phone.
+
 ## 0.20.3
 
 - **Home: pull to refresh.** Pull down on Home to reload every row, the banner and new-episode

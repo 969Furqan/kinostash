@@ -114,7 +114,7 @@ fun BoardPage(nav: DesktopNav) {
             else catalogs.firstOrNull()?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.let { featuredOf(it, tab, anime = c.type == HomeTabs.ANIME) } }.orEmpty(),
         )
     }
-    LaunchedEffect(tab, catalogs, rows) {
+    LaunchedEffect(tab, catalogs, rows, HomeRows.refreshTick) {
         featured = when {
             tab == HomeTabs.UPCOMING -> UpcomingMovies.load().movies.take(8)
             catalogs.isNotEmpty() -> catalogs.first().let { (a, c) -> featuredOf(HomeTabs.loadRow(a, c), tab, anime = c.type == HomeTabs.ANIME) }
@@ -143,7 +143,7 @@ fun BoardPage(nav: DesktopNav) {
             ScrollRow("Continue watching") {
                 items(continueWatching, key = { it.metaId }) { e ->
                     DesktopPoster(
-                        PosterData(e.type, e.metaId, e.name, e.poster, e.label, progress = e.progress),
+                        PosterData(e.type, e.metaId, e.name, e.poster, listOfNotNull(e.label, app.kinostash.android.ui.timeLeft(e)).joinToString(" · "), progress = e.progress),
                         menuExtra = listOf(androidx.compose.foundation.ContextMenuItem("Remove from Continue watching") { Core.history.dismissContinue(e.metaId) }),
                     ) { nav.openTitle(e.type, e.metaId) }
                 }
