@@ -64,7 +64,7 @@ fun rememberHeroItems(tab: String): List<MetaPreview> {
     var items by remember(source) {
         mutableStateOf(source?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.let { pick(it, c.type == HomeTabs.ANIME) } }.orEmpty())
     }
-    LaunchedEffect(source) {
+    LaunchedEffect(source, HomeRows.refreshTick) {
         val (a, c) = source ?: return@LaunchedEffect
         runCatching { HomeTabs.loadRow(a, c) }.getOrNull()?.let { items = pick(it, c.type == HomeTabs.ANIME) }
     }

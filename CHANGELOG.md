@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.3
+
+- **Home: pull to refresh.** Pull down on Home to reload every row, the banner and new-episode
+  dates; rows keep showing what they had until the fresh results arrive.
+- **Continue watching** shows how much is left ("26m left", "1h 40m left").
+
 ## 0.20.2
 
 - **Filter streams by picture and sound:** next to the quality chips there are chips for the tags

@@ -92,6 +92,9 @@ object HomeTabs {
     private val rows = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<MetaPreview>>>()
     fun cachedRow(a: Addon, c: CatalogDef): List<MetaPreview>? = rows[rowKey(a, c)]?.second
 
+    /** Pull to refresh: keep showing what's cached, but load everything again on next use. */
+    fun markStale() { rows.replaceAll { _, v -> 0L to v.second } }
+
     suspend fun loadRow(a: Addon, c: CatalogDef): List<MetaPreview> {
         val key = rowKey(a, c)
         val now = System.currentTimeMillis()

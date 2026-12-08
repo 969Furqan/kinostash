@@ -188,3 +188,9 @@ for a few).
 
 - Tag filter chips (only tags present in the list) combined with quality, toggle-off on re-tap;
   `StreamTag` shared with the desktop StreamsPanel, which now shows the same tag row.
+
+## Pass 24: Home refresh, time left
+
+- `PullToRefreshBox` around the Home list; `HomeRows.refresh()` marks the row/catalog caches stale
+  (keeping data) and bumps `refreshTick`, which row and hero loaders key on. Continue-watching
+  subtitles add remaining time.

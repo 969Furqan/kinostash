@@ -236,6 +236,16 @@ object HomeRows {
 
     fun cached(key: String): Loaded? = cache[key]?.second
 
+    /** Bumped by pull to refresh: rows reload (showing their old items until the new ones arrive). */
+    var refreshTick by mutableIntStateOf(0)
+        private set
+
+    fun refresh() {
+        cache.replaceAll { _, v -> 0L to v.second }
+        HomeTabs.markStale()
+        refreshTick++
+    }
+
     /** [keepEmpty]: an empty result is a real answer (e.g. nothing up next), not a failed request. */
     private suspend fun cachedLoad(key: String, maxAge: Long = FRESH_MS, keepEmpty: Boolean = false, block: suspend () -> Loaded?): Loaded {
         val now = System.currentTimeMillis()
@@ -427,7 +437,7 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
                 else -> Unit
             }
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
-            LaunchedEffect(row.key, dep) { loaded = HomeRows.load(row) }
+            LaunchedEffect(row.key, dep, HomeRows.refreshTick) { loaded = HomeRows.load(row) }
             return loaded
         }
     }

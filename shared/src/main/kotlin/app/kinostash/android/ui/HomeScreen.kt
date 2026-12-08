@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
  * Home: search bar, All / Movies / Series tabs (pinned while scrolling), then catalog rows and
  * "Continue watching" for the selected type, or search results while searching.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }) {
     val addons by Core.addons.addons.collectAsState()
@@ -175,7 +175,21 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         }
         if (listState.canScrollBackward) androidx.compose.material3.HorizontalDivider(color = Surface2)
     }
-    LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+    var refreshing by remember { mutableStateOf(false) }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                HomeRows.refresh()
+                runCatching { Core.upcoming.refresh(force = true) }
+                delay(600) // long enough to see that it happened
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxWidth().weight(1f),
+    ) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (query.isBlank()) {
             if (tab != HomeTabs.UPCOMING && addons.isNotEmpty()) item(key = "hero-$tab", contentType = "hero") {
                 HomeHero(rememberHeroItems(tab), onOpen, Modifier.padding(top = 6.dp, bottom = 4.dp))
@@ -211,7 +225,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 item(key = "cw") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
-                            Poster(e.poster, e.name, e.label, progress = e.progress, onLongClick = { dismissCw = e }) { onOpen(e.type, e.metaId) }
+                            Poster(e.poster, e.name, listOfNotNull(e.label, timeLeft(e)).joinToString(" · "), progress = e.progress, onLongClick = { dismissCw = e }) { onOpen(e.type, e.metaId) }
                         }
                     }
                 }
@@ -251,6 +265,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 }
             }
         }
+    }
     }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
@@ -444,4 +459,11 @@ internal object CatalogPages {
     }
     fun get(key: String): Page? = synchronized(map) { map[key]?.takeIf { System.currentTimeMillis() - it.at < 30 * 60_000 } }
     fun put(key: String, p: Page) = synchronized(map) { map[key] = p }
+}
+
+/** "23m left" / "1h 5m left" for Continue watching, or null without a known length. */
+internal fun timeLeft(e: app.kinostash.android.data.WatchEntry): String? {
+    if (e.durationMs <= 60_000 || e.positionMs <= 0) return null
+    val min = ((e.durationMs - e.positionMs) / 60_000).toInt().coerceAtLeast(1)
+    return if (min >= 60) "${min / 60}h ${min % 60}m left" else "${min}m left"
 }
