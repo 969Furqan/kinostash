@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -164,6 +165,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     var dim by remember { mutableFloatStateOf(0f) } // "brightness": a dark overlay
     var hud by remember { mutableStateOf<Pair<ImageVector, Float>?>(null) }
     var seekBubble by remember { mutableStateOf<String?>(null) }
+    var showKeys by remember { mutableStateOf(false) }
     var scrub by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     val focus = remember { FocusRequester() }
     fun touch() { lastMove = System.currentTimeMillis(); controls = true }
@@ -200,7 +202,22 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     Key.F, Key.F11 -> { onToggleFullscreen(); true }
                     Key.M -> { s.toggleMute(); true }
                     Key.C -> { sheet = Sheet.SUBTITLES; true }
-                    Key.Escape -> { if (sheet != Sheet.NONE) sheet = Sheet.NONE else if (fullscreen) onToggleFullscreen() else onClose(); true }
+                    // Speed down / up, through the usual steps.
+                    Key.LeftBracket, Key.RightBracket -> {
+                        val i = SPEEDS.indexOfFirst { it >= s.speed.floatValue - 0.01f }.coerceAtLeast(0)
+                        val v = SPEEDS[(i + if (e.key == Key.RightBracket) 1 else -1).coerceIn(0, SPEEDS.lastIndex)]
+                        s.setSpeed(v); seekBubble = "${v}×"; true
+                    }
+                    // 0–9: jump to that tenth of the video (like most video sites).
+                    Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
+                        val tenth = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine).indexOf(e.key)
+                        val dur = s.durationMs.longValue
+                        if (dur > 0) { s.seekTo(dur * tenth / 10); seekBubble = "${tenth * 10}%" }
+                        true
+                    }
+                    Key.N -> { if (s.upNext.next.value != null) s.upNext.playNow() else seekBubble = "No next episode"; true }
+                    Key.H, Key.Slash -> { showKeys = !showKeys; true }
+                    Key.Escape -> { if (showKeys) showKeys = false else if (sheet != Sheet.NONE) sheet = Sheet.NONE else if (fullscreen) onToggleFullscreen() else onClose(); true }
                     else -> false
                 }
             }
@@ -373,7 +390,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         color = Color.White, fontSize = 13.sp,
                         modifier = Modifier.clickable { app.kinostash.android.player.TimeLabel.next(); touch() },
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = { showKeys = !showKeys; touch() }) { Icon(Icons.Outlined.Keyboard, "Keyboard shortcuts (H)", tint = Color.White) }
                     IconButton(onClick = { s.toggleMute(); touch() }) {
                         Icon(if (s.muted.value) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, if (s.muted.value) "Unmute (M)" else "Mute (M)", tint = Color.White)
                     }
@@ -386,6 +404,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
         }
         app.kinostash.android.player.UpNextCard(s.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 110.dp))
+        if (showKeys) ShortcutsPanel(Modifier.align(Alignment.Center)) { showKeys = false }
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) s.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(s, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }
@@ -596,5 +615,38 @@ private fun BoxScope.LoadingBackdrop(s: PlayerSession, onCancel: () -> Unit) {
             Text(s.status.value ?: "Loading…", color = Color.White, fontSize = 15.sp)
         }
         TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted) }
+    }
+}
+
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+private val SHORTCUTS = listOf(
+    "Space / K" to "Play or pause",
+    "← → / J L" to "Back / forward (Ctrl: one minute)",
+    "↑ ↓ or scroll" to "Volume",
+    "M" to "Mute",
+    "[ ]" to "Slower / faster",
+    "0 – 9" to "Jump to 0 %, 10 % … 90 %",
+    "N" to "Next episode",
+    "C" to "Subtitles",
+    "F / F11" to "Full screen (or double-click the middle)",
+    "Esc" to "Close a panel, leave full screen, or close the player",
+    "H / ?" to "Show or hide this list",
+)
+
+@Composable
+private fun ShortcutsPanel(modifier: Modifier, onClose: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xEE101114)).clickable(onClick = onClose).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Keyboard shortcuts", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        SHORTCUTS.forEach { (k, what) ->
+            Row {
+                Text(k, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
+                Text(what, color = Color.White, fontSize = 13.sp)
+            }
+        }
     }
 }

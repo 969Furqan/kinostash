@@ -219,3 +219,8 @@ for a few).
 - `WhatsNew()` (called from `UpdatePrompt`, so both apps get it): on a version change, fetches the
   GitHub release body for v<version>; `ReleaseNotes.clean` strips headings/footer, joins wrapped
   lines, bullets list items; `ReleaseNotes.Body` renders **bold**. Unit tested.
+
+## Pass 30: desktop player keys
+
+- New keys: [ ] speed steps, 0–9 percent seek, N next episode (UpNext.playNow), H/? toggles a
+  shortcuts panel (also a keyboard button in the control bar); Esc closes the panel first.

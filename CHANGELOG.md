@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1
+
+- **Desktop player shortcuts:** **[** and **]** change the speed, **0–9** jump to 0 %…90 % of the
+  video, **N** plays the next episode, and **H** or **?** (or the new keyboard button) shows every
+  shortcut.
+
 ## 0.21.0
 
 - **What's new:** after the app updates, it shows once what changed in the new version (the release
