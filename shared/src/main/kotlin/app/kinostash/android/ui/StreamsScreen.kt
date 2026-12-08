@@ -168,10 +168,12 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             // Last played first, then the best pick (what Play chooses), then the rest.
             val pinned = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, best?.key)
             val shown = app.kinostash.android.data.LastStreams.pinFirst(pinned, lastKey)
-            items(shown, contentType = { "stream" }) { s ->
+            val keys = app.kinostash.android.data.UniqueKeys.of(shown) { it.key }
+            items(shown.size, key = { keys[it] }, contentType = { "stream" }) { i ->
+                val s = shown[i]
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
-                Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
+                Card(Modifier.animateItem(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
                         // Long-press: copy the magnet or link, open it in another app, or share it.
                         Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s)) }, onLongClick = { linkMenu = s }).padding(12.dp),

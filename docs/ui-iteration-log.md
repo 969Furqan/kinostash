@@ -541,3 +541,9 @@ for a few).
 ## 0.21.83 — Desktop hover motion
 - DesktopPoster: spring lift (1.05, dips to 1.0 on press), animated shadow elevation, border colour fades via animateColorAsState, play overlay uses AnimatedVisibility (fade + scale). Default ripple replaced by the press dip.
 - PosterRow arrows wrapped in AnimatedVisibility fades.
+
+
+## 0.21.84 — Lists that move instead of jump
+- Stream lists keyed via new `UniqueKeys.of` (repeat/blank stream keys get #2, #3…) and rows use `Modifier.animateItem()` for fade + placement; desktop rows wrapped in Box(animateItem) around the ContextMenuArea; hover background via animateColorAsState.
+- Download groups (phone GroupCard + DownloadRow, desktop group Column) use animateItem.
+- UniqueKeysTest added (139 tests).

@@ -457,7 +457,7 @@ fun DownloadsPage() {
             val sectioned = sections.distinct().size > 1
             itemsIndexed(shownGroups, key = { _, g -> g.first().groupKey }) { i, g ->
                 val head = g.first()
-                Column {
+                Column(Modifier.animateItem()) {
                 if (sectioned && (i == 0 || sections[i - 1] != sections[i])) {
                     Box(Modifier.padding(bottom = 10.dp)) { app.kinostash.android.ui.DownloadSectionTitle(sections[i].label, sections.count { it == sections[i] }) }
                 }

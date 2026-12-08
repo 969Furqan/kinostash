@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Bolt
 import kotlinx.coroutines.launch
@@ -150,7 +151,7 @@ fun DownloadsScreen() {
                         item(key = "sec:" + sec.name, contentType = "section") { DownloadSectionTitle(sec.label, shownGroups.count { app.kinostash.android.downloads.DownloadSort.section(it.items) == sec }) }
                     }
                 }
-                item(key = "g:" + g.key, contentType = "group") { GroupCard(g) { openKey = g.key } }
+                item(key = "g:" + g.key, contentType = "group") { Box(Modifier.animateItem()) { GroupCard(g) { openKey = g.key } } }
             }
         } else {
             item(key = "gh:" + open.key) { GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items }) }
@@ -166,14 +167,14 @@ fun DownloadsScreen() {
                     )
                 }
                 item(key = item.id, contentType = "download") {
-                    DownloadRow(
+                    Box(Modifier.animateItem()) { DownloadRow(
                         item = item,
                         label = if (open.isSeries) episodeLabel(item) else item.title,
                         onPlay = { onPlay(item) },
                         onPause = { OfflineDownloads.pause(item.id) },
                         onResume = { OfflineDownloads.resume(item.id) },
                         onDelete = { confirmDelete = listOf(item) },
-                    )
+                    ) }
                 }
             }
         }

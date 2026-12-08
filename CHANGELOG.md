@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.84
+- Stream lists: rows fade in as each addon answers and glide to their new places when the list re-sorts or a filter changes, instead of jumping (phone and Windows).
+- Downloads: titles slide smoothly between sections (Downloading → Ready to watch) as they finish.
+- Windows: stream row highlight eases in on hover.
+
 ## 0.21.83
 - Windows: posters lift smoothly under the mouse — a soft shadow and amber edge fade in, the play button grows in instead of popping, and the card dips when clicked.
 - Windows: the scroll arrows on each row fade in and out instead of appearing instantly.

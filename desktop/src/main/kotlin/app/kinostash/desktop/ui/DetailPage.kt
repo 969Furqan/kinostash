@@ -542,10 +542,14 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // What "Play" would pick (by your quality setting and the most seeders), marked in the list.
             val bestKey = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)?.key
-            items(app.kinostash.android.data.LastStreams.pinFirst(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, bestKey), lastKey)) { s ->
+            val shown = app.kinostash.android.data.LastStreams.pinFirst(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, bestKey), lastKey)
+            val keys = app.kinostash.android.data.UniqueKeys.of(shown) { it.key }
+            items(shown.size, key = { keys[it] }) { i ->
+                val s = shown[i]
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
+                Box(Modifier.animateItem()) {
                 // Right-click: copy the magnet or link, or open it in another app.
                 ContextMenuArea(items = {
                     val link = app.kinostash.android.data.StreamLinks.copyable(s)
@@ -558,7 +562,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     )
                 }) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (hovered) Surface2 else Color(0x22FFFFFF))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(androidx.compose.animation.animateColorAsState(if (hovered) Surface2 else Color(0x22FFFFFF), app.kinostash.android.ui.Motion.color(), label = "row").value)
                         .hoverable(hover).clickable { Core.player.play(request(s)) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -577,6 +581,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     IconButton(onClick = { download(s) }, enabled = !have) {
                         Icon(if (have) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", tint = if (have) Accent else Color.White)
                     }
+                }
                 }
                 }
             }
