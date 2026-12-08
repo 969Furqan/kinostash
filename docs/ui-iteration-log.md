@@ -489,3 +489,6 @@ for a few).
 
 ## Pass 96: player top bar on small screens (0.21.67)
 - Phone player top bar had 11 icons (~530dp); with a 640dp landscape phone, multi-window or the party chat panel open the title collapsed and icons overflowed. BoxWithConstraints: under 640dp, Speed / Sleep / Fit / Lock / Open externally go into a MoreVert DropdownMenu (icon tinted when a sleep timer is on). Subtitle delay rows (phone and desktop) are FlowRows. PlayerUiTest opens the menu when an icon isn't in the bar.
+
+## Pass 97: fresh peers for crawling downloads (0.21.68)
+- server.js searches for peers once per torrent start, so long downloads bled peers. PeerRefresh.sample(speed, peers, bytesDone): < 32 KB/s with <= 6 peers for 75 s (bytes already received; zero-byte cases stay with FasterCopy) -> refresh, at most every 5 min. DownloadEngine.refreshPeers marks the id, GETs /{hash}/remove and cancels the read; the catch requeues it without a failure count, and resolveUrl re-creates the torrent with the wide (80-400 peers) search and resumes via Range. Tested in PeerRefreshTest.

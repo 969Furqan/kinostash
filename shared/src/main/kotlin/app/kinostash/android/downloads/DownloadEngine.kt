@@ -61,6 +61,8 @@ abstract class DownloadEngine {
     private val statsJobs = ConcurrentHashMap<String, Job>()
     private val retryAt = ConcurrentHashMap<String, Long>()
     private val failures = ConcurrentHashMap<String, Int>()
+    /** Downloads being restarted on purpose to find fresh peers (not a failure). */
+    private val refreshing = ConcurrentHashMap.newKeySet<String>()
     private var lastFlush = 0L
     /** When each running download dropped below [SLOW_SPEED] (cleared once it speeds up). */
     private val slowSince = ConcurrentHashMap<String, Long>()
@@ -301,6 +303,10 @@ abstract class DownloadEngine {
                 store.update(id, persist = false) { it.copy(bytesDone = Segments.progressOf(part, segFile), speed = 0) }
                 return
             }
+            if (refreshing.remove(id)) { // fresh peer search: straight back in line, keeping what we have
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = null) }
+                return
+            }
             if (t is SplitRefused) { // not a failure: go again right away, over one connection
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = 0) }
                 return
@@ -317,6 +323,7 @@ abstract class DownloadEngine {
                 }
             }
         } finally {
+            refreshing.remove(id)
             calls.remove(id)
             rangeCalls.remove(id)
             statsJobs.remove(id)?.cancel()
@@ -428,11 +435,24 @@ abstract class DownloadEngine {
         }.onFailure { System.err.println("DownloadEngine: couldn't start torrent $hash early: $it") }
     }
 
+    /**
+     * Crawling with few peers: drop the torrent on the server and queue the download again. It
+     * starts over with a wide peer search (see [resolveUrl]) and resumes from the bytes it has.
+     */
+    private fun refreshPeers(id: String, base: String, hash: String) {
+        System.err.println("DownloadEngine: $id crawling with few peers, looking for fresh ones")
+        refreshing.add(id)
+        runCatching { http.newCall(Request.Builder().url("$base/$hash/remove").build()).execute().close() }
+        calls[id]?.cancel()
+        rangeCalls[id]?.forEach { it.cancel() }
+    }
+
     /** Poll the streaming server's torrent stats so the UI can show peers/speed while data trickles in. */
     private suspend fun pollTorrentStats(id: String, streamUrl: String, hash: String) {
         val base = streamUrl.substringBefore("?").substringBefore("/$hash")
         val started = System.currentTimeMillis()
         val startBytes = store.get(id)?.bytesDone ?: 0L
+        val refresh = PeerRefresh()
         try { while (true) {
             runCatching {
                 http.newCall(Request.Builder().url("$base/$hash/stats.json").build()).execute().use { r ->
@@ -446,6 +466,7 @@ abstract class DownloadEngine {
                     store.get(id)?.let { cur ->
                         if (FasterCopy.isDead(System.currentTimeMillis() - started, cur.bytesDone, peers)) FasterCopy.autoSwitch(cur)
                     }
+                    if (refresh.sample(speed, peers, store.get(id)?.bytesDone ?: 0L)) refreshPeers(id, base, hash)
                     store.update(id, persist = false) {
                         it.copy(
                             peers = peers, torrentSpeed = speed,

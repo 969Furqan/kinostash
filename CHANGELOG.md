@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.68
+- Torrent downloads that slow to a crawl partway ("2 peers · 0 B/s" while many more people share the file) now look for fresh peers by themselves. After about a minute and a quarter of crawling, the download restarts its peer search and carries on from where it was, without losing anything already downloaded. This happens at most once every 5 minutes.
+
 ## 0.21.67
 - Player on smaller phones: speed, sleep timer, fit, lock and "open in another player" move into a ⋮ menu when the top bar runs out of room (for example with the party chat open), so the title stays readable and no button falls off the edge. Wide screens keep every button in the bar.
 - Subtitle delay buttons wrap onto a second line with large text instead of squeezing.
