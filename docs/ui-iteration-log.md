@@ -128,3 +128,9 @@ for a few).
   the list is scrolled); re-tapping the current tab scrolls to the top; a new query scrolls the
   list to its start; the remaining unkeyed items got stable keys so scroll anchoring holds while
   many addons' rows load.
+
+## Pass 14: Library
+
+- Sort chip (Recently added / A–Z / Next episode), counts on filter chips, filtering and sorting
+  memoized outside the grid builder, a message for empty filters; watch history grouped under day
+  headers with a progress strip on unfinished posters. Screenshot fixture now seeds a library.

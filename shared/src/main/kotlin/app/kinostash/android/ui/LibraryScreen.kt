@@ -4,6 +4,7 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import app.kinostash.android.Core
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -50,6 +51,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private enum class LibSort(val label: String) { RECENT("Recently added"), NAME("A–Z"), NEXT("Next episode") }
+
 private enum class LibTab(val label: String) { LIBRARY("Library"), UPCOMING("Upcoming"), NEW("New episodes"), HISTORY("History") }
 
 /** Your saved titles, the release calendar of your series, and recently released episodes. */
@@ -66,6 +69,8 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     val releases by Core.upcoming.releases.collectAsState()
     var tab by rememberSaveable { mutableStateOf(LibTab.LIBRARY) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(LibSort.RECENT) }
+    var sortMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(items.map { it.id }.toSet()) {
@@ -89,19 +94,58 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     EmptyState(androidx.compose.material.icons.Icons.Outlined.VideoLibrary, "Your library is empty", "Open a movie or series and tap “Add to library”. New episodes of series in your library show up under Upcoming and New episodes.")
                     return@Column
                 }
-                // Filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf(null to "All", "movie" to "Movies", "series" to "Series") + categories.keys.map { "cat:$it" to it }) { (v, l) ->
-                        Box(Modifier.combinedClickable(onClick = { filter = v }, onLongClick = { if (v?.startsWith("cat:") == true) editCategory = l })) {
-                            FilterChip(filter == v, { filter = v }, { Text(l) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
-                        }
-                    }
-                    item { androidx.compose.material3.AssistChip(onClick = { newCategory = true }, label = { Text("+ Category") }) }
-                }
                 // Next upcoming episode per title, looked up once instead of a scan per poster.
                 val nextRelease = remember(releases) {
                     val now = System.currentTimeMillis()
                     releases.filter { it.releasedAt > now }.sortedBy { it.releasedAt }.groupBy { it.metaId }.mapValues { it.value.first() }
+                }
+                val filters = remember(items, categories) {
+                    val ids = items.map { it.id }.toSet()
+                    listOf(Triple<String?, String, Int>(null, "All", items.size), Triple("movie", "Movies", items.count { it.type == "movie" }), Triple("series", "Series", items.count { it.type == "series" })) +
+                        categories.map { (name, set) -> Triple("cat:$name", name, set.count { it in ids }) }
+                }
+                val shown = remember(items, categories, filter, sort, nextRelease) {
+                    val f = filter
+                    val list = when {
+                        f == null -> items
+                        f.startsWith("cat:") -> items.filter { it.id in (categories[f.removePrefix("cat:")] ?: emptySet()) }
+                        else -> items.filter { it.type == f }
+                    }
+                    when (sort) {
+                        LibSort.RECENT -> list.sortedByDescending { it.addedAt }
+                        LibSort.NAME -> list.sortedBy { it.name.lowercase().removePrefix("the ") }
+                        LibSort.NEXT -> list.sortedWith(compareBy<app.kinostash.android.data.LibraryItem> { nextRelease[it.id]?.releasedAt ?: Long.MAX_VALUE }.thenByDescending { it.addedAt })
+                    }
+                }
+                // Sort, then filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "sort") {
+                        Box {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { sortMenu = true }, label = { Text(sort.label) },
+                                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.SwapVert, "Sort") },
+                            )
+                            androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }) {
+                                LibSort.entries.forEach { o ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(o.label, color = if (o == sort) Accent else androidx.compose.ui.graphics.Color.Unspecified) },
+                                        onClick = { sort = o; sortMenu = false },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(filters, key = { it.first ?: "all" }) { (v, l, n) ->
+                        Box(Modifier.combinedClickable(onClick = { filter = v }, onLongClick = { if (v?.startsWith("cat:") == true) editCategory = l })) {
+                            FilterChip(filter == v, { filter = v }, { Text(if (n > 0 && v != null) "$l  $n" else l) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+                        }
+                    }
+                    item { androidx.compose.material3.AssistChip(onClick = { newCategory = true }, label = { Text("+ Category") }) }
+                }
+                if (shown.isEmpty()) {
+                    val name = filters.firstOrNull { it.first == filter }?.second ?: ""
+                    Message(if (filter?.startsWith("cat:") == true) "Nothing in “$name” yet. Long-press a title to add it to this category." else "No ${name.lowercase()} in your library yet.")
+                    return@Column
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
@@ -109,12 +153,6 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    val f = filter
-                    val shown = when {
-                        f == null -> items
-                        f.startsWith("cat:") -> items.filter { it.id in (categories[f.removePrefix("cat:")] ?: emptySet()) }
-                        else -> items.filter { it.type == f }
-                    }
                     items(shown, key = { it.id }, contentType = { "poster" }) { item ->
                         val next = nextRelease[item.id]
                         Poster(
@@ -181,20 +219,24 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item { SectionTitle("Watch history") }
         if (watched.isEmpty()) item { Text("Nothing watched yet.", color = Muted, modifier = Modifier.padding(horizontal = 16.dp)) }
-        items(watched.sortedByDescending { it.updatedAt }.take(100), key = { "w" + it.videoId }) { e ->
+        val byDay = watched.sortedByDescending { it.updatedAt }.take(100).groupBy { dayKey(it.updatedAt) }
+        byDay.forEach { (day, entries) ->
+        item(key = "d$day") { Text(dayLabel(entries.first().updatedAt), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp)) }
+        items(entries, key = { "w" + it.videoId }) { e ->
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(e.type, e.metaId) }.padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Surface2)) {
                     AsyncImage(e.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (!e.finished && e.progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress).height(3.dp).background(Accent))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     e.label?.let { Text(it, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(
-                        (if (e.finished) "Watched" else "${(e.progress * 100).toInt()}% watched") + " · " + timeLabel(e.updatedAt),
+                        (if (e.finished) "Watched" else "${(e.progress * 100).toInt()}% watched") + " · " + clockLabel(e.updatedAt),
                         fontSize = 12.sp, color = Muted,
                     )
                 }
@@ -202,6 +244,7 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Remove", tint = Muted)
                 }
             }
+        }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,3 +316,5 @@ fun dayLabel(ms: Long): String {
 }
 
 private fun timeLabel(ms: Long): String = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(ms))
+
+private fun clockLabel(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))

@@ -109,6 +109,16 @@ class ScreenshotTest {
             {"id":"d4","title":"Inception","subtitle":"720P · 1 GB","poster":"${poster("tt1375666")}","metaType":"movie","metaId":"tt1375666","videoId":"tt1375666","sourceUrl":"http://127.0.0.1:11470/c/0","infoHash":"c","fileIdx":0,"showName":"Inception","status":"FAILED","error":"No peers","bytesDone":0,"bytesTotal":0,"addedAt":${now - 2000}}
             ]""",
         )
+        File(dir, "library.json").writeText(
+            """[
+            {"id":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","addedAt":${now - 50000}},
+            {"id":"tt0468569","type":"movie","name":"The Dark Knight","poster":"${poster("tt0468569")}","addedAt":${now - 40000}},
+            {"id":"tt0111161","type":"movie","name":"The Shawshank Redemption","poster":"${poster("tt0111161")}","addedAt":${now - 30000}},
+            {"id":"tt1375666","type":"movie","name":"Inception","poster":"${poster("tt1375666")}","addedAt":${now - 20000}},
+            {"id":"tt0944947","type":"series","name":"Game of Thrones","poster":"${poster("tt0944947")}","addedAt":${now - 10000}}
+            ]""",
+        )
+        File(dir, "library_categories.json").writeText("""{"Watch later":["tt1375666","tt0944947"]}""")
         File(dir, "watch_history.json").writeText(
             """[
             {"videoId":"tt0903747:1:3","metaId":"tt0903747","type":"series","name":"Breaking Bad","poster":"${poster("tt0903747")}","label":"S1E3","positionMs":1200000,"durationMs":2800000,"updatedAt":${now - 1000}},

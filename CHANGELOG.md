@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.3
+
+- **Library:** sort by recently added, A–Z, or next episode; filter chips show how many titles
+  each holds; an empty category says how to fill it. **History** is grouped by day, with a
+  progress bar on titles you haven't finished.
+
 ## 0.19.2
 
 - **Home:** the search box and the tabs stay pinned at the top while you scroll, so search is
