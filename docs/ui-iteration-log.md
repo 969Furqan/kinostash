@@ -456,3 +456,6 @@ for a few).
 
 ## Pass 86: shows watched together and alone
 - `groups/Together.kt`: `Ep` (season/episode from ids, ordered), `TogetherShow` (`nextTogether`, `yourPosition`). Relay keys `t:<metaId>` (show + together point) and `p:<metaId>:<member>` (each member's furthest episode). `Groups.startTogether/stopTogether/setTogetherPoint/publishProgress/myFurthest/onEpisodeFinished` (point moves only for episodes finished in that group's party; `WatchParties.currentGroup`). `TogetherCard` on phone and desktop show pages (publishes your progress, incl. hand-marked episodes), `TitleActions.watchTogetherNow`, group page list. Tests: TogetherTest, GroupsRelayTest.showWatchedTogether. Screenshot `together`.
+
+## Pass 87: "Watch together" row
+- `TogetherRow.entries` (next together episode when the show's details are known, else "After S1E4"; most recently active first). `rememberTogetherRow()` (loads missing show details once) feeds a row on phone Home and the desktop board (All/Series/Anime tabs). Test: TogetherTest.homeRowSaysWhatsNextWithWhom.

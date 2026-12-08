@@ -102,6 +102,7 @@ fun BoardPage(nav: DesktopNav) {
     val allCatalogs = remember(addons) { Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) } }
     val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
+    val together = app.kinostash.android.ui.rememberTogetherRow()
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
@@ -139,6 +140,13 @@ fun BoardPage(nav: DesktopNav) {
                     items(HomeTabs.visibleGenres(c), key = { it }) { g ->
                         Pill(g, false) { nav.open(Page(Page.Kind.DISCOVER, type = c.type, id = catalogLink(HomeTabs.rowKey(a, c), tab.takeIf { it != HomeTabs.ANIME }.orEmpty()), query = g)) }
                     }
+                }
+            }
+        }
+        if (together.isNotEmpty() && (tab.isEmpty() || tab == "series" || tab == HomeTabs.ANIME)) item(key = "tw") {
+            ScrollRow("Watch together") {
+                items(together, key = { it.groupId + it.show.metaId }) { e ->
+                    DesktopPoster(PosterData(e.show.metaType, e.show.metaId, e.show.name, e.show.poster, e.subtitle)) { nav.openTitle(e.show.metaType, e.show.metaId) }
                 }
             }
         }

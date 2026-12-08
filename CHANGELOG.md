@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.58
+- **"Watch together" row on Home.** Shows you track with a group now get their own row on Home (phone) and the board (desktop), next to Continue watching: each says what the group watches next and with whom ("Next: S1E5 · with Couch crew"), separate from where you are on your own in Continue watching. Tap to open the show, with Watch together now and Plan a night. On the All, Series and Anime tabs.
+
 ## 0.21.57
 - **Watch a show together and on your own.** For a show you watch with friends, tap **"Watching this with friends? Keep track together"** on its page and pick the group. The show page then keeps two places for you:
   - **Together:** where the group is ("Together you're at S1E4"), which only moves when you watch an episode in that group's watch party, or tap **We watched it** (for the couch or another app).

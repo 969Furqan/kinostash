@@ -45,3 +45,23 @@ data class TogetherShow(
         }
     }
 }
+
+/** The Home row "Watch together": one entry per show per group, with what's next for the group. */
+object TogetherRow {
+    data class Entry(val groupId: String, val show: TogetherShow, val subtitle: String)
+
+    /** [episodesOf] gives a show's episodes when known (the exact next one); otherwise "after S1E4". */
+    fun entries(live: Map<String, GroupLive>, groupNames: Map<String, String>, episodesOf: (TogetherShow) -> List<Video>?): List<Entry> =
+        live.flatMap { (gid, l) ->
+            val group = l.name ?: groupNames[gid] ?: "your group"
+            l.together.map { t ->
+                val next = episodesOf(t)?.let { t.nextTogether(it) }?.let { v -> Ep.of(v)?.label }
+                val what = when {
+                    next != null -> "Next: $next"
+                    t.point != null -> "After ${t.point.label}"
+                    else -> "Not started"
+                }
+                Entry(gid, t, "$what · with $group")
+            }
+        }.sortedByDescending { e -> e.show.members.values.maxOfOrNull { it.at } ?: 0 }
+}

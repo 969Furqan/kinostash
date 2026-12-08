@@ -29,4 +29,14 @@ class TogetherTest {
         assertEquals("You haven't watched any yet", t.yourPosition("new"))
         assertNull(t.copy(point = Ep.of("tt9:2:2")).nextTogether(eps))
     }
+
+    @Test fun homeRowSaysWhatsNextWithWhom() {
+        val t = TogetherShow("series", "tt9", "Show", null, "a", Ep.of("tt9:1:3"), mapOf("me" to Ep("tt9:1:3", 1, 3, 5)))
+        val fresh = TogetherShow("series", "tt8", "Other", null, "a", null, emptyMap())
+        val live = mapOf("g1" to app.kinostash.android.groups.GroupLive(name = "Couch crew", together = listOf(t, fresh)))
+        val withEpisodes = app.kinostash.android.groups.TogetherRow.entries(live, emptyMap()) { if (it.metaId == "tt9") eps else null }
+        assertEquals(listOf("Next: S2E1 · with Couch crew", "Not started · with Couch crew"), withEpisodes.map { it.subtitle })
+        val unknown = app.kinostash.android.groups.TogetherRow.entries(live, emptyMap()) { null }
+        assertEquals("After S1E3 · with Couch crew", unknown.first().subtitle)
+    }
 }

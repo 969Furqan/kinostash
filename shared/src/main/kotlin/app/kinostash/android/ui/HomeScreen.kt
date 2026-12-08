@@ -84,6 +84,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }, onOpenDownloads: () -> Unit = {}) {
+    val together = rememberTogetherRow()
     val addons by Core.addons.addons.collectAsState()
     // Only the parts Home shows: not every download progress tick or resume-point save.
     val downloadedIds by rememberDownloadedMetaIds()
@@ -226,6 +227,15 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                                 colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Surface2),
                             )
                         }
+                    }
+                }
+            }
+            // Shows you watch with a group: the group's next episode, separate from your own Continue watching.
+            if (together.isNotEmpty() && (tab.isEmpty() || tab == "series" || tab == HomeTabs.ANIME)) {
+                item(key = "tw-title") { SectionTitle("Watch together") }
+                item(key = "tw") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(together, key = { it.groupId + it.show.metaId }) { e -> Poster(e.show.poster, e.show.name, e.subtitle) { onOpen(e.show.metaType, e.show.metaId) } }
                     }
                 }
             }
@@ -563,4 +573,21 @@ fun timeLeft(e: app.kinostash.android.data.WatchEntry): String? {
     if (e.durationMs <= 60_000 || e.positionMs <= 0) return null
     val min = ((e.durationMs - e.positionMs) / 60_000).toInt().coerceAtLeast(1)
     return if (min >= 60) "${min / 60}h ${min % 60}m left" else "${min}m left"
+}
+
+/** Entries for the "Watch together" row (shared with the desktop board). */
+@Composable
+fun rememberTogetherRow(): List<app.kinostash.android.groups.TogetherRow.Entry> {
+    val live by Core.groups.live.collectAsState()
+    val groups by Core.groups.groups.collectAsState()
+    // Load details of shows not opened yet, so the row can name the exact next episode.
+    var loaded by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(live) {
+        live.values.flatMap { it.together }.filter { MetaCache.get(it.metaType, it.metaId) == null }.distinctBy { it.metaId }.forEach { t ->
+            runCatching { Core.addons.meta(t.metaType, t.metaId) }.getOrNull()?.let { MetaCache.put(it); loaded++ }
+        }
+    }
+    return remember(live, groups, loaded) {
+        app.kinostash.android.groups.TogetherRow.entries(live, groups.associate { it.id to it.name }) { t -> MetaCache.get(t.metaType, t.metaId)?.let { TitleActions.aired(it) } }
+    }
 }
