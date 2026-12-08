@@ -265,14 +265,27 @@ fun LibraryPage(nav: DesktopNav) {
             }
         } else {
             val history by Core.history.entries.collectAsState()
-            val entries = remember(history) { history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId } }
+            // Newest first, one poster per title, under a heading per day (Today, Yesterday, …).
+            val byDay = remember(history) {
+                history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.take(300).groupBy { dayKey(it.updatedAt) }
+            }
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp), Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(entries, key = { it.metaId }) { e ->
-                    DesktopPoster(PosterData(e.type, e.metaId, e.name, e.poster, listOfNotNull(e.label, dayLabel(e.updatedAt)).joinToString(" · "), progress = e.progress.takeIf { !e.finished }), width = 160.dp) {
-                        nav.openTitle(e.type, e.metaId)
+                if (byDay.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing watched yet.", color = Muted) }
+                byDay.forEach { (day, entries) ->
+                    item(key = "d$day", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "${dayLabel(entries.first().updatedAt)} · ${entries.size} title${if (entries.size == 1) "" else "s"}",
+                            color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(entries, key = { it.metaId }) { e ->
+                        val sub = listOfNotNull(e.label, app.kinostash.android.ui.clockLabel(e.updatedAt), if (e.finished) "watched" else null).joinToString(" · ")
+                        DesktopPoster(PosterData(e.type, e.metaId, e.name, e.poster, sub, progress = e.progress.takeIf { !e.finished }), width = 160.dp) {
+                            nav.openTitle(e.type, e.metaId)
+                        }
                     }
                 }
             }

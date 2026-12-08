@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.16
+
+- **Desktop: History by day.** The Library's History tab groups what you watched under Today, Yesterday and earlier dates (with how many titles each), and shows the time you watched each one and whether you finished it.
+
 ## 0.21.15
 
 - **Streams: copy or open a link.** Long-press a stream (right-click on the desktop) to copy its magnet link, or the address for direct streams, or to open it in another app. On the phone you can also share it.

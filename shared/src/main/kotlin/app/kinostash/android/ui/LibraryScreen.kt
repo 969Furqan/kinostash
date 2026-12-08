@@ -355,7 +355,7 @@ private fun ReleaseList(list: List<EpisodeRelease>, onOpen: (String, String) -> 
     }
 }
 
-private fun dayKey(ms: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
+internal fun dayKey(ms: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
 
 /** "Today", "Tomorrow", "Yesterday", or e.g. "Mon 30 Nov". */
 fun dayLabel(ms: Long): String {
@@ -374,7 +374,7 @@ fun dayLabel(ms: Long): String {
 
 private fun timeLabel(ms: Long): String = SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault()).format(Date(ms))
 
-private fun clockLabel(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+internal fun clockLabel(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
 
 /** "in 45m", "in 5h", "in 3 days". */
 private fun countdown(ms: Long): String {

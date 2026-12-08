@@ -307,3 +307,8 @@ for a few).
 - `StreamLinks` (magnet with name + "tracker:" sources, or the http URL; unit tested). Phone
   stream cards: long-press dialog (copy, open in another app, share); desktop stream rows:
   ContextMenuArea (copy, open). Header hint mentions the long-press.
+
+## Pass 45: desktop history by day
+
+- Desktop LibraryPage History: full-span day headers (dayLabel + count), posters with episode,
+  clock time and "watched"; shared `dayKey`/`clockLabel` made internal for reuse. Capped at 300.
