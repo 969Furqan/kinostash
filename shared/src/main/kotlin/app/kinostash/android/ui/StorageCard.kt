@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,11 +70,12 @@ fun StorageCard(modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface1).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        MainWithAction(minMain = 120.dp, main = {
+            Column {
                 Text("Storage", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("Downloads use ${formatBytes(used)}", color = Muted, fontSize = 12.sp)
             }
+        }) {
             Text(
                 if (low) "Low: ${formatBytes(free)} free" else "${formatBytes(free)} free",
                 color = if (low) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, fontWeight = if (low) FontWeight.SemiBold else FontWeight.Normal,
@@ -84,17 +87,15 @@ fun StorageCard(modifier: Modifier = Modifier) {
             val rest = 1f - fo - fw
             if (rest > 0f) Box(Modifier.fillMaxHeight().weight(rest))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (used > watchedSize) Legend(Accent, "Unwatched ${formatBytes(used - watchedSize)}")
             if (watchedSize > 0) Legend(Accent.copy(alpha = 0.45f), "Watched ${formatBytes(watchedSize)}")
             Legend(FreeColor, "Free")
         }
-        if (watched.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${watched.size} already watched",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { confirm = true }) { Text("Delete them · ${formatBytes(watchedSize)}", color = Accent, fontWeight = FontWeight.SemiBold) }
+        if (watched.isNotEmpty()) MainWithAction(minMain = 120.dp, main = {
+            Text("${watched.size} already watched", color = Muted, fontSize = 12.sp)
+        }) {
+            TextButton(onClick = { confirm = true }) { Text("Delete them · ${formatBytes(watchedSize)}", color = Accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
     if (confirm) AlertDialog(
@@ -107,9 +108,9 @@ fun StorageCard(modifier: Modifier = Modifier) {
                 val n = watched.size
                 val freed = AutoClean.delete(watched)
                 Core.platform.toast("Deleted $n (${formatBytes(freed)} freed)")
-            }) { Text("Delete", color = Accent) }
+            }) { Text("Delete", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 

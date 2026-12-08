@@ -1,5 +1,7 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.capWidth
+import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.TitleActions
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -233,7 +235,7 @@ fun LibraryPage(nav: DesktopNav) {
                 val pool = library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }
                 if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {
                     app.kinostash.android.data.LibraryPick.pick(pool, watch, last)?.let { last = it.id; nav.openTitle(it.type, it.id) }
-                }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White) }
+                }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -404,37 +406,38 @@ fun DownloadsPage() {
     val effective = if (chips.any { it.first == filter }) filter else app.kinostash.android.downloads.DownloadFilter.ALL
     val shownGroups = remember(groups, effective) { groups.filter { effective.matches(it) } }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 32.dp)) {
-            PageTitle("Downloads")
-            Spacer(Modifier.weight(1f))
-            val done = items.filter { it.status == DownloadStatus.COMPLETED }
-            val active = items.filter { it.status.isActive }
-            val paused = items.filter { it.status == DownloadStatus.PAUSED }
-            val free = remember(done.size) { dir.usableSpace } // a disk call: not on every progress tick
-            val speed = active.sumOf { it.speed }
-            Text(
-                listOfNotNull(
-                    "${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })}",
-                    app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line,
-                    "${formatBytes(free)} free",
-                ).joinToString(" · "),
-                color = Muted, fontSize = 13.sp,
-            )
-            Spacer(Modifier.width(12.dp))
-            if (active.isNotEmpty()) OutlinedButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) { Text("Pause all", color = Color.White) }
-            else if (paused.isNotEmpty()) OutlinedButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume all", color = Color.White) }
-            if (active.isNotEmpty() || paused.isNotEmpty()) Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { (Core.platform as? DesktopPlatform)?.openFolder(dir) }) {
-                Icon(Icons.Outlined.Folder, null, tint = Accent); Text("  Open folder", color = Color.White)
+        val done = items.filter { it.status == DownloadStatus.COMPLETED }
+        val active = items.filter { it.status.isActive }
+        val paused = items.filter { it.status == DownloadStatus.PAUSED }
+        val free = remember(done.size) { dir.usableSpace } // a disk call: not on every progress tick
+        // Title and summary first; the buttons move to their own line when the window is narrow.
+        app.kinostash.android.ui.MainWithAction(Modifier.padding(end = 32.dp), minMain = 460.dp, gap = 12.dp, main = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PageTitle("Downloads")
+                Text(
+                    listOfNotNull(
+                        "${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })}",
+                        app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line,
+                        "${formatBytes(free)} free",
+                    ).joinToString(" · "),
+                    color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp),
+                )
             }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = {
-                val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
-                if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    Core.platform.prefs("desktop").edit().putString("downloads_dir", ch.selectedFile.absolutePath).apply()
-                    Core.platform.toast("New downloads will be saved to ${ch.selectedFile.absolutePath}")
+        }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 32.dp)) {
+                if (active.isNotEmpty()) OutlinedButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) { Text("Pause all", color = Color.White, maxLines = 1) }
+                else if (paused.isNotEmpty()) OutlinedButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume all", color = Color.White, maxLines = 1) }
+                OutlinedButton(onClick = { (Core.platform as? DesktopPlatform)?.openFolder(dir) }) {
+                    Icon(Icons.Outlined.Folder, null, tint = Accent); Text("  Open folder", color = Color.White, maxLines = 1)
                 }
-            }) { Text("Change folder…", color = Color.White) }
+                OutlinedButton(onClick = {
+                    val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
+                    if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                        Core.platform.prefs("desktop").edit().putString("downloads_dir", ch.selectedFile.absolutePath).apply()
+                        Core.platform.toast("New downloads will be saved to ${ch.selectedFile.absolutePath}")
+                    }
+                }) { Text("Change folder…", color = Color.White, maxLines = 1) }
+            }
         }
         if (items.isEmpty()) Text("No downloads yet. Open a title and use ⬇ to save episodes or movies for offline viewing.", color = Muted, modifier = Modifier.padding(32.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(32.dp, 0.dp, 32.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -476,10 +479,10 @@ fun DownloadsPage() {
                         val failed = g.filter { it.status == DownloadStatus.FAILED }
                         val paused = g.filter { it.status == DownloadStatus.PAUSED }
                         when {
-                            failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }) { Text(if (failed.size > 1) "Retry ${failed.size}" else "Retry", color = Accent) }
-                            paused.isNotEmpty() && g.none { it.status.isActive } -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume", color = Accent) }
+                            failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }) { Text(if (failed.size > 1) "Retry ${failed.size}" else "Retry", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            paused.isNotEmpty() && g.none { it.status.isActive } -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
-                        TextButton(onClick = { confirm = g }) { Text("Delete all", color = Muted) }
+                        TextButton(modifier = Modifier.capWidth(), onClick = { confirm = g }) { Text("Delete all", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Spacer(Modifier.height(8.dp))
                     g.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }, { it.addedAt })).forEach { d -> DownloadLine(d) }
@@ -492,8 +495,8 @@ fun DownloadsPage() {
         AlertDialog(
             onDismissRequest = { confirm = null }, title = { Text("Delete ${list.size} download${if (list.size == 1) "" else "s"}?") },
             text = { Text(list.first().groupName) },
-            confirmButton = { TextButton(onClick = { list.forEach { OfflineDownloads.delete(it.id) }; confirm = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { list.forEach { OfflineDownloads.delete(it.id) }; confirm = null }) { Text("Delete", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
 }

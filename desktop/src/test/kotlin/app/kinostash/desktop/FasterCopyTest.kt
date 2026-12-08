@@ -31,4 +31,12 @@ class FasterCopyTest {
         assertFalse(FasterCopy.isStuck(FasterCopy.GRACE_MS, 1024L * 1024 * 1024, 2)) // fast
         assertFalse(FasterCopy.isStuck(FasterCopy.GRACE_MS, 0, 12)) // plenty of peers, give it time
     }
+
+    @Test fun deadOnlyWithNoBytesAndNoPeersAfterAWhile() {
+        assertFalse(FasterCopy.isDead(30_000, 0, 0)) // still looking
+        assertTrue(FasterCopy.isDead(FasterCopy.DEAD_MS, 0, 0))
+        assertFalse(FasterCopy.isDead(FasterCopy.DEAD_MS, 0, -1)) // torrent server didn't answer: unknown
+        assertFalse(FasterCopy.isDead(FasterCopy.DEAD_MS, 0, 1)) // someone is sharing it
+        assertFalse(FasterCopy.isDead(FasterCopy.DEAD_MS, 4096, 0)) // it got going earlier
+    }
 }

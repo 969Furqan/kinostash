@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.height
 import app.kinostash.android.Core
 import androidx.compose.foundation.clickable
@@ -264,7 +265,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -299,12 +300,12 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
                     OutlinedTextField(newName, { newName = it }, singleLine = true, placeholder = { Text("New category") }, modifier = Modifier.weight(1f))
                     TextButton(enabled = newName.isNotBlank(), onClick = {
                         Core.library.createCategory(newName); chosen = chosen + newName.trim(); newName = ""
-                    }) { Text("Add", fontWeight = FontWeight.SemiBold) }
+                    }) { Text("Add", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { Core.library.setCategories(item, chosen); onDismiss() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { Core.library.setCategories(item, chosen); onDismiss() }) { Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -343,6 +344,6 @@ fun PlanNightDialog(type: String, id: String, videoId: String? = null, groupId: 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onDone) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

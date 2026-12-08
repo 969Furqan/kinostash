@@ -2,6 +2,7 @@
 
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import app.kinostash.android.Core
@@ -116,12 +117,11 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         }
         val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
         if (best != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.material3.Button(
                     onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
-                    modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "best"}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                    ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "best"}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
                         OfflineDownloads.enqueue(best,
@@ -132,12 +132,11 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                         )
                         Core.platform.toast("Downloading ${best.quality ?: ""} · ${best.seeders ?: 0} seeders")
                     },
-                    modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
+                                    ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
             }
             if (Core.groups.hostedGroups().isNotEmpty()) {
                 var pick by remember { mutableStateOf(false) }
-                TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent) }
+                TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (pick) PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
                     pick = false
                     if (g != null) Core.groups.shareDownload(
@@ -188,9 +187,10 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                if (s.addonName.contains(" + ")) Text("  ${s.sourceLabel}", fontSize = 12.sp, color = Muted, maxLines = 1)
+                            // The stream's name comes first; where sources are merged, which ones goes after it, or under it when short of room.
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(s.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterVertically))
+                                if (s.addonName.contains(" + ")) Text(s.sourceLabel, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterVertically))
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
@@ -235,14 +235,14 @@ private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
                 if (link == null) Text("This stream has no link that works outside Kinostash.", color = Muted, fontSize = 13.sp)
                 else {
                     TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(link)); Core.platform.toast(if (s.infoHash != null) "Magnet link copied" else "Link copied"); onClose() }) {
-                        Text(if (s.infoHash != null) "Copy magnet link" else "Copy link", color = Accent)
+                        Text(if (s.infoHash != null) "Copy magnet link" else "Copy link", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = { Core.platform.openUrl(link); onClose() }) { Text("Open in another app", color = Accent) }
-                    TextButton(onClick = { Core.platform.shareText(s.name, link); onClose() }) { Text("Share", color = Accent) }
+                    TextButton(onClick = { Core.platform.openUrl(link); onClose() }) { Text("Open in another app", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    TextButton(onClick = { Core.platform.shareText(s.name, link); onClose() }) { Text("Share", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 

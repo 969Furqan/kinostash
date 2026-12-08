@@ -170,14 +170,14 @@ private fun ClearDataSection() {
                 Text("Recent searches", fontSize = 14.sp)
                 Text(if (searches.isEmpty()) "None saved" else "${searches.size} saved", color = Muted, fontSize = 12.sp)
             }
-            androidx.compose.material3.TextButton(enabled = searches.isNotEmpty(), onClick = { Core.searches.clear(); Core.platform.toast("Recent searches cleared") }) { Text("Clear") }
+            androidx.compose.material3.TextButton(modifier = Modifier.capWidth(), enabled = searches.isNotEmpty(), onClick = { Core.searches.clear(); Core.platform.toast("Recent searches cleared") }) { Text("Clear") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Cached pictures and subtitles", fontSize = 14.sp)
                 Text(cached?.let { app.kinostash.android.downloads.formatBytes(it) } ?: "…", color = Muted, fontSize = 12.sp)
             }
-            androidx.compose.material3.TextButton(enabled = (cached ?: 0) > 0, onClick = {
+            androidx.compose.material3.TextButton(modifier = Modifier.capWidth(), enabled = (cached ?: 0) > 0, onClick = {
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { Images.clearCache(ctx, Core.platform.cacheDir) }
                     Core.platform.toast("Cache cleared")
@@ -194,7 +194,7 @@ private fun ClearDataSection() {
                     color = Muted, fontSize = 12.sp,
                 )
             }
-            androidx.compose.material3.TextButton(onClick = {
+            androidx.compose.material3.TextButton(modifier = Modifier.capWidth(), onClick = {
                 app.kinostash.android.player.TrackMemory.forgetAll(); shows = 0
                 Core.platform.toast("Per-show choices forgotten")
             }) { Text("Forget") }

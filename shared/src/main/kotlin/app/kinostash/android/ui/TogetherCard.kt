@@ -64,7 +64,7 @@ fun TogetherCard(m: MetaDetail, modifier: Modifier = Modifier) {
     if (shows.isEmpty()) {
         if (groups.isNotEmpty()) TextButton(onClick = { pick = true }, modifier = modifier) {
             Icon(Icons.Outlined.Groups, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Text("  Watching this with friends? Keep track together", color = Accent, fontSize = 13.sp)
+            Text("  Watching this with friends? Keep track together", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
     }
@@ -88,7 +88,7 @@ internal fun TogetherGroupCard(m: MetaDetail, groupId: String, groupName: String
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Groups, null, tint = Accent, modifier = Modifier.size(18.dp))
             Text("  Watching with $groupName", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { Core.groups.stopTogether(groupId, m.id) }) { Text("Stop", color = Muted, fontSize = 12.sp) }
+            TextButton(modifier = Modifier.capWidth(), onClick = { Core.groups.stopTogether(groupId, m.id) }) { Text("Stop", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Text(
             t.point?.let { "Together you're at ${it.label}" } ?: "Not started together yet",
@@ -111,10 +111,10 @@ internal fun TogetherGroupCard(m: MetaDetail, groupId: String, groupName: String
                 Button(
                     onClick = { scope.launch { Core.platform.toast(TitleActions.watchTogetherNow(m, next, groupId) ?: return@launch) } },
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
-                ) { Text("Watch together now", fontWeight = FontWeight.Bold) }
-                OutlinedButton(onClick = { plan = true }) { Text("Plan a night", color = Accent) }
+                ) { Text("Watch together now", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                OutlinedButton(onClick = { plan = true }) { Text("Plan a night", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 // Watched it together without a party (same couch, another app): move the group along.
-                TextButton(onClick = { Ep.of(next)?.let { Core.groups.setTogetherPoint(groupId, m.id, it) } }) { Text("We watched it", color = Muted) }
+                TextButton(onClick = { Ep.of(next)?.let { Core.groups.setTogetherPoint(groupId, m.id, it) } }) { Text("We watched it", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         } else Text("You're all caught up together.", color = Muted, fontSize = 13.sp)
     }

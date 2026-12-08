@@ -1,5 +1,7 @@
 package app.kinostash.android.player
 
+import app.kinostash.android.ui.capWidth
+import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.PartyStartOverlay
 import app.kinostash.android.Core
 import android.graphics.Color as AColor
@@ -294,7 +296,7 @@ fun PlayerUi(a: PlayerActivity) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
+                TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         } else if (showBuffer) {
             Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
@@ -381,7 +383,7 @@ fun PlayerUi(a: PlayerActivity) {
                 if (a.resumedFrom.longValue > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Resumed at ${fmt(a.resumedFrom.longValue)}", color = Color.White, fontSize = 13.sp)
-                        TextButton(onClick = { a.startOver(); touch() }) { Text("Start over", color = Accent) }
+                        TextButton(onClick = { a.startOver(); touch() }) { Text("Start over", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
                 SeekBar(a) { touch() }
@@ -461,11 +463,11 @@ private fun SubtitleDialog(a: PlayerActivity, onStyle: () -> Unit, onClose: () -
                 Text("Delay: ${a.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(-1000, -250, 250, 1000).forEach { d ->
-                        TextButton(onClick = { a.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${kotlin.math.abs(d) / 1000.0}s") }
+                        TextButton(onClick = { a.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${kotlin.math.abs(d) / 1000.0}s", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
                 Text("Delay applies to addon subtitles.", color = Muted, fontSize = 12.sp)
-                TextButton(onClick = onStyle) { Text("Style: size, colour, position, width…", color = Accent) }
+                TextButton(onClick = onStyle) { Text("Style: size, colour, position, width…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Spacer(Modifier.height(8.dp))
                 val more = a.availableSubs.value.groupBy { it.lang }
                     .map { (lang, subs) -> Triple(lang, PlayerActivity.languageName(lang), subs.size - a.attachedAddonCount(lang)) }
@@ -483,7 +485,7 @@ private fun SubtitleDialog(a: PlayerActivity, onStyle: () -> Unit, onClose: () -
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -500,7 +502,7 @@ private fun TrackDialog(a: PlayerActivity, type: Int, title: String, onClose: ()
                 items(tracks) { t -> TrackRow(t.label, t.selected) { a.selectTrack(type, t); onClose() } }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -540,7 +542,7 @@ private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -556,7 +558,7 @@ private fun SpeedDialog(a: PlayerActivity, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -579,7 +581,7 @@ private fun SleepDialog(series: Boolean, onClose: () -> Unit) {
                 if (series) TrackRow("End of this episode", mode == SleepTimer.Mode.EndOfEpisode) { SleepTimer.setEndOfEpisode(); onClose() }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -609,11 +611,11 @@ private fun BoxScope.SubtitleStylePanel(a: PlayerActivity, onClose: () -> Unit) 
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Subtitle style", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.capWidth(), onClick = {
                     s.resetSubtitleStyle()
                     size = 100f; color = s.subtitleTextColor; bg = 0; outline = true; posY = 8f; posX = 0f; width = 100f; changed()
-                }) { Text("Reset", color = Muted) }
-                TextButton(onClick = onClose) { Text("Done", color = Accent, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Reset", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(modifier = Modifier.capWidth(), onClick = onClose) { Text("Done", color = Accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PanelSlider("Size", "${size.toInt()}%", size, 50f..250f) { size = it; s.subtitleSizePercent = it.toInt(); changed() }

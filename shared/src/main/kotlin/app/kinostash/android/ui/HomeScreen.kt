@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.Core
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -313,8 +314,8 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             onDismissRequest = { dismissCw = null },
             title = { Text(e.name) },
             text = { Text("Remove it from Continue watching? Episodes you've watched stay marked as watched.") },
-            confirmButton = { TextButton(onClick = { ContinueUndo.dismiss(e); dismissCw = null }) { Text("Remove", color = Accent) } },
-            dismissButton = { TextButton(onClick = { dismissCw = null; onOpen(e.type, e.metaId) }) { Text("Open") } },
+            confirmButton = { TextButton(onClick = { ContinueUndo.dismiss(e); dismissCw = null }) { Text("Remove", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            dismissButton = { TextButton(onClick = { dismissCw = null; onOpen(e.type, e.metaId) }) { Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
 }
@@ -339,7 +340,7 @@ private fun TopResultCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit
                     m.imdbRating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
                 )
                 Text(facts.joinToString(" · "), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     androidx.compose.material3.Button(
                         onClick = onOpen,
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent, contentColor = androidx.compose.ui.graphics.Color(0xFF1C1300)),
@@ -399,7 +400,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
     if (content != null && content.items.isEmpty()) return // empty or failed: hide the row
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(content?.title ?: row.title(tab), Modifier.weight(1f))
-        if (row.browsable) TextButton(onClick = onSeeAll) { Text("See all", color = Accent) }
+        if (row.browsable) TextButton(onClick = onSeeAll) { Text("See all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     if (content == null) {
         // Same height as the loaded row, so nothing below moves when it arrives.
@@ -523,7 +524,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             if (failed) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (items.isEmpty()) "Couldn't load this catalog." else "Couldn't load more.", color = Muted)
-                    TextButton(onClick = { scope.launch { more() } }) { Text("Retry", color = Accent) }
+                    TextButton(onClick = { scope.launch { more() } }) { Text("Retry", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             else if (!loading && shownItems.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {

@@ -443,6 +443,9 @@ abstract class DownloadEngine {
                     val stalled = store.get(id)?.bytesDone == 0L && System.currentTimeMillis() - started > 180_000
                     val got = (store.get(id)?.bytesDone ?: 0L) - startBytes
                     FasterCopy.mark(id, FasterCopy.isStuck(System.currentTimeMillis() - started, got, peers))
+                    store.get(id)?.let { cur ->
+                        if (FasterCopy.isDead(System.currentTimeMillis() - started, cur.bytesDone, peers)) FasterCopy.autoSwitch(cur)
+                    }
                     store.update(id, persist = false) {
                         it.copy(
                             peers = peers, torrentSpeed = speed,

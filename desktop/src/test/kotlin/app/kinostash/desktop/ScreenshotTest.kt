@@ -118,6 +118,21 @@ class ScreenshotTest {
         shot("desktop-topbar-narrow", 4, widthDp = 640, heightDp = 80) { app.kinostash.desktop.ui.TopBar(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-topbar-wide", 4, widthDp = 1100, heightDp = 80) { app.kinostash.desktop.ui.TopBar(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
+        // Overflow check: the smallest sizes people use, and the largest text.
+        val L = app.kinostash.android.ui.TextSize.LARGEST
+        shot("desktop-detail-movie-narrow", 12, widthDp = 960, heightDp = 760) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "movie", "tt0111161") }
+        shot("desktop-detail-series-narrow", 12, widthDp = 960, heightDp = 760) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt0903747") }
+        shot("desktop-detail-movie-wide", 12, widthDp = 1400, heightDp = 860) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "movie", "tt0111161") }
+        shot("desktop-board-narrow", 12, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-downloads-narrow", 4, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.DownloadsPage() }
+        shot("narrow-home", 12, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("narrow-detail-movie", 10, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
+        shot("narrow-detail-series", 10, widthDp = 320, heightDp = 1200, textSize = L) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
+        shot("narrow-streams", 15, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
+        shot("narrow-downloads", 4, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("narrow-library", 6, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
+        shot("narrow-settings", 3, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.SettingsScreen() }
+        shot("narrow-groups", 3, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.GroupsScreen() }
         val loader: @androidx.compose.runtime.Composable () -> Unit = {
             app.kinostash.android.ui.CinemaLoader(
                 art = "https://images.metahub.space/background/medium/tt1375666/img", logo = "https://images.metahub.space/logo/medium/tt1375666/img",

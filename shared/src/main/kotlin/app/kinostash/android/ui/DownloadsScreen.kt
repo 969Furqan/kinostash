@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Bolt
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -189,9 +190,9 @@ fun DownloadsScreen() {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { list.forEach { OfflineDownloads.delete(it.id) }; confirmDelete = null }) { Text("Delete") }
+                TextButton(onClick = { list.forEach { OfflineDownloads.delete(it.id) }; confirmDelete = null }) { Text("Delete", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
 }
@@ -203,8 +204,8 @@ private fun DownloadsHeader(items: List<DownloadItem>) {
     val active = items.filter { it.status.isActive }
     val paused = items.count { it.status == DownloadStatus.PAUSED }
     val free = remember(completed.size) { app.kinostash.android.downloads.AutoClean.freeBytes() }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    MainWithAction(main = {
+        Column {
             Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text(
                 buildList {
@@ -221,12 +222,13 @@ private fun DownloadsHeader(items: List<DownloadItem>) {
                 ProgressBar(o.progress, Accent)
             }
         }
+    }) {
         when {
             active.isNotEmpty() -> TextButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) {
-                Icon(Icons.Outlined.Pause, null, tint = Accent); Text(" Pause all", color = Accent)
+                Icon(Icons.Outlined.Pause, null, tint = Accent); Text(" Pause all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             paused > 0 -> TextButton(onClick = { items.filter { it.status == DownloadStatus.PAUSED }.forEach { OfflineDownloads.resume(it.id) } }) {
-                Icon(Icons.Outlined.PlayArrow, null, tint = Accent); Text(" Resume all", color = Accent)
+                Icon(Icons.Outlined.PlayArrow, null, tint = Accent); Text(" Resume all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -295,11 +297,11 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
                 when {
                     failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Outlined.Refresh, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                        Text(if (failed.size == 1) "Retry" else "Retry ${failed.size}", color = Accent, fontSize = 13.sp)
+                        Text(if (failed.size == 1) "Retry" else "Retry ${failed.size}", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     active.isEmpty() && paused.isNotEmpty() -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                        Text("Resume", color = Accent, fontSize = 13.sp)
+                        Text("Resume", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -161,9 +162,9 @@ fun UpdatePrompt() {
             TextButton(onClick = {
                 dismissed = rel.version
                 scope.launch { if (ready != null) Core.updates.installPrepared(ready) else Core.updates.downloadAndInstall(rel) }
-            }) { Text(if (ready != null) "Install" else "Update") }
+            }) { Text(if (ready != null) "Install" else "Update", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
-        dismissButton = { TextButton(onClick = { dismissed = rel.version }) { Text("Later") } },
+        dismissButton = { TextButton(onClick = { dismissed = rel.version }) { Text("Later", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -181,8 +182,8 @@ fun CrashDialog(report: String?) {
                 Text(t.take(3000), fontSize = 11.sp, color = Muted)
             }
         },
-        confirmButton = { TextButton(onClick = { Core.platform.shareText("Share crash report", t) }) { Text("Share") } },
-        dismissButton = { TextButton(onClick = { text = null }) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { Core.platform.shareText("Share crash report", t) }) { Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        dismissButton = { TextButton(onClick = { text = null }) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 

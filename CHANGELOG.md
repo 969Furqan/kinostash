@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.60
+- Text no longer squeezes or breaks letter by letter anywhere in the app, on small phones, in narrow windows or with the largest text size:
+  - Rows of buttons (such as Play, Add to library, Categories and Trailer on a title's page) wrap onto a new line instead of crushing a button's label.
+  - Pairs like Play / Download and Create / Join a group sit side by side when both fit, and stack full-width when they don't.
+  - Button labels stay on one line, ending in "…" if there's really no room.
+  - Headers (Downloads, Storage) move their buttons below the title when space runs short.
+- Downloads: a torrent that finds nobody sharing it within 90 seconds is swapped for a well-seeded copy automatically (once per episode or movie).
+- Downloads: the status line leads with the time left, says "Slow right now" when it is, and talks about people sharing the file instead of "peers".
+
 ## 0.21.59
 - Links that open the browser (trailers, Terms, addon set-up, GitHub, VLC download) no longer freeze the app or leave the button stuck pressed while the browser starts. On Windows a short "Opening in your browser…" note appears straight away, and a double click opens the page only once.
 - "Show in folder" and "Open folder" in Downloads no longer hold up the window either.

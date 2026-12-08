@@ -89,7 +89,7 @@ fun HomeRowsSettings() {
                 )
             }
         }
-        OutlinedButton(onClick = { HomeRows.reset() }) { Text("Reset rows and genres") }
+        OutlinedButton(onClick = { HomeRows.reset() }) { Text("Reset rows and genres", maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -109,7 +109,7 @@ fun AnimeCatalogPrompt(modifier: Modifier = Modifier) {
             Text("Install Anime Kitsu for trending, airing and top-rated anime, and anime genres.", color = Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Button(
+        Button(modifier = Modifier.capWidth(), 
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
             onClick = {
@@ -120,7 +120,7 @@ fun AnimeCatalogPrompt(modifier: Modifier = Modifier) {
                     busy = false
                 }
             },
-        ) { Text(if (busy) "Installing…" else "Install") }
+        ) { Text(if (busy) "Installing…" else "Install", maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -170,7 +170,7 @@ fun RecommendedCatalogs() {
                             busy = null
                         }
                     },
-                ) { Text(if (busy == r.id) "Installing…" else "Install") }
+                ) { Text(if (busy == r.id) "Installing…" else "Install", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

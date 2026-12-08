@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +45,7 @@ fun WhatsNew() {
         onDismissRequest = { notes = null },
         title = { Text("What's new in $version") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { ReleaseNotes.Body(n) } },
-        confirmButton = { TextButton(onClick = { notes = null }) { Text("Nice") } },
+        confirmButton = { TextButton(onClick = { notes = null }) { Text("Nice", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 

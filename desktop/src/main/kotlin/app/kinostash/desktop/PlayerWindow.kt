@@ -1,5 +1,7 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.ui.capWidth
+import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.PartyStartOverlay
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Bedtime
@@ -324,8 +326,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         when {
             err != null -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)
-                if (s.engineMissing.value) TextButton(onClick = { DesktopPlayer.playExternally(s.req); onClose() }) { Text("Open in VLC", color = Accent) }
-                else TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent) }
+                if (s.engineMissing.value) TextButton(onClick = { DesktopPlayer.playExternally(s.req); onClose() }) { Text("Open in VLC", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                else TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             !hasFrame -> Unit // the loading screen shows the progress
             s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
@@ -359,8 +361,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         if (n > 0 && !partyChat) androidx.compose.material3.Badge { Text("$n") }
                     }) { Icon(Icons.Outlined.Celebration, "Watch party (chat)", tint = if (s.party.value != null) Accent else Color.White) }
                 }
-                TextButton(onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
-                    Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White)
+                TextButton(modifier = Modifier.capWidth(), onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
+                    Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { s.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in VLC", tint = Color.White) }
                 IconButton(onClick = onToggleFullscreen) { Icon(if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen, "Fullscreen (F)", tint = Color.White) }
@@ -373,7 +375,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             Column(Modifier.fillMaxWidth().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (s.resumedFrom.longValue > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Resumed at ${fmt(s.resumedFrom.longValue)}", color = Color.White, fontSize = 13.sp)
-                    TextButton(onClick = { s.startOver() }) { Text("Start over", color = Accent) }
+                    TextButton(onClick = { s.startOver() }) { Text("Start over", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -481,10 +483,10 @@ private fun SubtitleDialog(s: PlayerSession, onStyle: () -> Unit, onClose: () ->
                 Text("Delay: ${s.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(-1000, -250, 250, 1000).forEach { d ->
-                        TextButton(onClick = { s.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${abs(d) / 1000.0}s") }
+                        TextButton(onClick = { s.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${abs(d) / 1000.0}s", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                TextButton(onClick = onStyle) { Text("Style: size, colour, position, width…", color = Accent) }
+                TextButton(onClick = onStyle) { Text("Style: size, colour, position, width…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 val more = s.availableSubs.value.groupBy { it.lang }
                     .map { (lang, subs) -> Triple(lang, languageDisplayName(lang), subs.size - s.attachedAddonCount(lang)) }
                     .filter { it.third > 0 }.sortedBy { it.second }
@@ -499,7 +501,7 @@ private fun SubtitleDialog(s: PlayerSession, onStyle: () -> Unit, onClose: () ->
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -521,7 +523,7 @@ private fun ListDialog(title: String, rows: List<Pair<String, Boolean>>, onPick:
                 items(rows.size) { i -> Row1(rows[i].first, rows[i].second) { onPick(i); onClose() } }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -544,7 +546,7 @@ private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -567,11 +569,11 @@ private fun BoxScope.StylePanel(s: PlayerSession, onClose: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Subtitle style", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.capWidth(), onClick = {
                     st.resetSubtitleStyle()
                     size = 100f; color = st.subtitleTextColor; bg = 0; outline = true; posY = 8f; posX = 0f; width = 100f; changed()
-                }) { Text("Reset", color = Muted) }
-                TextButton(onClick = onClose) { Text("Done", color = Accent, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Reset", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(modifier = Modifier.capWidth(), onClick = onClose) { Text("Done", color = Accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LabeledSlider("Size: ${size.toInt()}%", size, 50f..250f, onChange = { size = it; st.subtitleSizePercent = it.toInt(); changed() })

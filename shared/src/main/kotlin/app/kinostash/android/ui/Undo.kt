@@ -84,7 +84,7 @@ fun UndoHost(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(s.message, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            TextButton(onClick = { Undo.undo() }) { Text("Undo", color = Accent, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { Undo.undo() }) { Text("Undo", color = Accent, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

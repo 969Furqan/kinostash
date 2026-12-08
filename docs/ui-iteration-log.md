@@ -462,3 +462,8 @@ for a few).
 
 ## Pass 88: links open without freezing (0.21.59)
 - Desktop `openUrl` and folder opening run on a background thread, with a quick toast and a 1.5 s double-click guard; Android posts `startActivity` after the tap so the ripple finishes, and says so if no browser is found.
+
+## Pass 89: overflow sweep, early swap of dead torrents (0.21.60)
+- Every button label gets maxLines = 1 + ellipsis; rows of buttons became FlowRow; equal-weight pairs use the new ButtonPair (side by side or stacked); headers use MainWithAction; buttons beside stretchy text use Modifier.capWidth() (at most half the row).
+- New narrow-width / largest-text screenshots (phone 320dp, desktop 900-960dp) cover detail, streams, downloads, settings, groups and library.
+- FasterCopy.isDead/autoSwitch: no bytes and 0 peers after 90 s -> swap once per video.

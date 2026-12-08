@@ -2,6 +2,8 @@
 
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.animation.animateContentSize
@@ -212,12 +214,12 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     OutlinedButton(onClick = { if (inLibrary) LibraryUndo.remove(m.id) else Core.library.add(libItem) }) {
                         Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (inLibrary) "In library" else "Add to library")
+                        Text(if (inLibrary) "In library" else "Add to library", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(onClick = { categories = true }) {
                         Icon(Icons.Outlined.Label, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Categories")
+                        Text("Categories", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { Core.platform.shareText(m.name, ShareTitle.text(m.name, m.releaseInfo, m.id)) },
@@ -246,11 +248,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // Play: the downloaded copy or the best stream at once. Choose stream: the full list.
                     val starting = m.id in preparing
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ButtonPair(gap = 10.dp) {
                         Button(
                             onClick = { scope.launch { TitleActions.playBest(m, null)?.let(::toast) } },
                             enabled = !starting,
-                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = Accent),
                         ) {
                             if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
@@ -266,7 +267,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                                 maxLines = 1,
                             )
                         }
-                        androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(m.id) }, modifier = Modifier.weight(1f)) {
+                        androidx.compose.material3.OutlinedButton(onClick = { onPickVideo(m.id) }) {
                             Text("Choose stream", color = Accent, maxLines = 1)
                         }
                     }
@@ -306,11 +307,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 if (target != null) {
                     val code = listOfNotNull(target.season?.let { "S$it" }, target.episode?.let { "E$it" }).joinToString("")
                     val starting = target.id in preparing
-                    Row(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ButtonPair(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), gap = 10.dp) {
                         Button(
                             onClick = { scope.launch { TitleActions.playBest(m, target)?.let(::toast) } },
                             enabled = !starting,
-                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = Accent),
                         ) {
                             if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1C1300))
@@ -417,7 +417,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     var filterOpen by remember { mutableStateOf(false) }
                     var sortOpen by remember { mutableStateOf(false) }
                     Box {
@@ -433,7 +433,6 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
                     Box {
                         FilterChip(false, { sortOpen = true }, { Text(epSort.label) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(18.dp)) })
@@ -446,8 +445,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text(if (shown.size == seasonEpisodes.size) "${shown.size} episodes" else "${shown.size} of ${seasonEpisodes.size}", color = Muted, fontSize = 12.sp)
+                    Text(
+                        if (shown.size == seasonEpisodes.size) "${shown.size} episodes" else "${shown.size} of ${seasonEpisodes.size}",
+                        color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 4.dp),
+                    )
                 }
             }
             if (shown.isEmpty()) item {
@@ -491,11 +492,11 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${selected.size} selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 val airedHere = airedOf(seasonEpisodes); val allHere = airedHere.isNotEmpty() && airedHere.all { it.id in selected }
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.capWidth(), onClick = {
                     selected = if (allHere) selected - seasonEpisodes.map { it.id }.toSet() else selected + airedHere.map { it.id }
-                }) { Text(if (allHere) "Clear season" else "Select season") }
-                TextButton(onClick = { selected = emptySet() }) { Text("Cancel", color = Muted) }
-                androidx.compose.material3.Button(
+                }) { Text(if (allHere) "Clear season" else "Select season", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(modifier = Modifier.capWidth(), onClick = { selected = emptySet() }) { Text("Cancel", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                androidx.compose.material3.Button(modifier = Modifier.capWidth(), 
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                     onClick = {
                         TitleActions.queueDownloads(m, m.videos.filter { it.id in selected })
@@ -517,12 +518,12 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Continues after your last watched episode, across seasons. ${next.size} available.", color = Muted, fontSize = 13.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(enabled = count > 1, onClick = { count-- }) { Text("−", fontSize = 24.sp) }
+                    FlowRow(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(enabled = count > 1, onClick = { count-- }) { Text("−", fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Text("$count", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
-                        TextButton(enabled = count < next.size, onClick = { count++ }) { Text("+", fontSize = 24.sp) }
+                        TextButton(enabled = count < next.size, onClick = { count++ }) { Text("+", fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(1, 3, 5, 10).filter { it <= next.size }.forEach { n ->
                             FilterChip(count == n, { count = n }, { Text("$n") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
                         }
@@ -538,10 +539,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             },
             confirmButton = {
                 TextButton(onClick = { nextCountDialog = false; TitleActions.queueDownloads(m, next.take(count)) }) {
-                    Text("Download $count", fontWeight = FontWeight.SemiBold)
+                    Text("Download $count", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
-            dismissButton = { TextButton(onClick = { nextCountDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { nextCountDialog = false }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
     if (titleMenu) TitleMenu(type, m.id, m.name, m.poster) { titleMenu = false }
@@ -572,7 +573,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     MenuItem("Select episodes…") { seasonMenu = false; selected = aired.take(1).map { it.id }.toSet() }
                 }
             },
-            confirmButton = { TextButton(onClick = { seasonMenu = false }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { seasonMenu = false }) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
     episodeMenu?.let { v ->
@@ -600,7 +601,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     } else MenuItem("Delete download") { OfflineDownloads.delete(d.id); episodeMenu = null }
                 }
             },
-            confirmButton = { TextButton(onClick = { episodeMenu = null }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { episodeMenu = null }) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
 }
@@ -625,7 +626,8 @@ fun EntryRow(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(8.dp)).background(Surface2)) {
+        // Smaller on narrow phones, so the title keeps enough room to wrap between words.
+        Box(Modifier.fillMaxWidth(0.34f).widthIn(max = 128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Surface2)) {
             AsyncImage(thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Row(Modifier.align(Alignment.TopEnd).padding(3.dp)) {
                 if (downloaded) Badge(Icons.Outlined.DownloadDone, "Downloaded")

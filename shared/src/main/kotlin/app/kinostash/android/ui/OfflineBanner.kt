@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -63,7 +64,7 @@ fun OfflineBanner(onOpenDownloads: () -> Unit, modifier: Modifier = Modifier) {
                     fontSize = 12.sp, color = Muted,
                 )
             }
-            if (ready > 0) TextButton(onClick = onOpenDownloads) { Text("Downloads", color = Accent, fontWeight = FontWeight.SemiBold) }
+            if (ready > 0) TextButton(modifier = Modifier.capWidth(), onClick = onOpenDownloads) { Text("Downloads", color = Accent, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

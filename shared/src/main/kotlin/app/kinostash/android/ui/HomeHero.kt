@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -139,11 +140,11 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
             )
             Text(facts.joinToString("  ·  "), color = Color(0xFFDDE0E6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
                     onClick = { onOpen(p.type, p.id) },
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
-                ) { Icon(Icons.Outlined.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Details", fontWeight = FontWeight.Bold) }
+                ) { Icon(Icons.Outlined.Info, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Details", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 OutlinedButton(
                     onClick = {
                         if (inLib) LibraryUndo.remove(p.id)
@@ -153,7 +154,7 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
                 ) {
                     Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (inLib) "In library" else "My library", color = Color.White)
+                    Text(if (inLib) "In library" else "My library", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

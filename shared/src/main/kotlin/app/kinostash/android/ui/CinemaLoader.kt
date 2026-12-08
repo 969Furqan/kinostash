@@ -172,7 +172,7 @@ fun CinemaLoader(
                     Text(facts[i % facts.size], color = Color(0xFFC9CDD6), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
-            if (onCancel != null) TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted) }
+            if (onCancel != null) TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

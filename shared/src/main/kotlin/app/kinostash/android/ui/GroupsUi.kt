@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -102,13 +103,13 @@ fun GroupsScreen(wide: Boolean = false) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Groups need a relay server", fontWeight = FontWeight.Bold)
                     Text("The Kinostash relay isn't set up yet. If you run your own (see relay/ in the source), enter its address.", color = Muted, fontSize = 13.sp)
-                    TextButton(onClick = { dialog = "relay" }) { Text("Set relay address", color = Accent) }
+                    TextButton(onClick = { dialog = "relay" }) { Text("Set relay address", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 560.dp)) {
-            Button(onClick = { dialog = "create" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Create a group", fontWeight = FontWeight.Bold, maxLines = 1) }
-            OutlinedButton(onClick = { dialog = "join" }, modifier = Modifier.weight(1f)) { Text("Join a group", color = Color.White, maxLines = 1) }
+        ButtonPair(Modifier.widthIn(max = 560.dp), gap = 10.dp) {
+            Button(onClick = { dialog = "create" }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Create a group", fontWeight = FontWeight.Bold, maxLines = 1) }
+            OutlinedButton(onClick = { dialog = "join" }) { Text("Join a group", color = Color.White, maxLines = 1) }
         }
         // How you appear to your groups, on its own row (it was squeezed beside the buttons).
         Row(
@@ -203,7 +204,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             Text(l?.name ?: g.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            if (host) TextButton(onClick = { rename = true }) { Text("Rename", color = Muted) }
+            if (host) TextButton(modifier = Modifier.capWidth(), onClick = { rename = true }) { Text("Rename", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(if (l?.connected == true) "● connected" else "○ connecting…", color = if (l?.connected == true) Accent else Muted, fontSize = 12.sp)
         }
         l?.error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
@@ -216,7 +217,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                         Text("Watch party: ${p.title}", fontWeight = FontWeight.Bold)
                         Text("Hosted by ${p.hostName} · ${if (p.playing) "playing" else "paused"}", fontSize = 12.sp)
                     }
-                    Button(onClick = { WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Join", fontWeight = FontWeight.Bold) }
+                    Button(modifier = Modifier.capWidth(), onClick = { WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Join", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -250,20 +251,20 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             Text("Group username: ${g.handle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
             Row {
                 TextButton(onClick = { clipboard.setText(AnnotatedString(g.handle)); Core.platform.toast("Group username copied") }) {
-                    Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Text("  Copy username", color = Accent)
+                    Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Text("  Copy username", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = {
                     Core.platform.shareText("Join my Kinostash group", "Join my Kinostash group: open Kinostash → Groups → Join a group.\nGroup username: ${g.handle}\n(I'll send you the password separately.)")
-                }) { Text("Share", color = Accent) }
+                }) { Text("Share", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         } else Section("Invite") {
             Text("Anyone with this code can join and read the group. Share it privately.", color = Muted, fontSize = 12.sp)
             Text(g.inviteCode, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
             Row {
                 TextButton(onClick = { clipboard.setText(AnnotatedString(g.inviteCode)); Core.platform.toast("Invite code copied") }) {
-                    Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Text("  Copy", color = Accent)
+                    Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Text("  Copy", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = { Core.platform.shareText("Join my Kinostash group", "Join my Kinostash group \"${l?.name ?: g.name}\": open Kinostash → Groups → Join with a code, and paste:\n${g.inviteCode}") }) { Text("Share", color = Accent) }
+                TextButton(onClick = { Core.platform.shareText("Join my Kinostash group", "Join my Kinostash group \"${l?.name ?: g.name}\": open Kinostash → Groups → Join with a code, and paste:\n${g.inviteCode}") }) { Text("Share", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         val now = Core.groups.relayNow()
@@ -296,7 +297,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             if (list.isEmpty()) Text("Nothing shared yet.", color = Muted, fontSize = 13.sp)
             val missing = list.filter { downloads[it.meta.videoId] == null && !Core.groups.fromMyOtherDevice(it) }
             if (missing.size > 1) TextButton(onClick = { missing.forEach { OfflineDownloads.enqueue(it.stream, it.meta) } }) {
-                Text("Download all ${missing.size} missing", color = Accent)
+                Text("Download all ${missing.size} missing", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             list.reversed().forEach { d ->
                 val mine = downloads[d.meta.videoId]?.let { (st, pct, id) -> MineDl(st, pct, id) }
@@ -327,8 +328,8 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                             )
                         }
                     }
-                    if (mine == null) TextButton(onClick = { OfflineDownloads.enqueue(d.stream, d.meta) }) { Text("Download", color = Accent) }
-                    else if (mine.status == DownloadStatus.FAILED || mine.status == DownloadStatus.PAUSED) TextButton(onClick = { OfflineDownloads.resume(mine.id) }) { Text(if (mine.status == DownloadStatus.FAILED) "Retry" else "Resume", color = Accent) }
+                    if (mine == null) TextButton(modifier = Modifier.capWidth(), onClick = { OfflineDownloads.enqueue(d.stream, d.meta) }) { Text("Download", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    else if (mine.status == DownloadStatus.FAILED || mine.status == DownloadStatus.PAUSED) TextButton(onClick = { OfflineDownloads.resume(mine.id) }) { Text(if (mine.status == DownloadStatus.FAILED) "Retry" else "Resume", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     else if (mine.status == DownloadStatus.COMPLETED) IconButton(onClick = {
                         OfflineDownloads.store.items.value.firstOrNull { it.id == mine.id }?.let { Core.player.playDownload(it) }
                     }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Accent) }
@@ -345,15 +346,15 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             Text("Start one from the player: open anything, then use the party button at the top. Everyone in the group can join; " +
                 "people who downloaded it play their own copy, others stream it.", color = Muted, fontSize = 12.sp)
         }
-        TextButton(onClick = { confirmLeave = true }) { Text("Leave group", color = Color(0xFFFF8A80)) }
+        TextButton(onClick = { confirmLeave = true }) { Text("Leave group", color = Color(0xFFFF8A80), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     if (rename) TextDialog("Rename group", "Group name", l?.name ?: g.name, "Save") { v -> rename = false; if (!v.isNullOrBlank()) Core.groups.rename(g.id, v) }
     if (confirmLeave) AlertDialog(
         onDismissRequest = { confirmLeave = false },
         title = { Text("Leave ${l?.name ?: g.name}?") },
         text = { Text("Downloads you already have stay on this device. You can rejoin with the invite code.") },
-        confirmButton = { TextButton(onClick = { confirmLeave = false; Core.groups.leave(g.id); onBack() }) { Text("Leave") } },
-        dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { confirmLeave = false; Core.groups.leave(g.id); onBack() }) { Text("Leave", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -397,11 +398,11 @@ fun CredentialsDialog(create: Boolean, onCancel: () -> Unit, onInviteCode: (() -
                     })
                 if (busy) Text(if (create) "Creating…" else "Checking…", color = Accent, fontSize = 13.sp)
                 error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
-                if (onInviteCode != null) TextButton(onClick = onInviteCode) { Text("Have an old invite code instead?", color = Muted, fontSize = 12.sp) }
+                if (onInviteCode != null) TextButton(onClick = onInviteCode) { Text("Have an old invite code instead?", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         },
-        confirmButton = { TextButton(enabled = valid && !busy, onClick = { go() }) { Text(if (create) "Create" else "Join") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        confirmButton = { TextButton(enabled = valid && !busy, onClick = { go() }) { Text(if (create) "Create" else "Join", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -423,8 +424,8 @@ fun TextDialog(title: String, label: String, initial: String, action: String, on
                 },
             )
         },
-        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onDone(text.trim()) }) { Text(action) } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onDone(text.trim()) }) { Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -443,7 +444,7 @@ fun PickGroupDialog(title: String, onlyHosted: Boolean, onPick: (Group?) -> Unit
                 list.forEach { g -> MenuItem(live[g.id]?.name ?: g.name) { onPick(g) } }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(null) }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onPick(null) }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
@@ -465,8 +466,8 @@ fun PartyInvites(modifier: Modifier = Modifier, inPartyId: String? = null) {
                 Text("${p.hostName} started a watch party", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text("${live[g.id]?.name ?: g.name} · ${p.title}", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = { dismissed = dismissed + p.id }) { Text("Later", color = Color.White) }
-            Button(onClick = { dismissed = dismissed + p.id; WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Join") }
+            TextButton(modifier = Modifier.capWidth(), onClick = { dismissed = dismissed + p.id }) { Text("Later", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Button(modifier = Modifier.capWidth(), onClick = { dismissed = dismissed + p.id; WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) { Text("Join", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -503,7 +504,7 @@ fun PartyChatPanel(s: PartySession, onClose: () -> Unit, modifier: Modifier = Mo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Celebration, null, tint = Accent, modifier = Modifier.size(18.dp))
             Text("  ${partyLabel(s)}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 2)
-            TextButton(onClick = onClose) { Text("Hide", color = Accent) }
+            TextButton(modifier = Modifier.capWidth(), onClick = onClose) { Text("Hide", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (s.isHost) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Everyone can control playback", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -637,7 +638,7 @@ internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.andr
                             onClick = { WatchParties.startNight(groupId, n) },
                             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
                             modifier = Modifier.padding(top = 8.dp),
-                        ) { Icon(Icons.Outlined.Celebration, null, modifier = Modifier.size(18.dp)); Text("  Start party", fontWeight = FontWeight.Bold) }
+                        ) { Icon(Icons.Outlined.Celebration, null, modifier = Modifier.size(18.dp)); Text("  Start party", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     if (host || n.by == Core.groups.myId) IconButton(onClick = { Core.groups.cancelNight(groupId, n.id) }) { Icon(Icons.Outlined.Delete, "Cancel movie night", tint = Muted) }
                 }
@@ -681,7 +682,7 @@ internal fun WatchlistSection(groupId: String, items: List<app.kinostash.android
                     Icon(Icons.Outlined.ThumbUp, if (voted) "Remove your vote" else "Vote", tint = if (voted) Color.White else Muted, modifier = Modifier.size(16.dp))
                     Text("  ${w.votes.size}", color = if (voted) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                TextButton(onClick = { plan = w }) { Text("Plan", color = Accent) }
+                TextButton(modifier = Modifier.capWidth(), onClick = { plan = w }) { Text("Plan", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (host || w.by == me) IconButton(onClick = { Core.groups.removeFromWatchlist(groupId, w.metaId) }) { Icon(Icons.Outlined.Delete, "Remove from watchlist", tint = Muted, modifier = Modifier.size(20.dp)) }
             }
         }

@@ -82,10 +82,15 @@ object DownloadStatusText {
         val pct = "${(i.progress * 100).toInt()}%"
         return when (i.status) {
             DownloadStatus.DOWNLOADING -> when {
-                i.bytesDone > 0 -> listOfNotNull(pct, size, "${formatBytes(i.speed)}/s", timeLeft(i), i.peers.takeIf { it >= 0 }?.let { "$it peers" }).joinToString(" · ")
+                i.bytesDone > 0 -> listOfNotNull(
+                    timeLeft(i) ?: if (i.speed < 16 * 1024) "Slow right now" else null,
+                    pct, size, "${formatBytes(i.speed)}/s",
+                    // Peer counts only matter when they explain a slow download.
+                    i.peers.takeIf { it in 0..4 }?.let { if (it == 1) "1 person sharing" else "$it people sharing" },
+                ).joinToString(" · ")
                 i.error != null -> friendlyError(i.error)!!
-                i.peers > 0 -> "Connecting to ${i.peers} peers · ${formatBytes(i.torrentSpeed)}/s"
-                i.peers == 0 -> "Looking for peers…"
+                i.peers > 0 -> "Found ${i.peers} ${if (i.peers == 1) "person" else "people"} sharing it · starting…"
+                i.peers == 0 -> "Looking for people sharing this file…"
                 else -> "Getting ready…"
             }
             DownloadStatus.QUEUED -> when {

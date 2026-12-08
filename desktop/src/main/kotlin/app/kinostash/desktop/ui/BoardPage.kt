@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.collectDerived
 import app.kinostash.android.ui.Surface1
 import app.kinostash.android.ui.Images
@@ -222,7 +223,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
         action = if (!row.browsable) null else ({
             TextButton(onClick = {
                 nav.open(Page(Page.Kind.DISCOVER, type = row.catalog!!.type, id = catalogLink(HomeTabs.rowKey(row.addon!!, row.catalog), row.seeAllFilter(tab)), query = row.genre.orEmpty()))
-            }) { Text("See all", color = Accent) }
+            }) { Text("See all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }),
     ) {
         if (content == null) items(8) { DesktopPosterPlaceholder() }
@@ -282,15 +283,15 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
             // Same height with or without the description, so the buttons don't jump when it arrives.
             Text(d?.description.orEmpty(), color = Color(0xFFC4C8D0), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { nav.openTitle(preview.type, preview.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
-                    Icon(Icons.Outlined.Info, null); Spacer(Modifier.width(6.dp)); Text("Details & watch", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Outlined.Info, null); Spacer(Modifier.width(6.dp)); Text("Details & watch", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(onClick = {
                     if (inLib) app.kinostash.android.ui.LibraryUndo.remove(preview.id) else Core.library.add(LibraryItem(preview.id, preview.type, preview.name, preview.poster, System.currentTimeMillis()))
                 }) {
                     Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Color.White); Spacer(Modifier.width(6.dp))
-                    Text(if (inLib) "In library" else "Add to library", color = Color.White)
+                    Text(if (inLib) "In library" else "Add to library", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -383,14 +384,14 @@ private fun SearchTopCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit
                 m.imdbRating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
             )
             Text(facts.joinToString(" · "), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onOpen, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1C1300))) { Text("Open", fontWeight = FontWeight.Bold) }
+            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = onOpen, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1C1300))) { Text("Open", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 OutlinedButton(onClick = {
                     if (inLibrary) app.kinostash.android.ui.LibraryUndo.remove(m.id)
                     else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis()))
                 }) {
                     Icon(if (inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
-                    Text(if (inLibrary) "In library" else "Add to library", Modifier.padding(start = 6.dp))
+                    Text(if (inLibrary) "In library" else "Add to library", Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

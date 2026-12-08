@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
 import app.kinostash.android.Core
@@ -227,17 +228,17 @@ private fun AccountCard() {
                     "and changes made in Stremio come in when Kinostash starts (or tap Sync now).",
                 color = Muted, fontSize = 12.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = { busy = true; runSync("Synced") }) {
-                    Text(if (busy) "Syncing…" else "Sync now")
+                    Text(if (busy) "Syncing…" else "Sync now", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = { account.logout() }) { Text("Sign out") }
+                OutlinedButton(onClick = { account.logout() }) { Text("Sign out", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         return
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         androidx.compose.material3.FilterChip(!createMode, { createMode = false }, { Text("Sign in") },
             colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
         androidx.compose.material3.FilterChip(createMode, { createMode = true }, { Text("Create account") },
@@ -294,7 +295,7 @@ private fun AccountCard() {
                     }
                 }
             },
-        ) { Text(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in") }
+        ) { Text(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         if (createMode && pass.isNotEmpty() && pass.length < 6) Text("Use at least 6 characters.", color = Muted, fontSize = 12.sp)
     }
 }
@@ -328,7 +329,7 @@ private fun AddonsCard() {
                         if (r.isSuccess) url = ""
                     }
                 },
-            ) { Text("Add") }
+            ) { Text("Add", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         var removing by remember { mutableStateOf<app.kinostash.android.data.Addon?>(null) }
         addons.forEachIndexed { i, a ->
@@ -357,12 +358,12 @@ private fun AddonsCard() {
                 onDismissRequest = { removing = null },
                 title = { Text("Remove ${a.name}?") },
                 text = { Text("Its catalogs and streams disappear from Kinostash. You can add it again with its link.") },
-                confirmButton = { TextButton(onClick = { repo.remove(a); removing = null }) { Text("Remove", color = Color(0xFFFF8A80)) } },
-                dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+                confirmButton = { TextButton(onClick = { repo.remove(a); removing = null }) { Text("Remove", color = Color(0xFFFF8A80), maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             )
         }
         if (addons.isEmpty()) {
-            OutlinedButton(onClick = { scope.launch { repo.ensureDefaults() } }) { Text("Install default addons") }
+            OutlinedButton(onClick = { scope.launch { repo.ensureDefaults() } }) { Text("Install default addons", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         StreamSources()
     }
@@ -413,8 +414,8 @@ fun StreamSources() {
                         val r = runCatching { Core.addons.install(e.manifest) }
                         Core.platform.toast(r.fold({ "Added ${it.name}" }, { "Couldn't add ${e.name}: ${it.message}" }))
                     }
-                }) { Text("Add", color = Accent) }
-                e.setup != null -> OutlinedButton(onClick = { Core.platform.openUrl(e.setup) }) { Text("Set up", color = Accent) }
+                }) { Text("Add", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                e.setup != null -> OutlinedButton(onClick = { Core.platform.openUrl(e.setup) }) { Text("Set up", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -472,7 +473,7 @@ private fun ServerCard() {
         OutlinedButton(onClick = {
             val log = runCatching { server.logFile.readLines().takeLast(200).joinToString("\n") }.getOrDefault("(no log)")
             Core.platform.shareText("Share server log", log)
-        }) { Text("Share server log") }
+        }) { Text("Share server log", maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -500,26 +501,26 @@ private fun UpdatesCard() {
             }
             val busy = state is app.kinostash.android.update.UpdateState.Checking ||
                 state is app.kinostash.android.update.UpdateState.Downloading
-            OutlinedButton(enabled = !busy, onClick = { scope.launch { Core.updates.check() } }) { Text("Check now") }
+            OutlinedButton(modifier = Modifier.capWidth(), enabled = !busy, onClick = { scope.launch { Core.updates.check() } }) { Text("Check now", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         UpdateStatus(state)
         when (val s = state) {
             is app.kinostash.android.update.UpdateState.Available -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 onClick = { scope.launch { Core.updates.downloadAndInstall(s.release) } },
-            ) { Text("Download & install ${s.release.version}") }
+            ) { Text("Download & install ${s.release.version}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             is app.kinostash.android.update.UpdateState.ReadyToInstall -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 onClick = { scope.launch { Core.updates.installPrepared(s) } },
-            ) { Text("Install ${s.release.version}") }
+            ) { Text("Install ${s.release.version}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             is app.kinostash.android.update.UpdateState.Installing -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 onClick = { scope.launch { Core.updates.reinstall(s) } },
-            ) { Text("Install again") }
+            ) { Text("Install again", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             is app.kinostash.android.update.UpdateState.Failed -> Button(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 onClick = { scope.launch { Core.updates.check() } },
-            ) { Text("Try again") }
+            ) { Text("Try again", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             else -> Unit
         }
         val pageUrl = when (val s = state) {

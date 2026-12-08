@@ -1,5 +1,6 @@
 package app.kinostash.android.player
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -154,8 +155,8 @@ fun UpNextCard(u: UpNext, modifier: Modifier = Modifier) {
                     onClick = { u.playNow() },
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
                     modifier = Modifier.weight(1f),
-                ) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Text(" Play now", fontWeight = FontWeight.Bold) }
-                TextButton(onClick = { u.dismiss() }) { Text("Cancel", color = Color.White) }
+                ) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Text(" Play now", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(onClick = { u.dismiss() }) { Text("Cancel", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

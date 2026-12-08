@@ -3,6 +3,7 @@ package app.kinostash.android.downloads
 import app.kinostash.android.Core
 import app.kinostash.android.data.StreamItem
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -25,6 +26,30 @@ object FasterCopy {
     /** Whether a download that has run [elapsedMs] and fetched [gotBytes] since, with [peers], is stuck. */
     fun isStuck(elapsedMs: Long, gotBytes: Long, peers: Int): Boolean =
         elapsedMs >= GRACE_MS && gotBytes * 1000 / elapsedMs < SLOW_SPEED && peers < 5
+
+    /** A torrent that has found nobody to download from after this long is swapped automatically. */
+    const val DEAD_MS = 90_000L
+
+    /** Whether a download has run [elapsedMs] without a byte and the torrent server sees no [peers] at all. */
+    fun isDead(elapsedMs: Long, bytesDone: Long, peers: Int): Boolean =
+        elapsedMs >= DEAD_MS && bytesDone == 0L && peers == 0
+
+    /** Episodes and movies already swapped on their own this run, so a bad batch of copies can't loop. */
+    private val autoSwitched = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /**
+     * Swaps a torrent nobody is sharing for a well-seeded copy without waiting to be asked, once per
+     * episode or movie. Runs outside the download's own job, which the swap cancels.
+     */
+    internal fun autoSwitch(item: DownloadItem) {
+        val key = item.videoId ?: return
+        if (!autoSwitched.add(key)) return
+        scope.launch {
+            val msg = switch(item)
+            if (msg.startsWith("Switched")) Core.platform.toast("\"${item.title}\" had no one sharing it. $msg.")
+        }
+    }
 
     internal fun mark(id: String, stuck: Boolean) {
         _stuck.value = if (stuck) _stuck.value + id else _stuck.value - id

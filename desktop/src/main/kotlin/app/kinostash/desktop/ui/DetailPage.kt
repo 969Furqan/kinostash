@@ -2,6 +2,9 @@
 
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.capWidth
+import app.kinostash.android.ui.ButtonPair
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Movie
 import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.ContextMenuArea
@@ -164,7 +167,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
         )
         if (m.genres.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { m.genres.take(5).forEach { g -> Text(g, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 4.dp)) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { m.genres.take(5).forEach { g -> Text(g, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 4.dp)) } }
         }
         Spacer(Modifier.height(18.dp))
         m.description?.let { Text(it, fontSize = 15.sp, color = Color(0xFFD0D3DA), lineHeight = 22.sp, modifier = Modifier.widthIn(max = 720.dp)) }
@@ -172,7 +175,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
         if (m.cast.isNotEmpty()) Text("Cast: " + m.cast.take(6).joinToString(", "), fontSize = 13.sp, color = Muted)
         if (m.director.isNotEmpty()) Text("Director: " + m.director.joinToString(", "), fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val isMovie = m.type == "movie" || m.videos.isEmpty()
             val target = resume ?: next
             // Fetch what Play would start now, so it (and the stream list) doesn't wait on the addons.
@@ -188,11 +191,11 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                         if (resume != null) lastWatched?.let { app.kinostash.android.ui.timeLeft(it) } else null,
                     ).joinToString(" · "),
                     fontWeight = FontWeight.Bold,
-                )
+                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (isMovie && TitleActions.downloaded(m.id) != null) Button(
                 onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
-            ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play downloaded copy", fontWeight = FontWeight.Bold) }
+            ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play downloaded copy", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             // Not downloaded: play the best stream (picked like the phone's Play), or resume where you were.
             else if (isMovie) {
                 val scope = rememberCoroutineScope()
@@ -213,15 +216,15 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                             else -> "Play"
                         },
                         fontWeight = FontWeight.Bold,
-                    )
+                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             OutlinedButton(onClick = { if (inLib) app.kinostash.android.ui.LibraryUndo.remove(m.id) else Core.library.add(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis())) }) {
                 Icon(if (inLib) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, tint = Accent); Spacer(Modifier.width(6.dp))
-                Text(if (inLib) "In library" else "Add to library", color = Color.White)
+                Text(if (inLib) "In library" else "Add to library", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(onClick = { categories = true }) {
-                Icon(Icons.Outlined.Label, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Categories", color = Color.White)
+                Icon(Icons.Outlined.Label, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Categories", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(onClick = {
                 runCatching {
@@ -231,18 +234,18 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 }
                 Core.platform.toast("Copied ${m.name} to the clipboard")
             }) {
-                Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Copy link", color = Color.White)
+                Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Copy link", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (isMovie) {
                 val watched = history.any { it.videoId == m.id && it.finished }
                 OutlinedButton(onClick = { TitleActions.setMovieWatched(m, !watched) }) {
                     Icon(Icons.Outlined.Check, null, tint = if (watched) Accent else Color.White); Spacer(Modifier.width(6.dp))
-                    Text(if (watched) "Watched" else "Mark watched", color = Color.White)
+                    Text(if (watched) "Watched" else "Mark watched", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             m.trailerYt?.let { yt ->
                 OutlinedButton(onClick = { Core.platform.openUrl("https://www.youtube.com/watch?v=$yt") }) {
-                    Icon(Icons.Outlined.Movie, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Trailer", color = Color.White)
+                    Icon(Icons.Outlined.Movie, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Trailer", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -383,9 +386,9 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
         }
         if (selecting) Row(Modifier.fillMaxWidth().background(Surface2).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${selected.size} selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { selected = selected + aired(seasonEps).map { it.id } }) { Text("Select season") }
-            TextButton(onClick = { selected = emptySet() }) { Text("Cancel", color = Muted) }
-            Button(onClick = { TitleActions.queueDownloads(m, m.videos.filter { it.id in selected }); selected = emptySet() }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Download") }
+            TextButton(modifier = Modifier.capWidth(), onClick = { selected = selected + aired(seasonEps).map { it.id } }) { Text("Select season", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(modifier = Modifier.capWidth(), onClick = { selected = emptySet() }) { Text("Cancel", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Button(modifier = Modifier.capWidth(), onClick = { TitleActions.queueDownloads(m, m.videos.filter { it.id in selected }); selected = emptySet() }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Download", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 
@@ -398,9 +401,9 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Continues after your last watched episode, across seasons. ${next.size} available.", color = Muted)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = c > 1, onClick = { nextCount = c - 1 }) { Text("−", fontSize = 22.sp) }
+                        TextButton(enabled = c > 1, onClick = { nextCount = c - 1 }) { Text("−", fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Text("$c", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                        TextButton(enabled = c < next.size, onClick = { nextCount = c + 1 }) { Text("+", fontSize = 22.sp) }
+                        TextButton(enabled = c < next.size, onClick = { nextCount = c + 1 }) { Text("+", fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         (listOf(1, 3, 5, 10).filter { it <= next.size } + next.size).distinct().forEach { n -> Pill(if (n == next.size) "All" else "$n", c == n) { nextCount = n } }
@@ -411,8 +414,8 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { nextCount = null; TitleActions.queueDownloads(m, next.take(c)) }) { Text("Download $c", fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton(onClick = { nextCount = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { nextCount = null; TitleActions.queueDownloads(m, next.take(c)) }) { Text("Download $c", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            dismissButton = { TextButton(onClick = { nextCount = null }) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
     }
 }
@@ -512,15 +515,15 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) { Text("No streams found. Add a stream addon (e.g. Torrentio) in Addons.", color = Muted, modifier = Modifier.padding(16.dp)); return@Column }
         val best = StreamPicker.pick(list, Core.settings.quality)
-        if (best != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold)
+        if (best != null) ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
+                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            OutlinedButton(onClick = { download(best) }, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White) }
+            OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (best != null && Core.groups.hostedGroups().isNotEmpty()) {
             var pick by remember { mutableStateOf(false) }
-            TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent) }
+            TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (pick) app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
                 pick = false
                 if (g != null) Core.groups.shareDownload(g.id, best, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
