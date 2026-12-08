@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -220,6 +221,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             }
         }
         MovieNightsSection(g.id, l?.nights.orEmpty(), host, downloads.mapValues { (_, v) -> v.first to v.second })
+        WatchlistSection(g.id, l?.watchlist.orEmpty(), host)
         if (g.handle != null) Section("Invite") {
             Text("People join with the group username and its password (Groups → Join a group). Tell them the password privately.", color = Muted, fontSize = 12.sp)
             Text("Group username: ${g.handle}", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2).padding(10.dp))
@@ -616,6 +618,48 @@ internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.andr
                     }
                     if (host || n.by == Core.groups.myId) IconButton(onClick = { Core.groups.cancelNight(groupId, n.id) }) { Icon(Icons.Outlined.Delete, "Cancel movie night", tint = Muted) }
                 }
+            }
+        }
+    }
+}
+
+/** The group's watchlist: suggestions with votes, most wanted first; plan a night straight from one. */
+@Composable
+internal fun WatchlistSection(groupId: String, items: List<app.kinostash.android.groups.WatchItem>, host: Boolean) {
+    var plan by remember { mutableStateOf<app.kinostash.android.groups.WatchItem?>(null) }
+    plan?.let { w -> PlanNightDialog(w.metaType, w.metaId, groupId = groupId) { plan = null } }
+    val me = Core.groups.myId
+    Section(if (items.isEmpty()) "Watchlist" else "Watchlist · ${items.size}") {
+        if (items.isEmpty()) {
+            Text("Suggest what to watch together: long-press any title (right-click on desktop) → Suggest to a group's watchlist. " +
+                "Everyone can vote; the most wanted is on top.", color = Muted, fontSize = 12.sp)
+        }
+        items.forEachIndexed { i, w ->
+            val voted = me in w.votes
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                coil3.compose.AsyncImage(
+                    w.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(6.dp)).background(Surface2),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(w.name, color = Color.White, fontSize = 14.sp, fontWeight = if (i == 0 && w.votes.size > 1) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (i == 0 && w.votes.size > 1) "★ Most wanted" else "Suggested by " + (if (w.by == me) "you" else w.byName),
+                        color = if (i == 0 && w.votes.size > 1) Accent else Muted, fontSize = 12.sp, maxLines = 1,
+                    )
+                }
+                // Vote: a pill with the count, filled when you've voted.
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (voted) AccentDim else Surface2)
+                        .clickable { Core.groups.vote(groupId, w.metaId, !voted) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.ThumbUp, if (voted) "Remove your vote" else "Vote", tint = if (voted) Color.White else Muted, modifier = Modifier.size(16.dp))
+                    Text("  ${w.votes.size}", color = if (voted) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = { plan = w }) { Text("Plan", color = Accent) }
+                if (host || w.by == me) IconButton(onClick = { Core.groups.removeFromWatchlist(groupId, w.metaId) }) { Icon(Icons.Outlined.Delete, "Remove from watchlist", tint = Muted, modifier = Modifier.size(20.dp)) }
             }
         }
     }

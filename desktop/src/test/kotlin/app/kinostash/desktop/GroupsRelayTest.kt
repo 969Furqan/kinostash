@@ -140,6 +140,28 @@ class GroupsRelayTest {
         assertEquals("tt7:2:3", ep.videoId); assertEquals(2, ep.season); assertEquals(3, ep.episode); assertEquals("Heist", ep.episodeTitle); assertEquals("Show", ep.showName)
     }
 
+    /** The watchlist: suggestions with votes from each member, most votes first; votes don't overwrite each other. */
+    @Test fun watchlistVotes() {
+        val a = Groups(TestPlatform("wa")); val b = Groups(TestPlatform("wb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("vote-club", "correct horse battery", "Votes") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("vote-club", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { b.live.value[g.id]?.connected == true }
+        a.addToWatchlist(g.id, "movie", "tt1", "Alpha", null)
+        Thread.sleep(50)
+        b.addToWatchlist(g.id, "series", "kitsu:42", "Beta", null)
+        waitFor { a.live.value[g.id]?.watchlist?.size == 2 && b.live.value[g.id]?.watchlist?.all { it.votes.size == 1 } == true }
+        // Both vote for Beta at the same time: it goes to the top with 2 votes.
+        a.vote(g.id, "kitsu:42", true)
+        waitFor { b.live.value[g.id]?.watchlist?.first()?.let { it.metaId == "kitsu:42" && it.votes == setOf(a.myId, b.myId) } == true }
+        assertEquals("Ben", b.live.value[g.id]!!.watchlist.first().byName)
+        a.vote(g.id, "kitsu:42", false)
+        waitFor { b.live.value[g.id]?.watchlist?.first { it.metaId == "kitsu:42" }?.votes == setOf(b.myId) }
+        a.removeFromWatchlist(g.id, "tt1")
+        waitFor { b.live.value[g.id]?.watchlist?.map { it.metaId } == listOf("kitsu:42") }
+    }
+
     /** Ready check: nobody plays until everyone has loaded; then a countdown and everyone starts together. */
     @Test fun readyCheckThenCountdown() {
         val a = Groups(TestPlatform("ra")); val b = Groups(TestPlatform("rb"))

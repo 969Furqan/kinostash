@@ -106,6 +106,14 @@ data class GroupLive(
     val error: String? = null,
     /** Planned movie nights, soonest first. */
     val nights: List<MovieNight> = emptyList(),
+    /** The group's watchlist, most votes first. */
+    val watchlist: List<WatchItem> = emptyList(),
+)
+
+/** A title someone put on the group's watchlist; [votes] holds member ids. */
+data class WatchItem(
+    val metaType: String, val metaId: String, val name: String, val poster: String?,
+    val by: String, val byName: String, val at: Long, val votes: Set<String>,
 )
 
 /** Chat / reactions / party signals: sent to whoever is connected, not stored. */
@@ -279,6 +287,19 @@ class Groups(
 
     internal fun platformToast(text: String) = platform.toast(text)
 
+    // --- group watchlist -----------------------------------------------------------------------
+
+    /** Suggest a title for the group (you vote for it too). Each vote is its own entry, so votes never overwrite each other. */
+    fun addToWatchlist(groupId: String, type: String, metaId: String, name: String, poster: String?) {
+        put(groupId, "w:$metaId", JSONObject().put("type", type).put("name", name).put("poster", poster).put("by", myId).put("byName", myName).put("at", relayNow()))
+        vote(groupId, metaId, true)
+    }
+
+    fun removeFromWatchlist(groupId: String, metaId: String) = del(groupId, "w:$metaId")
+
+    fun vote(groupId: String, metaId: String, on: Boolean) =
+        if (on) put(groupId, "v:$metaId:$myId", JSONObject().put("at", relayNow())) else del(groupId, "v:$metaId:$myId")
+
     private val reminded = mutableSetOf<String>()
 
     /** Reminders for planned nights while the app is open: 15 minutes before, and when it's time. */
@@ -440,10 +461,17 @@ class Groups(
                     MovieNight(k.removePrefix("n:"), metaFrom(v.getJSONObject("meta")), v.optJSONObject("stream")?.let(::streamFrom), v.getLong("at"), v.optString("by"), v.optString("byName"))
                 }.getOrNull()
             }.filter { it.current(now) }.sortedBy { it.at }
+            val votes = snap.keys.filter { it.startsWith("v:") }.map { it.removePrefix("v:") }
+                .groupBy({ it.substringBeforeLast(':') }, { it.substringAfterLast(':') })
+            val watchlist = snap.filterKeys { it.startsWith("w:") }.map { (k, v) ->
+                val id = k.removePrefix("w:")
+                WatchItem(v.optString("type"), id, v.optString("name"), v.optString("poster").takeIf { it.isNotBlank() && it != "null" },
+                    v.optString("by"), v.optString("byName"), v.optLong("at"), votes[id].orEmpty().toSet())
+            }.sortedWith(compareByDescending<WatchItem> { it.votes.size }.thenBy { it.at })
             update {
                 it.copy(
                     connected = connected ?: it.connected, name = meta?.optString("name"), hostId = meta?.optString("host"),
-                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights,
+                    members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights, watchlist = watchlist,
                 )
             }
             meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }

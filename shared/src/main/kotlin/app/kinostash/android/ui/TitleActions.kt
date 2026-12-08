@@ -192,6 +192,15 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
     if (showCategories) { CategoryDialog(item, onDismiss); return }
     var planNight by remember { mutableStateOf(false) }
     if (planNight) { PlanNightDialog(type, id) { planNight = false; onDismiss() }; return }
+    var suggest by remember { mutableStateOf(false) }
+    if (suggest) {
+        PickGroupDialog("Suggest to which group?", onlyHosted = false) { g ->
+            suggest = false
+            if (g != null) { Core.groups.addToWatchlist(g.id, type, id, name, poster); Core.platform.toast("Added to ${Core.groups.live.value[g.id]?.name ?: g.name}'s watchlist") }
+            onDismiss()
+        }
+        return
+    }
     var pickGroup by remember { mutableStateOf(false) }
     if (pickGroup) {
         PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
@@ -233,6 +242,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                         onDismiss()
                     }
                 }
+                if (Core.groups.groups.value.isNotEmpty()) MenuItem("Suggest to a group's watchlist…") { suggest = true }
                 if (Core.groups.groups.value.isNotEmpty()) MenuItem(if (type == "movie") "Plan a movie night…" else "Plan a watch night (next episode)…") { planNight = true }
                 if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
@@ -291,9 +301,9 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
 
 /** Plan a movie night for a movie: pick the group (when you're in several), then the time. */
 @Composable
-fun PlanNightDialog(type: String, id: String, videoId: String? = null, onDone: () -> Unit) {
+fun PlanNightDialog(type: String, id: String, videoId: String? = null, groupId: String? = null, onDone: () -> Unit) {
     val groups by Core.groups.groups.collectAsState()
-    var group by remember { mutableStateOf(groups.singleOrNull()) }
+    var group by remember { mutableStateOf(groups.firstOrNull { it.id == groupId } ?: groups.singleOrNull()) }
     val scope = rememberCoroutineScope()
     val g = group
     if (g == null) { PickGroupDialog("Movie night with which group?", onlyHosted = false) { picked -> if (picked == null) onDone() else group = picked }; return }

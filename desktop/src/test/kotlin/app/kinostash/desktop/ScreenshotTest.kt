@@ -126,6 +126,12 @@ class ScreenshotTest {
             )
         }
         shot("loader", 4, content = loader)
+        shot("group-watchlist", 4, heightDp = 340) {
+            fun w(id: String, name: String, votes: Int, by: String) = app.kinostash.android.groups.WatchItem("movie", id, name, "https://images.metahub.space/poster/medium/$id/img", by, "Ann", 0, (0 until votes).map { "m$it" }.toSet() + if (votes > 2) setOf(app.kinostash.android.Core.groups.myId) else emptySet())
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                app.kinostash.android.ui.WatchlistSection("g", listOf(w("tt1375666", "Inception", 3, "x"), w("tt0111161", "The Shawshank Redemption", 1, "x"), w("tt0468569", "The Dark Knight", 0, "y")), host = false)
+            }
+        }
         shot("movie-nights", 4, heightDp = 420) {
             val now = System.currentTimeMillis()
             fun night(id: String, title: String, imdb: String, at: Long) = app.kinostash.android.groups.MovieNight(

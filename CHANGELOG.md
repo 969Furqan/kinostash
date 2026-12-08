@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.56
+- **Group watchlist with votes.** Long-press any movie or show (right-click on desktop) → **Suggest to a group's watchlist…**. The group page gets a **Watchlist**: everyone can vote with 👍, the most wanted title is on top ("★ Most wanted"), and **Plan** turns a suggestion into a movie or watch night for that group in two taps. Whoever suggested it, or the host, can remove it. Each person's vote is stored separately, so votes cast at the same time never overwrite each other.
+
 ## 0.21.55
 - **Watch parties survive the host leaving.** If the host closes the player while others are still watching, the party passes to the person who was most recently active and carries on from the same point, instead of ending for everyone. The chat says "Ben is the host now", and the new host gets a message. The last person to leave ends it.
 - **"Waiting for Ben…" on screen.** When the party pauses because someone is buffering, a small banner at the top of the video says who it's waiting for (before, this was only in the top bar when the controls were showing).

@@ -450,3 +450,6 @@ for a few).
 
 ## Pass 84: host handoff and waiting banner
 - `PartySession.stop()`: a leaving host publishes the party with the most recently present member as host (position and time refreshed, hold cleared); ends it only when alone. Sessions notice a host change (chat line, toast for the new host via `Groups.platformToast`). `PartyStartOverlay` shows `PartyWaitingPill` for "Waiting for …" statuses. Relay test extended (host leaves, guest becomes host, party continues).
+
+## Pass 85: group watchlist with votes
+- Relay keys `w:<metaId>` (suggestion) and `v:<metaId>:<memberId>` (one per vote, so concurrent votes don't race). `GroupLive.watchlist` (`WatchItem`, sorted by votes then age). `Groups.addToWatchlist` / `removeFromWatchlist` / `vote`. Menu "Suggest to a group's watchlist…" (phone TitleMenu, desktop context menu); `WatchlistSection` on the group page with vote pills and Plan (`PlanNightDialog(groupId = …)`). Test: GroupsRelayTest.watchlistVotes. Screenshot `group-watchlist`.
