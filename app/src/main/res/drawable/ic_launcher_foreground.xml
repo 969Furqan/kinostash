@@ -1,14 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kinostash: a play button dropping into a stash tray (watch + keep). Master: docs/logo/kinostash.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- film frame -->
-    <path android:fillColor="#FFFFB547"
-        android:pathData="M32,30h44a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-44a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
-    <!-- sprocket holes -->
-    <path android:fillColor="#FF15161B"
-        android:pathData="M33,34h4v4h-4zM33,44h4v4h-4zM33,54h4v4h-4zM33,64h4v2h-4zM71,34h4v4h-4zM71,44h4v4h-4zM71,54h4v4h-4zM71,64h4v2h-4z" />
-    <!-- download arrow into the stash -->
-    <path android:fillColor="#FF15161B"
-        android:pathData="M51,38h6v12h6l-9,10l-9,-10h6z" />
-    <path android:fillColor="#FFFFB547" android:pathData="M36,76h36v4h-36z" />
+    <path
+        android:pathData="M45,29 L45,57 L68,43 Z"
+        android:strokeWidth="7" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="38" android:startY="25" android:endX="78" android:endY="80">
+                <item android:offset="0" android:color="#FFFFC866" />
+                <item android:offset="1" android:color="#FFFF9F2E" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="38" android:startY="25" android:endX="78" android:endY="80">
+                <item android:offset="0" android:color="#FFFFC866" />
+                <item android:offset="1" android:color="#FFFF9F2E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M33,58 V67 A9,9 0 0 0 42,76 H66 A9,9 0 0 0 75,67 V58"
+        android:fillColor="#00000000"
+        android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="38" android:startY="25" android:endX="78" android:endY="80">
+                <item android:offset="0" android:color="#FFFFC866" />
+                <item android:offset="1" android:color="#FFFF9F2E" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

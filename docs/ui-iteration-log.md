@@ -522,3 +522,6 @@ for a few).
 
 ## Pass 107: optional Patreon support (0.21.78)
 - Support.PATREON_URL (https://www.patreon.com/furqanazhar) gates a "Support Kinostash" section in Settings -> About and a dismissButton in the What's new dialog; settings search keywords patreon / support / donate. No other placements, no prompts.
+
+## Pass 108: logo (0.21.79)
+- Master docs/logo/kinostash.svg (+1024 png). Android: adaptive icon with gradient foreground/background vectors and a monochrome layer. Desktop: icons/kinostash.ico (16-256) as nativeDistributions.windows.iconFile; resources/icon.png as the Window icon (main and fullscreen player). AppIconTest checks both load.

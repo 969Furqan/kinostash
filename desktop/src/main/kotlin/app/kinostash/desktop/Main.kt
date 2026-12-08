@@ -96,6 +96,7 @@ fun main(args: Array<String>) {
             },
             state = state,
             title = listOfNotNull("Kinostash", downloads).joinToString(" — "),
+            icon = AppIcon,
             onKeyEvent = { e ->
                 when {
                     e.type != KeyEventType.KeyDown -> false
@@ -138,3 +139,10 @@ fun main(args: Array<String>) {
 }
 
 private val NUMBER_KEYS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight)
+
+/** The app's logo, for the title bar and taskbar (the installer and shortcuts use icons/kinostash.ico). */
+val AppIcon: androidx.compose.ui.graphics.painter.Painter by lazy {
+    androidx.compose.ui.graphics.painter.BitmapPainter(
+        Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")!!.use { androidx.compose.ui.res.loadImageBitmap(it) },
+    )
+}

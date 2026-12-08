@@ -150,7 +150,7 @@ fun FullscreenPlayerWindow(s: PlayerSession, onClose: () -> Unit) {
         position = androidx.compose.ui.window.WindowPosition(bounds.x.dp, bounds.y.dp),
         size = androidx.compose.ui.unit.DpSize(bounds.width.dp, bounds.height.dp),
     )
-    Window(onCloseRequest = { DesktopPlayer.fullscreen.value = false }, state = state, undecorated = true, resizable = false, title = s.title.value) {
+    Window(onCloseRequest = { DesktopPlayer.fullscreen.value = false }, state = state, undecorated = true, resizable = false, title = s.title.value, icon = app.kinostash.desktop.AppIcon) {
         LaunchedEffect(Unit) { window.toFront(); window.requestFocus() }
         KinostashTheme {
             PlayerScreen(s, fullscreen = true, onToggleFullscreen = { DesktopPlayer.fullscreen.value = false }, onClose = { DesktopPlayer.fullscreen.value = false; onClose() })

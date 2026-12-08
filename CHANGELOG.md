@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.79
+- New logo: an amber play button dropping into a "stash" tray (watch it, keep it), on the app's dark background. It's the same on Android and Windows:
+  - Android: launcher icon, including a single-colour version for Android 13+ themed icons.
+  - Windows: installer, Start menu and desktop shortcuts, title bar and taskbar (before, these showed the default Java icon).
+
 ## 0.21.78
 - Kinostash stays free with no ads. If you'd like to support its development, there's now a "Support Kinostash" section in Settings → About with a link to Patreon, plus an optional "Support Kinostash" button on the "What's new" screen after updates. Nothing else changes and nothing pops up.
 

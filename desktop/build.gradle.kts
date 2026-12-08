@@ -58,6 +58,7 @@ compose.desktop {
             modules("java.net.http", "jdk.unsupported", "java.naming", "java.sql")
             windows {
                 upgradeUuid = "6f0b8a3e-2c7d-4b5e-9a41-5c3f1d2e8b77"
+                iconFile.set(project.file("icons/kinostash.ico"))
                 menu = true
                 menuGroup = "Kinostash"
                 shortcut = true
