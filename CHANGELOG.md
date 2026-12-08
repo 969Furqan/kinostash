@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.15
+
+- **Streams: copy or open a link.** Long-press a stream (right-click on the desktop) to copy its magnet link, or the address for direct streams, or to open it in another app. On the phone you can also share it.
+
 ## 0.21.14
 
 - **Navigation badges.** The Downloads tab shows how many downloads are running (phone bottom bar and desktop sidebar), and Groups gets a dot while a watch party is on. On the desktop, Calendar shows how many of your episodes air today.

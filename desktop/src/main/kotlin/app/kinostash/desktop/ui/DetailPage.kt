@@ -505,6 +505,17 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
+                // Right-click: copy the magnet or link, or open it in another app.
+                ContextMenuArea(items = {
+                    val link = app.kinostash.android.data.StreamLinks.copyable(s)
+                    if (link == null) emptyList() else listOf(
+                        ContextMenuItem(if (s.infoHash != null) "Copy magnet link" else "Copy link") {
+                            runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
+                            Core.platform.toast(if (s.infoHash != null) "Magnet link copied" else "Link copied")
+                        },
+                        ContextMenuItem("Open in another app") { Core.platform.openUrl(link) },
+                    )
+                }) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (hovered) Surface2 else Color(0x22FFFFFF))
                         .hoverable(hover).clickable { Core.player.play(request(s)) }.padding(12.dp),
@@ -527,6 +538,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                     IconButton(onClick = { download(s) }, enabled = !have) {
                         Icon(if (have) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", tint = if (have) Accent else Color.White)
                     }
+                }
                 }
             }
         }

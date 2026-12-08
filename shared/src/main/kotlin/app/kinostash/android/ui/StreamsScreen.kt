@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.kinostash.android.ui
 
@@ -6,6 +6,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import app.kinostash.android.Core
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,6 +78,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
     }
     var attempt by remember { mutableStateOf(0) }
+    var linkMenu by remember { mutableStateOf<StreamItem?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     LaunchedEffect(type, videoId, attempt) {
         streams = null
@@ -98,7 +100,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Tap to watch · ⬇ to download for offline", fontSize = 12.sp, color = Muted)
+                Text("Tap to watch · hold for the link · ⬇ to download", fontSize = 12.sp, color = Muted)
             }
         }
         val list = streams
@@ -156,6 +158,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 }
             }
         }
+        linkMenu?.let { StreamLinkDialog(it) { linkMenu = null } }
         LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // What you played last time for this video first, marked.
             val shown = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, lastKey)
@@ -164,7 +167,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
                 Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { Core.player.play(request(s)) }.padding(12.dp),
+                        // Long-press: copy the magnet or link, open it in another app, or share it.
+                        Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s)) }, onLongClick = { linkMenu = s }).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The whole card plays; no separate play icon, so the text gets the width.
@@ -213,6 +217,30 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
     }
+}
+
+/** Long-press menu for a stream: copy, open elsewhere, share. */
+@Composable
+private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
+    val link = remember(s) { app.kinostash.android.data.StreamLinks.copyable(s) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(s.quality?.uppercase()?.let { "$it · ${s.sourceLabel}" } ?: s.sourceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                if (link == null) Text("This stream has no link that works outside Kinostash.", color = Muted, fontSize = 13.sp)
+                else {
+                    TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(link)); Core.platform.toast(if (s.infoHash != null) "Magnet link copied" else "Link copied"); onClose() }) {
+                        Text(if (s.infoHash != null) "Copy magnet link" else "Copy link", color = Accent)
+                    }
+                    TextButton(onClick = { Core.platform.openUrl(link); onClose() }) { Text("Open in another app", color = Accent) }
+                    TextButton(onClick = { Core.platform.shareText(s.name, link); onClose() }) { Text("Share", color = Accent) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 @Composable
