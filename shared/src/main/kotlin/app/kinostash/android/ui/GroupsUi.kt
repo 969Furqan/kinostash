@@ -240,14 +240,21 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 TextButton(onClick = { Core.platform.shareText("Join my Kinostash group", "Join my Kinostash group \"${l?.name ?: g.name}\": open Kinostash → Groups → Join with a code, and paste:\n${g.inviteCode}") }) { Text("Share", color = Accent) }
             }
         }
-        Section("Members") {
-            val now = Core.groups.relayNow()
-            l?.members.orEmpty().forEach { m ->
+        val now = Core.groups.relayNow()
+        val members = l?.members.orEmpty()
+        // Online first, then the host, then whoever was around most recently.
+        val sorted = remember(members, now / 60_000) {
+            members.sortedWith(compareByDescending<app.kinostash.android.groups.Member> { now - it.seen < SeenLabel.ONLINE_MS }.thenByDescending { it.id == l?.hostId }.thenByDescending { it.seen })
+        }
+        val onlineCount = members.count { now - it.seen < SeenLabel.ONLINE_MS }
+        Section(if (members.isEmpty()) "Members" else "Members · $onlineCount of ${members.size} online") {
+            sorted.forEach { m ->
+                val online = now - m.seen < SeenLabel.ONLINE_MS
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                    Avatar(m.name, 32.dp, online = now - m.seen < 5 * 60_000)
+                    Avatar(m.name, 32.dp, online = online)
                     Spacer(Modifier.width(12.dp))
                     Text(m.name + (if (m.id == Core.groups.myId) " (you)" else if (Core.groups.isMyOtherDevice(m)) " (your other device)" else "") + (if (m.id == l?.hostId) " · host" else ""), modifier = Modifier.weight(1f))
-                    Text(if (now - m.seen < 5 * 60_000) "online" else "seen ${dayLabel(m.seen)}", color = Muted, fontSize = 12.sp)
+                    Text(SeenLabel.of(m.seen, now), color = if (online) Accent else Muted, fontSize = 12.sp)
                 }
             }
         }
@@ -547,3 +554,19 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp = 36.dp, onl
 }
 
 private data class MineDl(val status: DownloadStatus, val pct: Int, val id: String)
+
+/** "online", "seen 12m ago", "seen 3h ago", "seen yesterday", "seen 4 days ago", then a date. */
+object SeenLabel {
+    const val ONLINE_MS = 5 * 60_000L
+    fun of(seen: Long, now: Long): String {
+        val ago = now - seen
+        return when {
+            ago < ONLINE_MS -> "online"
+            ago < 3_600_000 -> "seen ${ago / 60_000}m ago"
+            ago < 86_400_000 -> "seen ${ago / 3_600_000}h ago"
+            ago < 2 * 86_400_000 -> "seen yesterday"
+            ago < 7 * 86_400_000 -> "seen ${ago / 86_400_000} days ago"
+            else -> "seen ${dayLabel(seen)}"
+        }
+    }
+}

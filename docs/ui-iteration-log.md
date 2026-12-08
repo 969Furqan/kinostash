@@ -274,3 +274,8 @@ for a few).
 
 - Desktop SettingsPage: search field over the section list using `SettingsIndex`, limited to the
   sections that page shows (Addons and Library have their own desktop pages).
+
+## Pass 39: group members
+
+- GroupPage Members: online count in the section title, sorted online → host → most recently
+  seen, relative `SeenLabel` (unit tested), online status in the accent colour.

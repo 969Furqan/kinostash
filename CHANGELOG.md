@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.10
+
+- **Groups: members.** The Members list shows how many are online ("2 of 5 online"), lists online people and the host first, and says when others were last around in plain terms ("seen 12m ago", "seen 3h ago", "seen yesterday").
+
 ## 0.21.9
 
 - **Desktop Settings: search.** The same settings search as the phone, above the section list: type what you're after and click a result to open its section.
