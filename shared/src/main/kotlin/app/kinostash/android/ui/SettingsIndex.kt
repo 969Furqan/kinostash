@@ -28,6 +28,7 @@ object SettingsIndex {
         Entry("Download on Wi-Fi only", SettingsPage.DOWNLOADS, "mobile data cellular network"),
         Entry("Download storage", SettingsPage.DOWNLOADS, "space folder location"),
         Entry("Smart downloads", SettingsPage.DOWNLOADS, "next episode automatically download ahead offline"),
+        Entry("Backup and restore", SettingsPage.LIBRARY, "backup restore export import transfer move new phone save library history settings"),
         Entry("Problem reports", SettingsPage.ABOUT, "bug crash error log report send feedback problem"),
         Entry("Skip intro", SettingsPage.PLAYER, "skip opening op ending credits outro anime aniskip auto"),
         Entry("Download speed", SettingsPage.DOWNLOADS, "limit cap throttle bandwidth slow down"),

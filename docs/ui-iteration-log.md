@@ -583,3 +583,10 @@ for a few).
 - Recorded: player errors, stream server start failures, downloads failing after 8 attempts, uncaught exceptions (Android CrashReporter + desktop Main handler).
 - Settings → About → Problem reports (View and send dialog: mailto DEV_EMAIL, share/copy, clear) + search entry. Platform.deviceInfo (Android: release, API, maker, model).
 - ProblemLogTest (3) + "problem" screenshot.
+
+
+## 0.21.91 — Backup and restore (1.0 item 4)
+- shared data/Backup.kt: FILES (library, categories, history, search, addons, last_streams) + PREFS stores with typed values {t,v}; summary(); restore() swaps files atomically and replaces each restored store. Excludes stremio_account, groups, desktop paths, updater.
+- Prefs.all() (Android typed, desktop text); Android SharedPrefs now read forgivingly (text → int/long/bool/set) so Windows backups can't ClassCastException.
+- Platform.exportFile/importFile/restartApp: Android FilePickActivity (SAF CreateDocument/OpenDocument) + RestartActivity in ":restart" process (App.onCreate skips init there); desktop AWT FileDialog + relaunch of the installed exe.
+- Settings → "Library & backup" page section; search entry. BackupTest (3), PrefsRestoreTest (Robolectric). 155 tests.

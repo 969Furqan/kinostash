@@ -78,7 +78,7 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
     DOWNLOADS("Downloads", "Wi‑Fi only, smart downloads, auto-delete", androidx.compose.material.icons.Icons.Outlined.Download),
-    LIBRARY("Library & notifications", "New-episode alerts", androidx.compose.material.icons.Icons.Outlined.Notifications),
+    LIBRARY("Library & backup", "New-episode alerts, backup and restore", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
     ACCOUNT("Stremio account", "Sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
     ADDONS("Addons", "Catalogs and stream sources", androidx.compose.material.icons.Icons.Outlined.Extension),
@@ -664,7 +664,7 @@ fun SettingsPageContent(p: SettingsPage) {
                 SettingsPage.PLAYER -> PlayerSettings()
                 SettingsPage.SUBTITLES -> SubtitleSettings()
                 SettingsPage.DOWNLOADS -> DownloadSettings()
-                SettingsPage.LIBRARY -> NotificationsCard()
+                SettingsPage.LIBRARY -> { NotificationsCard(); BackupSection() }
                 SettingsPage.UPDATES -> UpdatesCard()
                 SettingsPage.ACCOUNT -> AccountCard()
                 SettingsPage.ADDONS -> { AddonsCard(); RecommendedCatalogs() }
@@ -714,6 +714,70 @@ private fun ProblemReportsSection() {
                     TextButton(onClick = { preview = null }) { Text("Close", color = Muted, maxLines = 1) }
                 }
             },
+        )
+    }
+}
+
+
+/** Back up the library, history, addons and settings to a file, or restore one (this device or another). */
+@Composable
+fun BackupSection() {
+    val platform = Core.platform
+    val prefs = remember { platform.prefs("backup") }
+    var last by remember { mutableStateOf(prefs.getLong("last", 0L)) }
+    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Pair<String, app.kinostash.android.data.Backup.Summary>?>(null) }
+    fun date(ms: Long) = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
+    Section("Backup and restore") {
+        Text(
+            "Your library, watch history, addons and settings in one file. Keep it in Drive, or restore it on a new phone or PC. " +
+                "Sign-ins and downloaded videos aren't included.",
+            color = Muted, fontSize = 12.sp,
+        )
+        Text(if (last > 0) "Last backup: ${date(last)}" else "Not backed up yet", color = if (last > 0) Muted else Accent, fontSize = 12.sp)
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    val text = runCatching { app.kinostash.android.data.Backup.export(platform) }.getOrNull()
+                    if (text == null) { busy = false; platform.toast("Couldn't put the backup together"); return@Button }
+                    platform.exportFile(app.kinostash.android.data.Backup.fileName(), app.kinostash.android.data.Backup.MIME, text) { ok ->
+                        busy = false
+                        if (ok) { val now = System.currentTimeMillis(); prefs.edit().putLong("last", now).apply(); last = now; platform.toast("Backup saved") }
+                    }
+                },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
+            ) { Text("Back up now", maxLines = 1) }
+            androidx.compose.material3.OutlinedButton(enabled = !busy, onClick = {
+                platform.importFile(app.kinostash.android.data.Backup.MIME) { text ->
+                    if (text == null) return@importFile
+                    val sum = app.kinostash.android.data.Backup.summary(text)
+                    if (sum == null) platform.toast("That file isn't a Kinostash backup", long = true) else pending = text to sum
+                }
+            }) { Text("Restore…", maxLines = 1) }
+        }
+    }
+    pending?.let { (text, sum) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Restore this backup?") },
+            text = {
+                Text(
+                    "From ${date(sum.created)}" + (if (sum.from.isNotBlank()) " · ${sum.from}" else "") + "\n" +
+                        "${sum.libraryItems} in your library · ${sum.historyItems} watched · ${sum.settings} settings\n\n" +
+                        "This replaces the library, history, addons and settings on this device. Downloads stay. Kinostash restarts to finish.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    if (app.kinostash.android.data.Backup.restore(platform, text)) platform.restartApp()
+                    else platform.toast("Couldn't restore that backup", long = true)
+                }) { Text("Restore", color = Accent, maxLines = 1) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel", maxLines = 1) } },
         )
     }
 }

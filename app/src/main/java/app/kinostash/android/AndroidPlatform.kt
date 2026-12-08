@@ -49,6 +49,20 @@ class AndroidPlatform(private val ctx: Context) : Platform {
         }
     }
 
+    override fun exportFile(fileName: String, mime: String, text: String, onDone: (Boolean) -> Unit) {
+        FilePickActivity.start(ctx, create = true, mime = mime, fileName = fileName) { uri ->
+            onDone(uri != null && runCatching { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess)
+        }
+    }
+
+    override fun importFile(mime: String, onPicked: (String?) -> Unit) {
+        FilePickActivity.start(ctx, create = false, mime = mime, fileName = null) { uri ->
+            onPicked(uri?.let { u -> runCatching { ctx.contentResolver.openInputStream(u)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() })
+        }
+    }
+
+    override fun restartApp() = RestartActivity.restart(ctx)
+
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }
     override fun isOnline() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     override fun isUnmetered() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
@@ -61,13 +75,24 @@ class AndroidPlatform(private val ctx: Context) : Platform {
     }
 }
 
+/**
+ * SharedPreferences, read forgivingly: a value restored from a Windows backup arrives as text
+ * ("true", "42"), so each getter accepts the stored type or text that parses to it.
+ */
 private class SharedPrefs(private val p: SharedPreferences) : Prefs {
-    override fun getString(key: String, def: String?) = p.getString(key, def)
-    override fun getInt(key: String, def: Int) = p.getInt(key, def)
-    override fun getLong(key: String, def: Long) = p.getLong(key, def)
-    override fun getBoolean(key: String, def: Boolean) = p.getBoolean(key, def)
-    override fun getStringSet(key: String, def: Set<String>?): Set<String>? = p.getStringSet(key, def)
+    private fun raw(key: String): Any? = p.all[key]
+    override fun getString(key: String, def: String?) = when (val v = raw(key)) { null -> def; is String -> v; is Set<*> -> v.joinToString("\u0001"); else -> v.toString() }
+    override fun getInt(key: String, def: Int) = when (val v = raw(key)) { is Int -> v; is Long -> v.toInt(); is String -> v.toIntOrNull() ?: def; is Float -> v.toInt(); else -> def }
+    override fun getLong(key: String, def: Long) = when (val v = raw(key)) { is Long -> v; is Int -> v.toLong(); is String -> v.toLongOrNull() ?: def; else -> def }
+    override fun getBoolean(key: String, def: Boolean) = when (val v = raw(key)) { is Boolean -> v; is String -> v.toBooleanStrictOrNull() ?: def; else -> def }
+    @Suppress("UNCHECKED_CAST")
+    override fun getStringSet(key: String, def: Set<String>?): Set<String>? = when (val v = raw(key)) {
+        is Set<*> -> v as Set<String>
+        is String -> v.split('\u0001').filter { it.isNotEmpty() }.toSet()
+        else -> def
+    }
     override fun contains(key: String) = p.contains(key)
+    override fun all(): Map<String, Any?> = p.all
     override fun edit(): Prefs.Editor = object : Prefs.Editor {
         val e = p.edit()
         override fun putString(key: String, value: String?) = apply { e.putString(key, value) }

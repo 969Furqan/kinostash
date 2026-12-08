@@ -69,6 +69,35 @@ class DesktopPlatform(override val appVersion: String) : Platform {
 
     override fun startDownloads() = DesktopDownloader.ensureRunning()
 
+    override fun exportFile(fileName: String, mime: String, text: String, onDone: (Boolean) -> Unit) {
+        // The native Windows "Save as" dialog, off the UI thread's way.
+        javax.swing.SwingUtilities.invokeLater {
+            val d = java.awt.FileDialog(null as java.awt.Frame?, "Save Kinostash backup", java.awt.FileDialog.SAVE).apply {
+                file = fileName; directory = System.getProperty("user.home") + File.separator + "Documents"; isVisible = true
+            }
+            val name = d.file
+            val ok = name != null && runCatching { File(d.directory, if (name.endsWith(".json")) name else "$name.json").writeText(text) }.isSuccess
+            onDone(ok)
+        }
+    }
+
+    override fun importFile(mime: String, onPicked: (String?) -> Unit) {
+        javax.swing.SwingUtilities.invokeLater {
+            val d = java.awt.FileDialog(null as java.awt.Frame?, "Open Kinostash backup", java.awt.FileDialog.LOAD).apply {
+                directory = System.getProperty("user.home") + File.separator + "Documents"; setFilenameFilter { _, n -> n.endsWith(".json") }; isVisible = true
+            }
+            onPicked(d.file?.let { runCatching { File(d.directory, it).readText() }.getOrNull() })
+        }
+    }
+
+    override fun restartApp() {
+        // Start a fresh copy of this same program (the installed Kinostash.exe), then leave.
+        val cmd = ProcessHandle.current().info().command().orElse(null)
+        if (cmd != null && !cmd.endsWith("java") && !cmd.endsWith("java.exe")) runCatching { ProcessBuilder(cmd).start() }
+        else toast("Close and reopen Kinostash to finish", long = true)
+        if (cmd != null && !cmd.endsWith("java") && !cmd.endsWith("java.exe")) kotlin.system.exitProcess(0)
+    }
+
     override fun shareText(title: String, text: String) {
         // No share sheet on desktop: copy to the clipboard and save a copy next to the app data.
         runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null) }
@@ -95,6 +124,7 @@ private class FilePrefs(private val file: File) : Prefs {
     override fun getStringSet(key: String, def: Set<String>?): Set<String>? =
         props.getProperty(key)?.split('\u0001')?.filter { it.isNotEmpty() }?.toSet() ?: def
     override fun contains(key: String) = props.containsKey(key)
+    override fun all(): Map<String, Any?> = synchronized(this) { props.stringPropertyNames().associateWith { props.getProperty(it) } }
     override fun edit(): Prefs.Editor = object : Prefs.Editor {
         val ops = mutableListOf<(Properties) -> Unit>()
         override fun putString(key: String, value: String?) = apply { ops += { p -> if (value == null) p.remove(key) else p.setProperty(key, value) } }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.91
+- New: **Backup and restore** (Settings → Library & backup). "Back up now" saves your library, categories, watch history, search history, addons, per-show choices and settings to one file. On Android it goes wherever you choose (Files, Drive…); on Windows, the usual Save dialog. "Restore…" shows what's in a backup (date, device, how many titles) before replacing anything, then restarts Kinostash to finish.
+- Backups move between phone and Windows in either direction. Sign-ins, group identities, folder paths and downloaded videos are left out on purpose.
+
 ## 0.21.90
 - Playback errors in plain words: instead of codes like "ERROR_CODE_IO_UNSPECIFIED", the player says what happened ("This copy stopped sending data", "This link no longer works", "Your device can't play this video's format"…) with the buttons that help: **Retry** (picks up where it stopped), **Try another source**, or **Open in another player**. The raw code is still one tap away under "Details". Phone and Windows.
 - New: **Settings → About → Problem reports**. Playback errors, downloads that give up, and crashes are noted on your device (the last 60). "View and send" shows the report, then **Email to developer** or **Share / copy**. Links, magnets and torrent hashes are blanked out, and nothing is sent unless you send it.

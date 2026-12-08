@@ -295,6 +295,7 @@ class MemPrefs : Prefs {
     override fun getBoolean(key: String, def: Boolean) = m[key] as Boolean? ?: def
     @Suppress("UNCHECKED_CAST") override fun getStringSet(key: String, def: Set<String>?) = m[key] as Set<String>? ?: def
     override fun contains(key: String) = m.containsKey(key)
+    override fun all(): Map<String, Any?> = m.toMap()
     override fun edit(): Prefs.Editor = object : Prefs.Editor {
         val ops = mutableListOf<() -> Unit>()
         override fun putString(key: String, value: String?) = apply { ops += { if (value == null) m.remove(key) else m[key] = value } }

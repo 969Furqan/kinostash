@@ -11,6 +11,8 @@ interface Prefs {
     fun getStringSet(key: String, def: Set<String>?): Set<String>?
     fun contains(key: String): Boolean
     fun edit(): Editor
+    /** Every stored value, for backups. Android keeps types; desktop stores text. */
+    fun all(): Map<String, Any?> = emptyMap()
 
     interface Editor {
         fun putString(key: String, value: String?): Editor
@@ -41,6 +43,12 @@ interface Platform {
     fun openUrl(url: String)
     /** Share or save some text (e.g. a log). */
     fun shareText(title: String, text: String)
+    /** Let the person save [text] as a file (a save dialog / the system file picker). [onDone] gets true once saved. */
+    fun exportFile(fileName: String, mime: String, text: String, onDone: (Boolean) -> Unit) { shareText(fileName, text); onDone(true) }
+    /** Let the person pick a file; [onPicked] gets its text, or null if they cancelled. */
+    fun importFile(mime: String, onPicked: (String?) -> Unit) { onPicked(null) }
+    /** Close and reopen the app (after a restore), so everything reloads from disk. */
+    fun restartApp() { toast("Close and reopen Kinostash to finish", long = true) }
     fun isOnline(): Boolean
     /** Wi-Fi/Ethernet (not metered mobile data). */
     fun isUnmetered(): Boolean

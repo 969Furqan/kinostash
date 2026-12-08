@@ -63,7 +63,7 @@ class LaunchTest {
         rule.onAllNodesWithText("Last checked", substring = true).onFirst().assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(500)
         // Every settings category opens
-        for (page in listOf("General", "Player", "Subtitles", "Downloads", "Library & notifications", "Stremio account", "Addons", "Streaming server", "About")) {
+        for (page in listOf("General", "Player", "Subtitles", "Downloads", "Library & backup", "Stremio account", "Addons", "Streaming server", "About")) {
             rule.onAllNodesWithText(page).onFirst().performScrollTo().performClick(); settle(700)
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(300)
         }

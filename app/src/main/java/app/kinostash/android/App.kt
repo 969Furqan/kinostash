@@ -14,6 +14,8 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The restart helper's own process (after a restore) needs none of the app started.
+        if (getProcessName().endsWith(":restart")) return
         instance = this
         CrashReporter.install(this)
         Timber.plant(Timber.DebugTree())
