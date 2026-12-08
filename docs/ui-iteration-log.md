@@ -563,3 +563,9 @@ for a few).
 - StorageCard(compact = true): one line "X used · Y free" (+ Clear watched) and a 4 dp bar.
 - ExtendedFloatingActionButton Pause/Resume, AnimatedVisibility scale+fade; phone collapses when firstVisibleItemIndex > 0 and scopes to the open group; list gets 96 dp bottom padding.
 - OfflineDownloads.maxActive (prefs "max_active", 1–5, default 2) replaces const MAX_ACTIVE; engine reads it per schedule; setMaxActive kicks the queue. Settings section + search index entry.
+
+
+## 0.21.88 — Subtitle crash fix, honest loading steps
+- Root cause of "Out of range: -128": Media3 1.5.1 ParsableByteArray.peekCharacterAndSize narrows a UTF-8 byte with i2b then Chars.checkedCast → throws on any byte ≥ 0x80 while reading subtitle lines. Fixed upstream in 1.6.1; upgraded to 1.9.3 (newest whose minCompileSdk is 35; 1.10+ needs SDK 36).
+- SubtitleCrash.isSubtitleCrash: non-IO throwable with frames in media3 text packages → reuse the existing retry-without-subtitles path. SubtitleCrashTest.
+- LoadStage.of: "N connected · speed" → Buffering; "sharing/people/waiting for data/reconnecting" → Finding peers. LoadStageTest extended.

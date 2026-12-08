@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.88
+- Fixed: videos with non-English characters in their subtitles (common in anime releases) stopping after a few seconds with "Playback error: ERROR_CODE_IO_UNSPECIFIED · Out of range: -128". The cause was a bug in the player library's subtitle text reader; the player is updated to a fixed version.
+- Safety net: if a subtitle ever fails to parse again, the video carries on without subtitles instead of stopping.
+- Loading screen: once people are connected and data is arriving, it moves past "Connecting" to "Buffering" (it used to stay on Connecting); "waiting for data" and reconnecting show as "Finding peers".
+
 ## 0.21.87
 - Downloads, decluttered: just the title and one status line at the top; the storage card is now a single "used · free" line with a thin bar, and the Wi‑Fi card is gone (it's in the ⋮ menu and in Settings).
 - Pause / Resume is now a floating button at the bottom right (it shrinks to an icon as you scroll); inside a title it pauses or resumes just that title.

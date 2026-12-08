@@ -135,7 +135,7 @@ class PlayerActivity : ComponentActivity() {
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(e: PlaybackException) {
                         // A subtitle the player can't handle shouldn't stop the video: retry once without subtitles.
-                        if (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK && !retriedWithoutSubtitles) {
+                        if (!retriedWithoutSubtitles && (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK || app.kinostash.android.player.SubtitleCrash.isSubtitleCrash(e))) {
                             retriedWithoutSubtitles = true
                             retryWithoutSubtitles()
                             return

@@ -12,6 +12,11 @@ class LoadStageTest {
         assertEquals(0, LoadStage.of("Starting streaming server…", t))
         assertEquals(1, LoadStage.of("Finding peers…", t))
         assertEquals(2, LoadStage.of(null, t))
+        // The player's torrent status lines while it waits.
+        assertEquals(1, LoadStage.of("Finding people sharing this…", t))
+        assertEquals(1, LoadStage.of("Waiting for data · 22 people connected", t))
+        assertEquals(1, LoadStage.of("Reconnecting to find more people sharing this…", t))
+        assertEquals(2, LoadStage.of("22 connected · 32.0 KB/s", t))
         val d = LoadStage.steps(torrent = false, local = false)
         assertEquals(1, LoadStage.of(null, d))
         assertEquals(listOf("Opening"), LoadStage.steps(torrent = true, local = true))
