@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.82
+- On the phone, the bottom tab bar slides down out of the way when you open a title, and slides back up when you return, instead of disappearing abruptly.
+- Posters sink slightly while you press them and spring back, so taps feel answered right away.
+
 ## 0.21.81
 - Smooth page animations on phone and Windows:
   - Opening a title or its streams slides the new page in from the right, and going back slides it in from the left.

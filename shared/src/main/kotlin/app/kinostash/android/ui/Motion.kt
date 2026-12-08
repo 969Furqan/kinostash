@@ -42,6 +42,12 @@ object Motion {
         (fadeIn(tween(240, delayMillis = 50, easing = Arrive)) + slideInVertically(tween(300, delayMillis = 50, easing = Arrive)) { it / 30 }) togetherWith
             fadeOut(tween(100))
 
+    /** The phone's tab bar sliding back in / away (with the page making room for it). */
+    fun barIn() = androidx.compose.animation.slideInVertically(tween(300, easing = Arrive)) { it } +
+        androidx.compose.animation.expandVertically(tween(300, easing = Arrive), expandFrom = androidx.compose.ui.Alignment.Top)
+    fun barOut() = androidx.compose.animation.slideOutVertically(tween(220, easing = Leave)) { it } +
+        androidx.compose.animation.shrinkVertically(tween(220, easing = Leave), shrinkTowards = androidx.compose.ui.Alignment.Top)
+
     /** Colours (selection highlights) ease rather than jump. */
     fun <T> color() = tween<T>(220, easing = Arrive)
 }

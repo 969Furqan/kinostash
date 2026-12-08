@@ -87,7 +87,12 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
         containerColor = Bg,
         snackbarHost = { UndoHost(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) },
         bottomBar = {
-            if (stack.isEmpty()) NavigationBar(containerColor = Surface1) {
+            // Slides down out of the way when a title opens, and back up when you return.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = stack.isEmpty(),
+                enter = Motion.barIn(), exit = Motion.barOut(), label = "tabs",
+            ) {
+            NavigationBar(containerColor = Surface1) {
                 val downloading by NavBadges.activeDownloads()
                 val party = NavBadges.partyRunning()
                 TABS.forEach { (t, label, icon) ->
@@ -104,6 +109,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                         colors = NavigationBarItemDefaults.colors(indicatorColor = AccentDim),
                     )
                 }
+            }
             }
         },
     ) { pad ->

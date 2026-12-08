@@ -533,3 +533,6 @@ for a few).
 - Motion.kt: forward/back (horizontal slide 1/5 + fade, emphasized-decelerate in, quick out), through (fade + 0.96 scale-in after a 70 ms beat), swap (fade + small rise), color tween. Phone Root and DesktopRoot wrap pages in AnimatedContent keyed by NavKey (tab/section, depth, page); direction from depth, tab/section change fades through; PartyInvites moved outside the animated content. Sidebar and settings-list highlights use animateColorAsState.
 - Settings: one verticalScroll was shared by every sub-page. Now AnimatedContent per page with its own rememberScrollState (menu keeps a hoisted one) on phone; desktop content pane per page likewise.
 - Hero dots interpolate width/colour from pager position + offset fraction (follows the finger).
+
+## Pass 111: tab bar motion and poster press (0.21.82)
+- Root bottomBar wrapped in AnimatedVisibility (Motion.barIn/barOut: slide + expand/shrink so the page makes room smoothly). Poster: MutableInteractionSource + collectIsPressedAsState -> spring scale 0.95 on the artwork (graphicsLayer), ripple off.
