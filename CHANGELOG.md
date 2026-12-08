@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.95
+- Faster, steadier downloads: when one of a download's parallel connections drops, it now picks up its own part again (up to three times) while the others keep going, instead of stopping the whole download and starting every connection over.
+- The download speed shown is steadier: one slow or fast second no longer makes the number jump around, and a stall still shows straight away.
+
 ## 0.21.94
 - New: each title's page now takes a colour from its own poster. A soft glow behind the page and the Play button pick up the artwork's main colour, fading in smoothly. Grey or black posters keep your chosen accent colour. Turn it off in Settings → Appearance → "Colour from the artwork".
 

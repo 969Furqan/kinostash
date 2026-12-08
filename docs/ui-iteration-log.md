@@ -606,3 +606,8 @@ for a few).
 - ui/TitleTint.kt: pick(ARGB pixels) buckets vivid pixels (s ≥ 0.25, v ≥ 0.2) into 12 hues weighted s·v; needs ≥ 6% weight, returns the bucket mean at s 0.45–0.8, v 0.93. remember(url) decodes a 96×144 copy via Coil, draws it into a 24×36 ImageBitmap off the main thread, caches per URL.
 - Platform.readableImage hook (Android: allowHardware(false)). Appearance.titleTint (prefs "title_tint", default on) + toggle.
 - Phone DetailScreen and desktop DetailPage: animated accent (600 ms) for Play/Resume buttons + bottom glow. TitleTintTest (4).
+
+
+## 0.21.95 — Split-download resilience, steadier speed
+- DownloadEngine.downloadSplit: each worker retries its own range from range.next on IOException (PART_RETRIES = 3, 1 s·attempt backoff), skipping SplitRefused, cancelled calls and paused items.
+- DownloadEngine.smoothSpeed (0.6 previous + 0.4 current; zero passes straight through), used by single and split paths. SmoothSpeedTest (3).

@@ -285,7 +285,7 @@ abstract class DownloadEngine {
                             bytesSinceTick += n
                             val now = System.currentTimeMillis()
                             if (now - lastTick >= 1_000) {
-                                val speed = bytesSinceTick * 1000 / (now - lastTick)
+                                val speed = smoothSpeed(store.get(id)?.speed ?: 0, bytesSinceTick * 1000 / (now - lastTick))
                                 lastTick = now; bytesSinceTick = 0
                                 failures.remove(id) // making progress
                                 store.update(id, persist = false) {
@@ -375,8 +375,13 @@ abstract class DownloadEngine {
                             var r: Segments.Range? = first
                             while (r != null) {
                                 val range = r
+                                // A dropped connection retries its own part (from where it got to) a few times
+                                // before giving up, instead of stopping every other connection with it.
+                                var attempt = 0
+                                while (!range.complete) {
                                 val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${range.next}-${range.end}").build())
                                 mine += call
+                                try {
                                 call.execute().use { resp ->
                                     if (resp.code != 206) throw SplitRefused("HTTP ${resp.code} for a part of the file")
                                     contentType = contentType ?: resp.header("Content-Type")
@@ -398,7 +403,12 @@ abstract class DownloadEngine {
                                         }
                                     }
                                 }
-                                mine -= call
+                                } catch (e: IOException) {
+                                    if (e is SplitRefused || call.isCanceled() || store.get(id)?.status?.isActive != true) throw e
+                                    if (++attempt > PART_RETRIES) throw e
+                                    delay(1_000L * attempt)
+                                } finally { mine -= call }
+                                }
                                 r = if (store.get(id)?.status?.isActive == true) seg.steal() else null
                             }
                           } catch (t: Throwable) {
@@ -415,7 +425,7 @@ abstract class DownloadEngine {
                             delay(1_000)
                             val now = System.currentTimeMillis(); val d = seg.doneBytes
                             failures.remove(id)
-                            store.update(id, persist = false) { it.copy(bytesDone = d, speed = (d - last) * 1000 / maxOf(1, now - lastAt), status = DownloadStatus.DOWNLOADING, error = null) }
+                            store.update(id, persist = false) { it.copy(bytesDone = d, speed = smoothSpeed(it.speed, (d - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = null) }
                             last = d; lastAt = now
                             if (now - saved > 5_000) { seg.save(segFile); saved = now }
                             if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
@@ -536,6 +546,13 @@ abstract class DownloadEngine {
     }
 
     companion object {
+        /** Times one connection of a split download retries its own part before the download as a whole retries. */
+        const val PART_RETRIES = 3
+
+        /** A steadier speed figure: recent seconds count most, but one slow or fast second doesn't jump the number. */
+        fun smoothSpeed(previous: Long, current: Long): Long =
+            if (previous <= 0 || current <= 0) current else (previous * 0.6 + current * 0.4).toLong()
+
         private val SPEED_KEYS = listOf("btDownloadSpeedSoftLimit", "btDownloadSpeedHardLimit", "btMaxConnections")
         private const val BOOST_SPEED = 100L * 1024 * 1024 // 100 MB/s, i.e. effectively uncapped
         /** Below this a running download counts as slow (bytes/s). */
