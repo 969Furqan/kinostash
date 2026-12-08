@@ -382,8 +382,9 @@ class PlayerSession(initial: PlayRequest) {
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (req.stream?.infoHash != null && local == null) watchTorrent(req.stream!!.infoHash!!)
         if (resumeAt == null) scope.launch { fetchAddonSubtitles() }
-        // Default language: switch to a saved/attached subtitle in it.
-        val lang = Core.settings.subtitleLanguage
+        if (resumeAt == null) scope.launch { applyRememberedAudio() }
+        // Default language (or the one picked for this show): switch to a saved/attached subtitle in it.
+        val lang = preferredSubtitleLanguage()
         if (lang.isNotBlank()) attached.firstOrNull { OfflineSubtitles.sameLanguage(it.lang, lang) }?.let { selectAddon(it) }
         else p.subpictures().setTrack(-1)
     }
@@ -418,11 +419,12 @@ class PlayerSession(initial: PlayRequest) {
         availableSubs.value = list
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.let { item -> Core.appScope.launch { runCatching { OfflineSubtitles.fetch(item) } } } }
-        val lang = Core.settings.subtitleLanguage
-        if (lang.isBlank() || list.isEmpty() || attached.any { OfflineSubtitles.sameLanguage(it.lang, lang) }) return
+        val lang = preferredSubtitleLanguage()
+        if (lang.isBlank() || attached.any { OfflineSubtitles.sameLanguage(it.lang, lang) }) return
         delay(1_500) // let VLC report the file's own tracks
-        val embedded = embeddedSubtitleTracks().any { OfflineSubtitles.sameLanguage(languageOf(it.label), lang) || it.label.contains(languageDisplayName(lang), true) }
-        if (embedded) { embeddedSubtitleTracks().firstOrNull { it.label.contains(languageDisplayName(lang), true) }?.let { selectSubtitle(it) }; return }
+        val matches = { t: Track -> OfflineSubtitles.sameLanguage(languageOf(t.label), lang) || t.label.contains(languageDisplayName(lang), true) || t.label.contains(lang, true) }
+        embeddedSubtitleTracks().firstOrNull(matches)?.let { mp?.subpictures()?.setTrack(it.id); tracksVersion.intValue++; return }
+        if (list.isEmpty()) return
         list.firstOrNull { OfflineSubtitles.sameLanguage(it.lang, lang) }?.let { loadSub(it) }
     }
 
@@ -467,7 +469,30 @@ class PlayerSession(initial: PlayRequest) {
         }
     }
 
+    /** The subtitle language for this video: what you picked for this show, else the default ("" = off). */
+    private fun preferredSubtitleLanguage(): String =
+        app.kinostash.android.player.TrackMemory.subtitles(req.metaId)?.let { if (it == app.kinostash.android.player.TrackMemory.OFF) "" else it } ?: Core.settings.subtitleLanguage
+
+    /** Switch to the audio language picked for this show earlier, once VLC lists the tracks. */
+    private suspend fun applyRememberedAudio() {
+        val want = app.kinostash.android.player.TrackMemory.audio(req.metaId) ?: return
+        delay(2_000)
+        audioTracks().firstOrNull { !it.selected && (it.label.contains(want, true) || it.label.contains(languageDisplayName(want), true)) }
+            ?.let { mp?.audio()?.setTrack(it.id); tracksVersion.intValue++ }
+    }
+
     fun selectSubtitle(t: Track?) {
+        // Remember the choice for this show's next episodes.
+        when {
+            t == null -> app.kinostash.android.player.TrackMemory.rememberSubtitles(req.metaId, null)
+            t.addon != null -> app.kinostash.android.player.TrackMemory.rememberSubtitles(req.metaId, t.addon.lang)
+            // Built-in track: only when VLC named its language ("… [English]").
+            else -> languageOf(t.label).takeIf { it.isNotBlank() && it != t.label }?.let { app.kinostash.android.player.TrackMemory.rememberSubtitles(req.metaId, it) }
+        }
+        selectSubtitleNow(t)
+    }
+
+    private fun selectSubtitleNow(t: Track?) {
         when {
             t == null -> { activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(-1) }
             t.addon != null -> scope.launch { selectAddon(t.addon) }
@@ -480,7 +505,10 @@ class PlayerSession(initial: PlayRequest) {
         mp?.audio()?.trackDescriptions().orEmpty().filter { it.id() >= 0 }
             .map { Track(it.id(), it.description() ?: "Track ${it.id()}", mp?.audio()?.track() == it.id()) }
 
-    fun selectAudio(t: Track) { mp?.audio()?.setTrack(t.id); tracksVersion.intValue++ }
+    fun selectAudio(t: Track) {
+        mp?.audio()?.setTrack(t.id); tracksVersion.intValue++
+        languageOf(t.label).takeIf { it.isNotBlank() && it != t.label }?.let { app.kinostash.android.player.TrackMemory.rememberAudio(req.metaId, it) }
+    }
 
     /** Shift subtitles (addon ones by our renderer, built-in ones through VLC). */
     fun changeSubtitleDelay(deltaMs: Int) {

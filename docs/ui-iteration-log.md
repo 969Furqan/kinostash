@@ -340,3 +340,9 @@ for a few).
 - `TrackMemory` (prefs "track_memory", audio:/sub: per metaId, "off" for no subtitles):
   `selectTrack` records the chosen track's language; the player's initial track parameters and
   the addon-subtitle auto-attach use it before the global subtitle language.
+
+## Pass 51: per-show track languages (desktop)
+
+- DesktopPlayer: `selectAudio`/`selectSubtitle` record to `TrackMemory` (VLC "[Language]" names
+  for built-in tracks, addon language codes, "off"); playback start applies the remembered audio
+  after VLC lists tracks and uses `preferredSubtitleLanguage()` for built-in and addon subtitles.
