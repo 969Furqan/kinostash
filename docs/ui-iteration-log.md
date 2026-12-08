@@ -467,3 +467,7 @@ for a few).
 - Every button label gets maxLines = 1 + ellipsis; rows of buttons became FlowRow; equal-weight pairs use the new ButtonPair (side by side or stacked); headers use MainWithAction; buttons beside stretchy text use Modifier.capWidth() (at most half the row).
 - New narrow-width / largest-text screenshots (phone 320dp, desktop 900-960dp) cover detail, streams, downloads, settings, groups and library.
 - FasterCopy.isDead/autoSwitch: no bytes and 0 peers after 90 s -> swap once per video.
+
+## Pass 90: single restart on Windows updates (0.21.61)
+- install.cmd now polls tasklist for our PID (up to 60 s) instead of a fixed 2 s ping, retries msiexec 3x (0/3010 = success), writes install-failed.txt with the exit code on failure; the next start shows the reason as the ReadyToInstall note in the update prompt.
+- Launched through wscript + install.vbs (window style 0) so no console appears; player and server stopped first.

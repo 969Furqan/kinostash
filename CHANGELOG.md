@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.61
+- Windows updates restart the app once, not twice:
+  - "Install" waits until Kinostash has fully closed before running the installer. Before, it waited a fixed 2 seconds, which could make the first try fail and reopen the old version with the same update prompt.
+  - If the installer still fails, it retries up to 3 times. If it never succeeds, the reopened app says why, in words, instead of silently asking again.
+  - The installer runs without a command window popping up.
+  - The player and streaming server are stopped before installing, the same as when you close the window.
+
 ## 0.21.60
 - Text no longer squeezes or breaks letter by letter anywhere in the app, on small phones, in narrow windows or with the largest text size:
   - Rows of buttons (such as Play, Add to library, Categories and Trailer on a title's page) wrap onto a new line instead of crushing a button's label.

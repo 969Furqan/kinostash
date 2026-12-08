@@ -61,7 +61,11 @@ class DesktopUpdates : AppUpdates {
         if (rel != null && AppUpdates.isNewer(rel.version, Core.platform.appVersion)) {
             // Only a verified download is ever renamed to its final name, so finding it is enough here
             // (no need to hash 80 MB while the window opens).
-            File(dir, rel.apkName).takeIf { it.isFile && it.length() > 0 }?.let { _state.value = UpdateState.ReadyToInstall(rel, it) }
+            // The install script leaves this behind when the installer failed every time.
+            val failed = File(dir, FAILED).takeIf { it.isFile }?.let { f -> f.readText().trim().also { f.delete() } }
+            File(dir, rel.apkName).takeIf { it.isFile && it.length() > 0 }?.let {
+                _state.value = UpdateState.ReadyToInstall(rel, it, failed?.let { code -> installError(code) })
+            }
         } else {
             dir.deleteRecursively()
             prefs.edit().remove("cached_release").apply()
@@ -162,6 +166,47 @@ class DesktopUpdates : AppUpdates {
 
     override suspend fun installPrepared(ready: UpdateState.ReadyToInstall) = install(ready, relaunch = true)
 
+    internal companion object {
+        const val FAILED = "install-failed.txt"
+
+        /** What a Windows Installer exit code means, in words. */
+        fun installError(code: String) = "The last attempt to update didn't finish" + when (code) {
+            "1618" -> " because another installation was running. Try again in a minute."
+            "1602" -> " because it was cancelled."
+            "1603", "1605" -> " (Windows couldn't replace some files). Close other Kinostash windows and try again."
+            else -> " (error $code). Try again, or download the installer from the release page."
+        }
+
+        /** Windows batch script: wait for [pid] to exit, install (up to 3 tries), then optionally relaunch. */
+        fun script(pid: Long, msi: String, log: String, failed: String, relaunchExe: String?) = listOfNotNull(
+            "@echo off",
+            "set n=0",
+            // Wait (up to a minute) until Kinostash has really exited and let go of its files.
+            ":wait",
+            "tasklist /FI \"PID eq $pid\" /NH | find \" $pid \" >nul",
+            "if errorlevel 1 goto install",
+            "set /a n+=1",
+            "if %n% geq 60 goto install",
+            "ping -n 2 127.0.0.1 >nul",
+            "goto wait",
+            ":install",
+            "set tries=0",
+            ":again",
+            "msiexec /i \"$msi\" /qn /norestart /l*v \"$log\"",
+            "set code=%errorlevel%",
+            "if \"%code%\"==\"0\" goto done",
+            "if \"%code%\"==\"3010\" goto done",
+            "set /a tries+=1",
+            "if %tries% geq 3 goto failed",
+            "ping -n 5 127.0.0.1 >nul",
+            "goto again",
+            ":failed",
+            "echo %code%>\"$failed\"",
+            ":done",
+            relaunchExe?.let { "start \"\" \"$it\"" },
+        ).joinToString("\r\n")
+    }
+
     /**
      * Windows: install silently (no wizard) and, if [relaunch], start the new version afterwards.
      * The per-user installer needs no admin rights.
@@ -170,17 +215,22 @@ class DesktopUpdates : AppUpdates {
         _state.value = UpdateState.Installing(ready.release, ready.file)
         if (isWindows) {
             val exe = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.endsWith(".exe", true) && !it.endsWith("java.exe", true) && !it.endsWith("javaw.exe", true) }
-            val log = File(ready.file.parentFile, "install.log")
-            val script = File(ready.file.parentFile, "install.cmd")
-            script.writeText(
-                listOfNotNull(
-                    "@echo off",
-                    "ping -n 3 127.0.0.1 >nul", // let this app finish closing first
-                    "msiexec /i \"${ready.file.absolutePath}\" /qn /norestart /l*v \"${log.absolutePath}\"",
-                    if (relaunch && exe != null) "start \"\" \"$exe\"" else null,
-                ).joinToString("\r\n"),
-            )
-            ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "cmd", "/c", script.absolutePath).start()
+            val d = ready.file.parentFile
+            File(d, FAILED).delete()
+            val script = File(d, "install.cmd")
+            script.writeText(script(
+                ProcessHandle.current().pid(), ready.file.absolutePath, File(d, "install.log").absolutePath,
+                File(d, FAILED).absolutePath, exe.takeIf { relaunch },
+            ))
+            // Run it with no window (a console flashing up looked like a second restart).
+            val vbs = File(d, "install.vbs")
+            vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /c \"\"${script.absolutePath}\"\"\", 0, False\r\n")
+            // Let go of the player and the streaming server first, as closing the window does.
+            runCatching { DesktopPlayer.closeAll() }
+            runCatching { (Core.server as? DesktopServer)?.stop() }
+            runCatching { ProcessBuilder("wscript.exe", vbs.absolutePath).start() }.onFailure {
+                ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "cmd", "/c", script.absolutePath).start()
+            }
             exitProcess(0)
         } else {
             Core.platform.openUrl(ready.file.toURI().toString())

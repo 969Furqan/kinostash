@@ -155,6 +155,7 @@ fun UpdatePrompt() {
         title = { Text("Update available: ${rel.version}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                ready?.note?.let { Text(it, color = Accent, modifier = Modifier.padding(bottom = 10.dp)) }
                 ReleaseNotes.Body(ReleaseNotes.clean(rel.notes).ifBlank { "A new version of Kinostash is ready." }.take(2000))
             }
         },
