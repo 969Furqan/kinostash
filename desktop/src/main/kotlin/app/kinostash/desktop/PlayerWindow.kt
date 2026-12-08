@@ -493,7 +493,7 @@ private fun SubtitleDialog(s: PlayerSession, onStyle: () -> Unit, onClose: () ->
         text = {
             Column {
                 Text("Delay: ${s.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(-1000, -250, 250, 1000).forEach { d ->
                         TextButton(onClick = { s.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${abs(d) / 1000.0}s", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }

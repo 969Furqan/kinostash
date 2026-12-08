@@ -486,3 +486,6 @@ for a few).
 
 ## Pass 95: desktop pages in a narrow window (0.21.66)
 - Screenshots at 900dp + largest text for Library, Discover, Calendar, Settings, Addons and Search (desktop-*-narrow). Only the Library filter row overflowed ("Recently added" cut off): it is now a FlowRow, dropping the weighted spacer so "Surprise me" follows the filters.
+
+## Pass 96: player top bar on small screens (0.21.67)
+- Phone player top bar had 11 icons (~530dp); with a 640dp landscape phone, multi-window or the party chat panel open the title collapsed and icons overflowed. BoxWithConstraints: under 640dp, Speed / Sleep / Fit / Lock / Open externally go into a MoreVert DropdownMenu (icon tinted when a sleep timer is on). Subtitle delay rows (phone and desktop) are FlowRows. PlayerUiTest opens the menu when an icon isn't in the bar.

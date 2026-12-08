@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -357,6 +358,8 @@ fun PlayerUi(a: PlayerActivity) {
             }
         }
         AnimatedVisibility(controls && !locked && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val roomy = maxWidth >= 640.dp
             Row(
                 Modifier.fillMaxWidth().background(Color(0x88000000)).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -371,25 +374,50 @@ fun PlayerUi(a: PlayerActivity) {
                 if (a.req.stream != null || a.req.metaId.isNotBlank()) {
                     IconButton(onClick = { sheet = Sheet.SOURCES; touch() }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
                 }
-                IconButton(onClick = { sheet = Sheet.SPEED; touch() }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
-                IconButton(onClick = { sheet = Sheet.SLEEP; touch() }) {
-                    Icon(Icons.Outlined.Bedtime, "Sleep timer", tint = if (SleepTimer.mode.value != null) app.kinostash.android.ui.Accent else Color.White)
+                // On a small screen (or with the party chat open beside the video) the rarer actions
+                // go into a menu, so the title keeps room and no icon is pushed off the edge.
+                val cycleFit = {
+                    resize = when (resize) {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }; touch()
                 }
+                val sleepOn = SleepTimer.mode.value != null
                 IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
                     androidx.compose.material3.BadgedBox(badge = {
                         val n = a.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0
                         if (n > 0 && !partyChat) androidx.compose.material3.Badge { Text("$n") }
                     }) { Icon(Icons.Outlined.Celebration, "Watch party", tint = if (a.party.value != null) Accent else Color.White) }
                 }
-                IconButton(onClick = {
-                    resize = when (resize) {
-                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }; touch()
-                }) { Icon(Icons.Outlined.AspectRatio, "Fit", tint = Color.White) }
-                IconButton(onClick = { locked = true; controls = false; unlockHint = true }) { Icon(Icons.Outlined.Lock, "Lock screen", tint = Color.White) }
-                IconButton(onClick = { a.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in another player", tint = Color.White) }
+                if (roomy) {
+                    IconButton(onClick = { sheet = Sheet.SPEED; touch() }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
+                    IconButton(onClick = { sheet = Sheet.SLEEP; touch() }) {
+                        Icon(Icons.Outlined.Bedtime, "Sleep timer", tint = if (sleepOn) app.kinostash.android.ui.Accent else Color.White)
+                    }
+                    IconButton(onClick = cycleFit) { Icon(Icons.Outlined.AspectRatio, "Fit", tint = Color.White) }
+                    IconButton(onClick = { locked = true; controls = false; unlockHint = true }) { Icon(Icons.Outlined.Lock, "Lock screen", tint = Color.White) }
+                    IconButton(onClick = { a.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in another player", tint = Color.White) }
+                } else Box {
+                    var more by remember { mutableStateOf(false) }
+                    IconButton(onClick = { more = true; touch() }) {
+                        Icon(Icons.Outlined.MoreVert, "More", tint = if (sleepOn) app.kinostash.android.ui.Accent else Color.White)
+                    }
+                    androidx.compose.material3.DropdownMenu(more, onDismissRequest = { more = false }) {
+                        @Composable fun Entry(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) =
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = { Icon(icon, null, tint = tint) },
+                                onClick = { more = false; onClick() },
+                            )
+                        Entry(Icons.Outlined.Speed, "Speed") { sheet = Sheet.SPEED; touch() }
+                        Entry(Icons.Outlined.Bedtime, if (sleepOn) "Sleep timer (on)" else "Sleep timer", if (sleepOn) app.kinostash.android.ui.Accent else Color.Unspecified) { sheet = Sheet.SLEEP; touch() }
+                        Entry(Icons.Outlined.AspectRatio, "Fit to screen") { cycleFit() }
+                        Entry(Icons.Outlined.Lock, "Lock screen") { locked = true; controls = false; unlockHint = true }
+                        Entry(Icons.Outlined.OpenInNew, "Open in another player") { a.openExternally() }
+                    }
+                }
+            }
             }
         }
         AnimatedVisibility(controls && !locked && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
@@ -475,7 +503,7 @@ private fun SubtitleDialog(a: PlayerActivity, onStyle: () -> Unit, onClose: () -
         text = {
             Column {
                 Text("Delay: ${a.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(-1000, -250, 250, 1000).forEach { d ->
                         TextButton(onClick = { a.changeSubtitleDelay(d) }) { Text((if (d > 0) "+" else "−") + "${kotlin.math.abs(d) / 1000.0}s", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }

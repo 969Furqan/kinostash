@@ -55,7 +55,13 @@ class PlayerUiTest {
             rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + bottom * 0.2f) }; settle(300)
             rule.onRoot().performTouchInput { click(center) }; settle(300) // show controls
             for (desc in listOf("Subtitles", "Audio", "Speed", "Change source")) {
-                rule.onAllNodesWithContentDescription(desc).onFirst().performClick(); settle(1_500)
+                val icon = rule.onAllNodesWithContentDescription(desc)
+                if (icon.fetchSemanticsNodes().isNotEmpty()) icon.onFirst().performClick()
+                else { // a narrow screen keeps the rarer actions in the More menu
+                    rule.onAllNodesWithContentDescription("More").onFirst().performClick(); settle(300)
+                    rule.onAllNodesWithText(desc).onFirst().performClick()
+                }
+                settle(1_500)
                 rule.onAllNodesWithText("Close").onFirst().performClick(); settle(300)
                 rule.onRoot().performTouchInput { click(center) }; settle(300)
             }

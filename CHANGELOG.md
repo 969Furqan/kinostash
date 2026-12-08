@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.67
+- Player on smaller phones: speed, sleep timer, fit, lock and "open in another player" move into a ⋮ menu when the top bar runs out of room (for example with the party chat open), so the title stays readable and no button falls off the edge. Wide screens keep every button in the bar.
+- Subtitle delay buttons wrap onto a second line with large text instead of squeezing.
+
 ## 0.21.66
 - Windows: in a narrow window or with large text, the Library filters wrap onto a second line instead of the last one being cut off.
 
