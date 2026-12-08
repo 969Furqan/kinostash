@@ -536,3 +536,8 @@ for a few).
 
 ## Pass 111: tab bar motion and poster press (0.21.82)
 - Root bottomBar wrapped in AnimatedVisibility (Motion.barIn/barOut: slide + expand/shrink so the page makes room smoothly). Poster: MutableInteractionSource + collectIsPressedAsState -> spring scale 0.95 on the artwork (graphicsLayer), ripple off.
+
+
+## 0.21.83 — Desktop hover motion
+- DesktopPoster: spring lift (1.05, dips to 1.0 on press), animated shadow elevation, border colour fades via animateColorAsState, play overlay uses AnimatedVisibility (fade + scale). Default ripple replaced by the press dip.
+- PosterRow arrows wrapped in AnimatedVisibility fades.

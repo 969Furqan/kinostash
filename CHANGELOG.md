@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.83
+- Windows: posters lift smoothly under the mouse — a soft shadow and amber edge fade in, the play button grows in instead of popping, and the card dips when clicked.
+- Windows: the scroll arrows on each row fade in and out instead of appearing instantly.
+
 ## 0.21.82
 - On the phone, the bottom tab bar slides down out of the way when you open a title, and slides back up when you return, instead of disappearing abruptly.
 - Posters sink slightly while you press them and spring back, so taps feel answered right away.

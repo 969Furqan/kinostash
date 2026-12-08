@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.kinostash.android.ui.orWhiteInContrast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ContextMenuArea
@@ -123,13 +124,23 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
 fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenuItem> = emptyList(), onOpen: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    val scale by animateFloatAsState(if (hovered) 1.05f else 1f)
+    val pressed by hover.collectIsPressedAsState()
+    // Lifts (bigger, soft shadow, amber edge) under the mouse and dips while clicked; all eased, nothing pops.
+    val scale by animateFloatAsState(
+        when { pressed -> 1.0f; hovered -> 1.05f; else -> 1f },
+        androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift",
+    )
+    val lift by androidx.compose.animation.core.animateDpAsState(if (hovered && !pressed) 18.dp else 0.dp, app.kinostash.android.ui.Motion.color(), label = "shadow")
+    val edge by androidx.compose.animation.animateColorAsState(if (hovered) Accent else Accent.copy(alpha = 0f), app.kinostash.android.ui.Motion.color(), label = "edge")
     TitleContextMenu(p.type, p.id, p.name, p.poster, menuExtra) {
-        Column(Modifier.width(width).hoverable(hover).clickable(onClick = onOpen)) {
+        Column(Modifier.width(width).hoverable(hover).clickable(interactionSource = hover, indication = null, onClick = onOpen)) {
             Box(
-                Modifier.fillMaxWidth().height(width * 1.5f).graphicsLayer { scaleX = scale; scaleY = scale }
-                    .clip(RoundedCornerShape(10.dp)).background(Surface2)
-                    .then(if (hovered) Modifier.border(2.dp, Accent, RoundedCornerShape(10.dp)) else Modifier),
+                Modifier.fillMaxWidth().height(width * 1.5f).graphicsLayer {
+                    scaleX = scale; scaleY = scale
+                    shadowElevation = lift.toPx(); shape = RoundedCornerShape(10.dp); clip = true
+                }
+                    .background(Surface2)
+                    .border(2.dp, edge, RoundedCornerShape(10.dp)),
             ) {
                 AsyncImage(p.poster, p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 if (p.poster == null) Text(p.name, Modifier.align(Alignment.Center).padding(8.dp), color = Muted)
@@ -140,8 +151,14 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
                     if (p.downloaded) Chip(Icons.Outlined.DownloadDone)
                     if (p.watched) Chip(Icons.Outlined.Check)
                 }
-                if (hovered) Box(Modifier.align(Alignment.Center).size(52.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                androidx.compose.animation.AnimatedVisibility(
+                    hovered, Modifier.align(Alignment.Center),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(220), initialScale = 0.7f),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(120), targetScale = 0.85f),
+                ) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
                 }
                 p.progress?.takeIf { it > 0f }?.let {
                     LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter), color = Accent)
@@ -191,11 +208,11 @@ fun ScrollRow(title: String, action: (@Composable () -> Unit)? = null, itemWidth
         Spacer(Modifier.height(12.dp))
         Box {
             LazyRow(state = state, contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), content = content)
-            if (hovered && state.canScrollBackward) Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, Modifier.align(Alignment.CenterStart)) {
-                scope.launch { state.animateScrollBy(-900f) }
+            androidx.compose.animation.AnimatedVisibility(hovered && state.canScrollBackward, Modifier.align(Alignment.CenterStart), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, Modifier) { scope.launch { state.animateScrollBy(-900f) } }
             }
-            if (hovered && state.canScrollForward) Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowRight, Modifier.align(Alignment.CenterEnd)) {
-                scope.launch { state.animateScrollBy(900f) }
+            androidx.compose.animation.AnimatedVisibility(hovered && state.canScrollForward, Modifier.align(Alignment.CenterEnd), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                Arrow(Icons.AutoMirrored.Outlined.KeyboardArrowRight, Modifier) { scope.launch { state.animateScrollBy(900f) } }
             }
         }
     }
