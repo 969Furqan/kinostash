@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -210,17 +211,21 @@ private fun Poster(url: String?, width: Int = 54, height: Int = 80) {
 private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
     val ready = g.items.count { it.status == DownloadStatus.COMPLETED }
     val active = g.items.filter { it.status.isActive }
-    val failed = g.items.count { it.status == DownloadStatus.FAILED }
+    val paused = g.items.filter { it.status == DownloadStatus.PAUSED }
+    val failed = g.items.filter { it.status == DownloadStatus.FAILED }
+    // Everything not finished yet (downloading or paused): one bar for how far along it is.
+    val unfinished = active + paused
+    val doneBytes = unfinished.sumOf { it.bytesDone }
+    val totalBytes = unfinished.sumOf { it.bytesTotal }
+    val pct = if (totalBytes > 0) (doneBytes * 100 / totalBytes).toInt() else null
     val summary = buildList {
         add(if (g.isSeries) "${g.items.size} episode${if (g.items.size == 1) "" else "s"}" else "Movie")
         if (ready > 0) add(if (g.isSeries) "$ready ready" else "ready to watch")
-        if (active.isNotEmpty()) {
-            val done = active.sumOf { it.bytesDone }
-            val total = active.sumOf { it.bytesTotal }
-            add(if (total > 0) "downloading ${(done * 100 / total).toInt()}%" else "downloading")
+        when {
+            active.isNotEmpty() -> add(pct?.let { "downloading $it%" } ?: "downloading")
+            paused.isNotEmpty() -> add(pct?.let { "paused at $it%" } ?: "paused")
         }
-        if (g.items.any { it.status == DownloadStatus.PAUSED }) add("paused")
-        if (failed > 0) add("$failed failed")
+        if (failed.isNotEmpty()) add("${failed.size} failed")
     }.joinToString(" · ")
     val size = g.items.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal }
 
@@ -231,24 +236,36 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(g.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                Text(summary, color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(summary, color = if (failed.isNotEmpty() && unfinished.isEmpty() && ready == 0) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (size > 0) Text(formatBytes(size) + " on phone", color = Muted, fontSize = 12.sp)
-                if (active.isNotEmpty()) {
-                    val total = active.sumOf { it.bytesTotal }
-                    Spacer(Modifier.height(6.dp))
-                    if (total > 0) {
-                        LinearProgressIndicator(
-                            progress = { (active.sumOf { it.bytesDone }.toFloat() / total).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(), color = Accent,
-                        )
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                if (unfinished.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    // Amber while downloading, grey while paused.
+                    ProgressBar(if (totalBytes > 0) (doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else null, if (active.isNotEmpty()) Accent else Muted)
+                }
+                // One tap to get going again, without opening the title.
+                when {
+                    failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Outlined.Refresh, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                        Text(if (failed.size == 1) "Retry" else "Retry ${failed.size}", color = Accent, fontSize = 13.sp)
+                    }
+                    active.isEmpty() && paused.isNotEmpty() -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Resume", color = Accent, fontSize = 13.sp)
                     }
                 }
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open", tint = Muted)
         }
     }
+}
+
+/** A plain rounded progress bar (no gap or end dot); [progress] null = still working out the size. */
+@Composable
+private fun ProgressBar(progress: Float?, color: Color) {
+    val mod = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+    if (progress == null) LinearProgressIndicator(mod, color = color, trackColor = Color(0x22FFFFFF), gapSize = 0.dp)
+    else LinearProgressIndicator(progress = { progress }, modifier = mod, color = color, trackColor = Color(0x22FFFFFF), gapSize = 0.dp, drawStopIndicator = {})
 }
 
 @Composable
@@ -296,11 +313,10 @@ private fun DownloadRow(
                 }
                 Spacer(Modifier.height(6.dp))
                 if (!done) {
-                    if (item.bytesTotal <= 0 && item.status == DownloadStatus.DOWNLOADING) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
-                    } else {
-                        LinearProgressIndicator(progress = { item.progress }, modifier = Modifier.fillMaxWidth(), color = Accent)
-                    }
+                    ProgressBar(
+                        if (item.bytesTotal <= 0 && item.status == DownloadStatus.DOWNLOADING) null else item.progress,
+                        when (item.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
+                    )
                     Spacer(Modifier.height(4.dp))
                 }
                 Text(

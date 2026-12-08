@@ -115,3 +115,9 @@ for a few).
 - Catalog grid: the "near the end" check is keyed on the current grid state (it used to keep
   watching the first genre's grid), loads about three rows early, and merging pages uses a set.
 - Screenshot harness draws the desktop Home (`desktop-board`).
+
+## Pass 12: Downloads list
+
+- Group cards show progress for paused items too (grey bar, "paused at N%"), failed titles get an
+  inline Retry and paused ones an inline Resume, and every bar uses one plain `ProgressBar`
+  (no gap or end dot; red for failed items).

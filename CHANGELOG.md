@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1
+
+- **Downloads:** paused downloads show how far along they are ("paused at 25%", grey bar), and
+  titles have a one-tap **Resume** or **Retry** right on the list without opening them. Progress
+  bars are cleaner.
+
 ## 0.19.0
 
 - **Search, even quicker:** tapping the search box opens the connection to the search addons
