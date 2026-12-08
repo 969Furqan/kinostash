@@ -334,3 +334,9 @@ for a few).
 - General settings "Clear data": recent searches (`SearchHistory.clear`) and the image/subtitle
   cache (`Images.cachedBytes` / `Images.clearCache`: Coil memory + disk cache, cache/subs), sized
   off the main thread. Leaves the server temp and update folders alone. Indexed for search.
+
+## Pass 50: per-show track languages (Android)
+
+- `TrackMemory` (prefs "track_memory", audio:/sub: per metaId, "off" for no subtitles):
+  `selectTrack` records the chosen track's language; the player's initial track parameters and
+  the addon-subtitle auto-attach use it before the global subtitle language.

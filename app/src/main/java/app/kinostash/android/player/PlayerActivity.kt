@@ -121,9 +121,12 @@ class PlayerActivity : ComponentActivity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
             .build().also { p ->
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
-                    val lang = settings.subtitleLanguage
-                    if (lang.isBlank()) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    // What you picked for this show last time wins over the general default.
+                    val remembered = TrackMemory.subtitles(req.metaId)
+                    val lang = remembered ?: settings.subtitleLanguage
+                    if (lang.isBlank() || lang == TrackMemory.OFF) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     else setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(false)
+                    TrackMemory.audio(req.metaId)?.let { setPreferredAudioLanguage(it) }
                 }.build()
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(e: PlaybackException) {
@@ -214,7 +217,8 @@ class PlayerActivity : ComponentActivity() {
         val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
         availableSubs.value = list
-        val lang = settings.subtitleLanguage
+        // Subtitles turned off for this show stay off; a language picked for it beats the default.
+        val lang = TrackMemory.subtitles(req.metaId)?.let { if (it == TrackMemory.OFF) "" else it } ?: settings.subtitleLanguage
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id ->
             app.kinostash.android.downloads.OfflineDownloads.store.get(id)?.let { item ->
@@ -410,6 +414,12 @@ class PlayerActivity : ComponentActivity() {
             b.setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
         }
         p.trackSelectionParameters = b.build()
+        // Remember the language for this show's next episodes.
+        val language = option?.group?.getTrackFormat(option.index)?.language
+        when (type) {
+            C.TRACK_TYPE_AUDIO -> TrackMemory.rememberAudio(req.metaId, language)
+            C.TRACK_TYPE_TEXT -> if (option?.group == null) TrackMemory.rememberSubtitles(req.metaId, null) else TrackMemory.rememberSubtitles(req.metaId, language)
+        }
     }
 
     /** Change the subtitle delay; addon subtitles are re-timed and playback continues at the same moment. */

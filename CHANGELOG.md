@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.21
+
+- **Player (Android): remembers your languages per show.** Pick an audio track or subtitles (or turn subtitles off) and the next episodes of that show start the same way, e.g. Japanese audio with English subtitles for one anime and the dub for another. Your default subtitle language still applies to everything else.
+
 ## 0.21.20
 
 - **Settings → General: Clear data.** Clear your recent searches, or the cached posters, backgrounds and subtitle files (the size is shown). Your library, watch history and downloads aren't affected. Both can also be found with the settings search.
