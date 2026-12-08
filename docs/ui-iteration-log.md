@@ -495,3 +495,6 @@ for a few).
 
 ## Pass 98: say when a download is reconnecting (0.21.69)
 - The peer refresh requeues with error = DownloadEngine.REFRESH_NOTE; DownloadStatusText maps it to the "Reconnecting" tag and a "Finding more people sharing this file… · N%" detail (cleared as soon as it downloads again).
+
+## Pass 99: keep "Wi-Fi" on one line (0.21.70)
+- narrow-downloads showed "Download on Wi-" / "Fi only". Displayed strings use a non-breaking hyphen (U+2011) in DownloadsScreen, SettingsScreen, SettingsPages and DownloadStatusText; the glyph renders in the screenshot font. SettingsIndex keeps "Wi-Fi" so typing "wi-fi" in settings search still matches. Note: SplitDownloadTest failed once under full-suite load and passed 3/3 alone (timing-sensitive).

@@ -75,7 +75,7 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
     HOME("Home rows", "Which rows show, and their order", androidx.compose.material.icons.Icons.Outlined.Home),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),
-    DOWNLOADS("Downloads", "Wi-Fi only, smart downloads, auto-delete", androidx.compose.material.icons.Icons.Outlined.Download),
+    DOWNLOADS("Downloads", "Wi‑Fi only, smart downloads, auto-delete", androidx.compose.material.icons.Icons.Outlined.Download),
     LIBRARY("Library & notifications", "New-episode alerts", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
     ACCOUNT("Stremio account", "Sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
@@ -96,7 +96,7 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
                 },
             ).joinToString(" · ")
             DOWNLOADS -> listOfNotNull(
-                if (app.kinostash.android.downloads.OfflineDownloads.wifiOnly.value) "Wi-Fi only" else "Any network",
+                if (app.kinostash.android.downloads.OfflineDownloads.wifiOnly.value) "Wi‑Fi only" else "Any network",
                 if (app.kinostash.android.downloads.SmartDownloads.ahead > 0) "smart downloads on" else "smart downloads off",
             ).joinToString(" · ")
             else -> subtitle
@@ -557,7 +557,7 @@ private fun UpdatesCard() {
             ToggleRow("Notify me about updates", "A notification when a new version is found, even if the app is closed.", notify) {
                 notify = it; settings.notifyUpdates = it
             }
-            ToggleRow("Download updates automatically on Wi-Fi", "Ready to install with one tap. Never uses mobile data.", autoDownload) {
+            ToggleRow("Download updates automatically on Wi‑Fi", "Ready to install with one tap. Never uses mobile data.", autoDownload) {
                 autoDownload = it; settings.autoDownloadUpdates = it
             }
         }

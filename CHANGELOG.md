@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.70
+- "Wi-Fi" no longer splits across two lines ("Wi-" / "Fi") on small screens or with large text, in Downloads and Settings.
+
 ## 0.21.69
 - Downloads: while a crawling torrent looks for fresh peers, its card says "Reconnecting · Finding more people sharing this file…" instead of "Queued".
 

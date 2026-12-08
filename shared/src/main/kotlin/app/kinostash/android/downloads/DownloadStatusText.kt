@@ -13,7 +13,7 @@ object DownloadStatusText {
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
-        DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi-Fi" to Tone.WAITING
+        DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi‑Fi" to Tone.WAITING
         DownloadStatus.PAUSED -> "Paused" to Tone.PAUSED
         DownloadStatus.COMPLETED -> "Ready" to Tone.READY
         DownloadStatus.FAILED -> "Failed" to Tone.FAILED
@@ -101,7 +101,7 @@ object DownloadStatusText {
                 i.bytesDone > 0 -> "Starts when another download finishes · $pct"
                 else -> "Starts when another download finishes"
             }
-            DownloadStatus.WAITING_FOR_WIFI -> "Wi-Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
+            DownloadStatus.WAITING_FOR_WIFI -> "Wi‑Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
             DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
             DownloadStatus.COMPLETED -> "Available offline · ${formatBytes(i.bytesTotal)}" +
                 if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""

@@ -320,7 +320,7 @@ fun SubtitleSettings() {
 fun DownloadSettings() {
     val wifi by OfflineDownloads.wifiOnly.collectAsState()
     Section("Network") {
-        ToggleRow("Download on Wi-Fi only", "Downloads pause on mobile data and continue on Wi-Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
+        ToggleRow("Download on Wi‑Fi only", "Downloads pause on mobile data and continue on Wi‑Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
     }
     SmartDownloadsSection()
     AutoDeleteSection()

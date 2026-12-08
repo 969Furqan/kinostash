@@ -56,7 +56,7 @@ class LaunchTest {
         rule.onAllNodesWithText("Settings").onFirst().performClick(); settle(1_000)
         rule.onAllNodesWithText("App updates").onFirst().performScrollTo().performClick(); settle(1_000)
         rule.onAllNodesWithText("Check for updates automatically").onFirst().assertExists()
-        rule.onAllNodesWithText("Download updates automatically on Wi-Fi").onFirst().assertExists()
+        rule.onAllNodesWithText("Download updates automatically on Wi‑Fi").onFirst().assertExists()
         rule.onAllNodesWithText("Check now").onFirst().performScrollTo().performClick(); settle(8_000)
         // This build is 0.3.1 and the latest published release is 0.3.0, so it must report up to date.
         rule.onAllNodesWithText("You have the latest version.").onFirst().assertExists()

@@ -239,8 +239,8 @@ private fun WifiOnlyCard(checked: Boolean, onChange: (Boolean) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Download on Wi-Fi only", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("Pauses on mobile data and continues automatically on Wi-Fi.", color = Muted, fontSize = 12.sp)
+                Text("Download on Wi‑Fi only", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Pauses on mobile data and continues automatically on Wi‑Fi.", color = Muted, fontSize = 12.sp)
             }
             Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
         }
