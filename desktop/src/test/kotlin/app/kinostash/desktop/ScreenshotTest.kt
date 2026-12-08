@@ -153,6 +153,8 @@ class ScreenshotTest {
         shot("narrow-downloads", 4, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DownloadsScreen() }
         shot("contrast-downloads", 4, highContrast = true) { app.kinostash.android.ui.DownloadsScreen() }
         shot("contrast-desktop-detail", 12, widthDp = 1200, heightDp = 760, highContrast = true) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt0903747") }
+        shot("contrast-streams", 15, highContrast = true) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
+        shot("contrast-library", 6, highContrast = true) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("contrast-detail", 10, highContrast = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("narrow-library", 6, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("narrow-settings", 3, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.SettingsScreen() }
