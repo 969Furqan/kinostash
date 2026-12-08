@@ -345,26 +345,38 @@ abstract class DownloadEngine {
                 if (raf.length() != total) raf.setLength(total)
                 val channel = raf.channel
                 kotlinx.coroutines.coroutineScope {
-                    val workers = seg.ranges.filter { !it.complete }.map { r ->
+                    val workers = seg.ranges.filter { !it.complete }.map { first ->
                         launch(Dispatchers.IO) {
                           try {
-                            val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${r.next}-${r.end}").build())
-                            mine += call
-                            call.execute().use { resp ->
-                                if (resp.code != 206) throw SplitRefused("HTTP ${resp.code} for a part of the file")
-                                contentType = contentType ?: resp.header("Content-Type")
-                                val input = resp.body?.byteStream() ?: throw IOException("Empty response")
-                                val buf = ByteArray(128 * 1024)
-                                while (!r.complete) {
-                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), r.size - r.done).toInt())
-                                    if (n < 0) throw IOException("Connection ended early")
-                                    val bb = java.nio.ByteBuffer.wrap(buf, 0, n)
-                                    var pos = r.next
-                                    while (bb.hasRemaining()) pos += channel.write(bb, pos)
-                                    r.done += n
+                            // When this part is done, help with the slowest remaining one until none is worth splitting.
+                            var r: Segments.Range? = first
+                            while (r != null) {
+                                val range = r
+                                val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${range.next}-${range.end}").build())
+                                mine += call
+                                call.execute().use { resp ->
+                                    if (resp.code != 206) throw SplitRefused("HTTP ${resp.code} for a part of the file")
+                                    contentType = contentType ?: resp.header("Content-Type")
+                                    val input = resp.body?.byteStream() ?: throw IOException("Empty response")
+                                    val buf = ByteArray(128 * 1024)
+                                    while (!range.complete) {
+                                        val n = input.read(buf, 0, minOf(buf.size.toLong(), range.size - range.done).coerceAtLeast(1).toInt())
+                                        if (n < 0) throw IOException("Connection ended early")
+                                        // The range's end may have moved (another connection took its back half): keep only what's still ours.
+                                        synchronized(range) {
+                                            val keep = minOf(n.toLong(), range.size - range.done).toInt()
+                                            if (keep > 0) {
+                                                val bb = java.nio.ByteBuffer.wrap(buf, 0, keep)
+                                                var pos = range.next
+                                                while (bb.hasRemaining()) pos += channel.write(bb, pos)
+                                                range.done += keep
+                                            }
+                                        }
+                                    }
                                 }
+                                mine -= call
+                                r = if (store.get(id)?.status?.isActive == true) seg.steal() else null
                             }
-                            mine -= call
                           } catch (t: Throwable) {
                             // Stop the other connections too (their blocking reads ignore coroutine cancellation).
                             mine.forEach { runCatching { it.cancel() } }

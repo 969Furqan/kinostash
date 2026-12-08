@@ -21,11 +21,12 @@ class SplitDownloadTest {
     private val bytes = Random(7).nextBytes(40 * 1024 * 1024)
 
     /** Serves [bytes] with Range support; [refuseParts]: answer explicit ranges (but the probe) with 503. */
-    private fun server(maxParallel: AtomicInteger, refuseParts: Boolean = false): HttpServer =
+    private fun server(maxParallel: AtomicInteger, refuseParts: Boolean = false, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger()): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = java.util.concurrent.Executors.newFixedThreadPool(8)
             val now = AtomicInteger()
             createContext("/video.mkv") { ex ->
+                requests.incrementAndGet()
                 val n = now.incrementAndGet(); maxParallel.accumulateAndGet(n, ::maxOf)
                 try {
                     val range = ex.requestHeaders.getFirst("Range")?.removePrefix("bytes=")
@@ -37,7 +38,9 @@ class SplitDownloadTest {
                     val body = bytes.copyOfRange(from, to + 1)
                     if (range != null) ex.responseHeaders.add("Content-Range", "bytes $from-$to/${bytes.size}")
                     ex.sendResponseHeaders(if (range != null) 206 else 200, body.size.toLong())
-                    ex.responseBody.use { out -> body.toList().chunked(1 shl 20).forEach { out.write(it.toByteArray()); Thread.sleep(5) } }
+                    // slowFirst: the connection for the start of the file crawls (one slow connection out of several).
+                    val pause = if (slowFirst && from == 0 && to > 0) 400L else 5L
+                    runCatching { ex.responseBody.use { out -> body.toList().chunked(1 shl 20).forEach { out.write(it.toByteArray()); Thread.sleep(pause) } } }
                 } finally { now.decrementAndGet() }
             }
             start()
@@ -50,9 +53,9 @@ class SplitDownloadTest {
         override fun onFinished(title: String) {}
     }
 
-    private fun run(name: String, refuseParts: Boolean): Pair<DownloadItem, Int> {
+    private fun run(name: String, refuseParts: Boolean, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger()): Pair<DownloadItem, Int> {
         val parallel = AtomicInteger()
-        val srv = server(parallel, refuseParts)
+        val srv = server(parallel, refuseParts, slowFirst, requests)
         val engine = Engine()
         try {
             Core.init(TestPlatform(name))
@@ -78,6 +81,18 @@ class SplitDownloadTest {
         assertTrue(File(done.filePath!!).parentFile.listFiles()!!.none { it.name.startsWith("download.") })
     }
 
+    @Test fun slowConnectionGetsHelpAndTheFileIsIntact() {
+        val requests = AtomicInteger()
+        val started = System.currentTimeMillis()
+        val (done, _) = run("split-steal", refuseParts = false, slowFirst = true, requests = requests)
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(bytes, File(done.filePath!!).readBytes())
+        // Probe + 4 parts, plus at least one extra connection that took over half of the slow part.
+        assertTrue("requests: ${requests.get()}", requests.get() > 1 + Segments.CONNECTIONS)
+        // Alone, the slow part would take about 4 s (10 MB at 400 ms each).
+        assertTrue("took ${System.currentTimeMillis() - started} ms", System.currentTimeMillis() - started < 3_800)
+    }
+
     @Test fun hostRefusingPartsFallsBackToOneConnection() {
         val (done, _) = run("split-refused", refuseParts = true)
         assertEquals(DownloadStatus.COMPLETED, done.status)
@@ -99,6 +114,25 @@ class SplitDownloadTest {
 }
 
 class SlotsTest {
+    @Test fun finishedConnectionTakesOverHalfOfTheSlowestPart() {
+        val mb = 1024L * 1024
+        val s = Segments.plan(400 * mb, 4)
+        s.ranges[0].done = s.ranges[0].size; s.ranges[1].done = s.ranges[1].size
+        s.ranges[2].done = s.ranges[2].size - 4 * mb // nearly done: not worth splitting
+        val slow = s.ranges[3]; slow.done = 10 * mb
+        val taken = s.steal()!!
+        assertEquals(slow.end + 1, taken.start)
+        assertEquals(400 * mb - 1, taken.end)
+        assertEquals(slow.size - slow.done, taken.size) // split evenly
+        // Saved and loaded, the parts still cover the file in order.
+        val f = java.io.File.createTempFile("seg", ".json"); s.save(f)
+        val back = Segments.load(f, 400 * mb)!!
+        assertEquals(5, back.ranges.size); assertEquals(s.doneBytes, back.doneBytes)
+        // Nothing big enough left: no more splitting.
+        s.ranges.forEach { it.done = it.size - mb }
+        assertNull(s.steal())
+    }
+
     @Test fun slowDownloadsFreeExtraSlotsUpToTwo() {
         val now = 1_000_000L
         val s = app.kinostash.android.downloads.Slots

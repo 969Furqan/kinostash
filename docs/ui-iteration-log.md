@@ -426,3 +426,6 @@ for a few).
 
 ## Pass 76: downloads at a glance
 - `DownloadSort.Section` + `section(group)`; SMART orders by section (downloading, ready, unfinished, failed) and both lists show `DownloadSectionTitle` headings when more than one section is present. StorageCard copy and a visible free-space colour. `DownloadStatusText.subtitle(d, dropSize)` tidies quality names and drops the duplicate size. Tests: sortOrders extended, tidySubtitle.
+
+## Pass 77: no slow tail on split downloads
+- `Segments.steal()` splits the range with the most left (both halves at least `MIN_STEAL` / 2; ranges' `end` is now movable, locked per range); each split-download worker loops over stolen ranges after its own. Writes keep only bytes still inside the range. Saved progress is ordered by start, so resume still validates. Tests: steal unit test, slow-connection integration test.

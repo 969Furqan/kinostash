@@ -9,9 +9,15 @@ import java.io.File
  * especially) limit the speed of each connection, so several at once can be much faster. Progress
  * per range is kept next to the partial file, so a paused or interrupted download resumes.
  */
-class Segments(val total: Long, val ranges: List<Range>) {
-    /** Bytes [start, end] inclusive; [done] of them are already written. */
-    class Range(val start: Long, val end: Long, @Volatile var done: Long = 0) {
+class Segments(val total: Long, initial: List<Range>) {
+    private val list = java.util.concurrent.CopyOnWriteArrayList(initial)
+    val ranges: List<Range> get() = list
+
+    /**
+     * Bytes [start, end] inclusive; [done] of them are already written. [end] can move down when
+     * another connection takes over the back half (see [steal]); lock the range to change either.
+     */
+    class Range(val start: Long, @Volatile var end: Long, @Volatile var done: Long = 0) {
         val size get() = end - start + 1
         val complete get() = done >= size
         val next get() = start + done
@@ -20,9 +26,27 @@ class Segments(val total: Long, val ranges: List<Range>) {
     val doneBytes: Long get() = ranges.sumOf { minOf(it.done, it.size) }
     val complete: Boolean get() = ranges.all { it.complete }
 
+    /**
+     * A connection that has finished its part helps the slowest one: it takes the back half of the
+     * range with the most left, so a single slow connection doesn't hold up the end of the download.
+     * Null when what's left everywhere is too small to be worth a new connection.
+     */
+    fun steal(minLeft: Long = MIN_STEAL): Range? = synchronized(this) {
+        val victim = list.filter { !it.complete }.maxByOrNull { it.size - it.done } ?: return null
+        synchronized(victim) {
+            val left = victim.size - victim.done
+            if (left < minLeft) return null
+            val mid = victim.next + left / 2
+            val taken = Range(mid, victim.end)
+            victim.end = mid - 1
+            list.add(taken)
+            taken
+        }
+    }
+
     fun save(file: File) = runCatching {
         val arr = JSONArray()
-        ranges.forEach { arr.put(JSONArray().put(it.start).put(it.end).put(it.done)) }
+        ranges.sortedBy { it.start }.forEach { arr.put(JSONArray().put(it.start).put(it.end).put(it.done)) }
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(JSONObject().put("total", total).put("ranges", arr).toString())
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
@@ -32,6 +56,8 @@ class Segments(val total: Long, val ranges: List<Range>) {
         /** Worth splitting only for big files (small ones finish quickly anyway). */
         const val MIN_SIZE = 32L * 1024 * 1024
         const val CONNECTIONS = 4
+        /** Only split what's left of a range when both halves are still big. */
+        const val MIN_STEAL = 8L * 1024 * 1024
 
         /** [total] bytes in [n] nearly equal ranges. */
         fun plan(total: Long, n: Int = CONNECTIONS): Segments {

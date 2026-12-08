@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.48
+- **Faster finish for direct downloads.** A download split over several connections used to wait at the end for its slowest connection. Now a connection that finishes its part takes over half of what the slowest one has left, so all connections keep working until the end. In a test with one slow connection the download finished about 30% sooner. Paused downloads still resume where they stopped.
+
 ## 0.21.47
 - **Downloads in sections.** With the default order, the list is split under headings (Downloading, Ready to watch, Not finished, Failed), each with a count, so you can see at a glance what's ready and what needs a look (phone and desktop).
 - **Clearer storage card:** "Downloads use 1.3 GB", a visible "Free" part of the bar, and "1 already watched · Delete them · 1.3 GB" instead of "Free 1.3 GB".
