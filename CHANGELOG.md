@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.52
+- **Desktop: the search box no longer wraps.** In a narrower window the hint ("Search movies and series") wrapped onto a second line inside the box. It now always stays on one line, shortens to "Search" when there isn't room, and the box keeps a sensible minimum width.
+
 ## 0.21.51
 - **Watch parties start together.** Starting a party now opens a ready check: everyone's player loads and waits at the same point, and a card shows "2 of 3 ready · waiting for Ben". When everyone is ready, a 3-2-1 countdown (a ring sweeping like an old film leader) runs on every screen and playback starts at the same moment for all. The host never waits forever: it starts after 15 s if nobody has joined, or after 45 s at most. Joining a party that's already playing works as before. Phone and desktop.
 

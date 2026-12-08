@@ -438,3 +438,6 @@ for a few).
 
 ## Pass 80: watch party ready check and countdown
 - `Party.lobby` (JSON "lobby") and `playingAt`/`expectedAt` that treat a future start time as the countdown. `PartySession` sends "ready" events while in the lobby, holds players at the start point, exposes `lobby` (`LobbyState`) and `countdown`; the host starts when `Lobby.shouldStart` (all present members ready, 15 s alone, 45 s at most) with `at = now + 3 s`. `WatchParties.start(lobby = true)` from both players. `PartyStartOverlay`/`PartyStartView` (ready card, film-leader countdown ring). Screenshots `party-lobby`, `party-countdown`. Test: GroupsRelayTest.readyCheckThenCountdown (two instances through the real relay).
+
+## Pass 81: desktop search hint on one line
+- TopBar search hint: one line, no wrap, ellipsis; "Search" when the box is narrower than the full hint; box `widthIn(min = 300.dp)`. TopBar made internal for screenshots `desktop-topbar-narrow` / `desktop-topbar-wide`.

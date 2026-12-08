@@ -267,7 +267,7 @@ private fun SideItemBody(label: String, icon: ImageVector, selected: Boolean, ba
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun TopBar(nav: DesktopNav) {
+internal fun TopBar(nav: DesktopNav) {
     var query by remember(nav.current.query) { mutableStateOf(nav.current.query) }
     var focused by remember { mutableStateOf(false) }
     var overRecent by remember { mutableStateOf(false) }
@@ -289,13 +289,19 @@ private fun TopBar(nav: DesktopNav) {
         Spacer(Modifier.weight(1f))
         // Search
         Row(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth(0.55f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Surface2).padding(horizontal = 16.dp),
+            Modifier.widthIn(min = 300.dp, max = 620.dp).fillMaxWidth(0.55f).height(44.dp).clip(RoundedCornerShape(22.dp)).background(Surface2).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, tint = Muted)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text(app.kinostash.android.ui.HomeTabs.searchHint(searchType), color = Muted, fontSize = 15.sp)
+                // One line always: in a narrow window the hint is cut short rather than wrapping under the box.
+                if (query.isEmpty()) androidx.compose.foundation.layout.BoxWithConstraints { Text(
+                    // Too narrow for the full hint: just "Search".
+                    app.kinostash.android.ui.HomeTabs.searchHint(searchType).let { h -> if (maxWidth < (h.length * 8.5f).dp) "Search" else h },
+                    color = Muted, fontSize = 15.sp,
+                    maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                ) }
                 BasicTextField(
                     query, { query = it }, singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(Accent),
@@ -309,7 +315,7 @@ private fun TopBar(nav: DesktopNav) {
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })
-            else if (!focused) Text("Ctrl+F", color = Muted.copy(alpha = 0.6f), fontSize = 11.sp)
+            else if (!focused) Text("Ctrl+F", color = Muted.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
             // Recent searches under the empty box while it has focus (the box keeps the keyboard).
             val below = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.roundToPx() }
             // Empty box: recent searches; while typing: the recent ones that match.

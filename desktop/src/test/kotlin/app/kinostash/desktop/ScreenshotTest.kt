@@ -115,6 +115,8 @@ class ScreenshotTest {
         shot("root", 10) { app.kinostash.android.ui.Root() }
         // Desktop pages, at window size.
         shot("desktop-board", 12, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-topbar-narrow", 4, widthDp = 640, heightDp = 80) { app.kinostash.desktop.ui.TopBar(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-topbar-wide", 4, widthDp = 1100, heightDp = 80) { app.kinostash.desktop.ui.TopBar(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
         val loader: @androidx.compose.runtime.Composable () -> Unit = {
             app.kinostash.android.ui.CinemaLoader(
