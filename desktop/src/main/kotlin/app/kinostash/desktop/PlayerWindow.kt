@@ -603,21 +603,13 @@ private fun fmt(ms: Long): String {
 @Composable
 private fun BoxScope.LoadingBackdrop(s: PlayerSession, onCancel: () -> Unit) {
     val meta = remember(s.req.metaId) { app.kinostash.android.ui.MetaCache.get(s.req.metaType, s.req.metaId) }
-    val art = meta?.background ?: s.req.poster
-    if (art != null) coil3.compose.AsyncImage(art, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x99000000), Color(0xEE000000)))))
-    Column(Modifier.align(Alignment.BottomStart).padding(48.dp).widthIn(max = 720.dp)) {
-        if (meta?.logo != null) coil3.compose.AsyncImage(meta.logo, meta.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(90.dp).widthIn(max = 380.dp))
-        else Text(s.req.metaName.ifBlank { s.title.value }, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black)
-        s.req.label?.let { Text(it, color = Color(0xFFDDE0E6), fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(s.status.value ?: "Loading…", color = Color.White, fontSize = 15.sp)
-        }
-        TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted) }
-    }
+    val steps = remember(s.req) { app.kinostash.android.ui.LoadStage.steps(torrent = s.req.stream?.infoHash != null, local = s.req.filePath != null) }
+    val facts = remember(s.req.videoId, meta) { app.kinostash.android.ui.LoadStage.facts(meta, Core.history.positionFor(s.req.videoId)) }
+    val status = s.status.value
+    app.kinostash.android.ui.CinemaLoader(
+        art = meta?.background ?: s.req.poster, logo = meta?.logo, name = s.req.metaName.ifBlank { s.title.value }, label = s.req.label,
+        steps = steps, stage = app.kinostash.android.ui.LoadStage.of(status, steps), status = status, facts = facts, onCancel = onCancel,
+    )
 }
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)

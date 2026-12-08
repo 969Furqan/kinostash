@@ -81,6 +81,8 @@ class PlayerActivity : ComponentActivity() {
     val error = mutableStateOf<String?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
+    /** False until the first picture is on screen; the loading screen shows until then. */
+    val firstFrame = mutableStateOf(false)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
     val bufferedMs = mutableLongStateOf(0)
@@ -147,6 +149,7 @@ class PlayerActivity : ComponentActivity() {
                         if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
+                    override fun onRenderedFirstFrame() { firstFrame.value = true }
                     override fun onTracksChanged(tracks: Tracks) { tracksVersion.intValue++; applyPendingSubtitle() }
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues.value = cueGroup.cues }
                 })

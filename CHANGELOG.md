@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.50
+- **A new loading screen: the curtain.** While a title loads, its artwork drifts slowly behind cinema-style black bars, and the bars draw back a little with each step until the picture takes over. The steps are named (Connecting → Finding peers → Buffering for torrents; Connecting → Buffering for direct links; Opening for downloads), the current one pulses, and facts about the title rotate underneath while you wait: where you'll pick up, year · runtime · genres, IMDb rating, director, cast. Fades out as the first picture appears. Phone and desktop.
+
 ## 0.21.49
 - **Stuck torrent? Find a faster copy.** When a torrent download has been crawling for 3 minutes (under 40 KB/s with fewer than 5 peers), or has failed, it shows "⚡ Find a faster copy". One tap looks through your addons for the best-seeded other torrent of the same episode or movie, at the same quality when there is one (at least 20 seeds), and swaps the download for it. Phone and desktop.
 

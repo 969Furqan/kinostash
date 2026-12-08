@@ -274,9 +274,21 @@ fun PlayerUi(a: PlayerActivity) {
             }
         }
 
+        // Until the first picture: the loading screen (curtain opening with each step), fading out as the video starts.
+        AnimatedVisibility(!a.firstFrame.value && a.error.value == null, enter = fadeIn(), exit = fadeOut(androidx.compose.animation.core.tween(500))) {
+            val meta = remember(a.req.metaId) { app.kinostash.android.ui.MetaCache.get(a.req.metaType, a.req.metaId) }
+            val steps = remember(a.req) { app.kinostash.android.ui.LoadStage.steps(torrent = a.req.stream?.infoHash != null, local = a.req.filePath != null) }
+            val facts = remember(a.req.videoId, meta) { app.kinostash.android.ui.LoadStage.facts(meta, Core.history.positionFor(a.req.videoId)) }
+            val st = a.status.value
+            app.kinostash.android.ui.CinemaLoader(
+                art = meta?.background ?: a.req.poster, logo = meta?.logo, name = a.req.metaName.ifBlank { a.title.value }, label = a.req.label,
+                steps = steps, stage = app.kinostash.android.ui.LoadStage.of(st, steps), status = st, facts = facts, onCancel = { a.finish() },
+            )
+        }
+
         // Centre: buffering spinner with status + play/pause, or the big play/pause when controls are shown.
         val err = a.error.value
-        val showBuffer = (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0
+        val showBuffer = a.firstFrame.value && (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0
         if (err != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(err, color = Color(0xFFFF8A80), textAlign = TextAlign.Center)

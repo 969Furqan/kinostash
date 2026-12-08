@@ -432,3 +432,6 @@ for a few).
 
 ## Pass 78: swap a stuck torrent for a better-seeded copy
 - `downloads/FasterCopy`: `stuck` StateFlow fed by `pollTorrentStats` (`isStuck` after `GRACE_MS`, average below `SLOW_SPEED`, under 5 peers; cleared when polling stops), `pick` (other infoHash, at least `MIN_SEEDS`, same quality first), `switch` (enqueue the new copy with the same meta, delete the old). `FasterCopyButton` on the phone DownloadRow and desktop DownloadLine. New screenshot `desktop-downloads-tall`. Test: FasterCopyTest.
+
+## Pass 79: the curtain loading screen
+- `ui/CinemaLoader` + `LoadStage` (steps per source, stage from the status line, curtain opening per stage, facts from MetaDetail and the resume point). Desktop `LoadingBackdrop` uses it; Android shows it until `onRenderedFirstFrame` (new `firstFrame` state) and the buffering spinner only appears after it. Screenshots `loader`, `desktop-loader`. Test: LoadStageTest.

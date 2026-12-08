@@ -115,6 +115,15 @@ class ScreenshotTest {
         // Desktop pages, at window size.
         shot("desktop-board", 12, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads", 4, widthDp = 1200, heightDp = 760) { app.kinostash.desktop.ui.DownloadsPage() }
+        val loader: @androidx.compose.runtime.Composable () -> Unit = {
+            app.kinostash.android.ui.CinemaLoader(
+                art = "https://images.metahub.space/background/medium/tt1375666/img", logo = "https://images.metahub.space/logo/medium/tt1375666/img",
+                name = "Inception", label = null, steps = app.kinostash.android.ui.LoadStage.steps(torrent = true, local = false), stage = 1,
+                status = "Finding peers…", facts = listOf("2010 · 148 min · Action, Sci-Fi"), onCancel = {},
+            )
+        }
+        shot("loader", 4, content = loader)
+        shot("desktop-loader", 4, widthDp = 1200, heightDp = 700, content = loader)
         shot("desktop-downloads-tall", 4, widthDp = 1200, heightDp = 1300) { app.kinostash.desktop.ui.DownloadsPage() }
     }
 
