@@ -116,7 +116,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
         if (meta == null) Core.addons.meta(type, id)?.also { MetaCache.put(it); meta = it } ?: run { failed = true }
     }
     val m = meta ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (failed) Text("Couldn't load details", color = Muted) else CircularProgressIndicator(color = Accent)
+        if (failed) Text("Couldn't load details", color = Muted) else app.kinostash.android.ui.DetailSkeleton(wide = true)
     }
     val tint = app.kinostash.android.ui.TitleTint.remember(m.poster ?: m.background)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")

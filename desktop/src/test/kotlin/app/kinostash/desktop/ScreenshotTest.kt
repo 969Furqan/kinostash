@@ -81,6 +81,8 @@ class ScreenshotTest {
 
         shot("home", 12) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("search", 8) { app.kinostash.android.ui.PendingSearch.query = "batman"; app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("skeleton-phone", 1) { app.kinostash.android.ui.DetailSkeleton(wide = false) }
+        shot("skeleton-desktop", 1, widthDp = 1280, heightDp = 760) { app.kinostash.android.ui.DetailSkeleton(wide = true) }
         shot("detail-series", 10) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
         shot("detail-movie", 10) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("streams", 15) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }

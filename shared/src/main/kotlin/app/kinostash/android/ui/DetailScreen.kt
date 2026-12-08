@@ -129,7 +129,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val tint = TitleTint.remember(m?.poster ?: m?.background)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
     if (m == null) {
-        if (!failed) { Loading(); return }
+        if (!failed) { DetailSkeleton(wide = false); return }
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             EmptyState(Icons.Outlined.CloudOff, "Couldn't load this title", "Check your connection, or your addons may be down.",

@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.shimmer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.kinostash.android.ui.orWhiteInContrast
 import androidx.compose.animation.core.animateFloatAsState
@@ -181,7 +182,7 @@ private fun PosterText(name: String, subtitle: String?, hovered: Boolean) {
 @Composable
 fun DesktopPosterPlaceholder(width: Dp = 150.dp) {
     Column(Modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().height(width * 1.5f).clip(RoundedCornerShape(10.dp)).background(Surface2))
+        Box(Modifier.fillMaxWidth().height(width * 1.5f).clip(RoundedCornerShape(10.dp)).background(Surface2).shimmer())
         PosterText("", null, false)
     }
 }

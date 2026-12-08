@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.96
+- Smoother loading: while a title's page loads you now see the outline of the page (backdrop, title, buttons, description) with a soft shimmer, instead of a lone spinner. Loading poster rows shimmer the same way, on phone and Windows.
+
 ## 0.21.95
 - Faster, steadier downloads: when one of a download's parallel connections drops, it now picks up its own part again (up to three times) while the others keep going, instead of stopping the whole download and starting every connection over.
 - The download speed shown is steadier: one slow or fast second no longer makes the number jump around, and a stall still shows straight away.

@@ -112,7 +112,7 @@ private val SUB_LINE = 15.sp
 @Composable
 fun PosterPlaceholder(width: Dp = 112.dp) {
     Column(Modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Surface2))
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Surface2).shimmer())
         PosterText("", null)
     }
 }

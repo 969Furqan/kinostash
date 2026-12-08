@@ -611,3 +611,8 @@ for a few).
 ## 0.21.95 — Split-download resilience, steadier speed
 - DownloadEngine.downloadSplit: each worker retries its own range from range.next on IOException (PART_RETRIES = 3, 1 s·attempt backoff), skipping SplitRefused, cancelled calls and paused items.
 - DownloadEngine.smoothSpeed (0.6 previous + 0.4 current; zero passes straight through), used by single and split paths. SmoothSpeedTest (3).
+
+
+## 0.21.96 — Loading skeletons
+- ui/Skeleton.kt: Modifier.shimmer() (1.4 s linear sweep, 7% white), Bone, DetailSkeleton(wide) for phone and Windows layouts.
+- Used for DetailScreen/DetailPage loading and PosterPlaceholder/DesktopPosterPlaceholder. skeleton-phone/skeleton-desktop screenshots.
