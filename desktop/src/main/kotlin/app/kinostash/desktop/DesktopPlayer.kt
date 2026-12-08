@@ -391,10 +391,17 @@ class PlayerSession(initial: PlayRequest) {
         else p.subpictures().setTrack(-1)
     }
 
+    /** A better-seeded copy to offer when this stream stays stuck (see [StallWatch]). */
+    val stallSuggestion = mutableStateOf<StreamItem?>(null)
+
     private fun watchTorrent(hash: String) {
         torrentWatch?.cancel()
+        stallSuggestion.value = null
+        val watch = app.kinostash.android.player.StallWatch()
+        var suggested = false
         torrentWatch = scope.launch {
             while (isActive) {
+                if (!isBuffering.value) { watch.sample(false, 0); stallSuggestion.value = null }
                 if (isBuffering.value && error.value == null) {
                     val stats = withContext(Dispatchers.IO) {
                         runCatching {
@@ -405,7 +412,25 @@ class PlayerSession(initial: PlayRequest) {
                     }
                     if (stats != null) {
                         val peers = stats.optInt("peers")
-                        status.value = if (peers == 0) "Finding peers…" else "$peers peers · ${formatBytes(stats.optDouble("downloadSpeed").toLong())}/s"
+                        val speed = stats.optDouble("downloadSpeed").toLong()
+                        val action = watch.sample(true, speed)
+                        status.value = app.kinostash.android.player.StallWatch.status(peers, speed, stalled = speed < app.kinostash.android.player.StallWatch.SLOW && peers > 0)
+                        when (action) {
+                            app.kinostash.android.player.StallWatch.Action.RECONNECT -> {
+                                status.value = "Reconnecting to find more people sharing this…"
+                                val pos = mp?.status()?.time() ?: 0
+                                val url = currentUrl
+                                if (url != null && app.kinostash.android.player.StallWatch.reconnect(hash, req.stream?.trackers.orEmpty())) {
+                                    withContext(Dispatchers.Main) { mp?.media()?.play(url, ":start-time=${pos / 1000.0}") }
+                                }
+                            }
+                            app.kinostash.android.player.StallWatch.Action.SUGGEST_SWITCH -> if (!suggested) {
+                                suggested = true
+                                val cur = req.stream
+                                if (cur != null) stallSuggestion.value = app.kinostash.android.player.StallWatch.betterCopy(req.metaType, req.videoId, cur)
+                            }
+                            else -> Unit
+                        }
                     }
                 } else if (!isBuffering.value) status.value = null
                 delay(1_000)

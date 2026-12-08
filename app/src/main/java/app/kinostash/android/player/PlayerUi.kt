@@ -305,12 +305,26 @@ fun PlayerUi(a: PlayerActivity) {
                     Icon(if (a.player?.playWhenReady == true) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
-            a.status.value?.let {
-                Text(
-                    it, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(top = 130.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            Column(Modifier.align(Alignment.Center).padding(top = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                a.status.value?.let {
+                    Text(
+                        it, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                // Still stuck after reconnecting: offer a copy more people are sharing.
+                a.stallSuggestion.value?.let { better ->
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.Button(
+                        onClick = { a.switchSource(better); touch() },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                    ) {
+                        Text(
+                            "Switch to a faster copy" + (better.seeders?.let { " · $it seeds" } ?: ""),
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         } else if (controls && !locked && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null) {
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {

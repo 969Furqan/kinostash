@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.62
+- Torrent streams that stall mid-film ("2 peers · 0 B/s" for ages) now fix themselves:
+  - After about 15 seconds without data, the player reconnects. The torrent is restarted on the streaming server, which looks for people sharing it from scratch, and playback continues from the same moment. Before, you had to close and reopen the video.
+  - If it's still stuck after that, a "Switch to a faster copy" button appears with a better-seeded copy, the same quality when there is one, and continues where you were.
+  - The buffering line says what's happening ("Waiting for data · 2 people connected") instead of "2 peers · 0 B/s".
+
 ## 0.21.61
 - Windows updates restart the app once, not twice:
   - "Install" waits until Kinostash has fully closed before running the installer. Before, it waited a fixed 2 seconds, which could make the first try fail and reopen the old version with the same update prompt.

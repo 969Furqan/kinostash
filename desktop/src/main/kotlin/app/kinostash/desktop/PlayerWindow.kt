@@ -1,5 +1,7 @@
 package app.kinostash.desktop
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import app.kinostash.android.ui.capWidth
 import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.PartyStartOverlay
@@ -332,8 +334,18 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             !hasFrame -> Unit // the loading screen shows the progress
             s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
-                s.status.value?.let {
-                    Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 150.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp))
+                Column(Modifier.padding(top = 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    s.status.value?.let {
+                        Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
+                    // Still stuck after reconnecting: offer a copy more people are sharing.
+                    s.stallSuggestion.value?.let { better ->
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { s.switchSource(better) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
+                        ) { Text("Switch to a faster copy" + (better.seeders?.let { " · $it seeds" } ?: ""), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
                 }
             }
             controls && sheet != Sheet.STYLE -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {

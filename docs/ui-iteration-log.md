@@ -471,3 +471,6 @@ for a few).
 ## Pass 90: single restart on Windows updates (0.21.61)
 - install.cmd now polls tasklist for our PID (up to 60 s) instead of a fixed 2 s ping, retries msiexec 3x (0/3010 = success), writes install-failed.txt with the exit code on failure; the next start shows the reason as the ReadyToInstall note in the update prompt.
 - Launched through wscript + install.vbs (window style 0) so no console appears; player and server stopped first.
+
+## Pass 91: stall rescue for torrent streams (0.21.62)
+- server.js keeps dead-quiet wires and (DHT) only looks up once per run; PeerSearch only re-runs from a paused state. StallWatch: buffering <16 KB/s for 15 s -> /remove + /create (min 60, max 250 peers) and reload at the same position (skipped if a download uses the torrent); still stuck 20 s later -> suggest a copy with >= max(20, 2x) seeds.
