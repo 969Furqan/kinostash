@@ -143,7 +143,7 @@ fun CinemaLoader(
         ) {
             if (logo != null) coil3.compose.AsyncImage(logo, name, contentScale = ContentScale.Fit, modifier = Modifier.heightIn(max = 84.dp).widthIn(max = 340.dp))
             else Text(name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            label?.let { Text(it, color = Color(0xFFDDE0E6), fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
+            label?.let { Text(it, color = Color(0xFFDDE0E6).orWhiteInContrast, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
             Spacer(Modifier.height(22.dp))
             // The steps, named: done ones in the accent colour, the current one pulsing.
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,7 +169,7 @@ fun CinemaLoader(
             Spacer(Modifier.height(18.dp))
             Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
                 if (facts.isNotEmpty()) AnimatedContent(fact, transitionSpec = { fadeIn(tween(600)) togetherWith fadeOut(tween(600)) }, label = "fact") { i ->
-                    Text(facts[i % facts.size], color = Color(0xFFC9CDD6), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    Text(facts[i % facts.size], color = Color(0xFFC9CDD6).orWhiteInContrast, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
             if (onCancel != null) TextButton(onClick = onCancel, modifier = Modifier.padding(top = 10.dp)) { Text("Cancel", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }

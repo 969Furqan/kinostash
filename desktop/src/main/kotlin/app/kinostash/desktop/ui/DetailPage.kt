@@ -2,6 +2,7 @@
 
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.orWhiteInContrast
 import app.kinostash.android.ui.capWidth
 import app.kinostash.android.ui.ButtonPair
 import androidx.compose.foundation.layout.FlowRow
@@ -163,14 +164,14 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
         Spacer(Modifier.height(16.dp))
         Text(
             listOfNotNull(m.releaseInfo, m.runtime, m.imdbRating?.let { "★ $it IMDb" }, m.status).joinToString("   ·   "),
-            fontSize = 15.sp, color = Color(0xFFDDE0E6),
+            fontSize = 15.sp, color = Color(0xFFDDE0E6).orWhiteInContrast,
         )
         if (m.genres.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { m.genres.take(5).forEach { g -> Text(g, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 4.dp)) } }
         }
         Spacer(Modifier.height(18.dp))
-        m.description?.let { Text(it, fontSize = 15.sp, color = Color(0xFFD0D3DA), lineHeight = 22.sp, modifier = Modifier.widthIn(max = 720.dp)) }
+        m.description?.let { Text(it, fontSize = 15.sp, color = Color(0xFFD0D3DA).orWhiteInContrast, lineHeight = 22.sp, modifier = Modifier.widthIn(max = 720.dp)) }
         Spacer(Modifier.height(14.dp))
         if (m.cast.isNotEmpty()) Text("Cast: " + m.cast.take(6).joinToString(", "), fontSize = 13.sp, color = Muted)
         if (m.director.isNotEmpty()) Text("Director: " + m.director.joinToString(", "), fontSize = 13.sp, color = Muted)

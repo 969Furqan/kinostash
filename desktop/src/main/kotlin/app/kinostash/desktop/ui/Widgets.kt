@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.orWhiteInContrast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
@@ -155,7 +156,7 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
 @Composable
 private fun PosterText(name: String, subtitle: String?, hovered: Boolean) {
     Spacer(Modifier.height(8.dp))
-    Text(name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+    Text(name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6).orWhiteInContrast, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
     Text(subtitle.orEmpty(), fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.orWhiteInContrast
 import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.collectDerived
 import app.kinostash.android.ui.Surface1
@@ -277,11 +278,11 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
             val out = preview.releasedAt?.takeIf { it > System.currentTimeMillis() }?.let { "Out " + UpcomingMovies.longDate(it) }
             Text(
                 listOfNotNull(out ?: d?.releaseInfo ?: preview.releaseInfo, d?.runtime, preview.imdbRating?.let { "★ $it IMDb" }, d?.genres?.take(3)?.joinToString(", ")).joinToString("  ·  "),
-                color = Color(0xFFDDE0E6), fontSize = 14.sp,
+                color = Color(0xFFDDE0E6).orWhiteInContrast, fontSize = 14.sp,
             )
             Spacer(Modifier.height(10.dp))
             // Same height with or without the description, so the buttons don't jump when it arrives.
-            Text(d?.description.orEmpty(), color = Color(0xFFC4C8D0), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(d?.description.orEmpty(), color = Color(0xFFC4C8D0).orWhiteInContrast, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, minLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(20.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { nav.openTitle(preview.type, preview.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {

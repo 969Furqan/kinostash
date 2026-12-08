@@ -315,7 +315,7 @@ internal fun TopBar(nav: DesktopNav) {
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })
-            else if (!focused) Text("Ctrl+F", color = Muted.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+            else if (!focused) Text("Ctrl+F", color = app.kinostash.android.ui.MutedFaint, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
             // Recent searches under the empty box while it has focus (the box keeps the keyboard).
             val below = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.roundToPx() }
             // Empty box: recent searches; while typing: the recent ones that match.

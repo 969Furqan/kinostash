@@ -138,7 +138,7 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
                 when (p.type) { "movie" -> "Movie"; "series" -> "Series"; else -> null },
                 detail?.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() },
             )
-            Text(facts.joinToString("  ·  "), color = Color(0xFFDDE0E6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(facts.joinToString("  ·  "), color = Color(0xFFDDE0E6).orWhiteInContrast, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(

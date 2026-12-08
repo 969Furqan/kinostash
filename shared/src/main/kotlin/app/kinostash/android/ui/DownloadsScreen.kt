@@ -417,7 +417,7 @@ fun DownloadStatusTag(item: DownloadItem) {
 internal fun DownloadSectionTitle(label: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text("  $count", color = Muted.copy(alpha = 0.7f), fontSize = 12.sp)
+        Text("  $count", color = MutedFaint, fontSize = 12.sp)
     }
 }
 

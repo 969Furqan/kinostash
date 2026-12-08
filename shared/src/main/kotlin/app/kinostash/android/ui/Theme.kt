@@ -80,6 +80,10 @@ val Bg: Color get() = Appearance.background.bg
 val Surface1: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface1, Color.White, 0.04f) else it.surface1 }
 val Surface2: Color get() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface2, Color.White, 0.10f) else it.surface2 }
 val Muted: Color get() = if (Appearance.highContrast) HighContrastMuted else Appearance.background.muted
+/** Light grey text over pictures, made white in high contrast. */
+val Color.orWhiteInContrast: Color get() = if (Appearance.highContrast) Color.White else this
+/** Hints a step quieter than [Muted] (counts, shortcut hints); full [Muted] in high contrast. */
+val MutedFaint: Color get() = if (Appearance.highContrast) Muted else Muted.copy(alpha = 0.65f)
 
 @Composable
 fun KinostashTheme(content: @Composable () -> Unit) {

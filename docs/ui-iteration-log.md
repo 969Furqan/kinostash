@@ -504,3 +504,6 @@ for a few).
 
 ## Pass 101: high contrast (0.21.72)
 - Appearance.highContrast (persisted): Muted becomes #D9DCE3, Surface1/Surface2 lighten 4%/10% toward white, onSurface/onBackground go white, outline/outlineVariant brighter. Because Muted/Surface* are read from state everywhere, the whole app follows. Toggle under Text size, a settings search entry, "high contrast" in the General summary. Screenshots: contrast-downloads, contrast-detail.
+
+## Pass 102: high contrast everywhere (0.21.73)
+- Fixed light-grey text colours (#DDE0E6, #D0D3DA, #C4C8D0, #C9CDD6) over images use Color.orWhiteInContrast (8 places: HomeHero, CinemaLoader, desktop Widgets/BoardPage/DetailPage); faded Muted hints use MutedFaint (full Muted in high contrast).

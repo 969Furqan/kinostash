@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.73
+- High contrast now covers more of the app: descriptions and details over posters and backdrops (Home banner, title pages, the loading screen) turn white, and quieter hints such as section counts and the "Ctrl+F" search hint get brighter too.
+
 ## 0.21.72
 - New in Settings → General → Appearance: **High contrast**. Grey secondary text turns near-white, main text goes pure white, and cards and outlines stand out more from the background. This makes the app easier to read from the sofa, on a TV or in bright light, and works with every accent colour, background and text size.
 
