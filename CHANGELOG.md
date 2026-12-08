@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.40
+- **Downloads explain themselves.** Each download has a coloured tag (Downloading, Queued, On hold, Retrying, Waiting for Wi-Fi, Paused, Ready, Failed) and a plain line about what's going on: time left while downloading ("12 min left"), "Starts when another download finishes" when queued, "Paused while you stream" during playback.
+- Errors are in plain words, e.g. "The source refused the download (its link may have expired)" instead of "HTTP 403", "The connection dropped · retrying" instead of a technical message.
+
 ## 0.21.39
 - **Text size.** Settings › General › Appearance › Text size: Default, Large or Extra large, across the whole app (on top of your system's own text size).
 - Title pages: the Library / Categories / Share buttons wrap onto a second line instead of squeezing the last one when text is large.

@@ -500,7 +500,11 @@ private fun DownloadLine(d: DownloadItem) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(d.episode?.let { e -> "S${d.season}E$e" + (d.episodeTitle?.let { " · $it" } ?: "") } ?: d.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.episode?.let { e -> "S${d.season}E$e" + (d.episodeTitle?.let { " · $it" } ?: "") } ?: d.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                app.kinostash.android.ui.DownloadStatusTag(d)
+            }
             if (!done) {
                 Spacer(Modifier.height(4.dp))
                 LinearProgressIndicator(
@@ -509,7 +513,7 @@ private fun DownloadLine(d: DownloadItem) {
                     trackColor = Surface2, gapSize = 0.dp, drawStopIndicator = {},
                 )
             }
-            Text(statusOf(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (done) "${formatBytes(d.bytesTotal)} · ${d.subtitle}" else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }
@@ -521,18 +525,6 @@ private fun DownloadLine(d: DownloadItem) {
     }
 }
 
-private fun statusOf(i: DownloadItem): String {
-    val size = if (i.bytesTotal > 0) "${formatBytes(i.bytesDone)} / ${formatBytes(i.bytesTotal)}" else formatBytes(i.bytesDone)
-    val pct = "${(i.progress * 100).toInt()}%"
-    return when (i.status) {
-        DownloadStatus.COMPLETED -> "Ready · ${formatBytes(i.bytesTotal)} · ${i.subtitle}"
-        DownloadStatus.DOWNLOADING -> listOfNotNull(pct, size, "${formatBytes(i.speed)}/s", i.peers.takeIf { it >= 0 }?.let { "$it peers" }).joinToString(" · ")
-        DownloadStatus.QUEUED -> listOfNotNull("Queued", size.takeIf { i.bytesDone > 0 }, i.error).joinToString(" · ")
-        DownloadStatus.WAITING_FOR_WIFI -> "Waiting for a network connection"
-        DownloadStatus.PAUSED -> listOfNotNull("Paused", pct, i.error).joinToString(" · ")
-        DownloadStatus.FAILED -> "Failed: ${i.error ?: "unknown error"}"
-    }
-}
 
 // --- Addons & Settings ---------------------------------------------------------------------
 

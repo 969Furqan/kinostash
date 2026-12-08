@@ -1,0 +1,78 @@
+package app.kinostash.android.downloads
+
+/** Plain-language status for a download: a short tag, a detail line, and readable errors. */
+object DownloadStatusText {
+    enum class Tone { ACTIVE, WAITING, READY, PAUSED, FAILED }
+
+    /** The tag shown next to a download, e.g. "Downloading" or "Ready". */
+    fun tag(i: DownloadItem): Pair<String, Tone> = when (i.status) {
+        DownloadStatus.DOWNLOADING -> (if (i.bytesDone > 0) "Downloading" else "Starting") to Tone.ACTIVE
+        DownloadStatus.QUEUED -> when {
+            i.error == DownloadEngine.STREAMING_NOTE -> "On hold" to Tone.WAITING
+            i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
+            else -> "Queued" to Tone.WAITING
+        }
+        DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi-Fi" to Tone.WAITING
+        DownloadStatus.PAUSED -> "Paused" to Tone.PAUSED
+        DownloadStatus.COMPLETED -> "Ready" to Tone.READY
+        DownloadStatus.FAILED -> "Failed" to Tone.FAILED
+    }
+
+    /** "12 min left", "1 h 5 min left", or null without a steady speed. */
+    fun timeLeft(i: DownloadItem): String? {
+        if (i.status != DownloadStatus.DOWNLOADING || i.speed < 16 * 1024 || i.bytesTotal <= 0) return null
+        val secs = (i.bytesTotal - i.bytesDone).coerceAtLeast(0) / i.speed
+        return when {
+            secs < 60 -> "under a minute left"
+            secs < 3600 -> "${secs / 60} min left"
+            secs < 48 * 3600 -> "${secs / 3600} h ${(secs % 3600) / 60} min left"
+            else -> null // too far off to be meaningful
+        }
+    }
+
+    /** A technical error message in words people can act on. */
+    fun friendlyError(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val retrying = raw.startsWith("Retrying")
+        val core = raw.removePrefix("Retrying…").trim().removeSurrounding("(", ")")
+        val plain = when {
+            core.contains("HTTP 401") || core.contains("HTTP 403") -> "The source refused the download (its link may have expired)"
+            core.contains("HTTP 404") || core.contains("HTTP 410") -> "The file isn't at this link any more"
+            core.contains("HTTP 429") -> "The source is limiting downloads; trying again shortly"
+            Regex("HTTP 5\\d\\d").containsMatchIn(core) -> "The source's server had a problem"
+            core.contains("timeout", true) || core.contains("timed out", true) -> "The connection timed out"
+            core.contains("ended early", true) || core.contains("reset", true) || core.contains("closed", true) -> "The connection dropped"
+            core.contains("Unable to resolve host", true) || core.contains("UnknownHost", true) -> "No internet connection"
+            core.contains("No space", true) || core.contains("ENOSPC") -> "Not enough storage space"
+            core == "connection problem" -> "Connection problem"
+            else -> core
+        }
+        return if (retrying) "$plain · retrying" else plain
+    }
+
+    /** The detail line under a download. */
+    fun detail(i: DownloadItem): String {
+        val size = if (i.bytesTotal > 0) "${formatBytes(i.bytesDone)} of ${formatBytes(i.bytesTotal)}" else formatBytes(i.bytesDone)
+        val pct = "${(i.progress * 100).toInt()}%"
+        return when (i.status) {
+            DownloadStatus.DOWNLOADING -> when {
+                i.bytesDone > 0 -> listOfNotNull(pct, size, "${formatBytes(i.speed)}/s", timeLeft(i), i.peers.takeIf { it >= 0 }?.let { "$it peers" }).joinToString(" · ")
+                i.error != null -> friendlyError(i.error)!!
+                i.peers > 0 -> "Connecting to ${i.peers} peers · ${formatBytes(i.torrentSpeed)}/s"
+                i.peers == 0 -> "Looking for peers…"
+                else -> "Getting ready…"
+            }
+            DownloadStatus.QUEUED -> when {
+                i.error == DownloadEngine.STREAMING_NOTE -> "Paused while you stream; carries on afterwards" + if (i.bytesDone > 0) " · $pct" else ""
+                i.error != null -> listOfNotNull(friendlyError(i.error), pct.takeIf { i.bytesDone > 0 }).joinToString(" · ")
+                i.bytesDone > 0 -> "Starts when another download finishes · $pct"
+                else -> "Starts when another download finishes"
+            }
+            DownloadStatus.WAITING_FOR_WIFI -> "Wi-Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
+            DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
+            DownloadStatus.COMPLETED -> "Available offline · ${formatBytes(i.bytesTotal)}" +
+                if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
+            DownloadStatus.FAILED -> (friendlyError(i.error) ?: "Something went wrong") + " · retry to try again"
+        }
+    }
+}

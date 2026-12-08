@@ -402,3 +402,6 @@ for a few).
 
 ## Pass 68: text size
 - `TextSize` (1.0 / 1.12 / 1.25) in `Appearance`, applied in KinostashTheme by scaling `LocalDensity.fontScale`. Chips in the Appearance section; SettingsIndex entry. DetailScreen action buttons in a FlowRow. Screenshot shots at Extra large.
+
+## Pass 69: download status in plain words
+- New shared `DownloadStatusText` (tag + tone, `timeLeft`, `friendlyError`, `detail`) and `DownloadStatusTag` composable, used by the phone DownloadRow and desktop DownloadLine (old statusLine/statusOf removed). DownloadStatusTextTest.

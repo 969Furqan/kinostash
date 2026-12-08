@@ -337,7 +337,11 @@ private fun DownloadRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp))
+                    DownloadStatusTag(item)
+                }
                 if (item.subtitle.isNotBlank()) {
                     Text(item.subtitle, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -350,7 +354,7 @@ private fun DownloadRow(
                     Spacer(Modifier.height(4.dp))
                 }
                 Text(
-                    statusLine(item),
+                    app.kinostash.android.downloads.DownloadStatusText.detail(item),
                     color = if (item.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted,
                     fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
@@ -370,24 +374,20 @@ private fun DownloadRow(
     }
 }
 
-private fun peersLabel(i: DownloadItem): String = if (i.peers >= 0) "${i.peers} peers" else ""
 
-private fun statusLine(i: DownloadItem): String {
-    val size = if (i.bytesTotal > 0) "${formatBytes(i.bytesDone)} / ${formatBytes(i.bytesTotal)}" else formatBytes(i.bytesDone)
-    val pct = "${(i.progress * 100).toInt()}%"
-    return when (i.status) {
-        DownloadStatus.QUEUED -> listOfNotNull("Queued", size.takeIf { i.bytesDone > 0 }, i.error).joinToString(" · ")
-        DownloadStatus.DOWNLOADING -> when {
-            i.bytesDone > 0 -> listOf(pct, size, "${formatBytes(i.speed)}/s", peersLabel(i)).filter { it.isNotEmpty() }.joinToString(" · ")
-            i.error != null -> i.error
-            i.peers > 0 -> "Connecting · ${i.peers} peers · ${formatBytes(i.torrentSpeed)}/s"
-            i.peers == 0 -> "Searching for peers…"
-            else -> "Starting…"
-        }
-        DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi-Fi · $pct"
-        DownloadStatus.PAUSED -> listOfNotNull("Paused · $pct", i.error).joinToString(" · ")
-        DownloadStatus.COMPLETED -> "Available offline · ${formatBytes(i.bytesTotal)}" +
-            if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
-        DownloadStatus.FAILED -> "Failed: ${i.error ?: "unknown error"} · tap ↻ to retry"
+/** A small coloured tag with a download's state ("Downloading", "Ready", "Failed", …). */
+@Composable
+fun DownloadStatusTag(item: DownloadItem) {
+    val (label, tone) = app.kinostash.android.downloads.DownloadStatusText.tag(item)
+    val color = when (tone) {
+        app.kinostash.android.downloads.DownloadStatusText.Tone.ACTIVE -> Accent
+        app.kinostash.android.downloads.DownloadStatusText.Tone.READY -> Color(0xFF7BD88F)
+        app.kinostash.android.downloads.DownloadStatusText.Tone.FAILED -> Color(0xFFFF8A80)
+        app.kinostash.android.downloads.DownloadStatusText.Tone.WAITING -> Color(0xFF8FC7FF)
+        app.kinostash.android.downloads.DownloadStatusText.Tone.PAUSED -> Muted
     }
+    Text(
+        label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
