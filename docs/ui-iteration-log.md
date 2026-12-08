@@ -346,3 +346,9 @@ for a few).
 - DesktopPlayer: `selectAudio`/`selectSubtitle` record to `TrackMemory` (VLC "[Language]" names
   for built-in tracks, addon language codes, "off"); playback start applies the remembered audio
   after VLC lists tracks and uses `preferredSubtitleLanguage()` for built-in and addon subtitles.
+
+## Pass 52: desktop window memory
+
+- `SavedWindow` (prefs "desktop" → "window": x,y,w,h,max): restored when its title bar is
+  reasonably on a connected screen (`fitsOn`, unit tested); saved 500 ms after moves/resizes
+  settle, keeping the floating bounds while maximized.

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.flow.collectLatest
 import app.kinostash.android.Core
 import app.kinostash.android.downloads.AutoClean
 import app.kinostash.android.downloads.OfflineDownloads
@@ -59,13 +60,33 @@ fun main(args: Array<String>) {
     }
 
     application {
-        // 1280×820, but never bigger than the screen's usable area (small laptop screens).
-        val state = rememberWindowState(size = remember {
-            val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
-            val usable = runCatching { ge.maximumWindowBounds }.getOrNull()
-            if (usable == null) DpSize(1280.dp, 820.dp)
-            else DpSize(minOf(1280, (usable.width * 0.94).toInt()).dp, minOf(820, (usable.height * 0.94).toInt()).dp)
-        })
+        // Where you left it last time (if that's still on a screen); else 1280×820, never bigger
+        // than the screen's usable area (small laptop screens).
+        val saved = remember { SavedWindow.load()?.takeIf { it.fitsOn(SavedWindow.screens()) } }
+        val state = rememberWindowState(
+            placement = if (saved?.maximized == true) androidx.compose.ui.window.WindowPlacement.Maximized else androidx.compose.ui.window.WindowPlacement.Floating,
+            position = saved?.let { androidx.compose.ui.window.WindowPosition(it.x.dp, it.y.dp) } ?: androidx.compose.ui.window.WindowPosition.PlatformDefault,
+            size = remember {
+                saved?.let { DpSize(it.w.dp, it.h.dp) } ?: run {
+                    val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    val usable = runCatching { ge.maximumWindowBounds }.getOrNull()
+                    if (usable == null) DpSize(1280.dp, 820.dp)
+                    else DpSize(minOf(1280, (usable.width * 0.94).toInt()).dp, minOf(820, (usable.height * 0.94).toInt()).dp)
+                }
+            },
+        )
+        // Remember the floating size/position (not the maximized one) and whether it was maximized.
+        LaunchedEffect(state) {
+            androidx.compose.runtime.snapshotFlow { Triple(state.placement, state.position, state.size) }
+                .collectLatest { (placement, pos, size) ->
+                    kotlinx.coroutines.delay(500) // after dragging/resizing settles: the prefs file is written on each save
+                    val max = placement == androidx.compose.ui.window.WindowPlacement.Maximized
+                    val prev = SavedWindow.load()
+                    val next = if (max || placement == androidx.compose.ui.window.WindowPlacement.Fullscreen || !pos.isSpecified) prev?.copy(maximized = max)
+                        else SavedWindow(pos.x.value.toInt(), pos.y.value.toInt(), size.width.value.toInt(), size.height.value.toInt(), false)
+                    if (next != null && next != prev) SavedWindow.save(next)
+                }
+        }
         val downloads by DesktopDownloader.summary.collectAsState()
         Window(
             onCloseRequest = {

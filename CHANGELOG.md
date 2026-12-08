@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.23
+
+- **Desktop: the window opens where you left it.** Kinostash remembers the main window's size and position (and whether it was maximized) and opens the same way next time. If that spot is on a monitor that's no longer connected, it opens at the default size instead.
+
 ## 0.21.22
 
 - **Player (desktop): remembers your languages per show.** Like on Android, the audio language and subtitles you pick (or subtitles off) carry over to the next episodes of that show.
