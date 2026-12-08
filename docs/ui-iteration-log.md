@@ -408,3 +408,6 @@ for a few).
 
 ## Pass 70: best pick in the streams list
 - Phone StreamsScreen and desktop DetailPage streams: `StreamPicker.pick` result tagged "★ Best pick" and pinned (LastStreams.pinFirst, then last played above it).
+
+## Pass 71: overall download progress
+- `DownloadStatusText.overall` (count, speed, done/total, time left once every size is known and speed is steady). Phone DownloadsHeader shows its line and a ProgressBar; desktop header uses its line. DownloadStatusTextTest.overallAcrossDownloads.

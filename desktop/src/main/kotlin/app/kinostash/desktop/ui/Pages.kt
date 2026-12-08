@@ -414,7 +414,7 @@ fun DownloadsPage() {
             Text(
                 listOfNotNull(
                     "${done.size} ready · ${formatBytes(done.sumOf { it.bytesTotal })}",
-                    if (active.isNotEmpty()) "${active.size} downloading" + (if (speed > 0) " · ${formatBytes(speed)}/s" else "") else null,
+                    app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line,
                     "${formatBytes(free)} free",
                 ).joinToString(" · "),
                 color = Muted, fontSize = 13.sp,

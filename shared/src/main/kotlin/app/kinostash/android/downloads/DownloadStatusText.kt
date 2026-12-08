@@ -21,7 +21,33 @@ object DownloadStatusText {
     /** "12 min left", "1 h 5 min left", or null without a steady speed. */
     fun timeLeft(i: DownloadItem): String? {
         if (i.status != DownloadStatus.DOWNLOADING || i.speed < 16 * 1024 || i.bytesTotal <= 0) return null
-        val secs = (i.bytesTotal - i.bytesDone).coerceAtLeast(0) / i.speed
+        return eta((i.bytesTotal - i.bytesDone).coerceAtLeast(0) / i.speed)
+    }
+
+    /** Everything still downloading, taken together. */
+    class Overall(val count: Int, val speed: Long, val done: Long, val total: Long, val timeLeft: String?) {
+        val progress: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+        /** "2 downloading · 4.2 MB/s · about 18 min left" */
+        val line: String get() = listOfNotNull(
+            "$count downloading",
+            speed.takeIf { it > 0 }?.let { "${formatBytes(it)}/s" },
+            timeLeft?.let { "about $it" },
+        ).joinToString(" · ")
+    }
+
+    /** Null when nothing is downloading or queued. */
+    fun overall(items: List<DownloadItem>): Overall? {
+        val active = items.filter { it.status.isActive }
+        if (active.isEmpty()) return null
+        val speed = active.sumOf { it.speed }
+        val total = active.sumOf { it.bytesTotal }
+        val done = active.sumOf { it.bytesDone }
+        // A time only when every size is known and the speed is steady.
+        val left = if (speed >= 16 * 1024 && active.all { it.bytesTotal > 0 }) eta((total - done).coerceAtLeast(0) / speed) else null
+        return Overall(active.size, speed, done, total, left)
+    }
+
+    private fun eta(secs: Long): String? {
         return when {
             secs < 60 -> "under a minute left"
             secs < 3600 -> "${secs / 60} min left"

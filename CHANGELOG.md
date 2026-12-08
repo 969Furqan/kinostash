@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.42
+- Downloads: the top of the page sums up what's in progress, e.g. "2 downloading · 4.2 MB/s · about 18 min left", with one progress bar for all of it (phone). The desktop header says the same.
+
 ## 0.21.41
 - **Streams: Best pick.** The stream that Play and Download choose for you (your preferred quality, most seeders) is marked "★ Best pick" and listed first, right under the one you played last time, so it's clear which to tap. Phone and desktop.
 

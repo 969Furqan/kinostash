@@ -196,12 +196,17 @@ private fun DownloadsHeader(items: List<DownloadItem>) {
             Text(
                 buildList {
                     add("${completed.size} offline · ${formatBytes(completed.sumOf { it.bytesTotal })}")
-                    if (active.isNotEmpty()) add("${active.size} downloading" + active.sumOf { it.speed }.let { if (it > 0) " · ${formatBytes(it)}/s" else "" })
+                    app.kinostash.android.downloads.DownloadStatusText.overall(items)?.let { add(it.line) }
                     // Free space is on the storage card when there are downloads.
                     if (free != Long.MAX_VALUE && completed.isEmpty()) add("${formatBytes(free)} free")
                 }.joinToString(" · "),
                 color = Muted, fontSize = 13.sp,
             )
+            // How far along everything in progress is, together.
+            app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeIf { it.total > 0 }?.let { o ->
+                Spacer(Modifier.height(6.dp))
+                ProgressBar(o.progress, Accent)
+            }
         }
         when {
             active.isNotEmpty() -> TextButton(onClick = { active.forEach { OfflineDownloads.pause(it.id) } }) {

@@ -32,4 +32,17 @@ class DownloadStatusTextTest {
         assertEquals("Ready", DownloadStatusText.tag(base.copy(status = DownloadStatus.COMPLETED)).first)
         assertEquals("Starting", DownloadStatusText.tag(base.copy(status = DownloadStatus.DOWNLOADING)).first)
     }
+
+    @Test fun overallAcrossDownloads() {
+        val mb = 1024L * 1024
+        val a = base.copy(id = "a", status = DownloadStatus.DOWNLOADING, bytesTotal = 600 * mb, bytesDone = 100 * mb, speed = 1 * mb)
+        val b = base.copy(id = "b", status = DownloadStatus.QUEUED, bytesTotal = 400 * mb, bytesDone = 0)
+        val c = base.copy(id = "c", status = DownloadStatus.COMPLETED, bytesTotal = 900 * mb, bytesDone = 900 * mb)
+        val o = DownloadStatusText.overall(listOf(a, b, c))!!
+        assertEquals(2, o.count)
+        assertEquals(0.1f, o.progress, 0.001f)
+        assertEquals("15 min left", o.timeLeft) // 900 MB at 1 MB/s
+        assertEquals("2 downloading · 1.0 MB/s · about 15 min left", o.line)
+        assertNull(DownloadStatusText.overall(listOf(c)))
+    }
 }
