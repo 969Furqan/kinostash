@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.9
+
+- **Catalog grids ("See all" and genres):** pages you've already loaded come back instantly when
+  you return or switch back to a genre; a failed load says so with a **Retry** button instead of
+  "Nothing here"; a **back to top** button appears once you're a few screens down.
+
 ## 0.19.8
 
 - **Player (phone): hold for 2×.** Keep a finger on the video to play at double speed; let go to

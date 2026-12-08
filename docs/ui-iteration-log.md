@@ -165,3 +165,9 @@ for a few).
 - Hold-to-2× via detectTapGestures onPress (450 ms, restores the chosen speed on release, off in
   parties) with a top pill; lock mode disables taps/drags and hides controls, a tap shows an
   Unlock pill for 2.5 s.
+
+## Pass 20: catalog grid
+
+- `CatalogPages` LRU (12 entries, 30 min) restores loaded pages per catalog + genre; load errors
+  surface as Retry rather than an empty grid; small back-to-top FAB past item 30. New `catalog`
+  screenshot.

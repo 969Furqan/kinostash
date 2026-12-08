@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -326,10 +327,15 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
     val filter = catalogLink.substringAfter('#', "") // "anime", or "movie"/"series" without anime
     val source = remember(addons, catalogKey) { addons.flatMap { a -> a.catalogs.map { a to it } }.firstOrNull { (a, c) -> HomeTabs.rowKey(a, c) == catalogKey } }
     var current by rememberSaveable { mutableStateOf(genre) }
-    var items by remember(current) { mutableStateOf<List<MetaPreview>>(emptyList()) }
-    var fetched by remember(current) { mutableStateOf(0) }
+    // Pages already loaded for this catalog and genre come back instantly (going back and forth, or between genres).
+    val cacheKey = "$catalogLink|${current.orEmpty()}"
+    val cached = remember(cacheKey) { CatalogPages.get(cacheKey) }
+    var items by remember(current) { mutableStateOf(cached?.items ?: emptyList()) }
+    var fetched by remember(current) { mutableStateOf(cached?.fetched ?: 0) }
     var loading by remember(current) { mutableStateOf(false) }
-    var end by remember(current) { mutableStateOf(false) }
+    var end by remember(current) { mutableStateOf(cached?.end ?: false) }
+    var failed by remember(current) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val grid = androidx.compose.runtime.key(current) { rememberLazyGridState() }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
     val downloadedIds by rememberDownloadedMetaIds()
@@ -339,10 +345,12 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         val (a, c) = source ?: return
         if (loading || end) return
         loading = true
+        failed = false
         if (filter == HomeTabs.ANIME) runCatching { app.kinostash.android.data.AnimeIds.ensure() }
         // A filtered page can come back empty while later pages still have matches: try a few.
         for (attempt in 0 until 4) {
-            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }.getOrDefault(emptyList())
+            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }
+                .getOrElse { failed = true; loading = false; return } // offline or the addon is down: offer Retry
             // Anime addons list each season separately; with IMDb ids several seasons become one title.
             val have = items.mapTo(HashSet(items.size * 2)) { it.id }
             val fresh = page.distinctBy { it.id }.filter { it.id !in have }
@@ -352,9 +360,10 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             items = items + kept
             if (kept.isNotEmpty()) break
         }
+        CatalogPages.put(cacheKey, CatalogPages.Page(items, fetched, end))
         loading = false
     }
-    LaunchedEffect(source, current) { more() }
+    LaunchedEffect(source, current) { if (items.isEmpty()) more() }
     // Keyed on the grid: each genre has its own grid state, and the check must watch the current one.
     // Starts the next page about three rows early, so scrolling rarely reaches the end.
     val nearEnd by remember(grid) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 18 } == true } }
@@ -388,8 +397,9 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                 }
             }
         }
+        Box(Modifier.weight(1f)) {
         LazyVerticalGrid(
-            GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.weight(1f),
+            GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items, key = { it.type + it.id }, contentType = { "poster" }) { m ->
@@ -402,8 +412,36 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             // First page: a grid of poster-shaped blanks (the real one lands in place); later pages: a spinner.
             if (loading && items.isEmpty()) items(18, contentType = { "placeholder" }) { PosterPlaceholder(108.dp) }
             else if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp)) { Loading() } }
-            if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing here.") } }
+            if (failed) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (items.isEmpty()) "Couldn't load this catalog." else "Couldn't load more.", color = Muted)
+                    TextButton(onClick = { scope.launch { more() } }) { Text("Retry", color = Accent) }
+                }
+            }
+            else if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(200.dp)) { Message("Nothing here.") } }
+        }
+        // Back to the top, once you're a few screens down.
+        val far by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex > 30 } }
+        androidx.compose.animation.AnimatedVisibility(
+            far, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        ) {
+            androidx.compose.material3.SmallFloatingActionButton(
+                onClick = { scope.launch { grid.animateScrollToItem(0) } },
+                containerColor = Surface2, contentColor = Accent,
+            ) { Icon(Icons.Outlined.KeyboardArrowUp, "Back to top") }
+        }
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
+}
+
+/** Loaded catalog pages per catalog + genre, kept for a while so reopening a grid is instant. */
+internal object CatalogPages {
+    data class Page(val items: List<MetaPreview>, val fetched: Int, val end: Boolean, val at: Long = System.currentTimeMillis())
+    private val map = object : LinkedHashMap<String, Page>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Page>?) = size > 12
+    }
+    fun get(key: String): Page? = synchronized(map) { map[key]?.takeIf { System.currentTimeMillis() - it.at < 30 * 60_000 } }
+    fun put(key: String, p: Page) = synchronized(map) { map[key] = p }
 }
