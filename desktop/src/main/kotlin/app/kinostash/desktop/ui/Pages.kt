@@ -223,18 +223,17 @@ fun LibraryPage(nav: DesktopNav) {
     }
     Column(Modifier.fillMaxSize()) {
         PageTitle("Library")
-        Row(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Wraps onto a second line in a narrow window or with large text, rather than cutting off.
+        FlowRow(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Library", tab == 0) { tab = 0 }
             Pill("History", tab == 1) { tab = 1 }
             if (tab == 0) {
-                Spacer(Modifier.width(16.dp))
                 val nMovies = library.count { it.type == "movie" }; val nSeries = library.count { it.type == "series" }
                 Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types (${library.size})", "Movies ($nMovies)", "Series ($nSeries)")) { type = listOf(null, "movie", "series")[it] }
                 if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.map { (k, v) -> "$k (${v.count { id -> library.any { it.id == id } }})" }) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
                 val nWatched = library.count { watch[it.id]?.watched == true }
                 Dropdown(listOf("Watched or not", "Unwatched", "Watched")[seen], listOf("Watched or not", "Unwatched (${library.size - nWatched})", "Watched ($nWatched)")) { seen = it }
                 Dropdown(sorts[sort], sorts) { sort = it }
-                Spacer(Modifier.weight(1f))
                 var last by remember { mutableStateOf<String?>(null) }
                 val pool = library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }
                 if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.66
+- Windows: in a narrow window or with large text, the Library filters wrap onto a second line instead of the last one being cut off.
+
 ## 0.21.65
 - Settings fit on small phones and with the largest text:
   - Addons: names show in full. The move and remove buttons go under the name when there isn't room beside it, and the Add button goes under the link box.

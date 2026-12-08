@@ -483,3 +483,6 @@ for a few).
 
 ## Pass 94: settings at the smallest size (0.21.65)
 - Screenshots of every settings page at 320dp + largest text (narrow-settings-*). Addon rows and the add-link row use MainWithAction (new wholeWords = false for self-ellipsizing content); text-size chips, subtitle swatches and language chips are FlowRows.
+
+## Pass 95: desktop pages in a narrow window (0.21.66)
+- Screenshots at 900dp + largest text for Library, Discover, Calendar, Settings, Addons and Search (desktop-*-narrow). Only the Library filter row overflowed ("Recently added" cut off): it is now a FlowRow, dropping the weighted spacer so "Surprise me" follows the filters.

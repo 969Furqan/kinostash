@@ -137,6 +137,12 @@ class ScreenshotTest {
         shot("desktop-detail-movie-wide", 12, widthDp = 1400, heightDp = 860) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "movie", "tt0111161") }
         shot("desktop-board-narrow", 12, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads-narrow", 4, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.DownloadsPage() }
+        shot("desktop-library-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.LibraryPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-discover-narrow", 10, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.DiscoverPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-calendar-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.CalendarPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-settings-narrow", 6, widthDp = 900, heightDp = 900, textSize = L) { app.kinostash.desktop.ui.SettingsPage() }
+        shot("desktop-addons-narrow", 6, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.AddonsPage() }
+        shot("desktop-search-narrow", 10, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.SearchPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "breaking") }
         shot("narrow-home", 12, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("narrow-detail-movie", 10, widthDp = 320, heightDp = 900, textSize = L) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("narrow-detail-series", 10, widthDp = 320, heightDp = 1200, textSize = L) { app.kinostash.android.ui.DetailScreen("series", "tt0903747", onBack = {}, onPickVideo = {}) }
