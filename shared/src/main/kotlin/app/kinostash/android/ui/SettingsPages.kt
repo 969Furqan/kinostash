@@ -120,7 +120,7 @@ private fun AppearanceSection() {
         Spacer(Modifier.height(14.dp))
         Text("Text size", fontSize = 14.sp)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextSize.entries.forEach { t ->
                 androidx.compose.material3.FilterChip(
                     Appearance.textSize == t, { Appearance.textSize = t },
@@ -249,8 +249,8 @@ internal val BG_COLORS: List<Int> = listOf(0x00000000L, 0x66000000L, 0xAA000000L
 
 @Composable
 internal fun Swatches(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(colors) { c ->
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        colors.forEach { c ->
             Box(
                 Modifier.size(36.dp).clip(CircleShape)
                     .background(if (c ushr 24 == 0) Color.Transparent else Color(c))
@@ -287,8 +287,9 @@ fun SubtitleSettings() {
     }
     Section("Default language") {
         Text("Subtitles in this language are turned on automatically when available.", color = Muted, fontSize = 12.sp)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(LANGUAGES) { (code, name) ->
+        // Every language in view, wrapping over a few lines (a sideways list hid most of them).
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LANGUAGES.forEach { (code, name) ->
                 FilterChip(lang == code, { lang = code; s.subtitleLanguage = code }, { Text(name) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
             }

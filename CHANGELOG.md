@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.65
+- Settings fit on small phones and with the largest text:
+  - Addons: names show in full. The move and remove buttons go under the name when there isn't room beside it, and the Add button goes under the link box.
+  - Text size: "Extra large" no longer breaks letter by letter.
+  - Subtitles: every language and every colour is in view (they wrap onto more lines instead of hiding off the edge).
+
 ## 0.21.64
 - Catalogs ("Comedy · Movies" and the desktop Discover page): a "Surprise me" button opens a random title from the list. It skips movies you've watched and the last pick, and prefers well-rated ones when there's enough choice.
 - Desktop Discover: the filter bar wraps onto a second line in a narrow window instead of being cut off.

@@ -57,6 +57,8 @@ fun MainWithAction(
     modifier: Modifier = Modifier,
     minMain: Dp = 160.dp,
     gap: Dp = 8.dp,
+    /** Also keep [main]'s longest word whole (off for content that ellipsizes on its own). */
+    wholeWords: Boolean = true,
     main: @Composable () -> Unit,
     action: @Composable () -> Unit,
 ) {
@@ -66,7 +68,8 @@ fun MainWithAction(
         val actions = actionItems.map { it.measure(Constraints(maxWidth = width)) }
         val aw = actions.maxOfOrNull { it.width } ?: 0
         val ah = actions.maxOfOrNull { it.height } ?: 0
-        val needMain = maxOf(minMain.roundToPx(), mainItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0).coerceAtMost(width)
+        val words = if (wholeWords) mainItems.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0 else 0
+        val needMain = maxOf(minMain.roundToPx(), words).coerceAtMost(width)
         val inline = actions.isEmpty() || width - aw - gapPx >= needMain
         val mainW = if (inline) (width - (if (actions.isEmpty()) 0 else aw + gapPx)) else width
         val mains = mainItems.map { it.measure(Constraints(minWidth = mainW, maxWidth = mainW)) }

@@ -480,3 +480,6 @@ for a few).
 
 ## Pass 93: surprise me in catalogs (0.21.64)
 - CatalogPick.pick (unwatched, not the last pick, rating >= 6.5 when 5+ such); dice icon in the phone catalog header, "Surprise me" button on desktop Discover; Discover filter row is a FlowRow. Screenshot: narrow-catalog.
+
+## Pass 94: settings at the smallest size (0.21.65)
+- Screenshots of every settings page at 320dp + largest text (narrow-settings-*). Addon rows and the add-link row use MainWithAction (new wholeWords = false for self-ellipsizing content); text-size chips, subtitle swatches and language chips are FlowRows.

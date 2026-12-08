@@ -308,17 +308,18 @@ private fun AddonsCard() {
     var url by remember { mutableStateOf("") }
     Section("Addons") {
         Text("Paste an addon link (https://…/manifest.json or stremio://…). Configure Torrentio at torrentio.strem.fun/configure and paste its link here.", color = Muted, fontSize = 13.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        // The link box keeps a usable width; the Add button goes underneath on a narrow screen.
+        MainWithAction(minMain = 200.dp, wholeWords = false, main = {
             OutlinedTextField(
-                url, { url = it }, singleLine = true, placeholder = { Text("Addon URL") }, modifier = Modifier.weight(1f),
+                url, { url = it }, singleLine = true, placeholder = { Text("Addon link") }, modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
                     if (url.isEmpty()) IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }) {
                         Icon(Icons.Outlined.ContentPaste, "Paste", tint = Muted)
                     }
                 },
             )
-            Spacer(Modifier.width(8.dp))
+        }) {
             Button(
                 enabled = url.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
@@ -333,7 +334,8 @@ private fun AddonsCard() {
         }
         var removing by remember { mutableStateOf<app.kinostash.android.data.Addon?>(null) }
         addons.forEachIndexed { i, a ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Name first; the move/remove buttons go underneath when they'd squeeze it.
+            MainWithAction(minMain = 170.dp, gap = 0.dp, wholeWords = false, main = { Row(verticalAlignment = Alignment.CenterVertically) {
                 // Addons without a (working) logo get their initials instead of a blank gap.
                 var logoFailed by remember(a.logo) { mutableStateOf(false) }
                 Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
@@ -348,10 +350,11 @@ private fun AddonsCard() {
                         color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     )
                 }
+            } }) { Row {
                 IconButton(enabled = i > 0, onClick = { repo.move(a, up = true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
                 IconButton(enabled = i < addons.lastIndex, onClick = { repo.move(a, up = false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
                 IconButton(onClick = { removing = a }) { Icon(Icons.Outlined.Delete, "Remove", tint = Muted) }
-            }
+            } }
         }
         removing?.let { a ->
             androidx.compose.material3.AlertDialog(
