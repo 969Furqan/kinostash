@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.89
+- New: **Skip intro / Skip credits**. A button appears at the bottom right during an episode's opening and ending (phone and Windows; press **S** on Windows).
+  - Anime: times come from the AniSkip community database, matched to your exact copy's length, and work for IMDb (Cinemeta) and Kitsu episodes, including seasons split into parts.
+  - Any other show: skip the opening yourself once (a jump of about a minute or two, double-taps included) and Kinostash offers the same skip on the next episodes.
+  - Episodes you queue for download look their times up in advance, so skipping works offline.
+  - Settings → Player → Skip intro → "Skip intros automatically" jumps past openings by itself, with an Undo for a few seconds.
+
 ## 0.21.88
 - Fixed: videos with non-English characters in their subtitles (common in anime releases) stopping after a few seconds with "Playback error: ERROR_CODE_IO_UNSPECIFIED · Out of range: -128". The cause was a bug in the player library's subtitle text reader; the player is updated to a fixed version.
 - Safety net: if a subtitle ever fails to parse again, the video carries on without subtitles instead of stopping.

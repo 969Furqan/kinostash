@@ -433,6 +433,14 @@ fun PlayerUi(a: PlayerActivity) {
         }
         // Above the gesture layer so its buttons take taps.
         app.kinostash.android.player.UpNextCard(a.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp))
+        // Skip intro / credits: above the seek bar when the controls show, lower when they're hidden.
+        a.skip.value?.let { sk ->
+            val lift by androidx.compose.animation.core.animateDpAsState(if (controls && !locked) 96.dp else 28.dp, label = "skipLift")
+            if (!locked) app.kinostash.android.player.SkipPill(
+                sk, a.positionMs.longValue, a.durationMs.longValue, upNextShowing = a.upNext.countdown.value != null,
+                onSeek = { a.seekTo(it) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = lift),
+            )
+        }
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) a.startParty(g.id) }
         when (sheet) {
             Sheet.SUBTITLES -> SubtitleDialog(a, onStyle = { sheet = Sheet.STYLE; controls = false }) { sheet = Sheet.NONE }

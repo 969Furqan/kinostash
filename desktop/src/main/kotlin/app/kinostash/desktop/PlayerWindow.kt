@@ -221,6 +221,13 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         if (dur > 0) { s.seekTo(dur * tenth / 10); seekBubble = "${tenth * 10}%" }
                         true
                     }
+                    Key.S -> {
+                        // Skip intro / credits when one is on screen.
+                        val sk = s.skip.value; val dur = s.durationMs.longValue
+                        val seg = sk?.offer(s.positionMs.longValue, dur)
+                        if (sk != null && seg != null) { sk.appSeek(); s.seekTo(sk.target(seg, dur)); seekBubble = seg.kind.label.removePrefix("Skip ").replaceFirstChar { it.uppercase() } + " skipped" }
+                        true
+                    }
                     Key.N -> { if (s.upNext.next.value != null) s.upNext.playNow() else seekBubble = "No next episode"; true }
                     Key.H, Key.Slash -> { showKeys = !showKeys; true }
                     Key.Escape -> { if (showKeys) showKeys = false else if (sheet != Sheet.NONE) sheet = Sheet.NONE else if (fullscreen) onToggleFullscreen() else onClose(); true }
@@ -421,6 +428,13 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
         }
         app.kinostash.android.player.UpNextCard(s.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 110.dp))
+        s.skip.value?.let { sk ->
+            val lift by androidx.compose.animation.core.animateDpAsState(if (controls) 110.dp else 36.dp, label = "skipLift")
+            app.kinostash.android.player.SkipPill(
+                sk, s.positionMs.longValue, s.durationMs.longValue, upNextShowing = s.upNext.countdown.value != null,
+                onSeek = { s.seekTo(it) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = lift),
+            )
+        }
         if (showKeys) ShortcutsPanel(Modifier.align(Alignment.Center)) { showKeys = false }
         if (pickParty) app.kinostash.android.ui.PickGroupDialog("Start a watch party with…", onlyHosted = false) { g -> pickParty = false; if (g != null) s.startParty(g.id) }
         when (sheet) {
@@ -638,6 +652,7 @@ private val SHORTCUTS = listOf(
     "[ ]" to "Slower / faster",
     "0 – 9" to "Jump to 0 %, 10 % … 90 %",
     "N" to "Next episode",
+    "S" to "Skip intro / credits",
     "C" to "Subtitles",
     "F / F11" to "Full screen (or double-click the middle)",
     "Esc" to "Close a panel, leave full screen, or close the player",

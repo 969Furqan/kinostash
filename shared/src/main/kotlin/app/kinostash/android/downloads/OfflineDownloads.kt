@@ -87,6 +87,8 @@ object OfflineDownloads {
     fun enqueue(stream: StreamItem, meta: DownloadMeta): DownloadItem? {
         val url = sourceUrlOf(stream) ?: return null
         store.items.value.firstOrNull { it.sourceUrl == url && it.status != DownloadStatus.FAILED }?.let { return it }
+        // Intro/credits times, so the downloaded episode can skip them offline.
+        runCatching { app.kinostash.android.player.SkipTimes.prefetch(meta.videoId) }
         val item = DownloadItem(
             id = UUID.randomUUID().toString().take(12),
             title = meta.title,

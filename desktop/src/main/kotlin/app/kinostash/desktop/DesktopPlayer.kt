@@ -227,6 +227,7 @@ class PlayerSession(initial: PlayRequest) {
     val isBuffering = mutableStateOf(true)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
+    val skip = mutableStateOf<app.kinostash.android.player.SkipSession?>(null)
     val volume = mutableIntStateOf(100)
     val speed = mutableFloatStateOf(1f)
     val resumedFrom = mutableLongStateOf(0)
@@ -349,6 +350,7 @@ class PlayerSession(initial: PlayRequest) {
                     val t = p.status().time()
                     if (t >= 0) positionMs.longValue = t
                     upNext.onProgress(t, durationMs.longValue)
+                    if (t >= 0) skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
                         withContext(Dispatchers.Main) { wantsPlay = false; p.controls().setPause(true); KeepAwake.set(false) }
                         Core.platform.toast("Sleep timer: paused")
@@ -363,6 +365,7 @@ class PlayerSession(initial: PlayRequest) {
 
     private suspend fun start(resumeAt: Long?) {
         error.value = null
+        if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, scope)
         val p = mp ?: return
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: req.stream?.let { OfflineDownloads.completedFileFor(it) }
         if (local == null && req.stream?.infoHash != null) status.value = "Starting streaming server…"
@@ -562,7 +565,7 @@ class PlayerSession(initial: PlayRequest) {
         override fun isBuffering() = isBuffering.value
         override fun play() { wantsPlay = true; mp?.controls()?.setPause(false); KeepAwake.set(true) }
         override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true); KeepAwake.set(false) }
-        override fun seekTo(ms: Long) = this@PlayerSession.seekTo(ms)
+        override fun seekTo(ms: Long) { skip.value?.appSeek(); this@PlayerSession.seekTo(ms) }
         override fun setRate(rate: Float) { mp?.controls()?.setRate(rate) }
     }
 

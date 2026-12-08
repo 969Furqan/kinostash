@@ -98,6 +98,13 @@ class ScreenshotTest {
         shot("narrow-settings-server", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.SERVER) } }
         shot("narrow-settings-about", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ABOUT) } }
         shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("skip-pill", 2, heightDp = 220) {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val sk = androidx.compose.runtime.remember { app.kinostash.android.player.SkipSession("tt2560140", "tt2560140:1:1", scope).also { it.segments.value = listOf(app.kinostash.android.player.SkipSegment(app.kinostash.android.player.SkipSegment.Kind.INTRO, 47_000, 137_000)) } }
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF203040))) {
+                app.kinostash.android.player.SkipPill(sk, 60_000, 1_540_000, upNextShowing = false, onSeek = {}, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(24.dp))
+            }
+        }
         shot("library", 6) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("settings", 3) { app.kinostash.android.ui.SettingsScreen() }
         shot("settings-addons", 6) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ADDONS) } }

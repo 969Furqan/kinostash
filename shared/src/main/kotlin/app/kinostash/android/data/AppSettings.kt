@@ -86,6 +86,8 @@ class AppSettings(platform: Platform) {
     /** Double-tap seek: first double-tap jumps [seekStepSec]; each further tap adds the same, up to [seekMaxSec]. */
     var seekStepSec: Int get() = int("seek_step", 10); set(v) = setInt("seek_step", v)
     var seekMaxSec: Int get() = int("seek_max", 60); set(v) = setInt("seek_max", v)
+    /** Skip anime openings by themselves (with an Undo), instead of offering a Skip intro button. */
+    var autoSkipIntro: Boolean get() = bool("auto_skip_intro", false); set(v) = setBool("auto_skip_intro", v)
     var swipeBrightness: Boolean get() = bool("swipe_brightness", true); set(v) = setBool("swipe_brightness", v)
     var swipeVolume: Boolean get() = bool("swipe_volume", true); set(v) = setBool("swipe_volume", v)
     /** Auto-delete watched downloads. */

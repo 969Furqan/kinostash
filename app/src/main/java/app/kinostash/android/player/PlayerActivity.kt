@@ -85,6 +85,7 @@ class PlayerActivity : ComponentActivity() {
     val firstFrame = mutableStateOf(false)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
+    val skip = androidx.compose.runtime.mutableStateOf<app.kinostash.android.player.SkipSession?>(null)
     val bufferedMs = mutableLongStateOf(0)
     val resumedFrom = mutableLongStateOf(0)
     val subtitleDelayMs = mutableIntStateOf(0)
@@ -162,6 +163,7 @@ class PlayerActivity : ComponentActivity() {
                 player?.let { p ->
                     positionMs.longValue = p.currentPosition
                     upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
+                    skip.value?.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
                     if (SleepTimer.consumeIfDue() && p.isPlaying) { p.pause(); Core.platform.toast("Sleep timer: paused") }
                     durationMs.longValue = p.duration.takeIf { it != C.TIME_UNSET } ?: 0
                     bufferedMs.longValue = p.bufferedPosition
@@ -175,6 +177,8 @@ class PlayerActivity : ComponentActivity() {
     /** Resolve what to play and start it. [resumeAt] overrides the saved position (source switches). */
     private suspend fun start(resumeAt: Long?) {
         error.value = null
+        // Skip intro / credits for this episode (kept across source switches of the same episode).
+        if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, lifecycleScope)
         val s = req.stream
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
         val uri: Uri = when {
@@ -398,7 +402,7 @@ class PlayerActivity : ComponentActivity() {
         override fun isBuffering() = player?.playbackState == Player.STATE_BUFFERING
         override fun play() { player?.play() }
         override fun pause() { player?.pause() }
-        override fun seekTo(ms: Long) { player?.seekTo(ms.coerceAtLeast(0)) }
+        override fun seekTo(ms: Long) { skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }
         override fun setRate(rate: Float) { player?.setPlaybackSpeed(rate) }
     }
 

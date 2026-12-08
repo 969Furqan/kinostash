@@ -569,3 +569,9 @@ for a few).
 - Root cause of "Out of range: -128": Media3 1.5.1 ParsableByteArray.peekCharacterAndSize narrows a UTF-8 byte with i2b then Chars.checkedCast → throws on any byte ≥ 0x80 while reading subtitle lines. Fixed upstream in 1.6.1; upgraded to 1.9.3 (newest whose minCompileSdk is 35; 1.10+ needs SDK 36).
 - SubtitleCrash.isSubtitleCrash: non-IO throwable with frames in media3 text packages → reuse the existing retry-without-subtitles path. SubtitleCrashTest.
 - LoadStage.of: "N connected · speed" → Buffering; "sharing/people/waiting for data/reconnecting" → Finding peers. LoadStageTest extended.
+
+
+## 0.21.89 — Skip intro / credits
+- shared player/SkipIntro.kt: EpisodeRef (tt:S:E / kitsu:id:E), SkipTimes (ARM id map → MAL; split seasons resolved with Kitsu episodeCount; AniSkip v2 op/ed with episodeLength; raw answer persisted per videoId and filtered ±20 s against the real length; prefetch on download enqueue), SkipLearner (prefs per metaId), JumpDetector (merges double-tap bursts, ignores jumps before 3 s of real playback and app seeks), SkipSession, SkipPill (auto-skip + Undo, hidden for credits while Up next shows).
+- Android PlayerActivity/PlayerUi and desktop DesktopPlayer/PlayerWindow wired (party seeks marked as app seeks; S shortcut). Settings toggle + search entry.
+- Found via live check: ConcurrentHashMap can't cache "not on AniSkip" (null) → synchronized HashMap. SkipIntroTest (6) + opt-in SkipTimesLiveCheck.

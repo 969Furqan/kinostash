@@ -225,6 +225,15 @@ fun PlayerSettings() {
         Text("Other players", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         PlayerChoice.entries.filter { it != PlayerChoice.BUILT_IN }.forEach { c -> ChoiceRow(c.label, player == c) { player = c; s.player = c } }
     }
+    Section("Skip intro") {
+        var autoSkip by remember { mutableStateOf(s.autoSkipIntro) }
+        Text(
+            "A Skip intro / Skip credits button appears during openings and endings: anime times come from the AniSkip community, " +
+                "and for any other show Kinostash remembers where you skip the opening yourself and offers it on the next episodes.",
+            color = Muted, fontSize = 12.sp,
+        )
+        ToggleRow("Skip intros automatically", "Jump past the opening without asking; an Undo shows for a few seconds.", autoSkip) { autoSkip = it; s.autoSkipIntro = it }
+    }
     Section("Double-tap to seek") {
         Text("Double-tap the left or right side to skip. Keep tapping to skip further.", color = Muted, fontSize = 12.sp)
         LabeledSlider("Skip per tap: ${step.toInt()} s", step, 5f..60f, steps = 10, onChange = {
