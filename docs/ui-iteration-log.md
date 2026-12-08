@@ -369,3 +369,6 @@ for a few).
 
 ## Pass 57: remembered Library view
 - New `LibraryViewPrefs` (prefs "library_view"). Phone Library saves filter + sort; desktop Library saves seen/type/category/sort. Stale category filters reset to All. LibraryViewPrefsTest.
+
+## Pass 58: desktop shortcut list
+- `DesktopShortcuts.help()` builds the list from the sidebar order; `ShortcutHelpDialog` toggled by F1 / Ctrl+/ in Main.kt or the top-bar Keyboard button. ShortcutHelpTest.

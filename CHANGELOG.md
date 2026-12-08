@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.29
+- Desktop: press F1 (or Ctrl+/), or the keyboard button in the top bar, for a list of the app's keyboard shortcuts.
+
 ## 0.21.28
 - Library remembers how you left it: the filter and sort (phone), and the type, category, watched and sort choices (desktop) stay after a restart. A deleted category falls back to All.
 

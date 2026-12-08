@@ -102,6 +102,10 @@ fun main(args: Array<String>) {
                     e.key == Key.Escape -> BackDispatcher.back()
                     // Ctrl+F / Ctrl+K: search; Ctrl+1…8: the sidebar's sections, then Settings.
                     e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { app.kinostash.desktop.ui.DesktopShortcuts.focusSearch(); true }
+                    // F1 / Ctrl+/: the list of these shortcuts (the player has its own, on H).
+                    e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> {
+                        val h = app.kinostash.desktop.ui.DesktopShortcuts.helpOpen; h.value = !h.value; true
+                    }
                     e.isCtrlPressed && e.key in NUMBER_KEYS -> { app.kinostash.desktop.ui.DesktopShortcuts.goTo(NUMBER_KEYS.indexOf(e.key)); true }
                     // F5 / Ctrl+R: reload Home's rows, banner and episode dates (like a browser).
                     e.key == Key.F5 || (e.isCtrlPressed && e.key == Key.R) -> {
@@ -123,6 +127,7 @@ fun main(args: Array<String>) {
                     app.kinostash.desktop.ui.DesktopRoot()
                     DesktopPlayer.Overlay() // the player opens inside this window
                     UpdatePrompt()
+                    app.kinostash.desktop.ui.ShortcutHelpDialog()
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }

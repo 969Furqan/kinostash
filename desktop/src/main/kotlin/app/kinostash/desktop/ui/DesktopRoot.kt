@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -110,6 +111,37 @@ object DesktopShortcuts {
     val sections: List<Page.Kind> get() = NAV.map { it.kind } + Page.Kind.SETTINGS
     fun focusSearch() { runCatching { search.requestFocus() } }
     fun goTo(index: Int) { sections.getOrNull(index)?.let { nav?.go(it) } }
+    /** The app-wide shortcut list (F1 or Ctrl+/). */
+    val helpOpen = androidx.compose.runtime.mutableStateOf(false)
+
+    /** What the app's own keys do (the player shows its own list with H). */
+    fun help(): List<Pair<String, String>> =
+        listOf("Ctrl+F  /  Ctrl+K" to "Search", "Esc" to "Back, or clear the search box") +
+            sections.mapIndexed { i, k -> "Ctrl+${i + 1}" to sectionName(k) } +
+            listOf("F5  /  Ctrl+R" to "Refresh Home and episode dates", "F1  /  Ctrl+/" to "Show or hide this list", "H  (in the player)" to "Player shortcuts")
+
+    private fun sectionName(k: Page.Kind) = NAV.find { it.kind == k }?.label ?: "Settings"
+}
+
+/** The app-wide shortcuts, as a dialog. */
+@Composable
+fun ShortcutHelpDialog() {
+    if (!DesktopShortcuts.helpOpen.value) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { DesktopShortcuts.helpOpen.value = false },
+        title = { Text("Keyboard shortcuts") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DesktopShortcuts.help().forEach { (k, what) ->
+                    Row {
+                        Text(k, color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.width(170.dp))
+                        Text(what, fontSize = 13.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { DesktopShortcuts.helpOpen.value = false }) { Text("Close", color = Accent) } },
+    )
 }
 
 private data class NavItem(val kind: Page.Kind, val label: String, val icon: ImageVector)
@@ -319,6 +351,9 @@ private fun TopBar(nav: DesktopNav) {
                 Spacer(Modifier.width(6.dp))
                 Text(it, fontSize = 12.sp, color = Color.White)
             }
+        }
+        IconButton(onClick = { DesktopShortcuts.helpOpen.value = true }) {
+            Icon(Icons.Outlined.Keyboard, "Keyboard shortcuts (F1)", tint = Muted)
         }
     }
 }
