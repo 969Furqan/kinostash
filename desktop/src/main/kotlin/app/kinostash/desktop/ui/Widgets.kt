@@ -194,8 +194,12 @@ fun DesktopPosterPlaceholder(width: Dp = 150.dp) {
 
 @Composable
 private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = Accent, modifier = Modifier.size(14.dp))
+    // Filled in the accent with a dark ring: clear on bright and dark artwork alike.
+    Box(
+        Modifier.size(24.dp).clip(CircleShape).background(Accent).border(1.5.dp, Color(0x99000000), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = androidx.compose.ui.graphics.lerp(Accent, Color.Black, 0.85f), modifier = Modifier.size(15.dp))
     }
 }
 

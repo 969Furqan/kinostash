@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -122,8 +123,13 @@ fun PosterPlaceholder(width: Dp = 112.dp) {
 
 @Composable
 fun Badge(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String) {
-    Box(Modifier.padding(start = 3.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Icon(icon, desc, tint = Accent, modifier = Modifier.size(13.dp))
+    // Filled in the accent with a dark ring: clear on bright and dark artwork alike.
+    Box(
+        Modifier.padding(start = 4.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent)
+            .then(Modifier.border(1.5.dp, Color(0x99000000), androidx.compose.foundation.shape.CircleShape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(icon, desc, tint = androidx.compose.ui.graphics.lerp(Accent, Color.Black, 0.85f), modifier = Modifier.size(14.dp))
     }
 }
 

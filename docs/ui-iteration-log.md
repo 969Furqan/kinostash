@@ -744,3 +744,7 @@ for a few).
 
 ## 0.21.126 — Pick a look on first run
 - ThemePresetPicker extracted from AppearanceSection (public); Welcome adds a "Pick a look" Choice above anime/subtitles. Copy "Three quick choices" → "A few quick choices".
+
+
+## 0.21.127 — Clearer poster badges
+- Phone Badge 20→22 dp, desktop Chip 22→24 dp: accent fill, dark icon (accent·0.15), 1.5 dp dark ring; were dark circles with an accent icon that vanished on dark art.

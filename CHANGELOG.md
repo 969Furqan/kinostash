@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.127
+- Clearer poster badges: the "watched" tick and "downloaded" mark on posters are now a little bigger and filled with your accent colour, so they stand out on dark and bright artwork alike (phone and Windows).
+
 ## 0.21.126
 - First run: the Welcome screen now starts with **Pick a look**, the six theme presets, so a new install can be Ocean, Cosy, Neon and so on from the first minute. The screen recolours as you tap (phone and Windows).
 
