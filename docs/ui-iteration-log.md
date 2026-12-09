@@ -628,3 +628,7 @@ for a few).
 
 ## 0.21.99 — Proportional line spacing
 - Theme.kt ProportionalType: Material typography with lineHeight as em (style ratio, max 1.45), so Texts that set only fontSize no longer inherit bodyLarge's 24 sp line height.
+
+
+## 0.21.100 — Title tint picks more posters
+- TitleTint.pick scores each hue bucket with its two neighbours (circular) and averages the colour over all three; threshold 4% of counted pixels. Breaking Bad and Shawshank posters now tint (checked in screenshots).

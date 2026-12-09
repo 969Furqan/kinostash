@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.100
+- Fixed: "Colour from the artwork" missed many posters whose main colour sits between two shades (like a yellow that is half orange), so their pages kept the plain accent. Those posters now tint their page too.
+
 ## 0.21.99
 - Easier to read: smaller text (descriptions under settings, hints, captions, episode details) no longer has the wide line gaps of full-size text. Lines are now spaced in proportion to their size, so paragraphs read as one block, on phone and Windows.
 

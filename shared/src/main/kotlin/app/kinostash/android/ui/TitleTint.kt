@@ -50,11 +50,16 @@ object TitleTint {
             weight[i] += w; r[i] += pr * w; g[i] += pg * w; b[i] += pb * w
         }
         if (counted == 0) return null
-        val best = weight.indices.maxBy { weight[it] }
+        // A colour often straddles two neighbouring hue buckets (yellow at 55-65°): score each
+        // bucket together with its neighbours, and average the colour over all three.
+        fun around(i: Int) = listOf((i + buckets - 1) % buckets, i, (i + 1) % buckets)
+        val best = weight.indices.maxBy { i -> around(i).sumOf { weight[it].toDouble() } }
+        val w = around(best).sumOf { weight[it].toDouble() }.toFloat()
         // Too little colour to be the poster's character (mostly grey/black art): no tint.
-        if (weight[best] < counted * 0.06f) return null
-        val w = weight[best]
-        val cr = (r[best] / w).toInt(); val cg = (g[best] / w).toInt(); val cb = (b[best] / w).toInt()
+        if (w < counted * 0.04f) return null
+        val cr = (around(best).sumOf { r[it].toDouble() } / w).toInt()
+        val cg = (around(best).sumOf { g[it].toDouble() } / w).toInt()
+        val cb = (around(best).sumOf { b[it].toDouble() } / w).toInt()
         val max = maxOf(cr, cg, cb); val min = minOf(cr, cg, cb)
         val hue = hueOf(cr, cg, cb, max, min)
         val sat = if (max == 0) 0f else (max - min).toFloat() / max
