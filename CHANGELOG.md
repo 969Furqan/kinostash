@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.101
+- Colour fixes: some buttons, menus and dialogs still showed the purple-grey of the standard Android palette (for example the round download buttons in the stream list). They now follow your accent and background colours, in every theme.
+
 ## 0.21.100
 - Fixed: "Colour from the artwork" missed many posters whose main colour sits between two shades (like a yellow that is half orange), so their pages kept the plain accent. Those posters now tint their page too.
 

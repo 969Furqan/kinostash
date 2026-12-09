@@ -632,3 +632,7 @@ for a few).
 
 ## 0.21.100 — Title tint picks more posters
 - TitleTint.pick scores each hue bucket with its two neighbours (circular) and averages the colour over all three; threshold 4% of counted pixels. Breaking Bad and Shawshank posters now tint (checked in screenshots).
+
+
+## 0.21.101 — Palette covers every colour slot
+- KinostashTheme: primary/secondaryContainer, tertiary, surfaceTint, surfaceDim/Bright, surfaceContainerLowest/Low/Highest, outline/outlineVariant derived from the animated palette (high contrast still overrides outlines). Fixes purple FilledTonalIconButtons in the stream list.

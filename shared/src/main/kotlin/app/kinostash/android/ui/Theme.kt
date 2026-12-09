@@ -158,6 +158,21 @@ fun KinostashTheme(content: @Composable () -> Unit) {
             onBackground = if (hc) Color.White else Color(0xFFECEDEF),
             onSurface = if (hc) Color.White else Color(0xFFECEDEF),
             onSurfaceVariant = muted,
+            // Material's defaults for these are purple greys: tie them to the chosen palette instead
+            // (tonal buttons, menus, sheets, dialogs and elevated cards use them).
+            primaryContainer = lerp(s2, accent, 0.45f),
+            onPrimaryContainer = Color.White,
+            secondaryContainer = lerp(s2, accent, 0.18f),
+            onSecondaryContainer = lerp(Color.White, accent, 0.35f),
+            tertiary = accent,
+            surfaceTint = accent,
+            surfaceDim = bg,
+            surfaceBright = lerp(s2, Color.White, 0.06f),
+            surfaceContainerLowest = bg,
+            surfaceContainerLow = lerp(bg, s1, 0.5f),
+            surfaceContainerHighest = lerp(s2, Color.White, 0.04f),
+            outline = lerp(muted, s2, 0.4f),
+            outlineVariant = lerp(s2, muted, 0.25f),
         ).let { if (hc) it.copy(outline = Color(0xFFB8BCC6), outlineVariant = Color(0xFF7A7F8A)) else it }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
