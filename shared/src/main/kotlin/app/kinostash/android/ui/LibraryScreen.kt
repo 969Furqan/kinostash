@@ -58,7 +58,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class LibSort(val label: String) { RECENT("Recently added"), NAME("A–Z"), NEXT("Next episode") }
+private enum class LibSort(val label: String) { RECENT("Recently added"), NAME("A–Z"), NEXT("Next episode"), RATED("Your rating") }
 
 private enum class LibTab(val label: String) { LIBRARY("Library"), UPCOMING("Upcoming"), NEW("New episodes"), HISTORY("History") }
 
@@ -133,7 +133,8 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         Triple("watched", "Watched", items.count { watch[it.id]?.watched == true }),
                     ) + categories.map { (name, set) -> Triple("cat:$name", name, set.count { it in ids }) }
                 }
-                val shown = remember(items, categories, filter, sort, nextRelease, watch) {
+                val ratings by Core.ratings.all.collectAsState()
+                val shown = remember(items, categories, filter, sort, nextRelease, watch, ratings) {
                     val f = filter
                     val list = when {
                         f == null -> items
@@ -146,6 +147,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         LibSort.RECENT -> list.sortedByDescending { it.addedAt }
                         LibSort.NAME -> list.sortedBy { it.name.lowercase().removePrefix("the ") }
                         LibSort.NEXT -> list.sortedWith(compareBy<app.kinostash.android.data.LibraryItem> { nextRelease[it.id]?.releasedAt ?: Long.MAX_VALUE }.thenByDescending { it.addedAt })
+                        LibSort.RATED -> list.sortedWith(compareByDescending<app.kinostash.android.data.LibraryItem> { ratings[it.id] ?: 0 }.thenByDescending { it.addedAt })
                     }
                 }
                 // Sort, then filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
@@ -210,7 +212,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         Box(motionItem()) {
                         Poster(
                             item.poster, item.name,
-                            listOfNotNull(w?.label, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }).joinToString(" · ").ifEmpty { null },
+                            listOfNotNull(app.kinostash.android.data.Ratings.label(ratings[item.id]), w?.label, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }).joinToString(" · ").ifEmpty { null },
                             width = 108.dp, progress = w?.progress,
                             downloaded = item.id in downloadedIds,
                             watched = w?.watched == true,

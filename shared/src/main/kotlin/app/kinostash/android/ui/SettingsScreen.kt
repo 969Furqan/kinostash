@@ -790,7 +790,7 @@ fun ListImportSection() {
     Section("Import or export a list") {
         Text(
             "Add titles from an IMDb list or watchlist (on IMDb: your list → ⋯ → Export), a Trakt export, " +
-                "or any CSV or text file with IMDb links. Titles already in your library stay as they are.",
+                "or any CSV or text file with IMDb links. Titles already in your library stay as they are; your ratings come along.",
             color = Muted, fontSize = 12.sp,
         )
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -800,14 +800,14 @@ fun ListImportSection() {
             platform.importFile("*/*") { text ->
                 if (text == null) return@importFile
                 val r = app.kinostash.android.data.ListImport.parse(text)
-                if (r.items.isEmpty()) platform.toast("No movies or series found in that file (it needs IMDb ids like tt0111161)", long = true)
+                if (r.items.isEmpty() && r.ratings.isEmpty()) platform.toast("No movies or series found in that file (it needs IMDb ids like tt0111161)", long = true)
                 else found = r
             }
         }) { Text("Import a file…", maxLines = 1) }
         // The other way: your library as a list for Trakt, IMDb-style sites or another app.
         androidx.compose.material3.OutlinedButton(onClick = {
             val items = Core.library.items.value
-            val csv = app.kinostash.android.data.ListImport.export(items)
+            val csv = app.kinostash.android.data.ListImport.export(items, Core.ratings.all.value)
             platform.exportFile("kinostash-library.csv", "text/csv", csv) { ok ->
                 if (ok) platform.toast("Saved ${items.count { it.id.startsWith("tt") }} titles as a list")
             }
@@ -816,24 +816,30 @@ fun ListImportSection() {
     }
     found?.let { r ->
         val have = remember(r) { r.items.count { Core.library.contains(it.id) } }
+        val newRatings = remember(r) { r.ratings.keys.count { Core.ratings[it] == null } }
         val movies = r.items.count { it.type == "movie" }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { found = null },
-            title = { Text("Add ${r.items.size - have} to your library?") },
+            title = { Text(if (r.items.size > have) "Add ${r.items.size - have} to your library?" else "Bring in your ratings?") },
             text = {
                 Text(
                     listOfNotNull(
                         "$movies ${if (movies == 1) "movie" else "movies"} and ${r.items.size - movies} series in the file.",
                         have.takeIf { it > 0 }?.let { "$it already in your library." },
                         r.skipped.takeIf { it > 0 }?.let { "$it episodes or other items left out." },
+                        newRatings.takeIf { it > 0 }?.let { "Your ratings for $it ${if (it == 1) "title" else "titles"} come along too." },
                     ).joinToString("\n"),
                 )
             },
             confirmButton = {
-                TextButton(enabled = r.items.size > have, onClick = {
+                TextButton(enabled = r.items.size > have || newRatings > 0, onClick = {
                     val added = Core.library.merge(r.items)
+                    val rated = Core.ratings.merge(r.ratings)
                     found = null
-                    platform.toast("Added $added ${if (added == 1) "title" else "titles"} to your library")
+                    platform.toast(listOfNotNull(
+                        "Added $added ${if (added == 1) "title" else "titles"} to your library",
+                        rated.takeIf { it > 0 }?.let { "$it ${if (it == 1) "rating" else "ratings"}" },
+                    ).joinToString(" with "))
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { Core.upcoming.refresh() } }
                 }) { Text("Add", color = Accent) }
             },

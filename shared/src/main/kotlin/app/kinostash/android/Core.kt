@@ -29,6 +29,8 @@ object Core {
         private set
     lateinit var library: Library
         private set
+    lateinit var ratings: app.kinostash.android.data.Ratings
+        private set
     lateinit var upcoming: Upcoming
         private set
     lateinit var settings: AppSettings
@@ -76,6 +78,7 @@ object Core {
         account = StremioAccount(platform)
         history = WatchHistory(platform)
         library = Library(platform)
+        ratings = app.kinostash.android.data.Ratings(platform)
         upcoming = Upcoming(platform, addons, library)
         settings = AppSettings(platform)
         searches = SearchHistory(platform)

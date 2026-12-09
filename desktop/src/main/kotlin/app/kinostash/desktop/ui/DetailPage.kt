@@ -2,6 +2,7 @@
 
 package app.kinostash.desktop.ui
 
+import androidx.compose.foundation.layout.offset
 import app.kinostash.android.ui.motionItem
 import app.kinostash.android.ui.orWhiteInContrast
 import app.kinostash.android.ui.capWidth
@@ -257,6 +258,8 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        app.kinostash.android.ui.RatingStars(m.id, Modifier.offset(x = (-5).dp), starSize = 24)
         Core.upcoming.nextFor(m.id)?.let { r ->
             Spacer(Modifier.height(16.dp))
             Text("Next episode: S${r.season}E${r.episode} · ${formatRelease(r.releasedAt)}", color = Accent, fontSize = 14.sp)

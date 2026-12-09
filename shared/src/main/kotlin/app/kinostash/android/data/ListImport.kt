@@ -10,7 +10,8 @@ object ListImport {
     private val SERIES_TYPES = setOf("tv series", "tv mini series", "tvseries", "tvminiseries", "series", "show", "tv show")
     private val SKIP_TYPES = setOf("tv episode", "tvepisode", "episode", "video game", "videogame", "podcast episode", "podcastepisode", "music video", "musicvideo")
 
-    data class Result(val items: List<LibraryItem>, val skipped: Int)
+    /** [ratings]: your ratings out of 10 where the file has them (IMDb's "Your Rating" column). */
+    data class Result(val items: List<LibraryItem>, val skipped: Int, val ratings: Map<String, Int> = emptyMap())
 
     fun parse(text: String, now: Long = System.currentTimeMillis()): Result {
         val rows = csvRows(text.removePrefix("﻿"))
@@ -20,7 +21,9 @@ object ListImport {
         val idCol = col("const", "imdb_id", "imdb", "imdbid", "imdb id")
         val nameCol = col("title", "name", "original title")
         val typeCol = col("title type", "type", "titletype")
-        val body = if (idCol != null || nameCol != null || typeCol != null) rows.drop(1) else rows
+        val rateCol = col("your rating", "rating", "my rating", "your_rating")
+        val body = if (idCol != null || nameCol != null || typeCol != null || rateCol != null) rows.drop(1) else rows
+        val ratings = LinkedHashMap<String, Int>()
         val seen = HashSet<String>()
         val out = mutableListOf<LibraryItem>()
         var skipped = 0
@@ -30,23 +33,25 @@ object ListImport {
             val type = typeCol?.let { r.getOrNull(it) }?.trim()?.lowercase().orEmpty()
             if (type in SKIP_TYPES) { skipped++; return@forEach }
             if (!seen.add(id)) return@forEach
+            rateCol?.let { r.getOrNull(it) }?.trim()?.toDoubleOrNull()?.let { v -> Math.round(v).toInt().takeIf { it in 1..10 }?.let { ratings[id] = it } }
             val name = nameCol?.let { r.getOrNull(it) }?.trim()?.takeIf { it.isNotEmpty() } ?: id
             // Keep the list's order: first row newest.
             out += LibraryItem(id, if (type in SERIES_TYPES) "series" else "movie", name, "https://images.metahub.space/poster/medium/$id/img", now - out.size)
         }
-        return Result(out, skipped)
+        return Result(out, skipped, ratings)
     }
 
     /**
      * Your library as a CSV in IMDb's list format (Const, Title, Title Type, URL), which Trakt and
-     * other sites import, and which [parse] reads back. Only IMDb titles (tt…) can be described this way.
+     * other sites import, and which [parse] reads back. Only IMDb titles (tt…) can be described this way;
+     * your ratings go in a "Your Rating" column (empty when unrated).
      */
-    fun export(items: List<LibraryItem>): String {
+    fun export(items: List<LibraryItem>, ratings: Map<String, Int> = emptyMap()): String {
         fun q(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
         val rows = items.filter { IMDB_ID.matches(it.id) }.mapIndexed { i, it ->
-            listOf((i + 1).toString(), it.id, q(it.name), if (it.type == "series") "TV Series" else "Movie", "https://www.imdb.com/title/${it.id}/").joinToString(",")
+            listOf((i + 1).toString(), it.id, q(it.name), if (it.type == "series") "TV Series" else "Movie", "https://www.imdb.com/title/${it.id}/", ratings[it.id]?.toString().orEmpty()).joinToString(",")
         }
-        return (listOf("Position,Const,Title,Title Type,URL") + rows).joinToString("\r\n") + "\r\n"
+        return (listOf("Position,Const,Title,Title Type,URL,Your Rating") + rows).joinToString("\r\n") + "\r\n"
     }
 
     /** CSV rows (quoted fields with commas, doubled quotes and line breaks handled). */

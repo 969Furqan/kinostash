@@ -223,7 +223,7 @@ fun LibraryPage(nav: DesktopNav) {
     var tab by remember { mutableIntStateOf(0) }
     var type by remember { mutableStateOf(view.stillValid(view.string("desktop_type"), listOf("movie", "series"))) }
     var category by remember { mutableStateOf(view.string("desktop_category")) }
-    val sorts = listOf("Recently added", "Recently watched", "A–Z", "Next episode")
+    val sorts = listOf("Recently added", "Recently watched", "A–Z", "Next episode", "Your rating")
     var sort by remember { mutableIntStateOf(view.int("desktop_sort").coerceIn(0, sorts.lastIndex)) }
     LaunchedEffect(cats) { if (category != null && category !in cats.keys) category = null }
     LaunchedEffect(seen, type, category, sort) {
@@ -252,13 +252,15 @@ fun LibraryPage(nav: DesktopNav) {
         }
         Spacer(Modifier.height(12.dp))
         if (tab == 0) {
-            val list = remember(library, type, category, cats, sort, watchOrder, seen, watch) {
+            val ratings by Core.ratings.all.collectAsState()
+            val list = remember(library, type, category, cats, sort, watchOrder, seen, watch, ratings) {
                 val rank = watchOrder.withIndex().associate { (i, id) -> id to i }
                 library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) && (seen == 0 || (watch[it.id]?.watched == true) == (seen == 2)) }.let { l ->
                     when (sort) {
                         1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
                         2 -> l.sortedBy { it.name.lowercase().removePrefix("the ") }
                         3 -> l.sortedWith(compareBy<app.kinostash.android.data.LibraryItem> { Core.upcoming.nextFor(it.id)?.releasedAt ?: Long.MAX_VALUE }.thenByDescending { it.addedAt })
+                        4 -> l.sortedWith(compareByDescending<app.kinostash.android.data.LibraryItem> { ratings[it.id] ?: 0 }.thenByDescending { it.addedAt })
                         else -> l.sortedByDescending { it.addedAt }
                     }
                 }
@@ -282,7 +284,7 @@ fun LibraryPage(nav: DesktopNav) {
                 items(list, key = { it.id }) { it ->
                     val next = Core.upcoming.nextFor(it.id)
                     val w = watch[it.id]
-                    val sub = listOfNotNull(w?.label, next?.let { r -> "Next S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }).joinToString(" · ").ifEmpty { null }
+                    val sub = listOfNotNull(app.kinostash.android.data.Ratings.label(ratings[it.id]), w?.label, next?.let { r -> "Next S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }).joinToString(" · ").ifEmpty { null }
                     Box(motionItem()) {
                         DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, sub, progress = w?.progress, watched = w?.watched == true), width = 160.dp) {
                             picked.let { p -> if (p != null) picked = if (it.id in p) p - it.id else p + it.id else nav.openTitle(it.type, it.id) }

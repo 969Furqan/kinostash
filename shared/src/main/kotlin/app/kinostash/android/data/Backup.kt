@@ -20,7 +20,7 @@ object Backup {
     /** Data files, as written by their stores. */
     val FILES = listOf(
         "library.json", "library_categories.json", "watch_history.json", "search_history.json",
-        "addons.json", "last_streams.json",
+        "addons.json", "last_streams.json", "ratings.json",
     )
 
     /** Settings stores worth carrying over. */

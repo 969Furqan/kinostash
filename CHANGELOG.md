@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.138
+- **Rate what you watch**: every title page has five stars (tap a star, tap again for a half star, again to clear). Sort your Library by "Your rating", see your stars under each poster, and your ratings travel with backups and list exports. Importing an IMDb ratings export brings your IMDb ratings in too (phone and Windows).
+
 ## 0.21.137
 - **Select several titles in your Library**: tap "Select" on the Library (phone and Windows), pick titles, then mark them all watched, add them to a category, or remove them in one go, with a single Undo.
 

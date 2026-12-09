@@ -2,6 +2,7 @@
 
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.async
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.FlowRow
@@ -258,6 +259,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         contentPadding = PaddingValues(horizontal = 14.dp),
                     ) { Icon(Icons.Outlined.Share, "Share") }
                 }
+                RatingStars(m.id, Modifier.offset(x = (-5).dp))
                 if (isSeries) {
                     val now = System.currentTimeMillis()
                     m.videos.firstOrNull { (it.releasedAt ?: 0) > now && (it.season ?: 1) > 0 }?.let { next ->

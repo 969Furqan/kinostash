@@ -787,3 +787,6 @@ for a few).
 
 ## 0.21.137 — Library multi-select
 - LibraryBulk (remove with one Undo, addToCategory, setWatched via MetaCache). SelectMark overlay and a two-row SelectionBar (count, All/None, ✕; Watched, Category, Remove). Phone: Select chip, tap/long-press toggles, back exits. Windows: Select pill, click toggles.
+
+## 0.21.138 — Your own ratings
+- data/Ratings (ratings.json, 1..10, in backups; merge keeps existing). RatingStars on phone and desktop detail (full → half → clear via RatingTap). Library sort "Your rating" and ★ label in poster subtitles. ListImport reads "Your Rating" and exports it as a column; import dialog counts new ratings. RatingsTest.

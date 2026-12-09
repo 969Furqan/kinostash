@@ -186,6 +186,13 @@ class ScreenshotTest {
                 app.kinostash.android.ui.SelectionBar(setOf("a", "b"), listOf("a", "b", "c"), {}, {})
             }
         }
+        shot("rating", 7, heightDp = 160) {
+            app.kinostash.android.Core.ratings.set("tt-shot", 7)
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+                app.kinostash.android.ui.RatingStars("tt-shot")
+                app.kinostash.android.ui.RatingStars("tt-none")
+            }
+        }
         shot("bold-detail", 10, boldText = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("contrast-library", 6, highContrast = true) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("contrast-detail", 10, highContrast = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
