@@ -641,3 +641,9 @@ for a few).
 ## 0.21.102 — Whole page takes the artwork colour
 - Theme.kt: LocalPageAccent (compositionLocalOf); Accent/AccentDim are now @Composable getters reading it; AppAccent for non-composable use (player seek bar canvas). PageAccent(color) provides the local + a copied Material scheme (primary, containers, tertiary), same structure with or without a colour so the page keeps its scroll state.
 - DetailScreen and DetailPage wrap their content in PageAccent.
+
+
+## 0.21.103 — Storage guard for downloads
+- downloads/StorageGuard.kt: shortfall(item, free, onDisk) with a 300 MB reserve (preallocated split files not counted twice), mustStop for running items (< 150 MB free), note text, ENOSPC/"not enough space" detection.
+- DownloadEngine.schedule: waits with the note instead of starting; stops running ones at the reserve; one toast per 10 min. download(): disk-full errors wait instead of counting a failure.
+- DownloadStatusText: "Needs space" tag and detail. StorageGuardTest (6).

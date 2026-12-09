@@ -160,6 +160,8 @@ abstract class DownloadEngine {
         jobs.remove(id)?.cancel()
     }
 
+    private var lastSpaceToast = 0L
+
     private fun schedule() {
         val items = store.items.value
         // Stop transfers for anything paused, finished or deleted.
@@ -176,8 +178,24 @@ abstract class DownloadEngine {
         slowSince.keys.retainAll(running.map { it.id }.toSet())
         running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
         val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
+        val free = AutoClean.freeBytes()
         active.forEachIndexed { index, item ->
+            val isRunning = jobs[item.id]?.isActive == true
+            val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
+                else StorageGuard.shortfall(item, free, File(OfflineDownloads.itemDir(item.id), "download.part").length())
             when {
+                // Not enough room: wait (no failed retries), carry on by itself once space is freed.
+                !streaming && netOk && missing != null -> {
+                    stopJob(item.id)
+                    val note = StorageGuard.note(missing)
+                    if (item.status != DownloadStatus.QUEUED || item.error != note) {
+                        if (!StorageGuard.isNote(item.error) && now - lastSpaceToast > 10 * 60_000L) { // once, not per download
+                            lastSpaceToast = now
+                            Core.platform.toast("Not enough free space to download \"${item.title}\". Free up ${formatBytes(missing)} and it carries on.", long = true)
+                        }
+                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = note) }
+                    }
+                }
                 streaming -> {
                     // Give the video being watched all the bandwidth; resume when the player closes.
                     stopJob(item.id)
@@ -310,6 +328,10 @@ abstract class DownloadEngine {
             }
             if (refreshing.remove(id)) { // fresh peer search: straight back in line, keeping what we have
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
+                return
+            }
+            if (StorageGuard.isDiskFull(t)) { // disk filled up: wait for space rather than counting a failure
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = StorageGuard.note(StorageGuard.RESERVE)) }
                 return
             }
             if (t is SplitRefused) { // not a failure: go again right away, over one connection

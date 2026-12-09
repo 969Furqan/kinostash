@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.103
+- Downloads no longer fill your storage: a download that wouldn't fit (with a small reserve kept free) now waits with the tag "Needs space" and says how much to free, instead of failing over and over. It carries on by itself as soon as there's room. If storage runs out mid-download, it stops and waits the same way.
+
 ## 0.21.102
 - "Colour from the artwork" now colours the whole title page, not just the Play button: links, chips, icons, switches and (on Windows) the stream list all match the poster, so the page no longer mixes two colours.
 
