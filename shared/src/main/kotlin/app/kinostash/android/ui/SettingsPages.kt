@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.Check
@@ -397,6 +399,7 @@ fun DownloadSettings() {
                 charging = it; Core.settings.downloadWhileCharging = it; OfflineDownloads.kick()
             }
         }
+        DownloadHoursRow()
     }
     ConcurrentSection()
     SmartDownloadsSection()
@@ -524,6 +527,40 @@ fun ThemePresetPicker(modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = 4.dp).size(16.dp),
                 )
             }
+        }
+    }
+}
+
+/** "Only during set hours" with from/until steppers: e.g. an off-peak or unmetered night window. */
+@Composable
+private fun DownloadHoursRow() {
+    val s = Core.settings
+    var on by remember { mutableStateOf(s.downloadWindowOn) }
+    var from by remember { mutableStateOf(s.downloadFrom) }
+    var until by remember { mutableStateOf(s.downloadUntil) }
+    ToggleRow(
+        "Only during set hours",
+        "Downloads wait outside these hours and start by themselves when they begin. For off-peak or unmetered night data.",
+        on,
+    ) { on = it; s.downloadWindowOn = it; OfflineDownloads.kick() }
+    androidx.compose.animation.AnimatedVisibility(on) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            HourStepper("From", from) { from = it; s.downloadFrom = it; OfflineDownloads.kick() }
+            HourStepper("Until", until) { until = it; s.downloadUntil = it; OfflineDownloads.kick() }
+        }
+    }
+}
+
+@Composable
+private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+        androidx.compose.material3.IconButton(onClick = { onChange((hour + 23) % 24) }) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Remove, "Earlier")
+        }
+        Text(app.kinostash.android.downloads.DownloadWindow.clock(hour), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        androidx.compose.material3.IconButton(onClick = { onChange((hour + 1) % 24) }) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Add, "Later")
         }
     }
 }

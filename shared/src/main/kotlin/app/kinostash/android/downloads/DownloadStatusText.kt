@@ -12,6 +12,7 @@ object DownloadStatusText {
             i.error == DownloadEngine.REFRESH_NOTE -> "Reconnecting" to Tone.WAITING
             StorageGuard.isNote(i.error) -> "Needs space" to Tone.WAITING
             i.error == DownloadEngine.CHARGING_NOTE -> "Plug in" to Tone.WAITING
+            i.error == DownloadEngine.WINDOW_NOTE -> "Scheduled" to Tone.WAITING
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
@@ -32,11 +33,13 @@ object DownloadStatusText {
         val count: Int, val speed: Long, val done: Long, val total: Long, val timeLeft: String?,
         /** Clock time the queue should be done by ("23:40", "tomorrow 07:15"), for waits over an hour. */
         val doneBy: String? = null,
+        /** None is transferring yet (all queued: waiting for hours, Wi‑Fi, charging, a free slot…). */
+        val waiting: Boolean = false,
     ) {
         val progress: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
         /** "2 downloading · 4.2 MB/s · about 18 min left", plus "· done by 23:40" for long waits. */
         val line: String get() = listOfNotNull(
-            "$count downloading",
+            if (waiting) "$count waiting" else "$count downloading",
             speed.takeIf { it > 0 }?.let { "${formatBytes(it)}/s" },
             timeLeft?.let { "about $it" },
             doneBy?.let { "done by $it" },
@@ -53,7 +56,7 @@ object DownloadStatusText {
         // A time only when every size is known and the speed is steady.
         val secs = if (speed >= 16 * 1024 && active.all { it.bytesTotal > 0 }) (total - done).coerceAtLeast(0) / speed else null
         val left = secs?.let { eta(it) }
-        return Overall(active.size, speed, done, total, left, secs?.takeIf { left != null }?.let { doneBy(now, it) })
+        return Overall(active.size, speed, done, total, left, secs?.takeIf { left != null }?.let { doneBy(now, it) }, waiting = active.none { it.status == DownloadStatus.DOWNLOADING })
     }
 
     /** "23:40" today, "tomorrow 07:15", or null when it's under an hour away (the minutes say enough). */
@@ -118,6 +121,9 @@ object DownloadStatusText {
             DownloadStatus.QUEUED -> when {
                 i.error == DownloadEngine.STREAMING_NOTE -> "Paused while you stream; carries on afterwards" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.REFRESH_NOTE -> "Finding more people sharing this file… · $pct"
+                i.error == DownloadEngine.WINDOW_NOTE -> app.kinostash.android.Core.settings.let { s ->
+                    "Downloads run ${DownloadWindow.label(s.downloadFrom, s.downloadUntil)} (Settings › Downloads); starts at ${DownloadWindow.clock(s.downloadFrom)}"
+                } + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.CHARGING_NOTE -> "Downloads only while charging (Settings › Downloads); starts when plugged in" + if (i.bytesDone > 0) " · $pct" else ""
                 StorageGuard.isNote(i.error) -> i.error + "; carries on by itself once there's room" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error != null -> listOfNotNull(friendlyError(i.error), pct.takeIf { i.bytesDone > 0 }).joinToString(" · ")

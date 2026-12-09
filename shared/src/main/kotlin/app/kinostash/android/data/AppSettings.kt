@@ -106,6 +106,10 @@ class AppSettings(platform: Platform) {
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
     /** Downloads run only while the device (phone, laptop) is plugged in (saves battery on long queues). */
     var downloadWhileCharging: Boolean get() = bool("dl_charging_only", false); set(v) = setBool("dl_charging_only", v)
+    /** Download hours (DownloadWindow): only between [downloadFrom] and [downloadUntil] o'clock. */
+    var downloadWindowOn: Boolean get() = bool("dl_window", false); set(v) = setBool("dl_window", v)
+    var downloadFrom: Int get() = int("dl_from", 1); set(v) = setInt("dl_from", v)
+    var downloadUntil: Int get() = int("dl_until", 7); set(v) = setInt("dl_until", v)
     /** You've opened an episode's options once: the how-to hint above the episodes isn't needed any more. */
     var episodeHintSeen: Boolean get() = bool("ep_hint_seen", false); set(v) = setBool("ep_hint_seen", v)
     var episodeFilter: String get() = prefs.getString("ep_filter", "ALL") ?: "ALL"; set(v) = prefs.edit().putString("ep_filter", v).apply()

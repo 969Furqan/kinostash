@@ -760,3 +760,7 @@ for a few).
 
 ## 0.21.130 — Bolder text
 - Appearance.boldText ("bold_text"); BolderType raises styles below Medium (Android) / SemiBold (desktop: Segoe UI has no 500) in KinostashTheme. Toggle + SettingsIndex entry; "bold-detail" screenshot.
+
+
+## 0.21.131 — Download hours
+- downloads/DownloadWindow (allows/clock/label/open; same hour = any time, wraps midnight). AppSettings dl_window/dl_from/dl_until. Engine gate after charging: WINDOW_NOTE → tag "Scheduled", detail with hours, Android notification "Scheduled for 01:00 (n)"; next-torrent warm-up skipped outside hours. Settings toggle + hour steppers, index entry. Overall.waiting → "n waiting". DownloadWindowTest (3).

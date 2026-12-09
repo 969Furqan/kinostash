@@ -180,6 +180,7 @@ abstract class DownloadEngine {
         val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
         val free = AutoClean.freeBytes()
         val powerOk = !Core.settings.downloadWhileCharging || Core.platform.isCharging()
+        val hoursOk = DownloadWindow.open()
         active.forEachIndexed { index, item ->
             val isRunning = jobs[item.id]?.isActive == true
             val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
@@ -217,6 +218,13 @@ abstract class DownloadEngine {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = CHARGING_NOTE) }
                     }
                 }
+                // Outside the download hours: wait, start by itself when they begin.
+                !hoursOk -> {
+                    stopJob(item.id)
+                    if (item.status != DownloadStatus.QUEUED || item.error != WINDOW_NOTE) {
+                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = WINDOW_NOTE) }
+                    }
+                }
                 // Over the limit: wait (one already running is left to finish, no stop-start churn).
                 index >= slots && jobs[item.id]?.isActive != true -> {
                     stopJob(item.id)
@@ -234,7 +242,7 @@ abstract class DownloadEngine {
             }
         }
         // The next torrent in line finds its peers now, so it starts at speed when its turn comes.
-        if (netOk && powerOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
+        if (netOk && powerOk && hoursOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
             val hash = next.infoHash!!
             if (warmed.add(hash)) scope.launch(Dispatchers.IO) {
                 runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(hash, next.trackers) }
@@ -592,6 +600,7 @@ abstract class DownloadEngine {
         const val STREAMING_NOTE = "Paused while you're streaming"
         const val REFRESH_NOTE = "Finding more people sharing this file"
         const val CHARGING_NOTE = "Waiting to be plugged in"
+        const val WINDOW_NOTE = "Waiting for download hours"
     }
 }
 

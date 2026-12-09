@@ -120,6 +120,9 @@ class DownloadService : Service() {
         val text = when {
             active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
             active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
+            active.all { it.error == DownloadEngine.WINDOW_NOTE } -> app.kinostash.android.Core.settings.let { s ->
+                "Scheduled for ${app.kinostash.android.downloads.DownloadWindow.clock(s.downloadFrom)} (${active.size})"
+            }
             active.all { app.kinostash.android.downloads.StorageGuard.isNote(it.error) } -> "Waiting for free space (${active.size})"
             downloading.isEmpty() -> "Preparing ${active.size} download(s)…"
             else -> DownloadStatusText.overall(active)?.line ?: "${downloading.size} downloading"
