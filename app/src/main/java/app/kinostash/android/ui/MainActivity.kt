@@ -66,6 +66,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Back in front: carry on downloads Android stopped, and catch up with Stremio.
+        OfflineDownloads.kick()
+        Core.stremioSync.request()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)

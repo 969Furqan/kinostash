@@ -13,6 +13,9 @@ object DownloadStatusText {
             StorageGuard.isNote(i.error) -> "Needs space" to Tone.WAITING
             i.error == DownloadEngine.CHARGING_NOTE -> "Plug in" to Tone.WAITING
             i.error == DownloadEngine.WINDOW_NOTE -> "Scheduled" to Tone.WAITING
+            i.error == DownloadEngine.OFFLINE_NOTE -> "Offline" to Tone.WAITING
+            i.error == DownloadEngine.LIMIT_NOTE -> "Open to continue" to Tone.WAITING
+            i.error == DownloadEngine.REPLACING_NOTE -> "Switching copy" to Tone.WAITING
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
@@ -121,6 +124,9 @@ object DownloadStatusText {
             DownloadStatus.QUEUED -> when {
                 i.error == DownloadEngine.STREAMING_NOTE -> "Paused while you stream; carries on afterwards" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.REFRESH_NOTE -> "Finding more people sharing this file… · $pct"
+                i.error == DownloadEngine.OFFLINE_NOTE -> "No internet right now; carries on when it's back" + if (i.bytesDone > 0) " · $pct" else ""
+                i.error == DownloadEngine.LIMIT_NOTE -> "Android stops background downloads after a few hours a day; it carries on when you open Kinostash" + if (i.bytesDone > 0) " · $pct" else ""
+                i.error == DownloadEngine.REPLACING_NOTE -> "This copy kept failing. Looking for another copy of the same video…"
                 i.error == DownloadEngine.WINDOW_NOTE -> app.kinostash.android.Core.settings.let { s ->
                     "Downloads run ${DownloadWindow.label(s.downloadFrom, s.downloadUntil)} (Settings › Downloads); starts at ${DownloadWindow.clock(s.downloadFrom)}"
                 } + if (i.bytesDone > 0) " · $pct" else ""

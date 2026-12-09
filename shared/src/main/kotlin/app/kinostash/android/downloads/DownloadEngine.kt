@@ -363,15 +363,31 @@ abstract class DownloadEngine {
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
                 return
             }
-            val count = (failures[id] ?: 0) + 1
+            // The device went offline (the network check can lag behind): wait, don't count it.
+            if (!Core.platform.isOnline()) {
+                retryAt[id] = System.currentTimeMillis() + 15_000L
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = OFFLINE_NOTE) }
+                return
+            }
+            // A dead link or an error page won't get better: give up on this copy sooner.
+            val permanent = DownloadCheck.isPermanent(t.message)
+            val count = (failures[id] ?: 0) + if (permanent) 3 else 1
             failures[id] = count
             System.err.println("DownloadEngine: download $id failed (attempt $count): $t")
             if (count >= 8) {
-                store.update(id) { it.copy(status = DownloadStatus.FAILED, speed = 0, error = t.message ?: t.javaClass.simpleName) }
+                val reason = t.message ?: t.javaClass.simpleName
                 val d = store.items.value.find { it.id == id }
                 app.kinostash.android.data.ProblemLog.record(
-                    "Download", "Gave up after $count attempts: ${d?.title ?: id} (${if (d?.infoHash != null) "torrent" else "link"}) · ${t.message ?: t.javaClass.simpleName}", t,
+                    "Download", "Gave up after $count attempts: ${d?.title ?: id} (${if (d?.infoHash != null) "torrent" else "link"}) · $reason", t,
                 )
+                failures.remove(id)
+                fun giveUp() = store.update(id) { it.copy(status = DownloadStatus.FAILED, speed = 0, error = reason) }
+                // Another copy of the same episode or movie takes its place when there is one.
+                val replacing = d != null && FasterCopy.replaceFailed(d, reason.replaceFirstChar { it.lowercase() }) { giveUp() }
+                if (replacing) {
+                    retryAt[id] = System.currentTimeMillis() + 10 * 60_000L
+                    store.update(id) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = REPLACING_NOTE) }
+                } else giveUp()
             } else {
                 retryAt[id] = System.currentTimeMillis() + 10_000L * count
                 store.update(id) {
@@ -548,6 +564,11 @@ abstract class DownloadEngine {
 
     private fun finish(id: String, part: File, size: Long, contentType: String?) {
         val item = store.get(id) ?: return
+        // Not a video after all (an error page, a login page…): don't keep it, start this copy over.
+        DownloadCheck.problem(part)?.let { problem ->
+            part.delete(); File(part.parentFile, "download.segments").delete()
+            throw IOException(problem)
+        }
         val ext = extensionFor(item, contentType)
         val base = (item.filename?.substringBeforeLast('.') ?: item.title)
             .replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(120).ifBlank { "video" }
@@ -603,6 +624,10 @@ abstract class DownloadEngine {
         const val REFRESH_NOTE = "Finding more people sharing this file"
         const val CHARGING_NOTE = "Waiting to be plugged in"
         const val WINDOW_NOTE = "Waiting for download hours"
+        const val OFFLINE_NOTE = "Waiting for the internet to come back"
+        const val REPLACING_NOTE = "Looking for another copy…"
+        /** Android's daily allowance for background downloads ran out (set by the phone's service). */
+        const val LIMIT_NOTE = "Android's daily background limit reached"
     }
 }
 

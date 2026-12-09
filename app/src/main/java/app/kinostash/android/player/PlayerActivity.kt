@@ -73,6 +73,14 @@ class PlayerActivity : ComponentActivity() {
     private var pendingSubLabel: String? = null
 
     private var currentUri: Uri? = null
+    /** Swaps a failing copy for another (Settings → Player). */
+    private val fallback = app.kinostash.android.player.SourceFallback()
+    /** This copy has started playing (reset for each source). */
+    private var sourceStarted = false
+    /** Where this copy was asked to start, for a switch before it started. */
+    private var startResume = 0L
+    private var startWatch: Job? = null
+    @Volatile private var torrentSpeed = 0L
     private var retriedWithoutSubtitles = false
     private val settings get() = Core.settings
 
@@ -145,11 +153,18 @@ class PlayerActivity : ComponentActivity() {
                         }
                         val http = generateSequence<Throwable>(e) { it.cause }
                             .firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode }
-                        showProblem(e.errorCodeName, http, e)
+                        // A dropped connection mid-film: reconnect once; otherwise try another copy.
+                        val network = e.errorCode in 2000..2999
+                        if (online && sourceStarted && network && settings.autoSwitchSource && fallback.retrySame()) {
+                            status.value = "Connection dropped. Reconnecting…"
+                            retry()
+                            return
+                        }
+                        autoSwitchOr(if (sourceStarted) "That copy stopped working" else "That copy didn't play") { showProblem(e.errorCodeName, http, e) }
                     }
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                        if (state == Player.STATE_READY) { status.value = null; error.value = null; problem.value = null }
+                        if (state == Player.STATE_READY) { sourceStarted = true; status.value = null; error.value = null; problem.value = null }
                         if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
@@ -218,7 +233,24 @@ class PlayerActivity : ComponentActivity() {
         }
         // Start right away; addon subtitles are fetched in the background (they used to delay playback,
         // even for downloaded files, while up to 40 subtitle files were fetched one by one).
+        sourceStarted = false
+        startResume = resume
+        torrentSpeed = 0
         load(uri, resume)
+        // A copy that shows nothing for a long while is swapped for another.
+        startWatch?.cancel()
+        if (local == null) startWatch = lifecycleScope.launch {
+            val t0 = System.currentTimeMillis()
+            val torrent = s?.infoHash != null
+            while (isActive && !sourceStarted && error.value == null) {
+                delay(1_000)
+                if (player?.playWhenReady == false) continue // paused on purpose
+                if (app.kinostash.android.player.SourceFallback.startTimedOut(System.currentTimeMillis() - t0, torrent, torrentSpeed)) {
+                    autoSwitchOr("That copy isn't starting") {}
+                    break
+                }
+            }
+        }
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (s?.infoHash != null && local == null) watchTorrent(s.infoHash) else status.value = null
         if (resumeAt == null) lifecycleScope.launch { fetchAddonSubtitles() }
@@ -328,9 +360,10 @@ class PlayerActivity : ComponentActivity() {
         stallSuggestion.value = null
         val watch = app.kinostash.android.player.StallWatch()
         var suggested = false
+        var suggestedAt = 0L
         torrentWatch = lifecycleScope.launch {
             while (isActive) {
-                if (!isBuffering.value) { watch.sample(false, 0); stallSuggestion.value = null }
+                if (!isBuffering.value) { watch.sample(false, 0); stallSuggestion.value = null; suggestedAt = 0 }
                 if (isBuffering.value && error.value == null) {
                     val stats = withContext(Dispatchers.IO) {
                         runCatching {
@@ -342,7 +375,18 @@ class PlayerActivity : ComponentActivity() {
                     if (stats != null) {
                         val peers = stats.optInt("peers")
                         val speed = stats.optDouble("downloadSpeed").toLong()
+                        torrentSpeed = speed
                         val action = watch.sample(true, speed)
+                        // Offered a better copy and still stuck a while later: switch to it.
+                        val better = stallSuggestion.value
+                        if (better != null && sourceStarted && settings.autoSwitchSource && suggestedAt > 0 &&
+                            System.currentTimeMillis() - suggestedAt >= app.kinostash.android.player.SourceFallback.STALL_SWITCH_MS
+                        ) {
+                            suggestedAt = 0
+                            switchSource(better)
+                            Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(better))
+                            return@launch
+                        }
                         status.value = app.kinostash.android.player.StallWatch.status(peers, speed, stalled = speed < app.kinostash.android.player.StallWatch.SLOW && peers > 0)
                         when (action) {
                             app.kinostash.android.player.StallWatch.Action.RECONNECT -> {
@@ -355,6 +399,7 @@ class PlayerActivity : ComponentActivity() {
                                 suggested = true
                                 val cur = req.stream
                                 if (cur != null) stallSuggestion.value = app.kinostash.android.player.StallWatch.betterCopy(req.metaType, req.videoId, cur)
+                                if (stallSuggestion.value != null) suggestedAt = System.currentTimeMillis()
                             }
                             else -> Unit
                         }
@@ -475,13 +520,33 @@ class PlayerActivity : ComponentActivity() {
 
     /** Switch to another stream and continue from the same moment. */
     fun switchSource(stream: StreamItem) {
-        val pos = player?.currentPosition ?: 0
+        fallback.noteTried(req.stream)
+        startWatch?.cancel()
+        val pos = if (sourceStarted) player?.currentPosition ?: 0 else startResume
         saveProgress(force = true)
         player?.stop()
         req = req.copy(stream = stream, filePath = null, downloadId = null)
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }
+    }
+
+    /**
+     * Try the next best copy from the same moment (when that's switched on and there is one);
+     * otherwise do [otherwise], e.g. explain the problem.
+     */
+    private fun autoSwitchOr(reason: String, otherwise: () -> Unit) {
+        val cur = req.stream
+        if (!settings.autoSwitchSource || !online || cur == null || currentUri?.scheme == "file") { otherwise(); return }
+        startWatch?.cancel()
+        lifecycleScope.launch {
+            status.value = "$reason. Trying another copy…"
+            isBuffering.value = true
+            val next = fallback.next(req.metaType, req.videoId, cur, settings.quality)
+            if (next == null) { status.value = null; otherwise(); return@launch }
+            switchSource(next)
+            Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(next))
+        }
     }
 
     /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */

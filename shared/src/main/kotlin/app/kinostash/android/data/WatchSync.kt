@@ -38,7 +38,8 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
             pending.remove(metaId)?.cancel()
             pending[metaId] = Core.appScope.launch {
                 delay(3_000)
-                runCatching { push(metaId) }
+                // Couldn't reach Stremio (offline…): keep it to send with the next sync.
+                runCatching { push(metaId) }.onFailure { runCatching { Core.stremioSync.queueWatch(metaId) } }
                 synchronized(pending) { pending.remove(metaId) }
             }
         }
@@ -53,7 +54,12 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
     /** Bring Stremio's watched state in. Returns how many titles changed here. */
     suspend fun pull(): Int {
         if (!account.isSignedIn) return 0
-        val items = account.allLibraryItems().filter { o ->
+        return pullFrom(account.allLibraryItems())
+    }
+
+    /** Bring in the watched state of these Stremio library items. Returns how many titles changed here. */
+    suspend fun pullFrom(all: List<JSONObject>): Int {
+        val items = all.filter { o ->
             val type = o.optString("type")
             val st = o.optJSONObject("state") ?: return@filter false
             (type == "series" && st.optString("watched").let { it.isNotBlank() && it != "null" }) ||

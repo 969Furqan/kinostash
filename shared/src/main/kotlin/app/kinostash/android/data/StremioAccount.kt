@@ -69,10 +69,14 @@ class StremioAccount(platform: Platform) {
         body.put("ids", org.json.JSONArray())
         body.put("all", true)
         val arr = call("datastoreGet", body).optJSONArray("result") ?: return Pair(emptyList(), emptySet())
+        return snapshotOf((0 until arr.length()).map { arr.getJSONObject(it) })
+    }
+
+    /** Library titles and removed ids among Stremio library items (watched-only "temp" items are skipped). */
+    fun snapshotOf(objs: List<JSONObject>): Pair<List<LibraryItem>, Set<String>> {
         val items = mutableListOf<LibraryItem>()
         val removed = mutableSetOf<String>()
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+        for (o in objs) {
             val id = o.optString("_id")
             val type = o.optString("type")
             if (id.isBlank() || (type != "movie" && type != "series") || o.optBoolean("temp")) continue
@@ -153,6 +157,32 @@ class StremioAccount(platform: Platform) {
         val arr = call("datastoreGet", body).optJSONArray("result") ?: return emptyList()
         return (0 until arr.length()).map { arr.getJSONObject(it) }
     }
+
+    /**
+     * When each item in your Stremio library last changed (id -> epoch ms), without the items
+     * themselves: a cheap way to see what changed since the last sync.
+     */
+    suspend fun libraryMeta(): Map<String, Long> {
+        val key = authKey ?: return emptyMap()
+        val body = JSONObject().put("authKey", key).put("collection", "libraryItem")
+        val arr = call("datastoreMeta", body).optJSONArray("result") ?: throw IOException("Unexpected response")
+        val out = HashMap<String, Long>()
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONArray(i) ?: continue
+            val id = e.optString(0).takeIf { it.isNotBlank() } ?: continue
+            val t = e.opt(1)
+            out[id] = when (t) {
+                is Number -> t.toLong()
+                is String -> t.toLongOrNull() ?: runCatching { java.time.Instant.parse(t).toEpochMilli() }.getOrDefault(0L)
+                else -> 0L
+            }
+        }
+        return out
+    }
+
+    /** These library items, fetched in batches. */
+    suspend fun libraryItems(ids: Collection<String>): List<JSONObject> =
+        ids.chunked(200).flatMap { fetchLibraryItems(it) }
 
     suspend fun libraryItem(id: String): JSONObject? = runCatching { fetchLibraryItems(listOf(id)) }.getOrDefault(emptyList()).firstOrNull()
 

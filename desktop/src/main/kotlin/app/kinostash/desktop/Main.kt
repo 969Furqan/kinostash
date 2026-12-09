@@ -118,6 +118,7 @@ fun main(args: Array<String>) {
                     e.key == Key.F5 || (e.isCtrlPressed && e.key == Key.R) -> {
                         app.kinostash.android.ui.HomeRows.refresh()
                         Core.appScope.launch { runCatching { Core.upcoming.refresh(force = true) } }
+                        Core.stremioSync.request()
                         platform.toast("Refreshing…")
                         true
                     }
@@ -127,6 +128,14 @@ fun main(args: Array<String>) {
         ) {
             window.minimumSize = java.awt.Dimension(720, 520)
             DesktopPlayer.mainWindow = window
+            // Back to Kinostash: catch up with Stremio (at most once a minute).
+            androidx.compose.runtime.DisposableEffect(window) {
+                val focus = object : java.awt.event.WindowAdapter() {
+                    override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { Core.stremioSync.request() }
+                }
+                window.addWindowFocusListener(focus)
+                onDispose { window.removeWindowFocusListener(focus) }
+            }
             KinostashTheme {
                 val snackbar = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }

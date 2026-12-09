@@ -31,6 +31,8 @@ object Core {
         private set
     lateinit var ratings: app.kinostash.android.data.Ratings
         private set
+    lateinit var stremioSync: app.kinostash.android.data.StremioSync
+        private set
     lateinit var upcoming: Upcoming
         private set
     lateinit var settings: AppSettings
@@ -91,12 +93,9 @@ object Core {
         }
         groups = app.kinostash.android.groups.Groups(platform)
         // Stremio account: push library changes, and pull the account's library and watched state on start.
-        library.onChange = { item, added ->
-            if (account.isSignedIn) appScope.launch { runCatching { account.pushLibrary(item, removed = !added) } }
-        }
-        if (account.isSignedIn) appScope.launch {
-            runCatching { val (items, removed) = account.librarySnapshot(); library.applyRemote(items, removed) }
-            runCatching { watchSync.pull() }
-        }
+        stremioSync = app.kinostash.android.data.StremioSync(platform, account, library, watchSync)
+        // Library changes go through the sync outbox, so they reach Stremio even after being offline.
+        library.onChange = { item, added -> stremioSync.libraryChanged(item, added) }
+        stremioSync.start()
     }
 }

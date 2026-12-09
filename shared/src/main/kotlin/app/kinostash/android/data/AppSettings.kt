@@ -88,6 +88,8 @@ class AppSettings(platform: Platform) {
     var seekMaxSec: Int get() = int("seek_max", 60); set(v) = setInt("seek_max", v)
     /** Skip anime openings by themselves (with an Undo), instead of offering a Skip intro button. */
     var autoSkipIntro: Boolean get() = bool("auto_skip_intro", false); set(v) = setBool("auto_skip_intro", v)
+    /** Swap a copy that fails or won't start for the next best one (see SourceFallback). */
+    var autoSwitchSource: Boolean get() = bool("auto_switch_source", true); set(v) = setBool("auto_switch_source", v)
     var swipeBrightness: Boolean get() = bool("swipe_brightness", true); set(v) = setBool("swipe_brightness", v)
     var swipeVolume: Boolean get() = bool("swipe_volume", true); set(v) = setBool("swipe_volume", v)
     /** Auto-delete watched downloads. */

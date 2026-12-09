@@ -71,11 +71,13 @@ class DownloadService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type)
     }.onFailure { Timber.e(it, "startForeground failed") }.isSuccess
 
-    // Android 15+ limits data-sync services to ~6 hours a day: pause cleanly, the user can resume.
+    // Android 15+ limits data-sync services to ~6 hours a day; opening the app resets it. Leave the
+    // downloads in line (not paused), so they carry on by themselves the next time Kinostash opens.
     override fun onTimeout(startId: Int, fgsType: Int) {
         OfflineDownloads.store.items.value.filter { it.status.isActive }.forEach { item ->
-            OfflineDownloads.store.update(item.id) { it.copy(status = DownloadStatus.PAUSED, speed = 0, error = "Paused by Android's background limit. Tap resume.") }
+            OfflineDownloads.store.update(item.id) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = DownloadEngine.LIMIT_NOTE) }
         }
+        OfflineDownloads.store.flush(force = true)
         stopSelf()
     }
 

@@ -234,15 +234,41 @@ private fun AccountCard() {
         Section("Signed in") {
             Text(email ?: "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Your library and watched episodes stay in sync with Stremio: changes made here are sent to your Stremio account, " +
-                    "and changes made in Stremio come in when Kinostash starts (or tap Sync now).",
+                "Your library, watched episodes and resume points stay in sync with Stremio, both ways: when Kinostash opens, " +
+                    "when you come back to it, and every 10 minutes. Changes made while offline are kept and sent once you're back online.",
                 color = Muted, fontSize = 12.sp,
             )
+            val sync by Core.stremioSync.status.collectAsState()
+            val now = remember(sync) { System.currentTimeMillis() }
+            Text(
+                listOfNotNull(
+                    when {
+                        sync.syncing -> "Syncing…"
+                        sync.lastSync == 0L -> "Not synced yet"
+                        now - sync.lastSync < 60_000 -> "Synced just now"
+                        now - sync.lastSync < 3_600_000 -> "Synced ${(now - sync.lastSync) / 60_000} min ago"
+                        else -> "Last synced " + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(sync.lastSync))
+                    },
+                    sync.pending.takeIf { it > 0 }?.let { "$it ${if (it == 1) "change" else "changes"} waiting to be sent" },
+                    sync.error?.let { "last try failed: $it" },
+                ).joinToString(" · "),
+                color = if (sync.error != null) Color(0xFFFF8A80) else Muted, fontSize = 12.sp,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = { busy = true; runSync("Synced") }) {
-                    Text(if (busy) "Syncing…" else "Sync now", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Button(enabled = !busy && !sync.syncing, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = {
+                    busy = true
+                    scope.launch {
+                        val r = runCatching { Core.stremioSync.syncNow(full = true) }
+                        busy = false
+                        Core.platform.toast(r.fold(
+                            { n -> if (n == 0) "Synced. Everything was already up to date." else "Synced. $n ${if (n == 1) "title" else "titles"} updated here." },
+                            { "Couldn't sync: ${it.message ?: "no connection"}. Changes are kept and sent later." },
+                        ), long = r.isFailure)
+                    }
+                }) {
+                    Text(if (busy || sync.syncing) "Syncing…" else "Sync now", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = { account.logout() }) { Text("Sign out", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                OutlinedButton(onClick = { account.logout(); Core.stremioSync.reset() }) { Text("Sign out", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         return
@@ -664,7 +690,11 @@ fun SettingsPageContent(p: SettingsPage) {
                 SettingsPage.PLAYER -> PlayerSettings()
                 SettingsPage.SUBTITLES -> SubtitleSettings()
                 SettingsPage.DOWNLOADS -> DownloadSettings()
-                SettingsPage.LIBRARY -> { NotificationsCard(); ListImportSection(); BackupSection() }
+                SettingsPage.LIBRARY -> {
+                    // New-episode alerts come from the phone's background checks; Windows has none.
+                    if (System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) NotificationsCard()
+                    ListImportSection(); BackupSection()
+                }
                 SettingsPage.UPDATES -> UpdatesCard()
                 SettingsPage.ACCOUNT -> AccountCard()
                 SettingsPage.ADDONS -> { AddonsCard(); RecommendedCatalogs() }

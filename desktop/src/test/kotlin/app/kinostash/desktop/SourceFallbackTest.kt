@@ -1,0 +1,60 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.player.SourceFallback
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SourceFallbackTest {
+    private fun s(hash: String, q: String, seeds: Int) = StreamItem("A", q, "x 👤 $seeds", hash, 0, null, emptyList(), null)
+    private val pref = QualityPref.entries.first()
+
+    @Test fun neverPicksATriedCopy() {
+        val a = s("a", "1080p", 900); val b = s("b", "1080p", 100); val c = s("c", "720p", 50)
+        val f = SourceFallback()
+        val first = f.choose(listOf(a, b, c), a, pref)
+        assertTrue(first != null && first.infoHash != "a")
+        val second = f.choose(listOf(a, b, c), first, pref)
+        assertTrue(second != null && second.infoHash != "a" && second.infoHash != first!!.infoHash)
+        assertNull(f.choose(listOf(a, b, c), second, pref))
+    }
+
+    @Test fun prefersTheSameQuality() {
+        val cur = s("a", "1080p", 10)
+        val pick = SourceFallback().choose(listOf(cur, s("b", "2160p", 2000), s("c", "1080p", 40)), cur, pref)
+        assertEquals("c", pick?.infoHash)
+    }
+
+    @Test fun stopsAfterThreeSwitches() {
+        val all = (1..10).map { s("h$it", "1080p", 100 - it) }
+        val f = SourceFallback()
+        var cur: StreamItem? = all[0]
+        repeat(SourceFallback.MAX_SWITCHES) { cur = f.choose(all, cur, pref); assertTrue(cur != null) }
+        assertNull(f.choose(all, cur, pref))
+    }
+
+    @Test fun sameCopyReconnectsOnlyOnceInAWhile() {
+        var t = 1_000_000L
+        val f = SourceFallback { t }
+        assertTrue(f.retrySame())
+        t += 60_000; assertFalse(f.retrySame())
+        t += SourceFallback.SAME_RETRY_GAP_MS; assertTrue(f.retrySame())
+    }
+
+    @Test fun startTimeout() {
+        assertFalse(SourceFallback.startTimedOut(20_000, torrent = false, speed = 0))
+        assertTrue(SourceFallback.startTimedOut(31_000, torrent = false, speed = 0))
+        assertFalse(SourceFallback.startTimedOut(40_000, torrent = true, speed = 0))
+        assertTrue(SourceFallback.startTimedOut(46_000, torrent = true, speed = 10_000))
+        // Data is flowing well: just a slow start.
+        assertFalse(SourceFallback.startTimedOut(90_000, torrent = true, speed = 500_000))
+    }
+
+    @Test fun note() {
+        assertEquals("Switched to another copy (1080p · 214 seeders)", SourceFallback.switchedNote(s("a", "1080p", 214)))
+    }
+}

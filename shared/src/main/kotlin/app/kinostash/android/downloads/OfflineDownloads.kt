@@ -78,7 +78,7 @@ object OfflineDownloads {
     fun rootDir(): File = Core.platform.downloadsDir
     fun itemDir(id: String) = File(rootDir(), id)
 
-    private fun sourceUrlOf(s: StreamItem): String? = when {
+    internal fun sourceUrlOf(s: StreamItem): String? = when {
         s.infoHash != null -> "${ServerUrls.BASE_URL}/${s.infoHash}/${s.fileIdx ?: -1}"
         s.url?.startsWith("http") == true -> s.url
         else -> null

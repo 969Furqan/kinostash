@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0
+**Kinostash 1.0: built to keep playing, keep downloading and keep in sync.** Everything below is on both phone and Windows.
+
+**Playback that recovers by itself**
+- If a copy fails or doesn't start in time, the player switches to the next best copy and continues from the same moment (same quality first, up to 3 copies, never one it already tried). A short note says which copy it switched to.
+- A connection that drops mid-film is reconnected first. A torrent that stays stuck after a better copy was suggested switches to that copy after 30 seconds.
+- You can turn this off in Settings › Player › "Switch copies automatically".
+
+**Downloads you can leave alone**
+- When a download keeps failing or its link is dead, it switches to another copy of the same episode or movie and keeps its place in line.
+- Finished files are checked before they're kept. An error page or a few kilobytes of nothing is never saved as your film.
+- Dead links (404 and similar) are given up on quickly instead of retried 8 times. Time offline no longer counts as failed attempts; downloads wait and carry on when the internet is back.
+- Phone: when Android's daily limit for background downloads runs out, downloads wait instead of pausing, and continue the next time you open Kinostash. After a restart, a notification takes you straight back to unfinished downloads.
+
+**Stremio sync you can trust**
+- Changes made while offline (library adds and removals, watched marks, resume points) are kept and sent once you're back online. A title you removed no longer comes back.
+- Syncs when Kinostash opens, when you come back to it, and every 10 minutes, fetching only the titles that changed.
+- Settings › Account shows when it last synced and anything waiting to be sent. "Sync now" runs a full sync.
+
+**Also**
+- Windows: Settings now includes the Library & backup page (backup and restore, list import and export), which was missing before.
+
 ## 0.21.139
 - **Find in your library**: once your Library has a few titles, tap "Find" (phone) or type in the box (Windows) to narrow it down by name. Accents and punctuation don't matter ("amelie" finds Amélie), and it works together with your type, category and watched filters.
 

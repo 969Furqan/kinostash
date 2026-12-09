@@ -606,7 +606,7 @@ fun AddonsPage() {
 /** Two-pane settings: sections on the left, the chosen section on the right. */
 @Composable
 fun SettingsPage() {
-    val sections = SettingsSection.entries.filter { it != SettingsSection.ADDONS && it != SettingsSection.LIBRARY }
+    val sections = SettingsSection.entries.filter { it != SettingsSection.ADDONS }
     var current by remember { mutableStateOf(sections.first()) }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp)) {

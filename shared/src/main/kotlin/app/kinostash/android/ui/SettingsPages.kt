@@ -282,6 +282,10 @@ fun PlayerSettings() {
         Text("Other players", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         PlayerChoice.entries.filter { it != PlayerChoice.BUILT_IN }.forEach { c -> ChoiceRow(c.label, player == c) { player = c; s.player = c } }
     }
+    Section("When a copy won't play") {
+        var autoSwitch by remember { mutableStateOf(s.autoSwitchSource) }
+        ToggleRow("Switch copies automatically", "If a copy fails or won't start, or stays stuck mid-film, play the next best one from the same moment.", autoSwitch) { autoSwitch = it; s.autoSwitchSource = it }
+    }
     Section("Skip intro") {
         var autoSkip by remember { mutableStateOf(s.autoSkipIntro) }
         Text(

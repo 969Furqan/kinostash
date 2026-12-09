@@ -82,4 +82,52 @@ object FasterCopy {
         mark(item.id, false)
         return "Switched to a copy with ${better.seeders} seeds" + (better.quality?.let { " (${app.kinostash.android.data.StreamLabels.quality(it)})" } ?: "")
     }
+
+    // --- Failed downloads ------------------------------------------------------------------
+
+    /** Copies already tried per episode or movie this run (their source urls), so failures can't loop. */
+    private val tried = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+    /** At most this many replacements for one episode or movie per run. */
+    const val MAX_REPLACEMENTS = 2
+
+    /** Another copy for a download that failed: never one already tried, within your quality and size limit. */
+    fun pickReplacement(
+        streams: List<StreamItem>, tried: Set<String>, pref: app.kinostash.android.data.QualityPref, maxBytes: Long?,
+    ): StreamItem? {
+        val left = streams.filter { s -> s.isPlayable && OfflineDownloads.sourceUrlOf(s)?.let { it !in tried } == true }
+        return app.kinostash.android.data.StreamPicker.pick(left, pref, forDownload = true, maxBytes = maxBytes)
+    }
+
+    /**
+     * A download that kept failing (or whose link is dead) is replaced by another copy of the same
+     * episode or movie, keeping its place. Returns false (and does nothing) when it can't look for one;
+     * otherwise [onNone] runs if no other copy turns up.
+     */
+    internal fun replaceFailed(item: DownloadItem, reason: String, onNone: () -> Unit): Boolean {
+        val videoId = item.videoId ?: return false
+        val seen = tried.getOrPut(videoId) { java.util.Collections.synchronizedSet(mutableSetOf()) }
+        seen += item.sourceUrl
+        if (seen.size > MAX_REPLACEMENTS) return false
+        scope.launch {
+            val streams = runCatching { Core.addons.streams(item.metaType ?: "movie", videoId) }.getOrDefault(emptyList())
+            val next = pickReplacement(streams, seen.toSet(), Core.settings.quality, Core.settings.downloadMaxBytes)
+            if (next == null) { onNone(); return@launch }
+            OfflineDownloads.sourceUrlOf(next)?.let { seen += it }
+            val meta = DownloadMeta(
+                title = item.title, poster = item.poster, metaType = item.metaType ?: "movie", metaId = item.metaId ?: videoId,
+                videoId = videoId, showName = item.showName ?: item.title.substringBefore(" · "),
+                season = item.season, episode = item.episode, episodeTitle = item.episodeTitle,
+            )
+            val added = OfflineDownloads.enqueue(next, meta)
+            if (added == null) { onNone(); return@launch }
+            OfflineDownloads.store.update(added.id) { it.copy(addedAt = item.addedAt) } // keeps its place in line
+            OfflineDownloads.delete(item.id)
+            Core.platform.toast(
+                "\"${item.title}\" couldn't be downloaded ($reason). Downloading another copy" +
+                    (next.quality?.let { " (${app.kinostash.android.data.StreamLabels.quality(it)})" } ?: "") + ".",
+                long = true,
+            )
+        }
+        return true
+    }
 }

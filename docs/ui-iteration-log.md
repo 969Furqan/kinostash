@@ -793,3 +793,9 @@ for a few).
 
 ## 0.21.139 — Find in your library
 - data/LibraryFind (word-start match, accent/punctuation folding, inside-word from 3 letters). Phone: Find chip opens a focused field (✕ or back closes). Windows: FindField (shared with settings search; Esc clears) in the Library filter row. Empty states name the query. LibraryFindTest.
+
+## 1.0.0 — Reliability release
+- player/SourceFallback: auto-switch copies on error / no start (45 s torrent with little data, 30 s link) / mid-film stall after a suggestion; reconnect same copy once per 2 min on network errors; wired into PlayerActivity and DesktopPlayer; setting autoSwitchSource.
+- downloads/DownloadCheck (container sniffing, error-page and tiny-file rejection, permanent HTTP errors); FasterCopy.replaceFailed swaps a given-up download for another copy keeping its place; offline doesn't count; LIMIT/OFFLINE/REPLACING notes; Android onTimeout queues instead of pausing; BootReceiver notification; MainActivity.onResume kicks downloads.
+- data/StremioSync: persistent outbox for library and watch pushes, datastoreMeta incremental pulls, sync on start/resume/focus/10 min, status in Account card; full Sync now.
+- Desktop shows SettingsPage.LIBRARY; new-episode alerts card hidden on Windows.
