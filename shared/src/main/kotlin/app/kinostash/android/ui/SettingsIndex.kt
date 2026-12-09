@@ -12,6 +12,7 @@ object SettingsIndex {
         Entry("Appearance: themes", SettingsPage.GENERAL, "theme themes preset look style colour color ocean cosy neon dusk grove cinema"),
         Entry("Appearance: reduce motion", SettingsPage.GENERAL, "motion animation animations slide zoom fade calm accessibility dizzy"),
         Entry("Import a list (IMDb, Trakt)", SettingsPage.LIBRARY, "import imdb trakt letterboxd csv watchlist list move transfer bring"),
+        Entry("Largest file to download", SettingsPage.DOWNLOADS, "size limit maximum max gb big large file storage space remux smaller"),
         Entry("Downloads: only during set hours", SettingsPage.DOWNLOADS, "hours schedule night off-peak offpeak time window unmetered data cap overnight"),
         Entry("Appearance: bolder text", SettingsPage.GENERAL, "bold bolder heavier weight thick font text readable accessibility"),
         Entry("Appearance: high contrast", SettingsPage.GENERAL, "contrast brighter readable accessibility visibility sunlight"),

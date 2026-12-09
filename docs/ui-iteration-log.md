@@ -776,3 +776,7 @@ for a few).
 
 ## 0.21.134 — Start now for held-back downloads
 - OfflineDownloads.startNowIds/startNow (move to front, clear note, kick); engine skips the charging and hours gates for those ids (pruned to active ones each tick). DownloadItem.isHeldBack; StartNowButton in phone + desktop rows; group "Start now" on phone GroupCard and desktop group actions. HeldBackTest.
+
+
+## 0.21.135 — Download size limit
+- StreamItem.sizeBytes (💾 label or any "n.n GB/MB" in the description, comma decimals). StreamPicker.pick(maxBytes) for downloads: keep fitting/unknown sizes, else the smallest known. AppSettings dl_max_gb/downloadMaxBytes; TitleActions download picks (3) pass it. SizeLimitSection chips + index entry. StreamPickerTest +2.

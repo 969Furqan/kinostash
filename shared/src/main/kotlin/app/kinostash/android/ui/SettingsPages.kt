@@ -402,6 +402,7 @@ fun DownloadSettings() {
         DownloadHoursRow()
     }
     ConcurrentSection()
+    SizeLimitSection()
     SmartDownloadsSection()
     SpeedLimitSection()
     AutoDeleteSection()
@@ -433,6 +434,19 @@ private fun SpeedLimitSection() {
             color = Muted, fontSize = 12.sp,
         )
         ChoiceChips(sl.CHOICES.map { it to sl.label(it) }, limit) { limit = it; sl.bytesPerSec = it }
+    }
+}
+
+@Composable
+private fun SizeLimitSection() {
+    var gb by remember { mutableStateOf(Core.settings.downloadMaxGb) }
+    Section("Largest file to download") {
+        Text(
+            "When you tap Download (or a season, or Smart downloads pick the next episode), the best copy under this size is " +
+                "chosen, so one film doesn't fill your storage. Choosing a stream yourself ignores it.",
+            color = Muted, fontSize = 12.sp,
+        )
+        ChoiceChips(listOf(0 to "No limit", 2 to "2 GB", 5 to "5 GB", 10 to "10 GB", 20 to "20 GB"), gb) { gb = it; Core.settings.downloadMaxGb = it }
     }
 }
 

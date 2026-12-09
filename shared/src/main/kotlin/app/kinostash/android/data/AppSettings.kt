@@ -106,6 +106,9 @@ class AppSettings(platform: Platform) {
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
     /** Downloads run only while the device (phone, laptop) is plugged in (saves battery on long queues). */
     var downloadWhileCharging: Boolean get() = bool("dl_charging_only", false); set(v) = setBool("dl_charging_only", v)
+    /** Largest file one-tap downloads may pick, in GB (0 = no limit). Picking a stream yourself ignores it. */
+    var downloadMaxGb: Int get() = int("dl_max_gb", 0); set(v) = setInt("dl_max_gb", v)
+    val downloadMaxBytes: Long? get() = downloadMaxGb.takeIf { it > 0 }?.let { it.toLong() shl 30 }
     /** Download hours (DownloadWindow): only between [downloadFrom] and [downloadUntil] o'clock. */
     var downloadWindowOn: Boolean get() = bool("dl_window", false); set(v) = setBool("dl_window", v)
     var downloadFrom: Int get() = int("dl_from", 1); set(v) = setInt("dl_from", v)

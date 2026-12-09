@@ -142,7 +142,7 @@ object TitleActions {
     /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
     suspend fun planNight(meta: MetaDetail, groupId: String, at: Long, video: Video? = null): String {
         val videoId = video?.id ?: meta.id
-        val stream = StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true)
+        val stream = StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
         Core.groups.planNight(groupId, stream, dmeta, at)
@@ -171,14 +171,14 @@ object TitleActions {
             val existing = downloaded(videoId) ?: downloading(videoId)
             val stream = existing?.let {
                 StreamItem("Download", it.subtitle, "", it.infoHash, it.fileIdx, if (it.infoHash == null) it.sourceUrl else null, it.trackers, it.filename)
-            } ?: StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true) ?: return "No streams found"
+            } ?: StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return "No streams found"
             Core.groups.shareDownload(groupId, stream, dmeta)
             return "Downloading for the group"
         }
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
         val streams = Core.addons.streams(meta.type, videoId)
-        val best = StreamPicker.pick(streams, Core.settings.quality, forDownload = true) ?: return "No streams found"
+        val best = StreamPicker.pick(streams, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return "No streams found"
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(

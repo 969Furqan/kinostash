@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.135
+- **Largest file to download** (Settings → Downloads): set a size limit (2, 5, 10 or 20 GB) and one-tap downloads (the Download button, whole seasons, Smart downloads, movie nights) pick the best copy under it instead of, say, a 60 GB 4K REMUX. If nothing fits, the smallest copy is used. Choosing a stream yourself still lets you take any size (phone and Windows).
+
 ## 0.21.134
 - **Start now**: a download waiting for your download hours or for a charger has a "Start now" button that lets just that one go (and moves it to the front), without changing your settings. Title cards with several waiting episodes get one "Start now" for all of them (phone and Windows).
 

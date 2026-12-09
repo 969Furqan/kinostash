@@ -47,4 +47,23 @@ class StreamPickerTest {
     @Test fun orderIsPreferredThenLowerThenHigher() {
         assertEquals(listOf("1080p", "720p", "480p", "2160p", null), StreamPicker.qualityOrder(QualityPref.Q1080))
     }
+
+    private fun sized(q: String, seeds: Int, size: String) = StreamItem("Torrentio", q, "👤 $seeds 💾 $size", "h$q$size", 0, null, emptyList(), null)
+
+    @Test fun downloadsKeepUnderTheSizeLimit() {
+        val list = listOf(sized("2160p", 300, "58.2 GB"), sized("2160p", 90, "14.1 GB"), sized("1080p", 400, "2,3 GB"), sized("1080p", 20, "9.8 GB"))
+        val tenGb = 10L shl 30
+        assertEquals("h2160p14.1 GB", StreamPicker.pick(list, QualityPref.HIGHEST, forDownload = true, maxBytes = 15L shl 30)?.infoHash)
+        assertEquals("h1080p2,3 GB", StreamPicker.pick(list, QualityPref.HIGHEST, forDownload = true, maxBytes = tenGb)?.infoHash)
+        // Streaming ignores the limit.
+        assertEquals("h2160p58.2 GB", StreamPicker.pick(list, QualityPref.HIGHEST, maxBytes = tenGb)?.infoHash)
+        // Nothing fits: the smallest.
+        assertEquals("h1080p2,3 GB", StreamPicker.pick(list, QualityPref.HIGHEST, forDownload = true, maxBytes = 1L shl 30)?.infoHash)
+    }
+
+    @Test fun sizesParse() {
+        assertEquals(1717986918L, sized("1080p", 1, "1.6 GB").sizeBytes)
+        assertEquals(700L shl 20, StreamItem("A", "720p", "Movie 700 MB rip", "x", 0, null, emptyList(), null).sizeBytes)
+        assertEquals(null, StreamItem("A", "720p", "no size here", "x", 0, null, emptyList(), null).sizeBytes)
+    }
 }

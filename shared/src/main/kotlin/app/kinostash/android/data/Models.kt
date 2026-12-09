@@ -101,6 +101,14 @@ data class StreamItem(
     // Parsed once per stream (lists sort and redraw by these), with patterns compiled once.
     val seeders: Int? by lazy(LazyThreadSafetyMode.PUBLICATION) { SEEDERS.find(description)?.groupValues?.get(1)?.toIntOrNull() }
     val sizeLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { SIZE.find(description)?.groupValues?.get(1) }
+    /** The file size in bytes when the addon says it ("💾 1.6 GB", or "4.2 GB" in its description), else null. */
+    val sizeBytes: Long? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val m = SIZE.find(description) ?: ANY_SIZE.find(description) ?: return@lazy null
+        val label = m.groupValues[1]
+        val n = Regex("""[\d.,]+""").find(label)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return@lazy null
+        val unit = when (label.trim().last { it.isLetter() && it != 'B' && it != 'b' }.uppercaseChar()) { 'K' -> 1L shl 10; 'M' -> 1L shl 20; 'G' -> 1L shl 30; 'T' -> 1L shl 40; else -> return@lazy null }
+        (n * unit).toLong()
+    }
     val quality: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         QUALITY.find("$name $description")?.value?.lowercase()?.let { if (it == "4k") "2160p" else it }
     }
@@ -120,6 +128,7 @@ data class StreamItem(
     private companion object {
         val SEEDERS = Regex("""👤\s*(\d+)""")
         val SIZE = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""")
+        private val ANY_SIZE = Regex("""\b(\d+(?:[.,]\d+)?\s?[KMGT]i?B)\b""", RegexOption.IGNORE_CASE)
         val QUALITY = Regex("""(?i)\b(2160p|4k|1080p|720p|480p)\b""")
     }
 }

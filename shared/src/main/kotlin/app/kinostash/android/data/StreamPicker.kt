@@ -27,8 +27,13 @@ object StreamPicker {
      * The stream to use. "Most peers" takes the best-seeded stream outright; otherwise the first quality
      * in [qualityOrder] that exists, and within it the one with the most seeders.
      */
-    fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false): StreamItem? {
-        val usable = streams.filter { it.isPlayable }
+    fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null): StreamItem? {
+        val playable = streams.filter { it.isPlayable }
+        // Downloads with a size limit: only files known to fit (or of unknown size); if none fit, the smallest.
+        val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
+            else playable.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty {
+                listOfNotNull(playable.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! })
+            }
         if (pref == QualityPref.BEST) return usable.maxWithOrNull(byPeers)
         // The first quality in order that exists, unless it's a torrent almost nobody shares: then the
         // next quality that's well shared (a 720p with 300 seeds beats a 1080p with 2 that may never finish).
