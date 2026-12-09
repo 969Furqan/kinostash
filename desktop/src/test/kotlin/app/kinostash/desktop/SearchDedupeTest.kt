@@ -29,8 +29,16 @@ class SearchDedupeTest {
             sec("other|movie|x", "Search · Movie · Other", m("x:9", "Wicked!", "2024-11-22"), m("x:10", "Wicker Man", "1973")),
         ))
         assertEquals(2, out.size)
-        assertEquals("Popular · Movie · Cinemeta", out[0].title)
+        assertEquals("Movie · Cinemeta", out[0].title)
         assertEquals(listOf("x:10"), out[1].items.map { it.id })
-        assertEquals("Search · Movie · Other", out[1].title)
+        assertEquals("Movie · Other", out[1].title)
+    }
+
+    @Test fun severalCatalogsOfOneAddonKeepTheirNames() {
+        val out = SearchDedupe.apply(listOf(
+            sec("a|movie|new", "New · Movies · A", m("tt1", "One", "2020")),
+            sec("a|movie|top", "Top · Movies · A", m("tt2", "Two", "2021")),
+        ))
+        assertEquals(listOf("New · Movies · A", "Top · Movies · A"), out.map { it.title })
     }
 }

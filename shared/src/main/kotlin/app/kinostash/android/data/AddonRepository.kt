@@ -118,7 +118,7 @@ class AddonRepository(platform: Platform) {
                 if (needsIds) runCatching { AnimeIds.ensure() }
                 // Several catalogs share a name (e.g. Cinemeta's "Popular" for movies and for
                 // series), so the key includes the addon, type and catalog id.
-                val typeLabel = c.type.replaceFirstChar { it.uppercase() }
+                val typeLabel = when (c.type) { "movie" -> "Movies"; "series" -> "Series"; "anime" -> "Anime"; else -> c.type.replaceFirstChar { it.uppercase() } }
                 SearchSection(
                     key = "${a.transportUrl}|${c.type}|${c.id}",
                     title = "${c.name} · $typeLabel · ${a.name}",

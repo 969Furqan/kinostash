@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.116
+- Clearer search results: sections are now headed simply "Movies · Cinemeta" or "Series · Cinemeta" instead of "Popular · Movie · Cinemeta". Catalog names only show when one addon has several different sections for the same type.
+
 ## 0.21.115
 - "Only while charging" now works on Windows laptops too: downloads wait while the laptop runs on battery and carry on once it's plugged in. (Desktops without a battery don't show the option.)
 

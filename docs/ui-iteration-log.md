@@ -699,3 +699,7 @@ for a few).
 
 ## 0.21.115 — Only while charging on Windows laptops
 - DesktopPlatform: Win32_Battery.BatteryStatus via PowerShell on a daemon thread, at most every 30 s, started at launch; hasBattery = a battery reported; isCharging = status ≠ 1 (unknown counts as plugged in). Setting text made device-neutral.
+
+
+## 0.21.116 — Plain search section titles
+- Search type labels plural ("Movies"); SearchDedupe names any addon+type's only section "Type · Addon" (not just absorbed ones). Tests updated (+1), LaunchTest looks for "Movies · Cinemeta".
