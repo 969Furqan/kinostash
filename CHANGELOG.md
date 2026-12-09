@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.129
+- Smoother Continue watching: removing a title from the row slides the others over to fill the gap instead of jumping (phone and Windows; with Reduce motion on they simply move).
+
 ## 0.21.128
 - Windows: a poster whose title is too long for its line ("The Shawshank …") shows the full title in a tooltip when you rest the mouse on it.
 

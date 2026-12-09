@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.motionItem
 import app.kinostash.android.ui.orWhiteInContrast
 import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.collectDerived
@@ -155,10 +156,13 @@ fun BoardPage(nav: DesktopNav) {
         if (continueWatching.isNotEmpty()) item(key = "cw") {
             ScrollRow("Continue watching") {
                 items(continueWatching, key = { it.metaId }) { e ->
+                    // Removing one slides the rest over instead of jumping.
+                    Box(motionItem()) {
                     DesktopPoster(
                         PosterData(e.type, e.metaId, e.name, e.poster, listOfNotNull(e.label, app.kinostash.android.ui.timeLeft(e)).joinToString(" · "), progress = e.progress),
                         menuExtra = listOf(androidx.compose.foundation.ContextMenuItem("Remove from Continue watching") { app.kinostash.android.ui.ContinueUndo.dismiss(e) }),
                     ) { nav.openTitle(e.type, e.metaId) }
+                    }
                 }
             }
         }

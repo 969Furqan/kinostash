@@ -752,3 +752,7 @@ for a few).
 
 ## 0.21.128 — Full titles on hover (Windows)
 - PosterText: onTextLayout hasVisualOverflow → TooltipArea (350 ms) with the full name; the line stays one line so rows keep equal heights.
+
+
+## 0.21.129 — Continue watching removal glides
+- motionItem() around phone and desktop Continue watching posters.

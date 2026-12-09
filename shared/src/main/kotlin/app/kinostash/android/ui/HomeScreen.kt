@@ -254,7 +254,10 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 item(key = "cw") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
+                            // Removing one slides the rest over instead of jumping.
+                            Box(motionItem()) {
                             Poster(e.poster, e.name, listOfNotNull(e.label, timeLeft(e)).joinToString(" · "), progress = e.progress, onLongClick = { dismissCw = e }, onPress = { MetaCache.prefetch(e.type, e.metaId) }) { onOpen(e.type, e.metaId) }
+                            }
                         }
                     }
                 }
