@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.VerticalAlignTop
 import app.kinostash.android.downloads.onDisk
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.foundation.layout.Box
@@ -410,6 +411,12 @@ private fun DownloadRow(
                     fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 FasterCopyButton(item)
+                if (OfflineDownloads.canMoveToFront(item, OfflineDownloads.store.items.value)) {
+                    TextButton(onClick = { OfflineDownloads.moveToFront(item.id) }, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Outlined.VerticalAlignTop, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Download first", color = Accent, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (done) {

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.109
+- New: "Download first". A download waiting behind others now has a button to move it to the front of the queue, so it starts right away (downloads already running carry on). Phone: under the download's status. Windows: the ⤒ button on its row.
+
 ## 0.21.108
 - Less clutter on series pages: the "Long-press an episode for options" tip (and "right-click an episode for options" on Windows) disappears once you've used episode options or Select.
 

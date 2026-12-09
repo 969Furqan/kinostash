@@ -129,6 +129,18 @@ object OfflineDownloads {
         kick()
     }
 
+    /** Waiting behind other downloads (so "Download first" would change something). */
+    fun canMoveToFront(item: DownloadItem, all: List<DownloadItem>): Boolean =
+        item.status == DownloadStatus.QUEUED && item.error == null &&
+            all.any { it.id != item.id && it.status.isActive && it.addedAt <= item.addedAt }
+
+    /** Put [id] at the front of the queue: it starts right away (others already running carry on). */
+    fun moveToFront(id: String) {
+        val first = store.items.value.filter { it.status.isActive }.minOfOrNull { it.addedAt } ?: return
+        store.update(id) { it.copy(addedAt = first - 1) }
+        kick()
+    }
+
     fun savePosition(id: String, positionMs: Long) = store.update(id, persist = false) { it.copy(positionMs = positionMs) }
 
     fun delete(id: String) {

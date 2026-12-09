@@ -670,3 +670,7 @@ for a few).
 
 ## 0.21.108 — Episode tip retires after use
 - AppSettings.episodeHintSeen (prefs "ep_hint_seen"), set by the phone long-press menu / selection and the Windows episode context menu; the tip is hidden from the next page open.
+
+
+## 0.21.109 — Download first
+- OfflineDownloads.canMoveToFront / moveToFront (addedAt = first active − 1, kick). Phone row TextButton, Windows row IconButton (VerticalAlignTop). MoveToFrontTest (3).
