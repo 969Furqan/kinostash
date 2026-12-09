@@ -636,3 +636,8 @@ for a few).
 
 ## 0.21.101 — Palette covers every colour slot
 - KinostashTheme: primary/secondaryContainer, tertiary, surfaceTint, surfaceDim/Bright, surfaceContainerLowest/Low/Highest, outline/outlineVariant derived from the animated palette (high contrast still overrides outlines). Fixes purple FilledTonalIconButtons in the stream list.
+
+
+## 0.21.102 — Whole page takes the artwork colour
+- Theme.kt: LocalPageAccent (compositionLocalOf); Accent/AccentDim are now @Composable getters reading it; AppAccent for non-composable use (player seek bar canvas). PageAccent(color) provides the local + a copied Material scheme (primary, containers, tertiary), same structure with or without a colour so the page keeps its scroll state.
+- DetailScreen and DetailPage wrap their content in PageAccent.

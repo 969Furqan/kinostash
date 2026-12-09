@@ -137,7 +137,7 @@ private fun AppearanceSection() {
         ) { Appearance.highContrast = it }
         ToggleRow(
             "Colour from the artwork",
-            "Each title's page takes a colour from its poster for the glow behind it and the Play button.",
+            "Each title's page takes its colour from its poster: buttons, links and the glow behind it.",
             Appearance.titleTint,
         ) { Appearance.titleTint = it }
         Spacer(Modifier.height(14.dp))

@@ -103,9 +103,14 @@ private fun targetSurface1() = Appearance.background.let { if (Appearance.highCo
 private fun targetSurface2() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface2, Color.White, 0.10f) else it.surface2 }
 private fun targetMuted() = if (Appearance.highContrast) HighContrastMuted else Appearance.background.muted
 
-val Accent: Color get() = Live.accent.value ?: Appearance.accent.color
+/** A page's own accent (a title page tinted from its artwork); null elsewhere. */
+val LocalPageAccent = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
+val Accent: Color @Composable get() = LocalPageAccent.current ?: AppAccent
+/** The app-wide accent, ignoring any page's own colour (for code outside composition). */
+val AppAccent: Color get() = Live.accent.value ?: Appearance.accent.color
 /** The accent toned down for selected chips and other filled backgrounds. */
-val AccentDim: Color get() = lerp(Surface2, Accent, 0.45f)
+val AccentDim: Color @Composable get() = lerp(Surface2, Accent, 0.45f)
 val Bg: Color get() = Live.bg.value ?: Appearance.background.bg
 val Surface1: Color get() = Live.surface1.value ?: targetSurface1()
 val Surface2: Color get() = Live.surface2.value ?: targetSurface2()
@@ -130,6 +135,26 @@ private val ProportionalType: androidx.compose.material3.Typography = androidx.c
         bodyLarge = bodyLarge.prop(), bodyMedium = bodyMedium.prop(), bodySmall = bodySmall.prop(),
         labelLarge = labelLarge.prop(), labelMedium = labelMedium.prop(), labelSmall = labelSmall.prop(),
     )
+}
+
+/** Give [content] its own accent colour (null keeps the app's): text, icons and Material controls. */
+@Composable
+fun PageAccent(color: Color?, content: @Composable () -> Unit) {
+    // One structure whether or not there's a colour yet, so the page keeps its state (scroll
+    // position) when the colour arrives.
+    val color = color ?: AppAccent
+    val base = MaterialTheme.colorScheme
+    val s2 = Surface2
+    val scheme = remember(base, color, s2) {
+        base.copy(
+            primary = color, onPrimary = lerp(color, Color.Black, 0.85f), tertiary = color, surfaceTint = color,
+            primaryContainer = lerp(s2, color, 0.45f),
+            secondaryContainer = lerp(s2, color, 0.18f), onSecondaryContainer = lerp(Color.White, color, 0.35f),
+        )
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageAccent provides color) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, content = content)
+    }
 }
 
 @Composable

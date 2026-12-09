@@ -183,6 +183,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
 
     val logo = m.logo ?: Artwork.logo(m.id)
     var logoFailed by remember(m.id) { mutableStateOf(false) }
+    PageAccent(if (tint != null) accent else null) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 24.dp)) {
         item {
@@ -607,6 +608,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             },
             confirmButton = { TextButton(onClick = { episodeMenu = null }) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         )
+    }
     }
 }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.102
+- "Colour from the artwork" now colours the whole title page, not just the Play button: links, chips, icons, switches and (on Windows) the stream list all match the poster, so the page no longer mixes two colours.
+
 ## 0.21.101
 - Colour fixes: some buttons, menus and dialogs still showed the purple-grey of the standard Android palette (for example the round download buttons in the stream list). They now follow your accent and background colours, in every theme.
 

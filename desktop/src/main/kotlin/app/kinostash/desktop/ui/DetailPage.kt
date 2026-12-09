@@ -88,6 +88,7 @@ import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.AccentDim
+import app.kinostash.android.ui.PageAccent
 import app.kinostash.android.ui.CategoryDialog
 import app.kinostash.android.ui.EpisodeFilter
 import app.kinostash.android.ui.EpisodeSort
@@ -123,6 +124,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     val isSeries = m.videos.any { it.season != null } || type == "series"
     var streamsFor by remember(id) { mutableStateOf<Video?>(null) }
 
+    PageAccent(if (tint != null) accent else null) {
     Box(Modifier.fillMaxSize()) {
         AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(SideScrim))
@@ -137,6 +139,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
                 else EpisodesPanel(m, onPick = { v -> playOrPick(m, v) { streamsFor = it } }, onStreams = { streamsFor = it })
             }
         }
+    }
     }
 }
 
@@ -595,4 +598,3 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     }
 }
 
-@Suppress("unused") private val keep = AccentDim

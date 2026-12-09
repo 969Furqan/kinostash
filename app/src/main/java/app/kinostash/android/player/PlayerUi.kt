@@ -97,6 +97,7 @@ import androidx.media3.ui.SubtitleView
 import app.kinostash.android.App
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.ui.Accent
+import app.kinostash.android.ui.AppAccent
 import app.kinostash.android.ui.Muted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -496,7 +497,7 @@ private fun SeekBar(a: PlayerActivity, onTouch: () -> Unit) {
                     val r = CornerRadius(size.height / 2)
                     drawRoundRect(Color(0x44FFFFFF), size = size, cornerRadius = r)
                     drawRoundRect(Color(0x88FFFFFF), size = Size(size.width * buffered, size.height), cornerRadius = r)
-                    drawRoundRect(Accent, size = Size(size.width * progress, size.height), cornerRadius = r)
+                    drawRoundRect(AppAccent, size = Size(size.width * progress, size.height), cornerRadius = r)
                 }
             },
             colors = SliderDefaults.colors(),
