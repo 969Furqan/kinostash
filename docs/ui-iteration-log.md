@@ -666,3 +666,7 @@ for a few).
 
 ## 0.21.107 — Animated grids
 - animateItem on Library grid posters and history rows (phone), Library grid (Windows), catalog grids (phone Home catalog, Windows Discover).
+
+
+## 0.21.108 — Episode tip retires after use
+- AppSettings.episodeHintSeen (prefs "ep_hint_seen"), set by the phone long-press menu / selection and the Windows episode context menu; the tip is hidden from the next page open.

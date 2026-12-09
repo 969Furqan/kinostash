@@ -270,6 +270,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
     val downloads by OfflineDownloads.store.items.collectDerived(m.id) { all -> all.filter { it.metaId == m.id || it.videoId?.startsWith(m.id) == true } }
     val preparing by TitleActions.preparing.collectAsState()
+    val hintSeen = remember { Core.settings.episodeHintSeen }
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet() }
     val now = System.currentTimeMillis()
@@ -373,7 +374,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
         }
         Text(
             if (selecting) "${selected.size} selected — click episodes to add or remove"
-            else "${shown.size} episodes · ${filter.label} · ${sort.label} · right-click an episode for options",
+            else "${shown.size} episodes · ${filter.label} · ${sort.label}" + if (hintSeen) "" else " · right-click an episode for options",
             fontSize = 12.sp, color = Muted, modifier = Modifier.padding(horizontal = 18.dp),
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
@@ -442,6 +443,7 @@ private fun EpisodeRow(
     var planNight by remember { mutableStateOf(false) }
     if (planNight) app.kinostash.android.ui.PlanNightDialog(m.type, m.id, v.id) { planNight = false }
     ContextMenuArea(items = {
+        Core.settings.episodeHintSeen = true // opened the menu: the hint has done its job
         buildList {
             if (downloaded) add(ContextMenuItem("Play downloaded copy") { TitleActions.playIfDownloaded(v.id) })
             add(ContextMenuItem("Choose a stream…") { onStreams() })

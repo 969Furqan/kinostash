@@ -143,6 +143,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     var epFilter by remember { mutableStateOf(runCatching { EpisodeFilter.valueOf(Core.settings.episodeFilter) }.getOrDefault(EpisodeFilter.ALL)) }
     var epSort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(Core.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
     val preparing by TitleActions.preparing.collectAsState()
+    val hintSeen = remember { Core.settings.episodeHintSeen }
 
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(type, id, attempt) {
@@ -192,7 +193,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     fun open(videoId: String) { if (!TitleActions.playIfDownloaded(videoId)) onPickVideo(videoId) }
     fun toast(s: String) = Core.platform.toast(s)
     val selecting = selected.isNotEmpty()
-    fun toggle(v: Video) { selected = if (v.id in selected) selected - v.id else selected + v.id }
+    fun toggle(v: Video) { selected = if (v.id in selected) selected - v.id else selected + v.id; Core.settings.episodeHintSeen = true }
     PlatformBackHandler(enabled = selecting) { selected = emptySet() }
     val seasonEpisodes = m.videos.filter { it.season == season || seasons.isEmpty() }
     fun airedOf(list: List<Video>) = list.filter { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
@@ -423,7 +424,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     IconButton(onClick = { seasonMenu = true }) { Icon(Icons.Outlined.MoreVert, "Season options") }
                 }
             }
-            if (!selecting) item {
+            // A how-to until you've used it once.
+            if (!selecting && !hintSeen) item {
                 Text(
                     "Long-press an episode for options, or choose Select to download several at once.",
                     color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -503,7 +505,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         downloaded = d != null,
                         downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
                         onClick = { if (selecting) toggle(v) else open(v.id) },
-                        onLongClick = { if (selecting) toggle(v) else episodeMenu = v },
+                        onLongClick = { if (selecting) toggle(v) else { episodeMenu = v; Core.settings.episodeHintSeen = true } },
                         trailing = {
                             if (selecting) androidx.compose.material3.Checkbox(
                                 checked = v.id in selected, onCheckedChange = { toggle(v) },

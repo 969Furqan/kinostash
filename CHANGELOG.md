@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.108
+- Less clutter on series pages: the "Long-press an episode for options" tip (and "right-click an episode for options" on Windows) disappears once you've used episode options or Select.
+
 ## 0.21.107
 - Smoother Library and catalogs: when you sort, filter or remove titles, posters glide to their new places instead of jumping, and new pages of a catalog fade in as they load, on phone and Windows.
 
