@@ -772,3 +772,7 @@ for a few).
 
 ## 0.21.133 — Import a list (IMDb / Trakt / CSV)
 - data/ListImport: RFC-4180-ish CSV reader (quotes, doubled quotes, CRLF, BOM); id from Const/imdb_id column or any tt\d{7,9}; Title Type → series/movie, episodes/games skipped; de-duplicated, list order kept via addedAt; Metahub posters. ListImportSection (Library settings, both apps) → confirm dialog → Library.merge + upcoming refresh. importFile("*/*") (phones label CSV as Excel); desktop dialog: CSV/TXT filter in Downloads for lists. ListImportTest (3).
+
+
+## 0.21.134 — Start now for held-back downloads
+- OfflineDownloads.startNowIds/startNow (move to front, clear note, kick); engine skips the charging and hours gates for those ids (pruned to active ones each tick). DownloadItem.isHeldBack; StartNowButton in phone + desktop rows; group "Start now" on phone GroupCard and desktop group actions. HeldBackTest.

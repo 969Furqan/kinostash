@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.134
+- **Start now**: a download waiting for your download hours or for a charger has a "Start now" button that lets just that one go (and moves it to the front), without changing your settings. Title cards with several waiting episodes get one "Start now" for all of them (phone and Windows).
+
 ## 0.21.133
 - **Import a list into your library**: Settings → Library → Import a list takes an IMDb list or watchlist export (on IMDb: your list → ⋯ → Export), a Trakt CSV, or any CSV/text file with IMDb links. You see how many movies and series it found and how many you already have, then add them in one tap. Episodes and other non-titles are left out, and new series show up in Upcoming (phone and Windows).
 

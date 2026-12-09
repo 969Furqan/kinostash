@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.isHeldBack
 import app.kinostash.android.ui.motionItem
 import app.kinostash.android.downloads.onDisk
 import androidx.compose.material.icons.outlined.MoreVert
@@ -503,6 +504,7 @@ fun DownloadsPage() {
                         when {
                             failed.isNotEmpty() -> TextButton(onClick = { failed.forEach { OfflineDownloads.resume(it.id) } }) { Text(if (failed.size > 1) "Retry ${failed.size}" else "Retry", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             paused.isNotEmpty() && g.none { it.status.isActive } -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }) { Text("Resume", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            g.any { it.isHeldBack } -> TextButton(onClick = { g.forEach { if (it.isHeldBack) OfflineDownloads.startNow(it.id) } }) { Text("Start now", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                         TextButton(modifier = Modifier.capWidth(), onClick = { confirm = g }) { Text("Delete all", color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
@@ -563,6 +565,7 @@ private fun DownloadLine(d: DownloadItem) {
             }
             Text(if (done) listOf(formatBytes(d.bytesTotal), app.kinostash.android.downloads.DownloadStatusText.subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             app.kinostash.android.ui.FasterCopyButton(d)
+            app.kinostash.android.ui.StartNowButton(d)
         }
         Spacer(Modifier.width(8.dp))
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }

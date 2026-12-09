@@ -129,6 +129,17 @@ object OfflineDownloads {
         kick()
     }
 
+    /** Downloads let off "only during set hours" / "only while charging" by Start now (this session). */
+    val startNowIds = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    /** Start this one now despite download hours or charging, ahead of the queue. */
+    fun startNow(id: String) {
+        startNowIds.value = startNowIds.value + id
+        if (canMoveToFront(store.get(id) ?: return, store.items.value)) moveToFront(id)
+        store.update(id) { it.copy(error = null) }
+        kick()
+    }
+
     /** Puts every failed download back in the queue; returns how many. */
     fun retryFailed(): Int {
         val failed = store.items.value.filter { it.status == DownloadStatus.FAILED }

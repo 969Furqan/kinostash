@@ -348,6 +348,10 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
                         Icon(Icons.Outlined.Download, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
                         Text("Resume download", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    g.items.any { it.isHeldBack } -> TextButton(onClick = { g.items.filter { it.isHeldBack }.forEach { OfflineDownloads.startNow(it.id) } }, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Start now", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open", tint = Muted)
@@ -437,6 +441,7 @@ private fun DownloadRow(
                     fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 FasterCopyButton(item)
+                StartNowButton(item)
                 if (OfflineDownloads.canMoveToFront(item, OfflineDownloads.store.items.value)) {
                     TextButton(onClick = { OfflineDownloads.moveToFront(item.id) }, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Outlined.VerticalAlignTop, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
@@ -508,3 +513,20 @@ internal fun FasterCopyButton(item: DownloadItem) {
         if (item.id in stuck) Text("  Few people are sharing this one", color = Muted, fontSize = 11.sp)
     }
 }
+
+/** "Start now" under a download that waits for download hours or a charger: lets this one go anyway. */
+@Composable
+fun StartNowButton(item: DownloadItem) {
+    if (!item.isHeldBack) return
+    androidx.compose.material3.TextButton(
+        onClick = { OfflineDownloads.startNow(item.id) },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp))
+        Text(" Start now", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Waiting only because of download hours or "only while charging" (Start now can let it go). */
+val DownloadItem.isHeldBack: Boolean get() = status == DownloadStatus.QUEUED &&
+    (error == app.kinostash.android.downloads.DownloadEngine.WINDOW_NOTE || error == app.kinostash.android.downloads.DownloadEngine.CHARGING_NOTE)

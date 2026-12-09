@@ -181,6 +181,8 @@ abstract class DownloadEngine {
         val free = AutoClean.freeBytes()
         val powerOk = !Core.settings.downloadWhileCharging || Core.platform.isCharging()
         val hoursOk = DownloadWindow.open()
+        val startNow = OfflineDownloads.startNowIds.value.let { ids -> ids.filterTo(HashSet()) { id -> active.any { it.id == id } } }
+            .also { if (it.size != OfflineDownloads.startNowIds.value.size) OfflineDownloads.startNowIds.value = it }
         active.forEachIndexed { index, item ->
             val isRunning = jobs[item.id]?.isActive == true
             val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
@@ -212,14 +214,14 @@ abstract class DownloadEngine {
                     }
                 }
                 // "Only while charging" and not plugged in: wait, carry on when it's plugged in.
-                !powerOk -> {
+                !powerOk && item.id !in startNow -> {
                     stopJob(item.id)
                     if (item.status != DownloadStatus.QUEUED || item.error != CHARGING_NOTE) {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = CHARGING_NOTE) }
                     }
                 }
                 // Outside the download hours: wait, start by itself when they begin.
-                !hoursOk -> {
+                !hoursOk && item.id !in startNow -> {
                     stopJob(item.id)
                     if (item.status != DownloadStatus.QUEUED || item.error != WINDOW_NOTE) {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = WINDOW_NOTE) }
