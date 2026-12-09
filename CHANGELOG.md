@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.99
+- Easier to read: smaller text (descriptions under settings, hints, captions, episode details) no longer has the wide line gaps of full-size text. Lines are now spaced in proportion to their size, so paragraphs read as one block, on phone and Windows.
+
 ## 0.21.98
 - Changing the accent colour, background or high contrast now fades the whole app smoothly to the new colours instead of switching in one frame.
 

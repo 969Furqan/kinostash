@@ -624,3 +624,7 @@ for a few).
 
 ## 0.21.98 — Theme changes fade
 - Theme.kt: Live colour states (accent, bg, surface1/2, muted) driven by animateColorAsState (450 ms) in KinostashTheme via SideEffect; getters fall back to targets before first composition. Material colour scheme built from the animated values; AccentDim derived from Surface2/Accent.
+
+
+## 0.21.99 — Proportional line spacing
+- Theme.kt ProportionalType: Material typography with lineHeight as em (style ratio, max 1.45), so Texts that set only fontSize no longer inherit bodyLarge's 24 sp line height.

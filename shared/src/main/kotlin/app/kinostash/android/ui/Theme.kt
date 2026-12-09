@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.ui.unit.em
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -114,6 +115,23 @@ val Color.orWhiteInContrast: Color get() = if (Appearance.highContrast) Color.Wh
 /** Hints a step quieter than [Muted] (counts, shortcut hints); full [Muted] in high contrast. */
 val MutedFaint: Color get() = if (Appearance.highContrast) Muted else Muted.copy(alpha = 0.65f)
 
+/**
+ * Material's type scale with each style's line spacing as a proportion of its size rather than a
+ * fixed amount, so a smaller caption (most text sets its own size) gets snug, even lines instead
+ * of inheriting the 24 sp spacing of 16 sp body text.
+ */
+private val ProportionalType: androidx.compose.material3.Typography = androidx.compose.material3.Typography().run {
+    fun androidx.compose.ui.text.TextStyle.prop() =
+        if (fontSize.isSp && lineHeight.isSp) copy(lineHeight = (lineHeight.value / fontSize.value).coerceAtMost(1.45f).em) else this
+    copy(
+        displayLarge = displayLarge.prop(), displayMedium = displayMedium.prop(), displaySmall = displaySmall.prop(),
+        headlineLarge = headlineLarge.prop(), headlineMedium = headlineMedium.prop(), headlineSmall = headlineSmall.prop(),
+        titleLarge = titleLarge.prop(), titleMedium = titleMedium.prop(), titleSmall = titleSmall.prop(),
+        bodyLarge = bodyLarge.prop(), bodyMedium = bodyMedium.prop(), bodySmall = bodySmall.prop(),
+        labelLarge = labelLarge.prop(), labelMedium = labelMedium.prop(), labelSmall = labelSmall.prop(),
+    )
+}
+
 @Composable
 fun KinostashTheme(content: @Composable () -> Unit) {
     val hc = Appearance.highContrast
@@ -144,7 +162,7 @@ fun KinostashTheme(content: @Composable () -> Unit) {
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scale = Appearance.textSize.scale
-    MaterialTheme(colorScheme = scheme) {
+    MaterialTheme(colorScheme = scheme, typography = ProportionalType) {
         if (scale == 1f) content()
         else androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),
