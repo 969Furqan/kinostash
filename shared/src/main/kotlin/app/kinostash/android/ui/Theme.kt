@@ -34,6 +34,19 @@ enum class BackgroundStyle(val label: String, val description: String, val bg: C
     FOREST("Forest", "Deep green", Color(0xFF0C130F), Color(0xFF141E18), Color(0xFF1E2B23), Color(0xFFA6B5AB)),
 }
 
+/** Ready-made looks: an accent and a background that go well together, picked in one tap. */
+enum class ThemePreset(val label: String, val accent: AccentColor, val background: BackgroundStyle) {
+    CINEMA("Cinema", AccentColor.AMBER, BackgroundStyle.DARK),
+    OCEAN("Ocean", AccentColor.TEAL, BackgroundStyle.MIDNIGHT),
+    COSY("Cosy", AccentColor.SAND, BackgroundStyle.MOCHA),
+    NEON("Neon", AccentColor.ROSE, BackgroundStyle.BLACK),
+    DUSK("Dusk", AccentColor.VIOLET, BackgroundStyle.PLUM),
+    GROVE("Grove", AccentColor.LIME, BackgroundStyle.FOREST),
+    ;
+    val selected: Boolean get() = Appearance.accent == accent && Appearance.background == background
+    fun apply() { Appearance.accent = accent; Appearance.background = background }
+}
+
 /** Text size across the app, on top of the system's own setting. */
 enum class TextSize(val label: String, val scale: Float) {
     DEFAULT("Default", 1f), LARGE("Large", 1.12f), LARGEST("Extra large", 1.25f),

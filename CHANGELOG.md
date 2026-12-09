@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.122
+- Theme presets: Settings → General → Appearance now starts with six ready-made looks that pair an accent with a background: Cinema, Ocean, Cosy, Neon, Dusk and Grove. One tap and the whole app fades over; you can still fine-tune the colour and background below (phone and Windows).
+
 ## 0.21.121
 - Fixed: scrolling back up on Home (phone) and the board (Windows) could get stuck with many addons installed. Rows whose addon returned nothing kept reappearing as empty placeholders, asking the addon again, then collapsing, which swallowed the scroll. Those rows are now left out (Home checks them again after 10 minutes or when you pull to refresh).
 - Easier-to-read stream lists: release names like "The.Shawshank.Redemption.1994.2160p.BluRay.mkv" now read "The Shawshank Redemption 1994 2160p BluRay" and wrap between words (phone and Windows).

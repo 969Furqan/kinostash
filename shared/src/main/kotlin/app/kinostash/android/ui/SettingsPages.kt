@@ -114,6 +114,31 @@ fun GeneralSettings() {
 @Composable
 private fun AppearanceSection() {
     Section("Appearance") {
+        Text("Themes", fontSize = 14.sp)
+        Text("A matching colour and background in one tap; or pick each yourself below.", color = Muted, fontSize = 12.sp)
+        // Each: the background as a pill with the accent as a dot and the name in it.
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.padding(top = 8.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemePreset.entries.forEach { t ->
+                val selected = t.selected
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                androidx.compose.foundation.layout.Row(
+                    Modifier.clip(shape).background(t.background.surface2)
+                        .border(if (selected) 2.dp else 1.dp, if (selected) t.accent.color else t.background.muted.copy(alpha = 0.3f), shape)
+                        .clickable { t.apply() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.layout.Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.accent.color))
+                    Text(t.label, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(start = 8.dp))
+                    if (selected) androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.Check, "Selected", tint = t.accent.color,
+                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                    )
+                }
+            }
+        }
         Text("Accent colour", fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
         androidx.compose.foundation.layout.FlowRow(
