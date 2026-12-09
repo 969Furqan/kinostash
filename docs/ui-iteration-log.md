@@ -682,3 +682,7 @@ for a few).
 
 ## 0.21.111 — Chip choices in Downloads settings
 - SettingsPages.ChoiceChips (FlowRow of FilterChips, AccentDim when selected) replaces ChoiceRow lists for concurrent downloads (1–5), smart downloads and speed cap.
+
+
+## 0.21.112 — More chip choices
+- ChoiceChips for start page, preferred quality and auto-delete delay (short labels + a lead-in line). Player choice keeps radio rows (long labels).

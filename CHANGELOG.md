@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.112
+- More compact settings: "Open the app on", "Preferred quality" and "Auto-delete watched" now use rows of chips too (auto-delete reads "Delete a download this long after you finish watching it: Never · Right away · 1 day · …"), matching Text size and making Settings quicker to scan.
+
 ## 0.21.111
 - Tidier Downloads settings: "Downloads at once", "Smart downloads" and "Download speed" are now a row of chips each instead of long lists of radio buttons, so the page is about half as long and easier to scan.
 

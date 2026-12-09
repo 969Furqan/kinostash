@@ -93,9 +93,7 @@ fun GeneralSettings() {
     var quality by remember { mutableStateOf(s.quality) }
     AppearanceSection()
     Section("Open the app on") {
-        listOf("home" to "Home", "library" to "Library", "downloads" to "Downloads").forEach { (v, l) ->
-            ChoiceRow(l, start == v) { start = v; s.startPage = v }
-        }
+        ChoiceChips(listOf("home" to "Home", "library" to "Library", "downloads" to "Downloads"), start) { start = it; s.startPage = it }
         Text("Takes effect the next time the app starts.", color = Muted, fontSize = 12.sp)
     }
     Section("Preferred quality") {
@@ -104,7 +102,7 @@ fun GeneralSettings() {
                 "is used (then higher), and among those the source with the most seeders, for the fastest start and downloads.",
             color = Muted, fontSize = 12.sp,
         )
-        app.kinostash.android.data.QualityPref.entries.forEach { q -> ChoiceRow(q.label, quality == q) { quality = q; s.quality = q } }
+        ChoiceChips(app.kinostash.android.data.QualityPref.entries.map { it to it.label }, quality) { quality = it; s.quality = it }
     }
     ClearDataSection()
 }
@@ -427,8 +425,10 @@ private fun AutoDeleteSection() {
 
     Section("Auto-delete watched") {
         Text("Free up space by removing downloads you've finished watching. Unwatched and half-watched downloads are never touched.", color = Muted, fontSize = 12.sp)
-        app.kinostash.android.downloads.AutoDeleteDelay.entries.forEach { d ->
-            ChoiceRow(d.label, delay == d) { delay = d; s.autoDeleteDelay = d; app.kinostash.android.downloads.AutoClean.run() }
+        val short = mapOf("OFF" to "Never", "IMMEDIATELY" to "Right away", "DAY" to "1 day", "THREE_DAYS" to "3 days", "WEEK" to "1 week", "MONTH" to "1 month")
+        Text("Delete a download this long after you finish watching it:", fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+        ChoiceChips(app.kinostash.android.downloads.AutoDeleteDelay.entries.map { it to (short[it.name] ?: it.label) }, delay) {
+            delay = it; s.autoDeleteDelay = it; app.kinostash.android.downloads.AutoClean.run()
         }
         if (delay != app.kinostash.android.downloads.AutoDeleteDelay.OFF) {
             ToggleRow("Include movies", "Off: only episodes of series are deleted.", movies) {
