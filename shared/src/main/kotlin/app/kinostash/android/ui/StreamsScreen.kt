@@ -197,7 +197,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 if (s.addonName.contains(" + ")) Text(s.sourceLabel, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterVertically))
                             }
                             Spacer(Modifier.height(2.dp))
-                            Text(s.description, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+                            Text(app.kinostash.android.data.ReleaseName.readable(s.description), fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
                         }
                         Spacer(Modifier.width(8.dp))
                         ShareStreamButton(

@@ -719,3 +719,8 @@ for a few).
 
 ## 0.21.120 — Artwork-coloured hero
 - HomeHero (phone, current pager page) and desktop BoardPage Hero: TitleTint.remember(poster) → animateColorAsState 600 ms → PageAccent around the banner. Off with Appearance.titleTint.
+
+
+## 0.21.121 — Home scroll-up fix, readable release names
+- Cause: rows that load empty/failed weren't cached (HomeTabs.loadRow / cachedLoad skip empty), so each re-entry while scrolling up showed a full-height placeholder, refetched, then collapsed to 0 → lost scroll. HomeRows.markEmpty/markFilled/shown(rows, tab) (SnapshotStateMap, per tab, 10-min retry, cleared on refresh); HomeScreen + desktop BoardPage list only shown rows. EmptyRowsTest.
+- data/ReleaseName.readable: first description line; dotted/underscored names → spaces (keeps "5.1", "H.264"), drops video extension. Phone StreamsScreen + desktop DetailPage streams (now 2 lines). ReleaseNameTest.

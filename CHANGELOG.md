@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.121
+- Fixed: scrolling back up on Home (phone) and the board (Windows) could get stuck with many addons installed. Rows whose addon returned nothing kept reappearing as empty placeholders, asking the addon again, then collapsing, which swallowed the scroll. Those rows are now left out (Home checks them again after 10 minutes or when you pull to refresh).
+- Easier-to-read stream lists: release names like "The.Shawshank.Redemption.1994.2160p.BluRay.mkv" now read "The Shawshank Redemption 1994 2160p BluRay" and wrap between words (phone and Windows).
+
 ## 0.21.120
 - The featured banner at the top of Home (phone) and the board (Windows) now takes its colour from each title's artwork, like title pages do: the Details button and page dots glide to the new colour as the banner moves on. Follows the "Colour from the artwork" setting.
 

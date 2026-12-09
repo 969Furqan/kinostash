@@ -240,7 +240,25 @@ object HomeRows {
     var refreshTick by mutableIntStateOf(0)
         private set
 
+    /**
+     * Rows that came back empty (or failed) on a tab, with when. Home leaves them out for a while:
+     * otherwise each one, scrolled back into view, shows a full-height placeholder, asks its addon
+     * again and collapses, which eats the scroll ("stuck" scrolling back up with many addons).
+     */
+    private val emptyRows = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    internal const val EMPTY_RETRY_MS = 10 * 60_000L
+
+    fun markEmpty(tab: String, rowKey: String, now: Long = System.currentTimeMillis()) {
+        if (emptyRows["$tab|$rowKey"] == null) emptyRows["$tab|$rowKey"] = now
+    }
+    fun markFilled(tab: String, rowKey: String) { emptyRows.remove("$tab|$rowKey") }
+
+    /** The rows worth showing on [tab]: those not known to be empty (tried again after [EMPTY_RETRY_MS]). */
+    fun shown(rows: List<Row>, tab: String, now: Long = System.currentTimeMillis()): List<Row> =
+        rows.filter { r -> emptyRows["$tab|${r.key}"]?.let { now - it >= EMPTY_RETRY_MS } ?: true }
+
     fun refresh() {
+        emptyRows.clear()
         cache.replaceAll { _, v -> 0L to v.second }
         HomeTabs.markStale()
         refreshTick++

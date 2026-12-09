@@ -186,7 +186,7 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
             rows.isEmpty() -> item { Text("No rows here. Switch some on in Settings → Home rows.", color = Muted, modifier = Modifier.padding(32.dp)) }
-            else -> items(rows, key = { it.key }) { row -> HomeRowView(row, tab, nav) }
+            else -> items(HomeRows.shown(rows, tab), key = { it.key }) { row -> HomeRowView(row, tab, nav) }
         }
     }
     BackToTop(boardList)
@@ -218,7 +218,11 @@ fun HomeTabBar() {
 @Composable
 private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
     val content = rememberRowContent(row, tab)
-    if (content != null && content.items.isEmpty()) return // empty or failed: hide the row
+    if (content != null && content.items.isEmpty()) { // empty or failed: hide the row, and leave it out from now on
+        androidx.compose.runtime.SideEffect { HomeRows.markEmpty(tab, row.key) }
+        return
+    }
+    if (content != null) androidx.compose.runtime.SideEffect { HomeRows.markFilled(tab, row.key) }
     ScrollRow(
         content?.title ?: row.title(tab),
         action = if (!row.browsable) null else ({
