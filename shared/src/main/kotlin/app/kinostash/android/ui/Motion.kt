@@ -68,3 +68,15 @@ object Motion {
     fun sideIn() = if (calm) fadeIn(tween(150)) else fadeIn() + slideInHorizontally { it / 3 }
     fun sideOut() = if (calm) fadeOut(tween(100)) else fadeOut() + slideOutHorizontally { it / 3 }
 }
+
+/** A list item that glides when the list reorders and fades in/out (still, with reduce motion). */
+@androidx.compose.runtime.Composable
+fun androidx.compose.foundation.lazy.LazyItemScope.motionItem(): androidx.compose.ui.Modifier =
+    if (Appearance.reduceMotion) androidx.compose.ui.Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    else androidx.compose.ui.Modifier.animateItem()
+
+/** The same for grid items. */
+@androidx.compose.runtime.Composable
+fun androidx.compose.foundation.lazy.grid.LazyGridItemScope.motionItem(): androidx.compose.ui.Modifier =
+    if (Appearance.reduceMotion) androidx.compose.ui.Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    else androidx.compose.ui.Modifier.animateItem()

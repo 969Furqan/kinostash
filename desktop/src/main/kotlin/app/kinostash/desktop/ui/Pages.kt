@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.motionItem
 import app.kinostash.android.downloads.onDisk
 import androidx.compose.material.icons.outlined.MoreVert
 import app.kinostash.android.ui.capWidth
@@ -175,7 +176,7 @@ fun DiscoverPage(nav: DesktopNav) {
             GridCells.Adaptive(160.dp), state = grid, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            items(shown, key = { it.type + it.id }) { m -> Box(Modifier.animateItem()) { DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } } }
+            items(shown, key = { it.type + it.id }) { m -> Box(motionItem()) { DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } } }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
             if (!loading && shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.", color = Muted) }
         }
@@ -278,7 +279,7 @@ fun LibraryPage(nav: DesktopNav) {
                     val next = Core.upcoming.nextFor(it.id)
                     val w = watch[it.id]
                     val sub = listOfNotNull(w?.label, next?.let { r -> "Next S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }).joinToString(" · ").ifEmpty { null }
-                    Box(Modifier.animateItem()) {
+                    Box(motionItem()) {
                         DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, sub, progress = w?.progress, watched = w?.watched == true), width = 160.dp) {
                             nav.openTitle(it.type, it.id)
                         }
@@ -470,7 +471,7 @@ fun DownloadsPage() {
             val sectioned = sections.distinct().size > 1
             itemsIndexed(shownGroups, key = { _, g -> g.first().groupKey }) { i, g ->
                 val head = g.first()
-                Column(Modifier.animateItem()) {
+                Column(motionItem()) {
                 if (sectioned && (i == 0 || sections[i - 1] != sections[i])) {
                     Box(Modifier.padding(bottom = 10.dp)) { app.kinostash.android.ui.DownloadSectionTitle(sections[i].label, sections.count { it == sections[i] }) }
                 }

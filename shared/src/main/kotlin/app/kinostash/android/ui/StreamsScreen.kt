@@ -173,7 +173,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 val s = shown[i]
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
-                Card(Modifier.animateItem(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
+                Card(motionItem(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
                         // Long-press: copy the magnet or link, open it in another app, or share it.
                         Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s)) }, onLongClick = { linkMenu = s }).padding(12.dp),

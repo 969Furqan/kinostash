@@ -530,7 +530,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(shownItems, key = { it.type + it.id }, contentType = { "poster" }) { m ->
-                Box(Modifier.animateItem()) {
+                Box(motionItem()) {
                 Poster(
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
                     downloaded = m.id in downloadedIds,

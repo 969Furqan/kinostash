@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.125
+- Reduce motion, finished: lists (Library, Downloads, streams, episodes, catalog grids) no longer glide items around when they reorder, and on the phone the featured banner on Home stays on a title until you swipe instead of sliding by itself.
+
 ## 0.21.124
 - Retry all: when two or more downloads have failed, a bar at the top of Downloads says so with one **Retry all** button, instead of retrying each title by hand (phone and Windows).
 

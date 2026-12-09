@@ -2,6 +2,7 @@
 
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.ui.motionItem
 import app.kinostash.android.ui.orWhiteInContrast
 import app.kinostash.android.ui.capWidth
 import app.kinostash.android.ui.ButtonPair
@@ -383,7 +384,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                 val d = TitleActions.downloaded(v.id, downloads)
                 val busy = TitleActions.downloading(v.id, downloads)
                 // Switching seasons, filters or sort crossfades and slides the rows instead of swapping them in one frame.
-                Box(Modifier.animateItem()) {
+                Box(motionItem()) {
                 EpisodeRow(
                     m, v, watched = watched(v), progress = h?.let { if (it.finished) 1f else it.progress },
                     downloaded = d != null, downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
@@ -561,7 +562,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
                 val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
-                Box(Modifier.animateItem()) {
+                Box(motionItem()) {
                 // Right-click: copy the magnet or link, or open it in another app.
                 ContextMenuArea(items = {
                     val link = app.kinostash.android.data.StreamLinks.copyable(s)

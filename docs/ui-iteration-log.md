@@ -736,3 +736,7 @@ for a few).
 
 ## 0.21.124 — Retry all failed downloads
 - OfflineDownloads.retryFailed(); shared FailedBar (≥2 failed, Motion.riseIn/out) under the phone header and at the top of the desktop Downloads list.
+
+
+## 0.21.125 — Reduce motion for lists and the hero
+- motionItem() for LazyItemScope/LazyGridItemScope (animateItem with null specs when calm) replaces every Modifier.animateItem() (phone + desktop). Phone HomeHero skips auto-advance with reduce motion.

@@ -194,7 +194,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         val next = nextRelease[item.id]
                         val w = watch[item.id]
                         // Sorting or filtering glides posters to their new places instead of jumping.
-                        Box(Modifier.animateItem()) {
+                        Box(motionItem()) {
                         Poster(
                             item.poster, item.name,
                             listOfNotNull(w?.label, next?.let { "Next: ${it.code} ${dayLabel(it.releasedAt)}" }).joinToString(" · ").ifEmpty { null },
@@ -280,7 +280,7 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
         item(key = "d$day") { Text(dayLabel(entries.first().updatedAt), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp)) }
         items(entries, key = { "w" + it.videoId }) { e ->
             Row(
-                Modifier.animateItem().fillMaxWidth().clickable { onOpen(e.type, e.metaId) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                motionItem().fillMaxWidth().clickable { onOpen(e.type, e.metaId) }.padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Surface2)) {

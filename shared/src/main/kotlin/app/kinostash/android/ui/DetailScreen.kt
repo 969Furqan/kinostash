@@ -493,7 +493,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 val busy = TitleActions.downloading(v.id, downloads)
                 val future = (v.releasedAt ?: 0) > System.currentTimeMillis()
                 // Switching seasons or the episode filter crossfades the rows instead of swapping them in one frame.
-                Box(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                Box(motionItem().padding(horizontal = 16.dp, vertical = 5.dp)) {
                     EntryRow(
                         thumbnail = v.thumbnail,
                         title = "${v.episode ?: ""}. ${v.title}",

@@ -163,7 +163,7 @@ fun DownloadsScreen() {
                         item(key = "sec:" + sec.name, contentType = "section") { DownloadSectionTitle(sec.label, shownGroups.count { app.kinostash.android.downloads.DownloadSort.section(it.items) == sec }) }
                     }
                 }
-                item(key = "g:" + g.key, contentType = "group") { Box(Modifier.animateItem()) { GroupCard(g) { openKey = g.key } } }
+                item(key = "g:" + g.key, contentType = "group") { Box(motionItem()) { GroupCard(g) { openKey = g.key } } }
             }
         } else {
             item(key = "gh:" + open.key) { GroupHeader(open, onBack = { openKey = null }, onDeleteAll = { confirmDelete = open.items }) }
@@ -179,7 +179,7 @@ fun DownloadsScreen() {
                     )
                 }
                 item(key = item.id, contentType = "download") {
-                    Box(Modifier.animateItem()) { DownloadRow(
+                    Box(motionItem()) { DownloadRow(
                         item = item,
                         label = if (open.isSeries) episodeLabel(item) else item.title,
                         onPlay = { onPlay(item) },

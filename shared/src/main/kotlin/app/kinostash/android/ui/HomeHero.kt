@@ -80,8 +80,9 @@ fun rememberHeroItems(tab: String): List<MetaPreview> {
 fun HomeHero(items: List<MetaPreview>, onOpen: (type: String, id: String) -> Unit, modifier: Modifier = Modifier) {
     if (items.isEmpty()) { Box(modifier.fillMaxWidth().height(HERO_HEIGHT)); return }
     val pager = rememberPagerState { items.size }
-    LaunchedEffect(items, pager.isScrollInProgress) {
-        if (pager.isScrollInProgress) return@LaunchedEffect
+    LaunchedEffect(items, pager.isScrollInProgress, Appearance.reduceMotion) {
+        // Reduce motion: no sliding by itself (swipe to move on).
+        if (pager.isScrollInProgress || Appearance.reduceMotion) return@LaunchedEffect
         while (true) {
             delay(8_000)
             pager.animateScrollToPage((pager.currentPage + 1) % items.size)
