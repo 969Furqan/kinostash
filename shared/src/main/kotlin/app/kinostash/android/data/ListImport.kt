@@ -37,6 +37,18 @@ object ListImport {
         return Result(out, skipped)
     }
 
+    /**
+     * Your library as a CSV in IMDb's list format (Const, Title, Title Type, URL), which Trakt and
+     * other sites import, and which [parse] reads back. Only IMDb titles (tt…) can be described this way.
+     */
+    fun export(items: List<LibraryItem>): String {
+        fun q(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+        val rows = items.filter { IMDB_ID.matches(it.id) }.mapIndexed { i, it ->
+            listOf((i + 1).toString(), it.id, q(it.name), if (it.type == "series") "TV Series" else "Movie", "https://www.imdb.com/title/${it.id}/").joinToString(",")
+        }
+        return (listOf("Position,Const,Title,Title Type,URL") + rows).joinToString("\r\n") + "\r\n"
+    }
+
     /** CSV rows (quoted fields with commas, doubled quotes and line breaks handled). */
     internal fun csvRows(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()

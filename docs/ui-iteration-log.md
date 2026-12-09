@@ -780,3 +780,7 @@ for a few).
 
 ## 0.21.135 — Download size limit
 - StreamItem.sizeBytes (💾 label or any "n.n GB/MB" in the description, comma decimals). StreamPicker.pick(maxBytes) for downloads: keep fitting/unknown sizes, else the smallest known. AppSettings dl_max_gb/downloadMaxBytes; TitleActions download picks (3) pass it. SizeLimitSection chips + index entry. StreamPickerTest +2.
+
+
+## 0.21.136 — Export the library as a list
+- ListImport.export: IMDb list CSV (Position, Const, Title, Title Type, URL; quoted names; tt ids only). Button next to Import; desktop save dialog says "list". ListImportTest round trip.

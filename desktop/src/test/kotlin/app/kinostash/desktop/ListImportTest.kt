@@ -26,4 +26,15 @@ class ListImportTest {
     @Test fun quotedLineBreaks() {
         assertEquals(listOf(listOf("a", "b\nc"), listOf("d", "e")), ListImport.csvRows("a,\"b\nc\"\nd,e"))
     }
+
+    @Test fun exportReadsBack() {
+        val items = listOf(
+            app.kinostash.android.data.LibraryItem("tt0903747", "series", "Breaking Bad", null, 2),
+            app.kinostash.android.data.LibraryItem("tt0111161", "movie", "Hope, \"Redemption\"", null, 1),
+            app.kinostash.android.data.LibraryItem("kitsu:1", "series", "Not IMDb", null, 0),
+        )
+        val back = ListImport.parse(ListImport.export(items))
+        assertEquals(listOf("tt0903747" to "series", "tt0111161" to "movie"), back.items.map { it.id to it.type })
+        assertEquals("Hope, \"Redemption\"", back.items[1].name)
+    }
 }

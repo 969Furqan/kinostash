@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.136
+- **Export your library as a list**: Settings → Library → Import or export a list → "Export my library…" saves your movies and series as a CSV in IMDb's list format, which Trakt and other sites can import (and Kinostash can read back) (phone and Windows).
+
 ## 0.21.135
 - **Largest file to download** (Settings → Downloads): set a size limit (2, 5, 10 or 20 GB) and one-tap downloads (the Download button, whole seasons, Smart downloads, movie nights) pick the best copy under it instead of, say, a 60 GB 4K REMUX. If nothing fits, the smallest copy is used. Choosing a stream yourself still lets you take any size (phone and Windows).
 

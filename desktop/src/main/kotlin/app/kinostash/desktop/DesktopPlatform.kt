@@ -102,7 +102,7 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         // The native Windows "Save as" dialog, off the UI thread's way.
         javax.swing.SwingUtilities.invokeLater {
             val ext = "." + fileName.substringAfterLast('.', "json")
-            val what = if (ext == ".ics") "calendar file" else "backup"
+            val what = when (ext) { ".ics" -> "calendar file"; ".csv" -> "list"; else -> "backup" }
             val d = java.awt.FileDialog(null as java.awt.Frame?, "Save Kinostash $what", java.awt.FileDialog.SAVE).apply {
                 file = fileName; directory = System.getProperty("user.home") + File.separator + "Documents"; isVisible = true
             }

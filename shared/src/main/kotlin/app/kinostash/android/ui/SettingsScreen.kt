@@ -787,12 +787,14 @@ fun BackupSection() {
 fun ListImportSection() {
     val platform = Core.platform
     var found by remember { mutableStateOf<app.kinostash.android.data.ListImport.Result?>(null) }
-    Section("Import a list") {
+    Section("Import or export a list") {
         Text(
             "Add titles from an IMDb list or watchlist (on IMDb: your list → ⋯ → Export), a Trakt export, " +
                 "or any CSV or text file with IMDb links. Titles already in your library stay as they are.",
             color = Muted, fontSize = 12.sp,
         )
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.OutlinedButton(onClick = {
             // Any type: phones often label CSV files as spreadsheets (application/vnd.ms-excel).
             platform.importFile("*/*") { text ->
@@ -801,7 +803,16 @@ fun ListImportSection() {
                 if (r.items.isEmpty()) platform.toast("No movies or series found in that file (it needs IMDb ids like tt0111161)", long = true)
                 else found = r
             }
-        }) { Text("Choose a file…", maxLines = 1) }
+        }) { Text("Import a file…", maxLines = 1) }
+        // The other way: your library as a list for Trakt, IMDb-style sites or another app.
+        androidx.compose.material3.OutlinedButton(onClick = {
+            val items = Core.library.items.value
+            val csv = app.kinostash.android.data.ListImport.export(items)
+            platform.exportFile("kinostash-library.csv", "text/csv", csv) { ok ->
+                if (ok) platform.toast("Saved ${items.count { it.id.startsWith("tt") }} titles as a list")
+            }
+        }) { Text("Export my library…", maxLines = 1) }
+        }
     }
     found?.let { r ->
         val have = remember(r) { r.items.count { Core.library.contains(it.id) } }
