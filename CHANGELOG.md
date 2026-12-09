@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.106
+- Episode lists are easier to scan: each episode you haven't watched shows a two-line summary of what happens, and past episodes show just the date ("21 Jan 2008") instead of a weekday and exact time. Upcoming and just-released episodes keep the time.
+
 ## 0.21.105
 - Faster title pages: a title's details start loading the moment your finger touches its poster (phone) or the mouse rests on it (Windows), so the page usually opens already filled in instead of showing the loading outline.
 

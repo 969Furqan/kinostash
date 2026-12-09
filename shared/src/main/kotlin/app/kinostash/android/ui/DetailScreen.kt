@@ -495,8 +495,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     EntryRow(
                         thumbnail = v.thumbnail,
                         title = "${v.episode ?: ""}. ${v.title}",
-                        subtitle = v.releasedAt?.let { formatRelease(it) },
+                        subtitle = v.releasedAt?.let { episodeDate(it) },
                         subtitleAccent = future,
+                        overview = v.overview,
                         progress = h?.let { if (it.finished) 1f else it.progress },
                         watched = h?.finished == true,
                         downloaded = d != null,
@@ -653,6 +654,7 @@ fun EntryRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     subtitleAccent: Boolean = false,
+    overview: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -677,6 +679,8 @@ fun EntryRow(
             when {
                 downloaded -> Text("Downloaded · plays offline", fontSize = 11.sp, color = Accent)
                 downloading != null -> Text("Downloading ${(downloading * 100).toInt()}% · tap to watch now", fontSize = 11.sp, color = Accent)
+                // What it's about, kept to two lines (none for what you've already watched).
+                overview != null && !watched -> Text(overview, fontSize = 12.sp, color = MutedFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing()

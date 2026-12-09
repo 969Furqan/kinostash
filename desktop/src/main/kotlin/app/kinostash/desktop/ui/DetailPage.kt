@@ -476,10 +476,11 @@ private fun EpisodeRow(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("${v.episode ?: ""}. ${v.title}", fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (watched) Muted else Color.White)
-                v.releasedAt?.let { Text(formatRelease(it), fontSize = 12.sp, color = if (future) Accent else Muted) }
+                v.releasedAt?.let { Text(app.kinostash.android.ui.episodeDate(it), fontSize = 12.sp, color = if (future) Accent else Muted) }
                 when {
                     downloaded -> Text("Downloaded · plays offline", fontSize = 11.sp, color = Accent)
                     downloading != null -> Text("Downloading ${(downloading * 100).toInt()}% · click to watch now", fontSize = 11.sp, color = Accent)
+                    v.overview != null && !watched -> Text(v.overview!!, fontSize = 12.sp, color = app.kinostash.android.ui.MutedFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

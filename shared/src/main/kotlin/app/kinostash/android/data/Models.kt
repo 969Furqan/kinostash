@@ -57,6 +57,8 @@ data class Video(
     /** Release time as ISO-8601 (e.g. 2026-11-30T04:00:00.000Z), if known. */
     val released: String?,
     val thumbnail: String?,
+    /** A sentence or two about the episode, if the addon gives one. */
+    val overview: String? = null,
 ) {
     val releasedAt: Long? get() = released?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
     val releasedDate: String? get() = released?.take(10)

@@ -657,3 +657,8 @@ for a few).
 ## 0.21.105 — Title details prefetch
 - MetaCache.load/prefetch: one in-flight load per title (lazy async started after insertion into the map; removed when done, so failures aren't kept). DetailScreen/DetailPage await it.
 - Poster(onPress) fires when pressed; wired for Home rows, search, catalogs, continue watching, library. DesktopPoster prefetches after 250 ms of hover.
+
+
+## 0.21.106 — Episode summaries, simpler dates
+- Video.overview (Cinemeta overview/description). EntryRow (phone) and the desktop episode row show it in 2 lines, MutedFaint, hidden once watched.
+- episodeDate(): "d MMM yyyy" when older than a week, formatRelease otherwise. EpisodeDateTest (2).

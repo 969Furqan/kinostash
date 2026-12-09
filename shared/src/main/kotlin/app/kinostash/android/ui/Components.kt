@@ -142,6 +142,14 @@ fun Message(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(text, color = Muted) }
 }
 
+/**
+ * An episode's date: with weekday and time while it's upcoming or just out ("Mon 30 Nov 2026, 09:00"),
+ * just the day once it's older than a week ("21 Jan 2008"), where the time is only noise.
+ */
+fun episodeDate(epochMs: Long, now: Long = System.currentTimeMillis()): String =
+    if (epochMs > now - 7L * 24 * 3600_000) formatRelease(epochMs)
+    else java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(epochMs))
+
 /** "Mon 30 Nov, 09:00" in the phone's time zone and locale. */
 fun formatRelease(epochMs: Long): String =
     java.text.SimpleDateFormat("EEE d MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epochMs))

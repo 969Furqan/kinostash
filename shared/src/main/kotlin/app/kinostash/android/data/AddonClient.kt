@@ -135,6 +135,7 @@ object AddonClient {
                     episode = episode,
                     released = v.optStr("released"),
                     thumbnail = v.optStr("thumbnail"),
+                    overview = (v.optStr("overview") ?: v.optStr("description"))?.trim()?.takeIf { it.isNotEmpty() },
                 )
             }
         }
