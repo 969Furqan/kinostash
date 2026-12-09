@@ -764,3 +764,7 @@ for a few).
 
 ## 0.21.131 — Download hours
 - downloads/DownloadWindow (allows/clock/label/open; same hour = any time, wraps midnight). AppSettings dl_window/dl_from/dl_until. Engine gate after charging: WINDOW_NOTE → tag "Scheduled", detail with hours, Android notification "Scheduled for 01:00 (n)"; next-torrent warm-up skipped outside hours. Settings toggle + hour steppers, index entry. Overall.waiting → "n waiting". DownloadWindowTest (3).
+
+
+## 0.21.132 — Export upcoming episodes to a calendar
+- data/CalendarExport: RFC 5545 VCALENDAR (stable UID videoId@kinostash, all-day for midnight-UTC dates else 1 h, escaped text, 75-byte folding, CRLF); upcoming() = from a day ago on. exportCalendar() in LibraryScreen (phone Upcoming tab button; desktop CalendarPage pill). DesktopPlatform.exportFile: extension/title from the file name, .ics opened after saving. CalendarExportTest (2).

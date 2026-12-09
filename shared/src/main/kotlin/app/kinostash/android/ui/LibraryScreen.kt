@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -219,6 +220,14 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     )
                     return@Column
                 }
+                // Put them in your own calendar app (all of them, as one .ics file).
+                androidx.compose.material3.TextButton(
+                    onClick = { exportCalendar(releases) },
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Event, null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Text("Add ${list.size} to your calendar", color = Accent, modifier = Modifier.padding(start = 8.dp))
+                }
                 ReleaseList(list, onOpen)
             }
             LibTab.HISTORY -> HistoryTab(onOpen, onSearch)
@@ -406,5 +415,13 @@ private fun countdown(ms: Long): String {
         min < 60 -> "in ${min.coerceAtLeast(1)}m"
         min < 48 * 60 -> "in ${min / 60}h"
         else -> "in ${min / (24 * 60)} days"
+    }
+}
+
+/** Saves the upcoming episodes as an .ics file (opens in any calendar app). */
+fun exportCalendar(releases: List<app.kinostash.android.data.EpisodeRelease>) {
+    val ics = app.kinostash.android.data.CalendarExport.ics(releases, System.currentTimeMillis())
+    Core.platform.exportFile(app.kinostash.android.data.CalendarExport.FILE_NAME, app.kinostash.android.data.CalendarExport.MIME, ics) { ok ->
+        if (ok) Core.platform.toast("Saved. Open the file to add the episodes to your calendar; saving again later updates them.", long = true)
     }
 }

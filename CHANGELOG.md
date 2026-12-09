@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.132
+- **Upcoming episodes in your calendar**: Library → Upcoming (phone) and Calendar (Windows) have an "Add to your calendar" button that saves every announced episode of the shows you follow as one .ics file for Google Calendar, Outlook or Apple Calendar. Exporting again later updates the same events instead of duplicating them. On Windows the file opens straight in your calendar app.
+- Windows: the save dialog no longer calls every file a "backup" or forces a .json ending.
+
 ## 0.21.131
 - **Download hours**: Settings → Downloads → "Only during set hours" lets downloads run only in a time window you choose (say 01:00–07:00 for off-peak or unmetered night data; windows past midnight work too). Outside it, downloads show "Scheduled" and start by themselves when the hours begin; the phone's notification says when (phone and Windows).
 - The Downloads summary now says "3 waiting" rather than "3 downloading" while nothing is actually transferring yet.

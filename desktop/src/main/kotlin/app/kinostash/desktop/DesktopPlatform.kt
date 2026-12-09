@@ -101,11 +101,16 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     override fun exportFile(fileName: String, mime: String, text: String, onDone: (Boolean) -> Unit) {
         // The native Windows "Save as" dialog, off the UI thread's way.
         javax.swing.SwingUtilities.invokeLater {
-            val d = java.awt.FileDialog(null as java.awt.Frame?, "Save Kinostash backup", java.awt.FileDialog.SAVE).apply {
+            val ext = "." + fileName.substringAfterLast('.', "json")
+            val what = if (ext == ".ics") "calendar file" else "backup"
+            val d = java.awt.FileDialog(null as java.awt.Frame?, "Save Kinostash $what", java.awt.FileDialog.SAVE).apply {
                 file = fileName; directory = System.getProperty("user.home") + File.separator + "Documents"; isVisible = true
             }
             val name = d.file
-            val ok = name != null && runCatching { File(d.directory, if (name.endsWith(".json")) name else "$name.json").writeText(text) }.isSuccess
+            val out = name?.let { File(d.directory, if (it.endsWith(ext)) it else "$it$ext") }
+            val ok = out != null && runCatching { out.writeText(text) }.isSuccess
+            // A calendar file opens in the calendar app (Outlook, Windows Calendar…), which offers to add the events.
+            if (ok && ext == ".ics") runCatching { java.awt.Desktop.getDesktop().open(out) }
             onDone(ok)
         }
     }

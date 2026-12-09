@@ -348,6 +348,11 @@ fun CalendarPage(nav: DesktopNav) {
                 if (seen > 0 || hideWatched) Pill(if (hideWatched) "Watched hidden ($seen)" else "Hide watched ($seen)", hideWatched) {
                     hideWatched = !hideWatched; app.kinostash.android.ui.CatalogPrefs.hideWatchedEpisodes = hideWatched
                 }
+                val coming = app.kinostash.android.data.CalendarExport.upcoming(releases, now).size
+                if (coming > 0) {
+                    Spacer(Modifier.width(10.dp))
+                    Pill("Add $coming to your calendar (.ics)", false) { app.kinostash.android.ui.exportCalendar(releases) }
+                }
             }
             Text("New episodes of the series in your library, from the past week onwards.", color = Muted, modifier = Modifier.padding(horizontal = 32.dp))
         }
