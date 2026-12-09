@@ -81,6 +81,14 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
     LaunchedEffect(openSettingsSignal) { if (openSettingsSignal > 0) tab = Screen.SETTINGS }
     LaunchedEffect(openDownloadsSignal) { if (openDownloadsSignal > 0) tab = Screen.DOWNLOADS }
     LaunchedEffect(openLibrarySignal) { if (openLibrarySignal > 0) tab = Screen.LIBRARY }
+    // Opened without internet: start on your downloads, the part that works offline.
+    var offlineStartDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!offlineStartDone && app.kinostash.android.data.Connectivity.startedOffline &&
+            app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }
+        ) tab = Screen.DOWNLOADS
+        offlineStartDone = true
+    }
     PlatformBackHandler(enabled = stack.isNotEmpty() || tab != start) { if (stack.isNotEmpty()) pop() else tab = start }
 
     Scaffold(
@@ -113,7 +121,9 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
             }
         },
     ) { pad ->
-        androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(pad)) {
+        OfflineBanner(onOpenDownloads = if (tab == Screen.DOWNLOADS && stack.isEmpty()) null else ({ stacks = stacks - Screen.DOWNLOADS; tab = Screen.DOWNLOADS }))
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
             // Deeper pages slide in from the right, back slides from the left, tabs fade through.
             androidx.compose.animation.AnimatedContent(
                 targetState = NavKey(tab, stack.size, current),
@@ -158,6 +168,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                 }
             }
             PartyInvites(Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp).zIndexTop())
+        }
         }
     }
 }

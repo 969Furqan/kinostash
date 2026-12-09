@@ -799,3 +799,6 @@ for a few).
 - downloads/DownloadCheck (container sniffing, error-page and tiny-file rejection, permanent HTTP errors); FasterCopy.replaceFailed swaps a given-up download for another copy keeping its place; offline doesn't count; LIMIT/OFFLINE/REPLACING notes; Android onTimeout queues instead of pausing; BootReceiver notification; MainActivity.onResume kicks downloads.
 - data/StremioSync: persistent outbox for library and watch pushes, datastoreMeta incremental pulls, sync on start/resume/focus/10 min, status in Account card; full Sync now.
 - Desktop shows SettingsPage.LIBRARY; new-episode alerts card hidden on Windows.
+
+## 1.1.0 — Offline mode
+- data/Connectivity: polls Platform.isOnline (10 s online / 3 s offline, two misses before offline); on return refreshes HomeRows, Upcoming, StremioSync, downloads. OfflineBanner (shared) on phone Root and desktop DesktopRoot with a Downloads shortcut; opening offline with downloads starts on Downloads. DesktopPlatform.isOnline adds a cached 15 s TCP probe.

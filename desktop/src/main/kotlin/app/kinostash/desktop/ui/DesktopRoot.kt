@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -160,6 +161,12 @@ private val NAV = listOf(
 fun DesktopRoot() {
     val nav = remember { DesktopNav() }
     DesktopShortcuts.nav = nav
+    // Opened without internet: start on your downloads, the part that works offline.
+    LaunchedEffect(Unit) {
+        if (app.kinostash.android.data.Connectivity.startedOffline &&
+            app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }
+        ) nav.go(Page.Kind.DOWNLOADS)
+    }
     val holder = rememberSaveableStateHolder()
     PlatformBackHandler(enabled = nav.stack.size > 1) { nav.back() }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
@@ -167,6 +174,9 @@ fun DesktopRoot() {
         Sidebar(nav)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             TopBar(nav)
+            app.kinostash.android.ui.OfflineBanner(
+                onOpenDownloads = if (nav.stack.size == 1 && nav.current.kind == Page.Kind.DOWNLOADS) null else ({ nav.go(Page.Kind.DOWNLOADS) }),
+            )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // Opening a title slides in from the right, back slides from the left, sections fade through.
                 androidx.compose.animation.AnimatedContent(

@@ -58,9 +58,29 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         Thread(block, name).apply { isDaemon = true }.start()
     }
 
-    override fun isOnline(): Boolean = runCatching {
-        NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.inetAddresses.hasMoreElements() }
-    }.getOrDefault(true)
+    override fun isOnline(): Boolean {
+        val up = runCatching {
+            NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.inetAddresses.hasMoreElements() }
+        }.getOrDefault(true)
+        if (!up) return false
+        // A network adapter being up doesn't mean the internet works (Wi-Fi without internet, a
+        // captive portal…): a quick connection test, at most every 15 s, in the background.
+        val now = System.currentTimeMillis()
+        if (now - lastProbe > 15_000 && probing.compareAndSet(false, true)) {
+            lastProbe = now
+            Thread {
+                reachable = runCatching {
+                    java.net.Socket().use { it.connect(java.net.InetSocketAddress("v3-cinemeta.strem.io", 443), 3_000) }
+                    true
+                }.getOrDefault(false)
+                probing.set(false)
+            }.apply { isDaemon = true }.start()
+        }
+        return reachable
+    }
+    @Volatile private var reachable = true
+    @Volatile private var lastProbe = 0L
+    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun isUnmetered() = true
 

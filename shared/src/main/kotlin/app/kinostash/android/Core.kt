@@ -97,5 +97,6 @@ object Core {
         // Library changes go through the sync outbox, so they reach Stremio even after being offline.
         library.onChange = { item, added -> stremioSync.libraryChanged(item, added) }
         stremioSync.start()
+        app.kinostash.android.data.Connectivity.start()
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+- **Works properly offline**: without internet, a bar says you're offline and takes you to your downloads, which still play. If you open Kinostash with no connection, it starts on Downloads instead of an empty Home. When the internet comes back, Home reloads, episode dates refresh, Stremio syncs and waiting downloads continue, all by themselves (phone and Windows).
+- Windows now notices "connected to Wi‑Fi but no internet" too, instead of only checking whether a network adapter is on.
+
 ## 1.0.0
 **Kinostash 1.0: built to keep playing, keep downloading and keep in sync.** Everything below is on both phone and Windows.
 
