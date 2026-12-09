@@ -748,3 +748,7 @@ for a few).
 
 ## 0.21.127 — Clearer poster badges
 - Phone Badge 20→22 dp, desktop Chip 22→24 dp: accent fill, dark icon (accent·0.15), 1.5 dp dark ring; were dark circles with an accent icon that vanished on dark art.
+
+
+## 0.21.128 — Full titles on hover (Windows)
+- PosterText: onTextLayout hasVisualOverflow → TooltipArea (350 ms) with the full name; the line stays one line so rows keep equal heights.

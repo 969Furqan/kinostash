@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.128
+- Windows: a poster whose title is too long for its line ("The Shawshank …") shows the full title in a tooltip when you rest the mouse on it.
+
 ## 0.21.127
 - Clearer poster badges: the "watched" tick and "downloaded" mark on posters are now a little bigger and filled with your accent colour, so they stand out on dark and bright artwork alike (phone and Windows).
 

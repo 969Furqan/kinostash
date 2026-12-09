@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.foundation.layout.widthIn
 import app.kinostash.android.ui.shimmer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.kinostash.android.ui.orWhiteInContrast
@@ -179,7 +180,21 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
 @Composable
 private fun PosterText(name: String, subtitle: String?, hovered: Boolean) {
     Spacer(Modifier.height(8.dp))
-    Text(name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6).orWhiteInContrast, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+    // A cut-off title shows in full in a tooltip under the mouse (the line itself stays one line).
+    var cut by remember(name) { mutableStateOf(false) }
+    val title: @Composable () -> Unit = {
+        Text(
+            name, fontSize = 13.sp, color = if (hovered) Color.White else Color(0xFFDDE0E6).orWhiteInContrast, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.Medium, onTextLayout = { cut = it.hasVisualOverflow },
+        )
+    }
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    if (cut) androidx.compose.foundation.TooltipArea(
+        tooltip = {
+            Text(name, color = Color.White, fontSize = 13.sp, modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(6.dp)).background(Surface2).padding(horizontal = 10.dp, vertical = 6.dp))
+        },
+        delayMillis = 350,
+    ) { title() } else title()
     Text(subtitle.orEmpty(), fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
