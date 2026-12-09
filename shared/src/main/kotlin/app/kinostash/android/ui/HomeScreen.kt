@@ -526,12 +526,14 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(shownItems, key = { it.type + it.id }, contentType = { "poster" }) { m ->
+                Box(Modifier.animateItem()) {
                 Poster(
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
                     downloaded = m.id in downloadedIds,
                     watched = m.type == "movie" && m.id in watchedIds, onLongClick = { menuFor = m },
                     onPress = { MetaCache.prefetch(m.type, m.id) },
                 ) { onOpen(m.type, m.id) }
+                }
             }
             // First page: a grid of poster-shaped blanks (the real one lands in place); later pages: a spinner.
             if (loading && items.isEmpty()) items(18, contentType = { "placeholder" }) { PosterPlaceholder(108.dp) }

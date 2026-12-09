@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.107
+- Smoother Library and catalogs: when you sort, filter or remove titles, posters glide to their new places instead of jumping, and new pages of a catalog fade in as they load, on phone and Windows.
+
 ## 0.21.106
 - Episode lists are easier to scan: each episode you haven't watched shows a two-line summary of what happens, and past episodes show just the date ("21 Jan 2008") instead of a weekday and exact time. Upcoming and just-released episodes keep the time.
 

@@ -662,3 +662,7 @@ for a few).
 ## 0.21.106 — Episode summaries, simpler dates
 - Video.overview (Cinemeta overview/description). EntryRow (phone) and the desktop episode row show it in 2 lines, MutedFaint, hidden once watched.
 - episodeDate(): "d MMM yyyy" when older than a week, formatRelease otherwise. EpisodeDateTest (2).
+
+
+## 0.21.107 — Animated grids
+- animateItem on Library grid posters and history rows (phone), Library grid (Windows), catalog grids (phone Home catalog, Windows Discover).
