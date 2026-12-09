@@ -117,8 +117,12 @@ class DesktopPlatform(override val appVersion: String) : Platform {
 
     override fun importFile(mime: String, onPicked: (String?) -> Unit) {
         javax.swing.SwingUtilities.invokeLater {
-            val d = java.awt.FileDialog(null as java.awt.Frame?, "Open Kinostash backup", java.awt.FileDialog.LOAD).apply {
-                directory = System.getProperty("user.home") + File.separator + "Documents"; setFilenameFilter { _, n -> n.endsWith(".json") }; isVisible = true
+            // A backup (.json), or a list to import (CSV or text).
+            val backup = mime.contains("json")
+            val d = java.awt.FileDialog(null as java.awt.Frame?, if (backup) "Open Kinostash backup" else "Open a list to import", java.awt.FileDialog.LOAD).apply {
+                directory = System.getProperty("user.home") + File.separator + if (backup) "Documents" else "Downloads"
+                setFilenameFilter { _, n -> if (backup) n.endsWith(".json") else n.endsWith(".csv") || n.endsWith(".txt") || n.endsWith(".tsv") }
+                isVisible = true
             }
             onPicked(d.file?.let { runCatching { File(d.directory, it).readText() }.getOrNull() })
         }

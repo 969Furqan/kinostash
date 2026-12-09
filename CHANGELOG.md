@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.133
+- **Import a list into your library**: Settings → Library → Import a list takes an IMDb list or watchlist export (on IMDb: your list → ⋯ → Export), a Trakt CSV, or any CSV/text file with IMDb links. You see how many movies and series it found and how many you already have, then add them in one tap. Episodes and other non-titles are left out, and new series show up in Upcoming (phone and Windows).
+
 ## 0.21.132
 - **Upcoming episodes in your calendar**: Library → Upcoming (phone) and Calendar (Windows) have an "Add to your calendar" button that saves every announced episode of the shows you follow as one .ics file for Google Calendar, Outlook or Apple Calendar. Exporting again later updates the same events instead of duplicating them. On Windows the file opens straight in your calendar app.
 - Windows: the save dialog no longer calls every file a "backup" or forces a .json ending.

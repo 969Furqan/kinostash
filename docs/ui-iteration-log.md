@@ -768,3 +768,7 @@ for a few).
 
 ## 0.21.132 — Export upcoming episodes to a calendar
 - data/CalendarExport: RFC 5545 VCALENDAR (stable UID videoId@kinostash, all-day for midnight-UTC dates else 1 h, escaped text, 75-byte folding, CRLF); upcoming() = from a day ago on. exportCalendar() in LibraryScreen (phone Upcoming tab button; desktop CalendarPage pill). DesktopPlatform.exportFile: extension/title from the file name, .ics opened after saving. CalendarExportTest (2).
+
+
+## 0.21.133 — Import a list (IMDb / Trakt / CSV)
+- data/ListImport: RFC-4180-ish CSV reader (quotes, doubled quotes, CRLF, BOM); id from Const/imdb_id column or any tt\d{7,9}; Title Type → series/movie, episodes/games skipped; de-duplicated, list order kept via addedAt; Metahub posters. ListImportSection (Library settings, both apps) → confirm dialog → Library.merge + upcoming refresh. importFile("*/*") (phones label CSV as Excel); desktop dialog: CSV/TXT filter in Downloads for lists. ListImportTest (3).

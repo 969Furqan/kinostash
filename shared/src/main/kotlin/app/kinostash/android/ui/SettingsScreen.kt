@@ -664,7 +664,7 @@ fun SettingsPageContent(p: SettingsPage) {
                 SettingsPage.PLAYER -> PlayerSettings()
                 SettingsPage.SUBTITLES -> SubtitleSettings()
                 SettingsPage.DOWNLOADS -> DownloadSettings()
-                SettingsPage.LIBRARY -> { NotificationsCard(); BackupSection() }
+                SettingsPage.LIBRARY -> { NotificationsCard(); ListImportSection(); BackupSection() }
                 SettingsPage.UPDATES -> UpdatesCard()
                 SettingsPage.ACCOUNT -> AccountCard()
                 SettingsPage.ADDONS -> { AddonsCard(); RecommendedCatalogs() }
@@ -778,6 +778,55 @@ fun BackupSection() {
                 }) { Text("Restore", color = Accent, maxLines = 1) }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel", maxLines = 1) } },
+        )
+    }
+}
+
+/** Bring in a list from elsewhere: an IMDb list or watchlist export, a Trakt CSV, any file of IMDb ids. */
+@Composable
+fun ListImportSection() {
+    val platform = Core.platform
+    var found by remember { mutableStateOf<app.kinostash.android.data.ListImport.Result?>(null) }
+    Section("Import a list") {
+        Text(
+            "Add titles from an IMDb list or watchlist (on IMDb: your list → ⋯ → Export), a Trakt export, " +
+                "or any CSV or text file with IMDb links. Titles already in your library stay as they are.",
+            color = Muted, fontSize = 12.sp,
+        )
+        androidx.compose.material3.OutlinedButton(onClick = {
+            // Any type: phones often label CSV files as spreadsheets (application/vnd.ms-excel).
+            platform.importFile("*/*") { text ->
+                if (text == null) return@importFile
+                val r = app.kinostash.android.data.ListImport.parse(text)
+                if (r.items.isEmpty()) platform.toast("No movies or series found in that file (it needs IMDb ids like tt0111161)", long = true)
+                else found = r
+            }
+        }) { Text("Choose a file…", maxLines = 1) }
+    }
+    found?.let { r ->
+        val have = remember(r) { r.items.count { Core.library.contains(it.id) } }
+        val movies = r.items.count { it.type == "movie" }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { found = null },
+            title = { Text("Add ${r.items.size - have} to your library?") },
+            text = {
+                Text(
+                    listOfNotNull(
+                        "$movies ${if (movies == 1) "movie" else "movies"} and ${r.items.size - movies} series in the file.",
+                        have.takeIf { it > 0 }?.let { "$it already in your library." },
+                        r.skipped.takeIf { it > 0 }?.let { "$it episodes or other items left out." },
+                    ).joinToString("\n"),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = r.items.size > have, onClick = {
+                    val added = Core.library.merge(r.items)
+                    found = null
+                    platform.toast("Added $added ${if (added == 1) "title" else "titles"} to your library")
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { Core.upcoming.refresh() } }
+                }) { Text("Add", color = Accent) }
+            },
+            dismissButton = { TextButton(onClick = { found = null }) { Text("Cancel") } },
         )
     }
 }
