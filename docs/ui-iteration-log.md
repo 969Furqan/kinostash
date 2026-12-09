@@ -802,3 +802,6 @@ for a few).
 
 ## 1.1.0 — Offline mode
 - data/Connectivity: polls Platform.isOnline (10 s online / 3 s offline, two misses before offline); on return refreshes HomeRows, Upcoming, StremioSync, downloads. OfflineBanner (shared) on phone Root and desktop DesktopRoot with a Downloads shortcut; opening offline with downloads starts on Downloads. DesktopPlatform.isOnline adds a cached 15 s TCP probe.
+
+## 1.1.1 — Hidden Windows update install
+- DesktopUpdates.install runs install.cmd via ProcessBuilder("cmd.exe","/d","/c") with stdin/out/err on NUL (the JDK adds CREATE_NO_WINDOW for a GUI parent); wscript (window style 0) only as a fallback; the visible "start /min" fallback is gone.

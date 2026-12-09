@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- **Windows: updates install without a command window.** Installing an update no longer opens a cmd window while it works; it installs completely out of sight and Kinostash reopens when it's done. (This applies to updates installed from this version on, so the update to 1.1.1 itself may still show it one last time.)
+
 ## 1.1.0
 - **Works properly offline**: without internet, a bar says you're offline and takes you to your downloads, which still play. If you open Kinostash with no connection, it starts on Downloads instead of an empty Home. When the internet comes back, Home reloads, episode dates refresh, Stremio syncs and waiting downloads continue, all by themselves (phone and Windows).
 - Windows now notices "connected to Wi‑Fi but no internet" too, instead of only checking whether a network adapter is on.

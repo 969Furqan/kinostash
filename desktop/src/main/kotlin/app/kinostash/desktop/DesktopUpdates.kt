@@ -222,14 +222,26 @@ class DesktopUpdates : AppUpdates {
                 ProcessHandle.current().pid(), ready.file.absolutePath, File(d, "install.log").absolutePath,
                 File(d, FAILED).absolutePath, exe.takeIf { relaunch },
             ))
-            // Run it with no window (a console flashing up looked like a second restart).
-            val vbs = File(d, "install.vbs")
-            vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /c \"\"${script.absolutePath}\"\"\", 0, False\r\n")
             // Let go of the player and the streaming server first, as closing the window does.
             runCatching { DesktopPlayer.closeAll() }
             runCatching { (Core.server as? DesktopServer)?.stop() }
-            runCatching { ProcessBuilder("wscript.exe", vbs.absolutePath).start() }.onFailure {
-                ProcessBuilder("cmd", "/c", "start", "\"\"", "/min", "cmd", "/c", script.absolutePath).start()
+            // Run it with no window at all: Java starts console programs without one (CREATE_NO_WINDOW),
+            // and the script's own steps (tasklist, ping, msiexec) share that hidden console. Nothing
+            // is tied to this process, so it carries on after Kinostash exits. Never "start /min",
+            // which shows a command window in the taskbar while the update installs.
+            val started = runCatching {
+                ProcessBuilder("cmd.exe", "/d", "/c", script.absolutePath)
+                    .directory(d)
+                    .redirectInput(ProcessBuilder.Redirect.from(File("NUL")))
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+            }.isSuccess
+            // Fallback: Windows Script Host, also hidden (window style 0), where it's still installed.
+            if (!started) runCatching {
+                val vbs = File(d, "install.vbs")
+                vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /d /c \"\"${script.absolutePath}\"\"\", 0, False\r\n")
+                ProcessBuilder("wscript.exe", vbs.absolutePath).start()
             }
             exitProcess(0)
         } else {
