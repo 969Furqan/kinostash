@@ -51,7 +51,7 @@ interface Platform {
     fun readableImage(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
     /** Close and reopen the app (after a restore), so everything reloads from disk. */
     fun restartApp() { toast("Close and reopen Kinostash to finish", long = true) }
-    /** Runs on a battery (a phone), so "only while charging" makes sense. */
+    /** Runs on a battery (a phone, a laptop), so "only while charging" makes sense. */
     fun hasBattery(): Boolean = false
     /** Plugged in (always true where there's no battery to save). */
     fun isCharging(): Boolean = true

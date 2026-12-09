@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.115
+- "Only while charging" now works on Windows laptops too: downloads wait while the laptop runs on battery and carry on once it's plugged in. (Desktops without a battery don't show the option.)
+
 ## 0.21.114
 - New on phone: "Only while charging" (Settings › Downloads › Network). Downloads wait until the phone is plugged in, tagged "Plug in", and start by themselves once it is, which is handy for queuing a whole season overnight without draining the battery.
 - The download notification now also says when downloads are waiting to be plugged in or waiting for free space.

@@ -64,6 +64,35 @@ class DesktopPlatform(override val appVersion: String) : Platform {
 
     override fun isUnmetered() = true
 
+    // Laptop battery (Win32_Battery.BatteryStatus: 1 = on battery; 2+ = plugged in / charging / full),
+    // read in the background at most every 30 s so nothing waits on PowerShell; null = no battery.
+    @Volatile private var battery: Int? = null
+    @Volatile private var batteryKnown = false
+    @Volatile private var batteryAt = 0L
+    @Volatile private var batteryReading = false
+
+    private fun refreshBattery() {
+        if (!isWindows || batteryReading || System.currentTimeMillis() - batteryAt < 30_000) return
+        batteryReading = true
+        Thread({
+            try {
+                val p = ProcessBuilder(
+                    "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "(Get-CimInstance Win32_Battery | Select-Object -First 1).BatteryStatus",
+                ).redirectErrorStream(true).start()
+                val v = if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.inputStream.bufferedReader().readText().trim().toIntOrNull()
+                    else { p.destroy(); battery }
+                battery = v; batteryKnown = true
+            } catch (_: Exception) {
+            } finally { batteryAt = System.currentTimeMillis(); batteryReading = false }
+        }, "battery").apply { isDaemon = true }.start()
+    }
+
+    init { refreshBattery() }
+
+    override fun hasBattery(): Boolean { refreshBattery(); return battery != null }
+    override fun isCharging(): Boolean { refreshBattery(); return !batteryKnown || battery != 1 }
+
     override val downloadsDir: File
         get() = File(prefs("desktop").getString("downloads_dir", null) ?: File(home, "Videos/Kinostash").path).apply { mkdirs() }
 

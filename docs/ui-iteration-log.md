@@ -695,3 +695,7 @@ for a few).
 ## 0.21.114 — Download only while charging
 - Platform.hasBattery/isCharging (Android: BatteryManager.isCharging). AppSettings.downloadWhileCharging ("dl_charging_only"); toggle shown only on devices with a battery.
 - DownloadEngine.schedule: holds items with CHARGING_NOTE while unplugged (no torrent warm-up either). Status tag "Plug in"; notification lines for charging/space waits. ChargingNoteTest.
+
+
+## 0.21.115 — Only while charging on Windows laptops
+- DesktopPlatform: Win32_Battery.BatteryStatus via PowerShell on a daemon thread, at most every 30 s, started at launch; hasBattery = a battery reported; isCharging = status ≠ 1 (unknown counts as plugged in). Setting text made device-neutral.
