@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.124
+- Retry all: when two or more downloads have failed, a bar at the top of Downloads says so with one **Retry all** button, instead of retrying each title by hand (phone and Windows).
+
 ## 0.21.123
 - Update safety: every release is now checked before it's published to make sure your phone will accept it as an update (same signing key as the version you have, and a higher version number). Nothing to do on your side; it just stops a broken update from ever reaching you.
 

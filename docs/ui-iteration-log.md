@@ -732,3 +732,7 @@ for a few).
 
 ## 0.21.123 — Update-path check in the release pipeline (1.0 item 5)
 - scripts/check-update-path.sh: apksigner verify for every APK; compares the universal APK's SHA-256 signing cert and aapt2 versionCode against the latest release's universal APK (gh api REST asset download). release.yml android job runs it before uploading. Tested locally against v0.21.121/122 (same/lower code → error).
+
+
+## 0.21.124 — Retry all failed downloads
+- OfflineDownloads.retryFailed(); shared FailedBar (≥2 failed, Motion.riseIn/out) under the phone header and at the top of the desktop Downloads list.

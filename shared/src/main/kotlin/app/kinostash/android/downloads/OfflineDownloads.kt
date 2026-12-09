@@ -129,6 +129,14 @@ object OfflineDownloads {
         kick()
     }
 
+    /** Puts every failed download back in the queue; returns how many. */
+    fun retryFailed(): Int {
+        val failed = store.items.value.filter { it.status == DownloadStatus.FAILED }
+        failed.forEach { f -> store.update(f.id) { it.copy(status = DownloadStatus.QUEUED, error = null) } }
+        if (failed.isNotEmpty()) kick()
+        return failed.size
+    }
+
     /** Waiting behind other downloads (so "Download first" would change something). */
     fun canMoveToFront(item: DownloadItem, all: List<DownloadItem>): Boolean =
         item.status == DownloadStatus.QUEUED && item.error == null &&

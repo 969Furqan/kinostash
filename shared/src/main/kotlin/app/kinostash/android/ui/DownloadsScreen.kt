@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -263,6 +264,31 @@ private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
         val line = app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line
             ?: completed.size.takeIf { it > 0 }?.let { "$it ready to watch offline" }
         if (line != null) Text(line, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FailedBar(items, Modifier.padding(top = 10.dp))
+    }
+}
+
+/** "3 downloads failed · Retry all", while two or more have failed (one has its own Retry on its card). */
+@Composable
+fun FailedBar(items: List<DownloadItem>, modifier: Modifier = Modifier) {
+    val failed = items.count { it.status == DownloadStatus.FAILED }
+    androidx.compose.animation.AnimatedVisibility(failed >= 2, modifier, enter = Motion.riseIn(), exit = Motion.riseOut()) {
+        val red = Color(0xFFFF8A80)
+        Row(
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(red.copy(alpha = 0.12f))
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.ErrorOutline, null, tint = red, modifier = Modifier.size(18.dp))
+            Text(
+                "$failed downloads failed",
+                color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp),
+            )
+            androidx.compose.material3.TextButton(onClick = { OfflineDownloads.retryFailed() }) {
+                Icon(Icons.Outlined.Refresh, null, tint = Accent, modifier = Modifier.size(18.dp))
+                Text("Retry all", color = Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
     }
 }
 
