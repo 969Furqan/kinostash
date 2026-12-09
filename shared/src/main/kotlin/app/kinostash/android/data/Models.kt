@@ -110,7 +110,7 @@ data class StreamItem(
         (n * unit).toLong()
     }
     val quality: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        QUALITY.find("$name $description")?.value?.lowercase()?.let { if (it == "4k") "2160p" else it }
+        QUALITY.find("$name $description")?.value?.let(StreamLabels::normalize)
     }
 
     /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
@@ -129,7 +129,7 @@ data class StreamItem(
         val SEEDERS = Regex("""👤\s*(\d+)""")
         val SIZE = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""")
         private val ANY_SIZE = Regex("""\b(\d+(?:[.,]\d+)?\s?[KMGT]i?B)\b""", RegexOption.IGNORE_CASE)
-        val QUALITY = Regex("""(?i)\b(2160p|4k|1080p|720p|480p)\b""")
+        val QUALITY = StreamLabels.QUALITY
     }
 }
 

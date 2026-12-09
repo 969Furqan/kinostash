@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- **1440p is a quality now**: pick it as your preferred quality (Settings), and streams marked 1440p, 2K or QHD are recognised, labelled and sorted between 4K and 1080p instead of being treated as "unknown quality" (phone and Windows).
+- **Player menus on a landscape phone**: the sleep timer, speed and subtitle lists scroll instead of squeezing their last rows, which showed options with no label ("End of this episode" was the blank one).
+
 ## 1.1.1
 - **Windows: updates install without a command window.** Installing an update no longer opens a cmd window while it works; it installs completely out of sight and Kinostash reopens when it's done. (This applies to updates installed from this version on, so the update to 1.1.1 itself may still show it one last time.)
 

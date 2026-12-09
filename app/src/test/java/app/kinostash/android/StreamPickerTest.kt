@@ -45,7 +45,7 @@ class StreamPickerTest {
     }
 
     @Test fun orderIsPreferredThenLowerThenHigher() {
-        assertEquals(listOf("1080p", "720p", "480p", "2160p", null), StreamPicker.qualityOrder(QualityPref.Q1080))
+        assertEquals(listOf("1080p", "720p", "480p", "1440p", "2160p", null), StreamPicker.qualityOrder(QualityPref.Q1080))
     }
 
     private fun sized(q: String, seeds: Int, size: String) = StreamItem("Torrentio", q, "👤 $seeds 💾 $size", "h$q$size", 0, null, emptyList(), null)

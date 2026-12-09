@@ -58,7 +58,7 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 
-private val QUALITY_ORDER = listOf("2160p", "1080p", "720p", "480p")
+private val QUALITY_ORDER = app.kinostash.android.data.StreamLabels.ORDER
 
 @Composable
 fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> Unit, onOpenDownloads: () -> Unit) {

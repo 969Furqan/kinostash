@@ -103,7 +103,7 @@ import app.kinostash.android.ui.formatRelease
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-private val QUALITIES = listOf("2160p", "1080p", "720p", "480p")
+private val QUALITIES = app.kinostash.android.data.StreamLabels.ORDER
 
 /**
  * A title: backdrop with the details on the left, and on the right a panel with the seasons and

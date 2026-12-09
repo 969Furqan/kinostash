@@ -149,5 +149,5 @@ object DownloadStatusText {
     /** The download's subtitle ("1080P · 1.4 GB · Torrentio") tidied: "1080p", "4K", and without the size when [dropSize]. */
     fun subtitle(d: DownloadItem, dropSize: Boolean = false): String =
         d.subtitle.split(" · ").map { it.trim() }.filter { it.isNotEmpty() && !(dropSize && SIZE.matches(it)) }
-            .joinToString(" · ") { app.kinostash.android.data.StreamLabels.quality(it.takeIf { q -> q.matches(Regex("(?i)2160p|4k|1080p|720p|480p")) }) ?: it }
+            .joinToString(" · ") { app.kinostash.android.data.StreamLabels.quality(it.takeIf { q -> app.kinostash.android.data.StreamLabels.QUALITY.matches(q) }) ?: it }
 }

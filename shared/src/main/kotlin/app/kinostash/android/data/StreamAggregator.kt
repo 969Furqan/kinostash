@@ -9,7 +9,7 @@ package app.kinostash.android.data
  * - sorted by quality, then most seeders; direct links stay where their quality puts them.
  */
 object StreamAggregator {
-    private val ORDER = listOf("2160p", "1080p", "720p", "480p")
+    private val ORDER = StreamLabels.ORDER
     private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
 
     // Bonus material and samples, not the film itself.

@@ -805,3 +805,6 @@ for a few).
 
 ## 1.1.1 — Hidden Windows update install
 - DesktopUpdates.install runs install.cmd via ProcessBuilder("cmd.exe","/d","/c") with stdin/out/err on NUL (the JDK adds CREATE_NO_WINDOW for a GUI parent); wscript (window style 0) only as a fallback; the visible "start /min" fallback is gone.
+
+## 1.1.2 — 1440p and scrolling player menus
+- StreamLabels.ORDER/QUALITY/normalize (2160p, 1440p, 1080p, 720p, 480p; 2K/QHD → 1440p) used by Models, StreamPicker (QualityPref.Q1440), StreamAggregator, StreamsScreen, DetailPage, both players, FasterCopy, DownloadStatusText. Phone Sleep/Speed/Subtitle dialogs scroll. QualityTest.

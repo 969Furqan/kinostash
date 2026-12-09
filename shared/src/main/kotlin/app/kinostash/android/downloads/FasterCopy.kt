@@ -57,7 +57,7 @@ object FasterCopy {
 
     /** "1080p", "2160p"… from the download's subtitle ("1080P · 1.4 GB · Torrentio"). */
     private fun qualityOf(item: DownloadItem): String? =
-        Regex("(?i)\\b(2160p|4k|1080p|720p|480p)\\b").find(item.subtitle)?.value?.lowercase()?.let { if (it == "4k") "2160p" else it }
+        app.kinostash.android.data.StreamLabels.QUALITY.find(item.subtitle)?.value?.let(app.kinostash.android.data.StreamLabels::normalize)
 
     /** The best-seeded other torrent of the same quality (any quality when the download's isn't known or none match). */
     fun pick(streams: List<StreamItem>, item: DownloadItem): StreamItem? {

@@ -519,7 +519,7 @@ private fun SubtitleDialog(a: PlayerActivity, onStyle: () -> Unit, onClose: () -
         onDismissRequest = onClose,
         title = { Text("Subtitles") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Delay: ${a.subtitleDelayMs.intValue / 1000.0}s", fontWeight = FontWeight.SemiBold)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(-1000, -250, 250, 1000).forEach { d ->
@@ -612,7 +612,7 @@ private fun SpeedDialog(a: PlayerActivity, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Playback speed") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
                     TrackRow("${s}×", a.speed.floatValue == s) { a.setSpeed(s); onClose() }
                 }
@@ -632,7 +632,7 @@ private fun SleepDialog(series: Boolean, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text("Sleep timer") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 SleepTimer.label(now)?.let { Text(it, color = app.kinostash.android.ui.Accent, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
                 TrackRow("Off", mode == null) { SleepTimer.cancel(); onClose() }
                 SleepTimer.CHOICES_MIN.forEach { m ->

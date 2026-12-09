@@ -6,11 +6,11 @@ enum class QualityPref(val label: String, val value: String?) {
     BEST("Most peers (fastest)", null),
     /** Highest resolution first, then the most peers within it. */
     HIGHEST("Highest quality", "highest"),
-    Q2160("4K (2160p)", "2160p"), Q1080("1080p", "1080p"), Q720("720p", "720p"), Q480("480p", "480p"),
+    Q2160("4K (2160p)", "2160p"), Q1440("1440p", "1440p"), Q1080("1080p", "1080p"), Q720("720p", "720p"), Q480("480p", "480p"),
 }
 
 object StreamPicker {
-    private val ORDER = listOf("2160p", "1080p", "720p", "480p")
+    private val ORDER = StreamLabels.ORDER
 
     /**
      * Qualities to try, best match first: the preferred one, then the next lower ones, then higher

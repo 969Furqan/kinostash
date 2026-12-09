@@ -58,3 +58,16 @@ class SourceFallbackTest {
         assertEquals("Switched to another copy (1080p · 214 seeders)", SourceFallback.switchedNote(s("a", "1080p", 214)))
     }
 }
+
+class QualityTest {
+    private fun s(name: String) = StreamItem("A", name, "x", "h$name", 0, null, emptyList(), null)
+    @Test fun recognises1440p() {
+        assertEquals("1440p", s("Movie 1440p WEB").quality)
+        assertEquals("1440p", s("Movie 2K HDR").quality)
+        assertEquals("2160p", s("Movie 4K").quality)
+        assertEquals("1440p", app.kinostash.android.data.StreamLabels.quality("1440p"))
+    }
+    @Test fun preferring1440pFallsBackDownThenUp() {
+        assertEquals(listOf("1440p", "1080p", "720p", "480p", "2160p", null), app.kinostash.android.data.StreamPicker.qualityOrder(QualityPref.Q1440))
+    }
+}

@@ -516,7 +516,7 @@ class PlayerActivity : ComponentActivity() {
     /** Streams for this video, for switching the source while watching. */
     suspend fun alternativeStreams(): List<StreamItem> =
         Core.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }
-            .sortedWith(compareBy<StreamItem>({ listOf("2160p", "1080p", "720p", "480p").indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
+            .sortedWith(compareBy<StreamItem>({ app.kinostash.android.data.StreamLabels.ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
 
     /** Switch to another stream and continue from the same moment. */
     fun switchSource(stream: StreamItem) {
