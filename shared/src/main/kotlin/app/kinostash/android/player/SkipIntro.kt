@@ -299,7 +299,7 @@ fun SkipPill(session: SkipSession, positionMs: Long, durationMs: Long, upNextSho
     }
     AnimatedVisibility(
         label != null, modifier,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f), exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        enter = app.kinostash.android.ui.Motion.popIn(0.85f), exit = app.kinostash.android.ui.Motion.popOut(0.9f),
     ) {
         var shown by remember { mutableStateOf(label ?: "") }
         if (label != null) shown = label

@@ -195,8 +195,8 @@ fun DownloadsScreen() {
     val expanded by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     androidx.compose.animation.AnimatedVisibility(
         fab, Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+        enter = app.kinostash.android.ui.Motion.popIn(),
+        exit = app.kinostash.android.ui.Motion.popOut(),
     ) {
         val pausing = running.isNotEmpty()
         androidx.compose.material3.ExtendedFloatingActionButton(

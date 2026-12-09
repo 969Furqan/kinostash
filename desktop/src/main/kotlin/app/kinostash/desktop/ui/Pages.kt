@@ -507,8 +507,8 @@ fun DownloadsPage() {
         }
         androidx.compose.animation.AnimatedVisibility(
             active.isNotEmpty() || paused.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(28.dp),
-            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+            enter = app.kinostash.android.ui.Motion.popIn(),
+            exit = app.kinostash.android.ui.Motion.popOut(),
         ) {
             val pausing = active.isNotEmpty()
             androidx.compose.material3.ExtendedFloatingActionButton(

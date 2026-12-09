@@ -77,7 +77,7 @@ fun UndoHost(modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf<Undo.Pending?>(null) }
     if (p != null) shown = p
     p?.let { LaunchedEffect(it) { delay(8_000); Undo.expire(it) } }
-    AnimatedVisibility(p != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+    AnimatedVisibility(p != null, modifier, enter = Motion.riseIn(), exit = Motion.riseOut()) {
         val s = shown ?: return@AnimatedVisibility
         Row(
             Modifier.widthIn(max = 560.dp).shadow(8.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Surface2).padding(start = 16.dp),

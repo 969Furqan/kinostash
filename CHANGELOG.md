@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.119
+- Reduce motion now covers everything that pops up too: the Undo bar, the Up next card, the Skip intro button, back-to-top and the Downloads pause/resume button just fade in and out (phone and Windows).
+
 ## 0.21.118
 - New **Reduce motion** option (Settings → General → Appearance, on phone and Windows): pages change with a quick fade instead of sliding and zooming, the tab bar fades rather than slides, and posters no longer grow under the mouse or sink when tapped. Search Settings for "motion" to find it.
 

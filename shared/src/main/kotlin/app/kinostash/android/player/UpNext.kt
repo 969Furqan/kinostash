@@ -125,7 +125,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
 fun UpNextCard(u: UpNext, modifier: Modifier = Modifier) {
     val seconds = u.countdown.value
     val (meta, video) = u.next.value ?: return
-    AnimatedVisibility(seconds != null, modifier, enter = fadeIn() + slideInHorizontally { it / 3 }, exit = fadeOut() + slideOutHorizontally { it / 3 }) {
+    AnimatedVisibility(seconds != null, modifier, enter = app.kinostash.android.ui.Motion.sideIn(), exit = app.kinostash.android.ui.Motion.sideOut()) {
         Column(
             Modifier.width(320.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xE6101114)).padding(14.dp),
         ) {

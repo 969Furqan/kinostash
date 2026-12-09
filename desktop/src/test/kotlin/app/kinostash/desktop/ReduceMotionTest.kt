@@ -18,4 +18,18 @@ class ReduceMotionTest {
             assert(!moving.contains("Slide - null")) { moving }
         } finally { Appearance.reduceMotion = before }
     }
+
+    @Test fun popUpsOnlyFadeWithReduceMotion() {
+        val before = Appearance.reduceMotion
+        try {
+            Appearance.reduceMotion = true
+            listOf(Motion.popIn(), Motion.riseIn(), Motion.sideIn()).forEach {
+                val t = it.toString()
+                assert(t.contains("Scale - null") && t.contains("Slide - null")) { t }
+            }
+            Appearance.reduceMotion = false
+            assert(!Motion.popIn().toString().contains("Scale - null"))
+            assert(!Motion.riseIn().toString().contains("Slide - null"))
+        } finally { Appearance.reduceMotion = before }
+    }
 }

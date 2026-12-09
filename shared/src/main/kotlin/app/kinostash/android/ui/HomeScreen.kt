@@ -551,7 +551,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         // Back to the top, once you're a few screens down.
         val far by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex > 30 } }
         androidx.compose.animation.AnimatedVisibility(
-            far, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(),
+            far, enter = Motion.popIn(), exit = Motion.popOut(),
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         ) {
             androidx.compose.material3.SmallFloatingActionButton(

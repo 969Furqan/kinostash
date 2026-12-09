@@ -44,7 +44,7 @@ fun BoxScope.BackToTop(state: LazyListState) {
 @Composable
 private fun BoxScope.BackToTopButton(visible: Boolean, onClick: () -> Unit) {
     AnimatedVisibility(
-        visible, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
+        visible, enter = app.kinostash.android.ui.Motion.popIn(), exit = app.kinostash.android.ui.Motion.popOut(),
         modifier = Modifier.align(Alignment.BottomEnd).padding(28.dp),
     ) {
         SmallFloatingActionButton(onClick = onClick, containerColor = Surface2, contentColor = Accent) {

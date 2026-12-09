@@ -711,3 +711,7 @@ for a few).
 
 ## 0.21.118 — Reduce motion
 - Appearance.reduceMotion ("reduce_motion"); Motion.forward/back/through/swap → 150 ms cross-fade, barIn/barOut → fade + expand/shrink; phone press dip and DesktopPoster hover lift off. Toggle in AppearanceSection, SettingsIndex entry. ReduceMotionTest.
+
+
+## 0.21.119 — Reduce motion for pop-ups
+- Motion.popIn/popOut (scale, optional tween ms), riseIn/riseOut, sideIn/sideOut: 150/100 ms fades when calm. Used by Undo, UpNext, SkipPill, phone + desktop back-to-top, Downloads FABs (phone + desktop), DesktopPoster play overlay. ReduceMotionTest +1.

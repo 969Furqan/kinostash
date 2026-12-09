@@ -54,4 +54,17 @@ object Motion {
 
     /** Colours (selection highlights) ease rather than jump. */
     fun <T> color() = tween<T>(220, easing = Arrive)
+
+    /** Small things appearing in place (floating buttons, pills, hover overlays): grow in, or just fade with reduce motion. */
+    fun popIn(initialScale: Float = 0f, ms: Int? = null) =
+        if (calm) fadeIn(tween(150)) else fadeIn(ms?.let { tween(it) } ?: androidx.compose.animation.core.spring()) + scaleIn(ms?.let { tween(it + 60) } ?: androidx.compose.animation.core.spring(), initialScale)
+    fun popOut(targetScale: Float = 0f, ms: Int? = null) =
+        if (calm) androidx.compose.animation.fadeOut(tween(100)) else fadeOut(ms?.let { tween(it) } ?: androidx.compose.animation.core.spring()) +
+            androidx.compose.animation.scaleOut(ms?.let { tween(it) } ?: androidx.compose.animation.core.spring(), targetScale)
+
+    /** Bars and cards arriving from an edge (undo bar from below, Up next from the side). */
+    fun riseIn() = if (calm) fadeIn(tween(150)) else fadeIn() + slideInVertically { it / 2 }
+    fun riseOut() = if (calm) fadeOut(tween(100)) else fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 }
+    fun sideIn() = if (calm) fadeIn(tween(150)) else fadeIn() + slideInHorizontally { it / 3 }
+    fun sideOut() = if (calm) fadeOut(tween(100)) else fadeOut() + slideOutHorizontally { it / 3 }
 }

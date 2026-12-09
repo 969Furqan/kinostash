@@ -159,8 +159,8 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     hovered, Modifier.align(Alignment.Center),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(220), initialScale = 0.7f),
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(120), targetScale = 0.85f),
+                    enter = app.kinostash.android.ui.Motion.popIn(0.7f, 160),
+                    exit = app.kinostash.android.ui.Motion.popOut(0.85f, 120),
                 ) {
                     Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
