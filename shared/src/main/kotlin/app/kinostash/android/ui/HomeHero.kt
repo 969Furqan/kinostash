@@ -87,6 +87,10 @@ fun HomeHero(items: List<MetaPreview>, onOpen: (type: String, id: String) -> Uni
             pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
+    // The showing title's own colour (Colour from the artwork), easing from one title to the next.
+    val tint = TitleTint.remember(items.getOrNull(pager.currentPage)?.poster)
+    val accent by androidx.compose.animation.animateColorAsState(tint ?: AppAccent, androidx.compose.animation.core.tween(600), label = "heroTint")
+    PageAccent(accent) {
     Box(modifier.fillMaxWidth().height(HERO_HEIGHT)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].id }) { page ->
             HeroPage(items[page], onOpen)
@@ -104,6 +108,7 @@ fun HomeHero(items: List<MetaPreview>, onOpen: (type: String, id: String) -> Uni
                 )
             }
         }
+    }
     }
 }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.120
+- The featured banner at the top of Home (phone) and the board (Windows) now takes its colour from each title's artwork, like title pages do: the Details button and page dots glide to the new colour as the banner moves on. Follows the "Colour from the artwork" setting.
+
 ## 0.21.119
 - Reduce motion now covers everything that pops up too: the Undo bar, the Up next card, the Skip intro button, back-to-top and the Downloads pause/resume button just fade in and out (phone and Windows).
 

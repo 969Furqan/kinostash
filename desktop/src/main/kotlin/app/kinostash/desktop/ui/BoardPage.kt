@@ -254,6 +254,10 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
     // The next title's backdrop, so moving on shows it at once.
     items.getOrNull((index + 1) % items.size)?.let { n -> Images.Preload(backdropOf(n, MetaCache.get(n.type, n.id))) }
 
+    // The showing title's own colour (Colour from the artwork), easing from one title to the next.
+    val tint = app.kinostash.android.ui.TitleTint.remember(preview.poster)
+    val accent by androidx.compose.animation.animateColorAsState(tint ?: app.kinostash.android.ui.AppAccent, androidx.compose.animation.core.tween(600), label = "heroTint")
+    app.kinostash.android.ui.PageAccent(accent) {
     Box(
         Modifier.fillMaxWidth().height(440.dp)
             .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Enter) { hovered = true }
@@ -316,6 +320,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
                 Box(Modifier.size(if (i == index) 22.dp else 8.dp, 8.dp).clip(CircleShape).background(if (i == index) Accent else Color(0x66FFFFFF)).clickable { index = i })
             }
         }
+    }
     }
 }
 

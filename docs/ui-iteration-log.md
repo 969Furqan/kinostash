@@ -715,3 +715,7 @@ for a few).
 
 ## 0.21.119 — Reduce motion for pop-ups
 - Motion.popIn/popOut (scale, optional tween ms), riseIn/riseOut, sideIn/sideOut: 150/100 ms fades when calm. Used by Undo, UpNext, SkipPill, phone + desktop back-to-top, Downloads FABs (phone + desktop), DesktopPoster play overlay. ReduceMotionTest +1.
+
+
+## 0.21.120 — Artwork-coloured hero
+- HomeHero (phone, current pager page) and desktop BoardPage Hero: TitleTint.remember(poster) → animateColorAsState 600 ms → PageAccent around the banner. Off with Appearance.titleTint.
