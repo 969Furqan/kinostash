@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.110
+- The "Up next" card at the end of an episode now shows what the next episode is about, and its countdown bar fills smoothly instead of jumping once a second.
+
 ## 0.21.109
 - New: "Download first". A download waiting behind others now has a button to move it to the front of the queue, so it starts right away (downloads already running carry on). Phone: under the download's status. Windows: the ⤒ button on its row.
 

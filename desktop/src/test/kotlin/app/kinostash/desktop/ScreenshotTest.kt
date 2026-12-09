@@ -123,7 +123,7 @@ class ScreenshotTest {
                     app.kinostash.android.player.PlayRequest(null, "x", "movie", "tt0903747", "tt0903747:1:3", "Breaking Bad", null, null),
                     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default),
                 ).apply {
-                    val v = app.kinostash.android.data.Video("tt0903747:1:4", "Cancer Man", 1, 4, null, "https://episodes.metahub.space/tt0903747/1/4/w780.jpg")
+                    val v = app.kinostash.android.data.Video("tt0903747:1:4", "Cancer Man", 1, 4, null, "https://episodes.metahub.space/tt0903747/1/4/w780.jpg", "Walter finally tells his family that he has cancer. Meanwhile, the DEA believes Albuquerque has a new, big-time player to worry about.")
                     next.value = app.kinostash.android.data.MetaDetail("tt0903747", "series", "Breaking Bad", null, "https://images.metahub.space/background/medium/tt0903747/img", null, null, null, null, emptyList(), null, listOf(v)) to v
                     countdown.value = 7
                 }

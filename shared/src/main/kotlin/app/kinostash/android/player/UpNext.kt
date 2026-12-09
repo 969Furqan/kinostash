@@ -1,5 +1,6 @@
 package app.kinostash.android.player
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -62,9 +63,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
 
     init {
         if (req.metaType == "series" && req.party == null) scope.launch {
-            val meta = MetaCache.get(req.metaType, req.metaId)
-                ?: runCatching { Core.addons.meta(req.metaType, req.metaId) }.getOrNull()?.also { MetaCache.put(it) }
-                ?: return@launch
+            val meta = runCatching { MetaCache.load(req.metaType, req.metaId) }.getOrNull() ?: return@launch
             next.value = TitleActions.nextEpisode(meta, req.videoId)?.let { meta to it }
         }
     }
@@ -143,9 +142,19 @@ fun UpNextCard(u: UpNext, modifier: Modifier = Modifier) {
                     Text("Playing in ${seconds ?: 0}s", color = Muted, fontSize = 12.sp)
                 }
             }
+            // What the next episode is about, so you can decide before it starts.
+            video.overview?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = Color(0xFFB8BCC6), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(10.dp))
+            // Fills smoothly through each second instead of stepping once a second.
+            val fill by androidx.compose.animation.core.animateFloatAsState(
+                1f - ((seconds ?: 0) - 1).coerceAtLeast(0) / 10f,
+                androidx.compose.animation.core.tween(1_000, easing = androidx.compose.animation.core.LinearEasing), label = "countdown",
+            )
             LinearProgressIndicator(
-                progress = { 1f - ((seconds ?: 0) - 1).coerceAtLeast(0) / 10f },
+                progress = { fill },
                 modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
                 color = Accent, trackColor = Color(0x33FFFFFF), gapSize = 0.dp, drawStopIndicator = {},
             )

@@ -674,3 +674,7 @@ for a few).
 
 ## 0.21.109 — Download first
 - OfflineDownloads.canMoveToFront / moveToFront (addedAt = first active − 1, kick). Phone row TextButton, Windows row IconButton (VerticalAlignTop). MoveToFrontTest (3).
+
+
+## 0.21.110 — Up next shows the summary
+- UpNextCard: video.overview (2 lines); countdown bar animated with a 1 s linear tween. UpNext loads meta via MetaCache.load (shares in-flight loads).
