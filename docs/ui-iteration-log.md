@@ -756,3 +756,7 @@ for a few).
 
 ## 0.21.129 — Continue watching removal glides
 - motionItem() around phone and desktop Continue watching posters.
+
+
+## 0.21.130 — Bolder text
+- Appearance.boldText ("bold_text"); BolderType raises styles below Medium (Android) / SemiBold (desktop: Segoe UI has no 500) in KinostashTheme. Toggle + SettingsIndex entry; "bold-detail" screenshot.

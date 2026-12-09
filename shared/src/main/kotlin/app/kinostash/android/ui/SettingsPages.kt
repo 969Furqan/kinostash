@@ -153,6 +153,11 @@ private fun AppearanceSection() {
         }
         Spacer(Modifier.height(6.dp))
         ToggleRow(
+            "Bolder text",
+            "Ordinary text a little heavier, easier to read on small or dim screens.",
+            Appearance.boldText,
+        ) { Appearance.boldText = it }
+        ToggleRow(
             "High contrast",
             "Brighter grey text and more distinct cards. Easier to read from the sofa or in bright light.",
             Appearance.highContrast,

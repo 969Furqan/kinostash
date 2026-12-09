@@ -39,6 +39,7 @@ class ScreenshotTest {
         background: app.kinostash.android.ui.BackgroundStyle = app.kinostash.android.ui.BackgroundStyle.DARK,
         textSize: app.kinostash.android.ui.TextSize = app.kinostash.android.ui.TextSize.DEFAULT,
         highContrast: Boolean = false,
+        boldText: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         if (only != null && name !in only) return
@@ -46,6 +47,7 @@ class ScreenshotTest {
         app.kinostash.android.ui.Appearance.background = background
         app.kinostash.android.ui.Appearance.textSize = textSize
         app.kinostash.android.ui.Appearance.highContrast = highContrast
+        app.kinostash.android.ui.Appearance.boldText = boldText
         val density = 2f
         val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
             // Like the app's Scaffold: background colour and the light content colour.
@@ -170,6 +172,7 @@ class ScreenshotTest {
         shot("contrast-downloads", 4, highContrast = true) { app.kinostash.android.ui.DownloadsScreen() }
         shot("contrast-desktop-detail", 12, widthDp = 1200, heightDp = 760, highContrast = true) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt0903747") }
         shot("contrast-streams", 15, highContrast = true) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
+        shot("bold-detail", 10, boldText = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("contrast-library", 6, highContrast = true) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("contrast-detail", 10, highContrast = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("narrow-library", 6, widthDp = 320, heightDp = 760, textSize = L) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }

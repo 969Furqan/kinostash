@@ -61,6 +61,7 @@ object Appearance {
     private val contrastState = mutableStateOf(false)
     private val titleTintState = mutableStateOf(true)
     private val reduceMotionState = mutableStateOf(false)
+    private val boldTextState = mutableStateOf(false)
     private var loaded = false
 
     private fun load() {
@@ -73,6 +74,7 @@ object Appearance {
             contrastState.value = prefs.getBoolean("high_contrast", false)
             titleTintState.value = prefs.getBoolean("title_tint", true)
             reduceMotionState.value = prefs.getBoolean("reduce_motion", false)
+            boldTextState.value = prefs.getBoolean("bold_text", false)
         }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
     }
 
@@ -97,6 +99,11 @@ object Appearance {
     var titleTint: Boolean
         get() { load(); return titleTintState.value }
         set(v) { titleTintState.value = v; runCatching { prefs.edit().putBoolean("title_tint", v).apply() } }
+
+    /** Ordinary text a step heavier (medium instead of regular), for small or dim screens. */
+    var boldText: Boolean
+        get() { load(); return boldTextState.value }
+        set(v) { boldTextState.value = v; runCatching { prefs.edit().putBoolean("bold_text", v).apply() } }
 
     /** Pages swap with a short fade instead of sliding and zooming (for anyone motion bothers). */
     var reduceMotion: Boolean
@@ -154,6 +161,25 @@ private val ProportionalType: androidx.compose.material3.Typography = androidx.c
         titleLarge = titleLarge.prop(), titleMedium = titleMedium.prop(), titleSmall = titleSmall.prop(),
         bodyLarge = bodyLarge.prop(), bodyMedium = bodyMedium.prop(), bodySmall = bodySmall.prop(),
         labelLarge = labelLarge.prop(), labelMedium = labelMedium.prop(), labelSmall = labelSmall.prop(),
+    )
+}
+
+/**
+ * [ProportionalType] with regular text a step heavier (Bolder text); heavier styles stay as they are.
+ * Medium on Android (Roboto has it); semibold elsewhere, as Windows' Segoe UI has no medium and would
+ * fall back to regular.
+ */
+private val BolderType: androidx.compose.material3.Typography = ProportionalType.run {
+    val heavier = if (System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) androidx.compose.ui.text.font.FontWeight.Medium
+        else androidx.compose.ui.text.font.FontWeight.SemiBold
+    fun androidx.compose.ui.text.TextStyle.b() =
+        if ((fontWeight?.weight ?: 400) < heavier.weight) copy(fontWeight = heavier) else this
+    copy(
+        displayLarge = displayLarge.b(), displayMedium = displayMedium.b(), displaySmall = displaySmall.b(),
+        headlineLarge = headlineLarge.b(), headlineMedium = headlineMedium.b(), headlineSmall = headlineSmall.b(),
+        titleLarge = titleLarge.b(), titleMedium = titleMedium.b(), titleSmall = titleSmall.b(),
+        bodyLarge = bodyLarge.b(), bodyMedium = bodyMedium.b(), bodySmall = bodySmall.b(),
+        labelLarge = labelLarge.b(), labelMedium = labelMedium.b(), labelSmall = labelSmall.b(),
     )
 }
 
@@ -222,7 +248,7 @@ fun KinostashTheme(content: @Composable () -> Unit) {
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scale = Appearance.textSize.scale
-    MaterialTheme(colorScheme = scheme, typography = ProportionalType) {
+    MaterialTheme(colorScheme = scheme, typography = if (Appearance.boldText) BolderType else ProportionalType) {
         if (scale == 1f) content()
         else androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),

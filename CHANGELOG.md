@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.130
+- New **Bolder text** option (Settings → General → Appearance): ordinary text a step heavier, easier to read on small or dim screens (phone and Windows).
+
 ## 0.21.129
 - Smoother Continue watching: removing a title from the row slides the others over to fill the gap instead of jumping (phone and Windows; with Reduce motion on they simply move).
 
