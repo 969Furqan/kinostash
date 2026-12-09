@@ -114,7 +114,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     LaunchedEffect(Unit) { Core.warmUp() }
     var failed by remember(id) { mutableStateOf(false) }
     LaunchedEffect(type, id) {
-        if (meta == null) Core.addons.meta(type, id)?.also { MetaCache.put(it); meta = it } ?: run { failed = true }
+        if (meta == null) MetaCache.load(type, id)?.also { meta = it } ?: run { failed = true }
     }
     val m = meta ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (failed) Text("Couldn't load details", color = Muted) else app.kinostash.android.ui.DetailSkeleton(wide = true)

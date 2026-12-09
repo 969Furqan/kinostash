@@ -200,6 +200,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                             downloaded = item.id in downloadedIds,
                             watched = w?.watched == true,
                             onLongClick = { menuFor = item },
+                            onPress = { MetaCache.prefetch(item.type, item.id) },
                         ) { onOpen(item.type, item.id) }
                     }
                 }

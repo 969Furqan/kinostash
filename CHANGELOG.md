@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.105
+- Faster title pages: a title's details start loading the moment your finger touches its poster (phone) or the mouse rests on it (Windows), so the page usually opens already filled in instead of showing the loading outline.
+
 ## 0.21.104
 - Downloads are clearer: unfinished downloads now count towards the space shown ("2.8 GB on disk" instead of "0 B"), and resuming a download uses a download icon and says "Resume download", so it's no longer confused with playing.
 

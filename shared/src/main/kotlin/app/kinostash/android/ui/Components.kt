@@ -53,11 +53,14 @@ fun Poster(
     downloaded: Boolean = false,
     watched: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** Called as soon as a finger lands on the poster (before the tap completes), e.g. to start loading. */
+    onPress: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     // Sinks a little while pressed, so a tap feels answered right away.
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
+    if (onPress != null) androidx.compose.runtime.LaunchedEffect(pressed) { if (pressed) onPress() }
     val scale by androidx.compose.animation.core.animateFloatAsState(
         if (pressed) 0.95f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "press",

@@ -2,6 +2,7 @@
 
 package app.kinostash.android.ui
 
+import kotlinx.coroutines.async
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
@@ -88,6 +89,32 @@ object MetaCache {
     }
     fun put(m: MetaDetail) = synchronized(map) { map["${m.type}/${m.id}"] = m }
     fun get(type: String, id: String) = synchronized(map) { map["$type/$id"] }
+
+    private val loading = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<MetaDetail?>>()
+
+    /**
+     * The title's details: from the cache, from a load already under way (started by [prefetch]),
+     * or a fresh load. A failed load isn't remembered, so trying again really tries again.
+     */
+    suspend fun load(type: String, id: String): MetaDetail? {
+        get(type, id)?.let { return it }
+        return start(type, id).await()
+    }
+
+    /** Start loading a title's details now (a finger on its poster, the mouse resting on it). */
+    fun prefetch(type: String, id: String) { if (get(type, id) == null) start(type, id) }
+
+    private fun start(type: String, id: String): kotlinx.coroutines.Deferred<MetaDetail?> {
+        val key = "$type/$id"
+        // Started only once it's in the map, so finishing always removes it (a failure isn't kept).
+        val d = loading.computeIfAbsent(key) {
+            Core.appScope.async(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try { Core.addons.meta(type, id)?.also { put(it) } } finally { loading.remove(key) }
+            }
+        }
+        d.start()
+        return d
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -121,8 +148,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     LaunchedEffect(type, id, attempt) {
         if (meta == null) {
             failed = false
-            val m = Core.addons.meta(type, id)
-            if (m != null) { MetaCache.put(m); meta = m } else failed = true
+            val m = MetaCache.load(type, id)
+            if (m != null) meta = m else failed = true
         }
     }
     val m = meta

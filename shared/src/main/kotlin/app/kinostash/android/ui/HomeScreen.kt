@@ -141,6 +141,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             downloaded = m.id in downloadedIds,
             watched = m.type == "movie" && m.id in watchedIds,
             onLongClick = { menuFor = m },
+        onPress = { MetaCache.prefetch(m.type, m.id) },
         ) { onOpen(m.type, m.id) }
     }
 
@@ -253,7 +254,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 item(key = "cw") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
-                            Poster(e.poster, e.name, listOfNotNull(e.label, timeLeft(e)).joinToString(" · "), progress = e.progress, onLongClick = { dismissCw = e }) { onOpen(e.type, e.metaId) }
+                            Poster(e.poster, e.name, listOfNotNull(e.label, timeLeft(e)).joinToString(" · "), progress = e.progress, onLongClick = { dismissCw = e }, onPress = { MetaCache.prefetch(e.type, e.metaId) }) { onOpen(e.type, e.metaId) }
                         }
                     }
                 }
@@ -288,7 +289,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 item(key = "search-mine") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(mine, key = { it.id }) { li ->
-                            Poster(li.poster, li.name, if (li.type == "movie") "Movie" else "Series", watched = li.type == "movie" && li.id in watchedIds) { onOpen(li.type, li.id) }
+                            Poster(li.poster, li.name, if (li.type == "movie") "Movie" else "Series", watched = li.type == "movie" && li.id in watchedIds, onPress = { MetaCache.prefetch(li.type, li.id) }) { onOpen(li.type, li.id) }
                         }
                     }
                 }
@@ -529,6 +530,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                     m.poster, m.name, m.releaseInfo, width = 108.dp, rating = m.imdbRating,
                     downloaded = m.id in downloadedIds,
                     watched = m.type == "movie" && m.id in watchedIds, onLongClick = { menuFor = m },
+                    onPress = { MetaCache.prefetch(m.type, m.id) },
                 ) { onOpen(m.type, m.id) }
             }
             // First page: a grid of poster-shaped blanks (the real one lands in place); later pages: a spinner.

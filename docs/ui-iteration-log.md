@@ -652,3 +652,8 @@ for a few).
 ## 0.21.104 — Downloads clarity
 - DownloadItem.onDisk (bytesTotal when complete, else bytesDone); group sizes on both apps use it (desktop "N on disk", skipped at 0).
 - Resume uses the Download icon with "Resume download" (phone card button and row, Windows row).
+
+
+## 0.21.105 — Title details prefetch
+- MetaCache.load/prefetch: one in-flight load per title (lazy async started after insertion into the map; removed when done, so failures aren't kept). DetailScreen/DetailPage await it.
+- Poster(onPress) fires when pressed; wired for Home rows, search, catalogs, continue watching, library. DesktopPoster prefetches after 250 ms of hover.

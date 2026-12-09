@@ -133,6 +133,11 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
     )
     val lift by androidx.compose.animation.core.animateDpAsState(if (hovered && !pressed) 18.dp else 0.dp, app.kinostash.android.ui.Motion.color(), label = "shadow")
     val edge by androidx.compose.animation.animateColorAsState(if (hovered) Accent else Accent.copy(alpha = 0f), app.kinostash.android.ui.Motion.color(), label = "edge")
+    // Resting the mouse on a poster starts loading its details, so the page opens filled in.
+    if (hovered) androidx.compose.runtime.LaunchedEffect(p.type, p.id) {
+        kotlinx.coroutines.delay(250)
+        app.kinostash.android.ui.MetaCache.prefetch(p.type, p.id)
+    }
     TitleContextMenu(p.type, p.id, p.name, p.poster, menuExtra) {
         Column(Modifier.width(width).hoverable(hover).clickable(interactionSource = hover, indication = null, onClick = onOpen)) {
             Box(
