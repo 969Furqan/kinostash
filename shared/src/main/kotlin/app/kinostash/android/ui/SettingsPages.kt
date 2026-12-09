@@ -159,6 +159,11 @@ private fun AppearanceSection() {
             "Each title's page takes its colour from its poster: buttons, links and the glow behind it.",
             Appearance.titleTint,
         ) { Appearance.titleTint = it }
+        ToggleRow(
+            "Reduce motion",
+            "Pages change with a quick fade instead of sliding and zooming.",
+            Appearance.reduceMotion,
+        ) { Appearance.reduceMotion = it }
         Spacer(Modifier.height(14.dp))
         Text("Background", fontSize = 14.sp)
         // A little picture of each: the page colour with a card and a button on it, in your accent.

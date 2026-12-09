@@ -9,6 +9,7 @@ object SettingsIndex {
     val ENTRIES: List<Entry> = listOf(
         Entry("Appearance: accent colour", SettingsPage.GENERAL, "theme color colour accent look style"),
         Entry("Appearance: text size", SettingsPage.GENERAL, "font bigger larger readable accessibility zoom"),
+        Entry("Appearance: reduce motion", SettingsPage.GENERAL, "motion animation animations slide zoom fade calm accessibility dizzy"),
         Entry("Appearance: high contrast", SettingsPage.GENERAL, "contrast brighter readable accessibility visibility sunlight"),
         Entry("Appearance: background", SettingsPage.GENERAL, "theme dark black oled amoled midnight blue look"),
         Entry("Open the app on", SettingsPage.GENERAL, "start page startup launch"),

@@ -47,6 +47,7 @@ object Appearance {
     private val textSizeState = mutableStateOf(TextSize.DEFAULT)
     private val contrastState = mutableStateOf(false)
     private val titleTintState = mutableStateOf(true)
+    private val reduceMotionState = mutableStateOf(false)
     private var loaded = false
 
     private fun load() {
@@ -58,6 +59,7 @@ object Appearance {
             textSizeState.value = TextSize.entries.find { it.name == prefs.getString("text_size", null) } ?: TextSize.DEFAULT
             contrastState.value = prefs.getBoolean("high_contrast", false)
             titleTintState.value = prefs.getBoolean("title_tint", true)
+            reduceMotionState.value = prefs.getBoolean("reduce_motion", false)
         }.onFailure { loaded = false } // Core not ready yet (e.g. very early): try again later
     }
 
@@ -82,6 +84,11 @@ object Appearance {
     var titleTint: Boolean
         get() { load(); return titleTintState.value }
         set(v) { titleTintState.value = v; runCatching { prefs.edit().putBoolean("title_tint", v).apply() } }
+
+    /** Pages swap with a short fade instead of sliding and zooming (for anyone motion bothers). */
+    var reduceMotion: Boolean
+        get() { load(); return reduceMotionState.value }
+        set(v) { reduceMotionState.value = v; runCatching { prefs.edit().putBoolean("reduce_motion", v).apply() } }
 }
 
 /** Secondary text in high contrast: near-white, still a step below the main text. */

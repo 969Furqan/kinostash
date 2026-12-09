@@ -128,7 +128,7 @@ fun DesktopPoster(p: PosterData, width: Dp = 150.dp, menuExtra: List<ContextMenu
     val pressed by hover.collectIsPressedAsState()
     // Lifts (bigger, soft shadow, amber edge) under the mouse and dips while clicked; all eased, nothing pops.
     val scale by animateFloatAsState(
-        when { pressed -> 1.0f; hovered -> 1.05f; else -> 1f },
+        when { app.kinostash.android.ui.Appearance.reduceMotion -> 1f; pressed -> 1.0f; hovered -> 1.05f; else -> 1f },
         androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift",
     )
     val lift by androidx.compose.animation.core.animateDpAsState(if (hovered && !pressed) 18.dp else 0.dp, app.kinostash.android.ui.Motion.color(), label = "shadow")

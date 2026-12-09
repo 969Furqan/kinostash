@@ -707,3 +707,7 @@ for a few).
 
 ## 0.21.117 — "Done by" time for long queues
 - DownloadStatusText.overall(now) adds doneBy (≥1 h: HH:mm rounded up to 5 min, "tomorrow HH:mm", else "EEE HH:mm"); line appends "done by …". eta drops "0 min". Phone header, desktop Downloads page and Android notification all use the line. Test +1.
+
+
+## 0.21.118 — Reduce motion
+- Appearance.reduceMotion ("reduce_motion"); Motion.forward/back/through/swap → 150 ms cross-fade, barIn/barOut → fade + expand/shrink; phone press dip and DesktopPoster hover lift off. Toggle in AppearanceSection, SettingsIndex entry. ReduceMotionTest.

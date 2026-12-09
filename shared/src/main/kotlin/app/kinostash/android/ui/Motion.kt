@@ -22,30 +22,34 @@ object Motion {
     /** Leaving: quick and out of the way. */
     private val Leave = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
+    private val calm get() = Appearance.reduceMotion
+    /** With reduce motion on: a short cross-fade, nothing moves. */
+    private fun fade(): ContentTransform = fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+
     /** Opening something (a title, its streams, a settings page). */
-    fun forward(): ContentTransform =
+    fun forward(): ContentTransform = if (calm) fade() else
         (slideInHorizontally(tween(340, easing = Arrive)) { it / 5 } + fadeIn(tween(220, easing = Arrive))) togetherWith
             (slideOutHorizontally(tween(260, easing = Leave)) { -it / 12 } + fadeOut(tween(160)))
 
     /** Going back. */
-    fun back(): ContentTransform =
+    fun back(): ContentTransform = if (calm) fade() else
         (slideInHorizontally(tween(340, easing = Arrive)) { -it / 5 } + fadeIn(tween(220, easing = Arrive))) togetherWith
             (slideOutHorizontally(tween(260, easing = Leave)) { it / 12 } + fadeOut(tween(160)))
 
     /** Switching tab or section: the old one fades out, the new one fades in, settling from slightly smaller. */
-    fun through(): ContentTransform =
+    fun through(): ContentTransform = if (calm) fade() else
         (fadeIn(tween(260, delayMillis = 70, easing = Arrive)) + scaleIn(tween(320, delayMillis = 70, easing = Arrive), initialScale = 0.96f)) togetherWith
             fadeOut(tween(110))
 
     /** A small change in place (another settings page beside a fixed list): fade with a short rise. */
-    fun swap(): ContentTransform =
+    fun swap(): ContentTransform = if (calm) fade() else
         (fadeIn(tween(240, delayMillis = 50, easing = Arrive)) + slideInVertically(tween(300, delayMillis = 50, easing = Arrive)) { it / 30 }) togetherWith
             fadeOut(tween(100))
 
     /** The phone's tab bar sliding back in / away (with the page making room for it). */
-    fun barIn() = androidx.compose.animation.slideInVertically(tween(300, easing = Arrive)) { it } +
+    fun barIn() = if (calm) androidx.compose.animation.expandVertically(tween(150), expandFrom = androidx.compose.ui.Alignment.Top) + fadeIn(tween(150)) else androidx.compose.animation.slideInVertically(tween(300, easing = Arrive)) { it } +
         androidx.compose.animation.expandVertically(tween(300, easing = Arrive), expandFrom = androidx.compose.ui.Alignment.Top)
-    fun barOut() = androidx.compose.animation.slideOutVertically(tween(220, easing = Leave)) { it } +
+    fun barOut() = if (calm) androidx.compose.animation.shrinkVertically(tween(120), shrinkTowards = androidx.compose.ui.Alignment.Top) + fadeOut(tween(120)) else androidx.compose.animation.slideOutVertically(tween(220, easing = Leave)) { it } +
         androidx.compose.animation.shrinkVertically(tween(220, easing = Leave), shrinkTowards = androidx.compose.ui.Alignment.Top)
 
     /** Colours (selection highlights) ease rather than jump. */

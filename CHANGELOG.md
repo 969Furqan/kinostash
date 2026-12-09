@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.118
+- New **Reduce motion** option (Settings → General → Appearance, on phone and Windows): pages change with a quick fade instead of sliding and zooming, the tab bar fades rather than slides, and posters no longer grow under the mouse or sink when tapped. Search Settings for "motion" to find it.
+
 ## 0.21.117
 - Long download queues now say when they'll be finished: the Downloads summary (and the phone's download notification) reads e.g. "about 3 h 10 min left · done by 23:15", or "done by tomorrow 07:20" overnight. Whole hours read "2 h left" instead of "2 h 0 min left".
 

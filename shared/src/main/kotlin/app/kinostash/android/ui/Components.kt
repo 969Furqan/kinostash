@@ -62,7 +62,7 @@ fun Poster(
     val pressed by press.collectIsPressedAsState()
     if (onPress != null) androidx.compose.runtime.LaunchedEffect(pressed) { if (pressed) onPress() }
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        if (pressed) 0.95f else 1f,
+        if (pressed && !Appearance.reduceMotion) 0.95f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "press",
     )
     Column(Modifier.width(width).combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick)) {
