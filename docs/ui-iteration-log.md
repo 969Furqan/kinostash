@@ -678,3 +678,7 @@ for a few).
 
 ## 0.21.110 — Up next shows the summary
 - UpNextCard: video.overview (2 lines); countdown bar animated with a 1 s linear tween. UpNext loads meta via MetaCache.load (shares in-flight loads).
+
+
+## 0.21.111 — Chip choices in Downloads settings
+- SettingsPages.ChoiceChips (FlowRow of FilterChips, AccentDim when selected) replaces ChoiceRow lists for concurrent downloads (1–5), smart downloads and speed cap.

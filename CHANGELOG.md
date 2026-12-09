@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.111
+- Tidier Downloads settings: "Downloads at once", "Smart downloads" and "Download speed" are now a row of chips each instead of long lists of radio buttons, so the page is about half as long and easier to scan.
+
 ## 0.21.110
 - The "Up next" card at the end of an episode now shows what the next episode is about, and its countdown bar fills smoothly instead of jumping once a second.
 

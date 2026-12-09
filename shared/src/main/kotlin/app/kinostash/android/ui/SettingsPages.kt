@@ -67,6 +67,25 @@ internal fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** A short set of choices as one row of chips (wraps when narrow), instead of a tall radio list. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEach { (v, label) ->
+            val on = v == selected
+            androidx.compose.material3.FilterChip(
+                selected = on, onClick = { onPick(v) },
+                label = { Text(label, fontSize = 14.sp, maxLines = 1) },
+                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
+            )
+        }
+    }
+}
+
 @Composable
 fun GeneralSettings() {
     val s = Core.settings
@@ -360,9 +379,7 @@ private fun ConcurrentSection() {
             "More at once finishes a long queue sooner on a fast connection; fewer gets each one ready to watch sooner.",
             color = Muted, fontSize = 12.sp,
         )
-        OfflineDownloads.CONCURRENT_CHOICES.forEach { c ->
-            ChoiceRow(if (c == 1) "1 at a time" else "$c at a time", n == c) { OfflineDownloads.setMaxActive(c) }
-        }
+        ChoiceChips(OfflineDownloads.CONCURRENT_CHOICES.map { it to "$it" }, n) { OfflineDownloads.setMaxActive(it) }
     }
 }
 
@@ -375,7 +392,7 @@ private fun SpeedLimitSection() {
             "Cap how fast downloads go, all together, to leave room for someone watching or working on the same connection.",
             color = Muted, fontSize = 12.sp,
         )
-        sl.CHOICES.forEach { b -> ChoiceRow(sl.label(b), limit == b) { limit = b; sl.bytesPerSec = b } }
+        ChoiceChips(sl.CHOICES.map { it to sl.label(it) }, limit) { limit = it; sl.bytesPerSec = it }
     }
 }
 
@@ -388,8 +405,8 @@ private fun SmartDownloadsSection() {
                 "something ready to watch offline. Pairs well with Auto-delete watched below.",
             color = Muted, fontSize = 12.sp,
         )
-        listOf(0 to "Off", 1 to "Next episode", 2 to "Next 2 episodes", 3 to "Next 3 episodes").forEach { (n, l) ->
-            ChoiceRow(l, ahead == n) { ahead = n; app.kinostash.android.downloads.SmartDownloads.ahead = n }
+        ChoiceChips(listOf(0 to "Off", 1 to "Next episode", 2 to "Next 2", 3 to "Next 3"), ahead) {
+            ahead = it; app.kinostash.android.downloads.SmartDownloads.ahead = it
         }
     }
 }
