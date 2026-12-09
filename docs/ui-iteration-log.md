@@ -790,3 +790,6 @@ for a few).
 
 ## 0.21.138 — Your own ratings
 - data/Ratings (ratings.json, 1..10, in backups; merge keeps existing). RatingStars on phone and desktop detail (full → half → clear via RatingTap). Library sort "Your rating" and ★ label in poster subtitles. ListImport reads "Your Rating" and exports it as a column; import dialog counts new ratings. RatingsTest.
+
+## 0.21.139 — Find in your library
+- data/LibraryFind (word-start match, accent/punctuation folding, inside-word from 3 letters). Phone: Find chip opens a focused field (✕ or back closes). Windows: FindField (shared with settings search; Esc clears) in the Library filter row. Empty states name the query. LibraryFindTest.

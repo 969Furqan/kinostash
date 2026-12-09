@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.139
+- **Find in your library**: once your Library has a few titles, tap "Find" (phone) or type in the box (Windows) to narrow it down by name. Accents and punctuation don't matter ("amelie" finds Amélie), and it works together with your type, category and watched filters.
+
 ## 0.21.138
 - **Rate what you watch**: every title page has five stars (tap a star, tap again for a half star, again to clear). Sort your Library by "Your rating", see your stars under each poster, and your ratings travel with backups and list exports. Importing an IMDb ratings export brings your IMDb ratings in too (phone and Windows).
 

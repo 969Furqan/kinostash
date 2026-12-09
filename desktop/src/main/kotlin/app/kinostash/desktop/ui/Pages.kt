@@ -226,6 +226,7 @@ fun LibraryPage(nav: DesktopNav) {
     val sorts = listOf("Recently added", "Recently watched", "A–Z", "Next episode", "Your rating")
     var sort by remember { mutableIntStateOf(view.int("desktop_sort").coerceIn(0, sorts.lastIndex)) }
     LaunchedEffect(cats) { if (category != null && category !in cats.keys) category = null }
+    var find by remember { mutableStateOf("") }
     LaunchedEffect(seen, type, category, sort) {
         view.set("desktop_seen", seen); view.set("desktop_type", type); view.set("desktop_category", category); view.set("desktop_sort", sort)
     }
@@ -247,15 +248,16 @@ fun LibraryPage(nav: DesktopNav) {
                 if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {
                     app.kinostash.android.data.LibraryPick.pick(pool, watch, last)?.let { last = it.id; nav.openTitle(it.type, it.id) }
                 }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (library.size >= 8) FindField(find, { find = it }, "Find in your library", Modifier.width(240.dp))
                 if (tab == 0 && library.size >= 2) Pill(if (picked == null) "Select" else "Done selecting", picked != null) { picked = if (picked == null) emptySet() else null }
             }
         }
         Spacer(Modifier.height(12.dp))
         if (tab == 0) {
             val ratings by Core.ratings.all.collectAsState()
-            val list = remember(library, type, category, cats, sort, watchOrder, seen, watch, ratings) {
+            val list = remember(library, type, category, cats, sort, watchOrder, seen, watch, ratings, find) {
                 val rank = watchOrder.withIndex().associate { (i, id) -> id to i }
-                library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) && (seen == 0 || (watch[it.id]?.watched == true) == (seen == 2)) }.let { l ->
+                app.kinostash.android.data.LibraryFind.filter(library, find) { it.name }.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) && (seen == 0 || (watch[it.id]?.watched == true) == (seen == 2)) }.let { l ->
                     when (sort) {
                         1 -> l.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
                         2 -> l.sortedBy { it.name.lowercase().removePrefix("the ") }
@@ -268,6 +270,7 @@ fun LibraryPage(nav: DesktopNav) {
             if (list.isEmpty()) Text(
                 when {
                     library.isEmpty() -> "Nothing in your library yet. Right-click any title and choose “Add to library”."
+                    find.isNotBlank() -> "Nothing matching “${find.trim()}”${if (type != null || category != null || seen != 0) " with these filters" else " in your library"}."
                     seen == 2 -> "Nothing fully watched here yet. Movies you finish and series you're caught up on show up here."
                     seen == 1 -> "You've watched everything here."
                     category != null -> "Nothing in “$category”${if (type != null) " of this type" else ""} yet. Right-click a title to add it to this category."
@@ -609,21 +612,7 @@ fun SettingsPage() {
         Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
             PageTitle("Settings")
             var find by remember { mutableStateOf("") }
-            Row(
-                Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Surface2).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
-                Box(Modifier.weight(1f).padding(start = 8.dp)) {
-                    if (find.isEmpty()) Text("Search settings", color = Muted, fontSize = 14.sp)
-                    androidx.compose.foundation.text.BasicTextField(
-                        find, { find = it }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent), modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (find.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clickable { find = "" })
-            }
+            FindField(find, { find = it }, "Search settings", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth())
             if (find.isNotBlank()) {
                 // Addons and the library have their own pages on desktop: only what this page can open.
                 val hits = remember(find) { app.kinostash.android.ui.SettingsIndex.search(find).filter { it.page in sections } }

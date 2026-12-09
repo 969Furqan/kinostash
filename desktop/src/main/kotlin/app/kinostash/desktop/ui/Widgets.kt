@@ -1,5 +1,10 @@
 package app.kinostash.desktop.ui
 
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.widthIn
 import app.kinostash.android.ui.shimmer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -266,4 +271,27 @@ fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
         label, fontSize = 13.sp, color = if (selected) Color(0xFF1A1205) else Color.White, fontWeight = if (selected) FontWeight.Bold else null,
         modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (selected) Accent else Surface2).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     )
+}
+
+/** A rounded search box (settings search, find in library); ✕ clears it, Esc too. */
+@Composable
+fun FindField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(
+        modifier.height(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(app.kinostash.android.ui.Surface2).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, tint = app.kinostash.android.ui.Muted, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f).padding(start = 8.dp)) {
+            if (value.isEmpty()) Text(placeholder, color = app.kinostash.android.ui.Muted, fontSize = 14.sp, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(
+                value, onChange, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(app.kinostash.android.ui.Accent),
+                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                    if (e.key == androidx.compose.ui.input.key.Key.Escape && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && value.isNotEmpty()) { onChange(""); true } else false
+                },
+            )
+        }
+        if (value.isNotEmpty()) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Clear, "Clear", tint = app.kinostash.android.ui.Muted, modifier = Modifier.size(18.dp).clickable { onChange("") })
+    }
 }

@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Casino
@@ -91,6 +93,9 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     }
     LaunchedEffect(filter, sort) { LibraryViewPrefs.set("phone_filter", filter); LibraryViewPrefs.set("phone_sort", sort.name) }
     var sortMenu by remember { mutableStateOf(false) }
+    // "Find in your library": null while closed. Back closes it.
+    var find by rememberSaveable { mutableStateOf<String?>(null) }
+    PlatformBackHandler(enabled = find != null && picked == null) { find = null }
     var refreshing by remember { mutableStateOf(false) }
     var hideWatchedEps by remember { mutableStateOf(CatalogPrefs.hideWatchedEpisodes) }
 
@@ -134,15 +139,15 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     ) + categories.map { (name, set) -> Triple("cat:$name", name, set.count { it in ids }) }
                 }
                 val ratings by Core.ratings.all.collectAsState()
-                val shown = remember(items, categories, filter, sort, nextRelease, watch, ratings) {
+                val shown = remember(items, categories, filter, sort, nextRelease, watch, ratings, find) {
                     val f = filter
-                    val list = when {
+                    val list = app.kinostash.android.data.LibraryFind.filter(items, find.orEmpty()) { it.name }.let { items -> when {
                         f == null -> items
                         f.startsWith("cat:") -> items.filter { it.id in (categories[f.removePrefix("cat:")] ?: emptySet()) }
                         f == "watched" -> items.filter { watch[it.id]?.watched == true }
                         f == "unwatched" -> items.filter { watch[it.id]?.watched != true }
                         else -> items.filter { it.type == f }
-                    }
+                    } }
                     when (sort) {
                         LibSort.RECENT -> list.sortedByDescending { it.addedAt }
                         LibSort.NAME -> list.sortedBy { it.name.lowercase().removePrefix("the ") }
@@ -150,8 +155,25 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         LibSort.RATED -> list.sortedWith(compareByDescending<app.kinostash.android.data.LibraryItem> { ratings[it.id] ?: 0 }.thenByDescending { it.addedAt })
                     }
                 }
+                find?.let { q ->
+                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    androidx.compose.material3.OutlinedTextField(
+                        q, { find = it }, singleLine = true,
+                        placeholder = { Text("Find in your library", maxLines = 1) },
+                        leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null) },
+                        trailingIcon = { androidx.compose.material3.IconButton(onClick = { find = null }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Close") } },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).focusRequester(focus),
+                    )
+                }
                 // Sort, then filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (find == null && items.size >= 8) item(key = "find") {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { find = "" }, label = { Text("Find") },
+                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null) },
+                        )
+                    }
                     item(key = "sort") {
                         Box {
                             androidx.compose.material3.AssistChip(
@@ -193,7 +215,8 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                 }
                 if (shown.isEmpty()) {
                     val name = filters.firstOrNull { it.first == filter }?.second ?: ""
-                    Message(if (filter?.startsWith("cat:") == true) "Nothing in “$name” yet. Long-press a title to add it to this category." else if (filter == "watched") "Nothing fully watched yet. Movies you finish and series you're caught up on show up here."
+                    val q = find?.trim().orEmpty()
+                    Message(if (q.isNotEmpty()) "Nothing matching “$q” in ${if (filter == null) "your library" else "“$name”"}." else if (filter?.startsWith("cat:") == true) "Nothing in “$name” yet. Long-press a title to add it to this category." else if (filter == "watched") "Nothing fully watched yet. Movies you finish and series you're caught up on show up here."
                         else if (filter == "unwatched") "You've watched everything in your library."
                         else "No ${name.lowercase()} in your library yet.")
                     return@Column
