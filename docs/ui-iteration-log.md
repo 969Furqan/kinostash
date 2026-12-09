@@ -740,3 +740,7 @@ for a few).
 
 ## 0.21.125 — Reduce motion for lists and the hero
 - motionItem() for LazyItemScope/LazyGridItemScope (animateItem with null specs when calm) replaces every Modifier.animateItem() (phone + desktop). Phone HomeHero skips auto-advance with reduce motion.
+
+
+## 0.21.126 — Pick a look on first run
+- ThemePresetPicker extracted from AppearanceSection (public); Welcome adds a "Pick a look" Choice above anime/subtitles. Copy "Three quick choices" → "A few quick choices".

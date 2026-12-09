@@ -94,10 +94,11 @@ fun Welcome(preview: Boolean = false) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Welcome to Kinostash", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 34.sp)
                     Text(
-                        "Movies, shows and anime from your addons, streamed or downloaded. Three quick choices; you can change them any time in Settings.",
+                        "Movies, shows and anime from your addons, streamed or downloaded. A few quick choices; you can change them any time in Settings.",
                         color = Muted, fontSize = 14.sp, lineHeight = 20.sp,
                     )
                 }
+                Choice("Pick a look", "Colours for the whole app. Tap one to see it.") { ThemePresetPicker() }
                 Choice("Do you watch anime?", "Adds an anime catalog with seasons, episodes and Japanese titles.") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("Yes", anime == true) { anime = true }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.126
+- First run: the Welcome screen now starts with **Pick a look**, the six theme presets, so a new install can be Ocean, Cosy, Neon and so on from the first minute. The screen recolours as you tap (phone and Windows).
+
 ## 0.21.125
 - Reduce motion, finished: lists (Library, Downloads, streams, episodes, catalog grids) no longer glide items around when they reorder, and on the phone the featured banner on Home stays on a title until you swipe instead of sliding by itself.
 
