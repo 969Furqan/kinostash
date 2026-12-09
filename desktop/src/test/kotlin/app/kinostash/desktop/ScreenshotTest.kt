@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import app.kinostash.android.Core
 import app.kinostash.android.downloads.OfflineDownloads
@@ -172,6 +173,19 @@ class ScreenshotTest {
         shot("contrast-downloads", 4, highContrast = true) { app.kinostash.android.ui.DownloadsScreen() }
         shot("contrast-desktop-detail", 12, widthDp = 1200, heightDp = 760, highContrast = true) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt0903747") }
         shot("contrast-streams", 15, highContrast = true) { app.kinostash.android.ui.StreamsScreen("movie", "tt0111161", "tt0111161", onBack = {}, onOpenDownloads = {}) }
+        shot("select-bar", 6, heightDp = 420) {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    listOf("tt0111161" to true, "tt0468569" to false).forEach { (id, on) ->
+                        androidx.compose.foundation.layout.Box {
+                            app.kinostash.android.ui.Poster("https://images.metahub.space/poster/medium/$id/img", "Title", null, width = 108.dp) {}
+                            app.kinostash.android.ui.SelectMark(on, androidx.compose.ui.Modifier.size(108.dp, 162.dp))
+                        }
+                    }
+                }
+                app.kinostash.android.ui.SelectionBar(setOf("a", "b"), listOf("a", "b", "c"), {}, {})
+            }
+        }
         shot("bold-detail", 10, boldText = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }
         shot("contrast-library", 6, highContrast = true) { app.kinostash.android.ui.LibraryScreen(onOpen = { _, _ -> }) }
         shot("contrast-detail", 10, highContrast = true) { app.kinostash.android.ui.DetailScreen("movie", "tt0111161", onBack = {}, onPickVideo = {}) }

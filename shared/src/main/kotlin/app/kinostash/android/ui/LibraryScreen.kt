@@ -1,6 +1,7 @@
 package app.kinostash.android.ui
 
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -74,6 +75,9 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
         h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
     }
     var menuFor by remember { mutableStateOf<app.kinostash.android.data.LibraryItem?>(null) }
+    // Choosing several titles (Select): null when not choosing.
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
+    PlatformBackHandler(enabled = picked != null) { picked = null }
     var newCategory by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf<String?>(null) }
     val releases by Core.upcoming.releases.collectAsState()
@@ -171,6 +175,13 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                             leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Casino, null) },
                         )
                     }
+                    if (shown.size >= 2) item(key = "select") {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { picked = if (picked == null) emptySet() else null },
+                            label = { Text(if (picked == null) "Select" else "Done") },
+                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Checklist, null) },
+                        )
+                    }
                     items(filters, key = { it.first ?: "all" }) { (v, l, n) ->
                         Box(Modifier.combinedClickable(onClick = { filter = v }, onLongClick = { if (v?.startsWith("cat:") == true) editCategory = l })) {
                             FilterChip(filter == v, { filter = v }, { Text(if (n > 0 && v != null) "$l  $n" else l) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
@@ -185,9 +196,10 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         else "No ${name.lowercase()} in your library yet.")
                     return@Column
                 }
+                Box(Modifier.weight(1f)) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (picked != null) 96.dp else 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -202,11 +214,16 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                             width = 108.dp, progress = w?.progress,
                             downloaded = item.id in downloadedIds,
                             watched = w?.watched == true,
-                            onLongClick = { menuFor = item },
+                            onLongClick = { picked.let { p -> if (p != null) picked = if (item.id in p) p - item.id else p + item.id else menuFor = item } },
                             onPress = { MetaCache.prefetch(item.type, item.id) },
-                        ) { onOpen(item.type, item.id) }
+                        ) { picked.let { p -> if (p != null) picked = if (item.id in p) p - item.id else p + item.id else onOpen(item.type, item.id) } }
+                        picked?.let { p -> SelectMark(item.id in p, Modifier.size(108.dp, 162.dp)) }
                         }
                     }
+                }
+                picked?.let { p ->
+                    SelectionBar(p, shown.map { it.id }, onPick = { picked = it }, onClose = { picked = null }, modifier = Modifier.align(Alignment.BottomCenter))
+                }
                 }
             }
             LibTab.UPCOMING -> {

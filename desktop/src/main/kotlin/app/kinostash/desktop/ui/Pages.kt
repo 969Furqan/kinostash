@@ -205,6 +205,8 @@ fun Dropdown(label: String, options: List<String>, onPick: (Int) -> Unit) {
 /** Your library as a grid (type, category and sort filters) plus watch history. */
 @Composable
 fun LibraryPage(nav: DesktopNav) {
+    // Choosing several titles (Select): null when not choosing.
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
     val library by Core.library.items.collectAsState()
     val cats by Core.library.categories.collectAsState()
     // The library grid needs only the order titles were last watched in and what's watched, which
@@ -245,6 +247,7 @@ fun LibraryPage(nav: DesktopNav) {
                 if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {
                     app.kinostash.android.data.LibraryPick.pick(pool, watch, last)?.let { last = it.id; nav.openTitle(it.type, it.id) }
                 }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (tab == 0 && library.size >= 2) Pill(if (picked == null) "Select" else "Done selecting", picked != null) { picked = if (picked == null) emptySet() else null }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -273,7 +276,7 @@ fun LibraryPage(nav: DesktopNav) {
             val libGrid = rememberLazyGridState()
             Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
-                GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), libGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
+                GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), libGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, if (picked != null) 100.dp else 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 items(list, key = { it.id }) { it ->
@@ -282,12 +285,16 @@ fun LibraryPage(nav: DesktopNav) {
                     val sub = listOfNotNull(w?.label, next?.let { r -> "Next S${r.season}E${r.episode} · ${dayLabel(r.releasedAt)}" }).joinToString(" · ").ifEmpty { null }
                     Box(motionItem()) {
                         DesktopPoster(PosterData(it.type, it.id, it.name, it.poster, sub, progress = w?.progress, watched = w?.watched == true), width = 160.dp) {
-                            nav.openTitle(it.type, it.id)
+                            picked.let { p -> if (p != null) picked = if (it.id in p) p - it.id else p + it.id else nav.openTitle(it.type, it.id) }
                         }
+                        picked?.let { p -> app.kinostash.android.ui.SelectMark(it.id in p, Modifier.size(160.dp, 240.dp)) }
                     }
                 }
             }
             BackToTop(libGrid)
+            picked?.let { p ->
+                app.kinostash.android.ui.SelectionBar(p, list.map { it.id }, onPick = { picked = it }, onClose = { picked = null }, modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp))
+            }
             }
         } else {
             val history by Core.history.entries.collectAsState()

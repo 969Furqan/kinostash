@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.137
+- **Select several titles in your Library**: tap "Select" on the Library (phone and Windows), pick titles, then mark them all watched, add them to a category, or remove them in one go, with a single Undo.
+
 ## 0.21.136
 - **Export your library as a list**: Settings → Library → Import or export a list → "Export my library…" saves your movies and series as a CSV in IMDb's list format, which Trakt and other sites can import (and Kinostash can read back) (phone and Windows).
 

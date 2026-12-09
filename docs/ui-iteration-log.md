@@ -784,3 +784,6 @@ for a few).
 
 ## 0.21.136 — Export the library as a list
 - ListImport.export: IMDb list CSV (Position, Const, Title, Title Type, URL; quoted names; tt ids only). Button next to Import; desktop save dialog says "list". ListImportTest round trip.
+
+## 0.21.137 — Library multi-select
+- LibraryBulk (remove with one Undo, addToCategory, setWatched via MetaCache). SelectMark overlay and a two-row SelectionBar (count, All/None, ✕; Watched, Category, Remove). Phone: Select chip, tap/long-press toggles, back exits. Windows: Select pill, click toggles.
