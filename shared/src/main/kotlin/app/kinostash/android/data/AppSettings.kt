@@ -104,6 +104,8 @@ class AppSettings(platform: Platform) {
     /** Swipe left/right anywhere to scrub backwards/forwards. */
     var swipeSeek: Boolean get() = bool("swipe_seek", true); set(v) = setBool("swipe_seek", v)
     /** Episode list filter and sort (names of EpisodeFilter / EpisodeSort). */
+    /** Downloads run only while the phone is plugged in (saves battery on long queues). */
+    var downloadWhileCharging: Boolean get() = bool("dl_charging_only", false); set(v) = setBool("dl_charging_only", v)
     /** You've opened an episode's options once: the how-to hint above the episodes isn't needed any more. */
     var episodeHintSeen: Boolean get() = bool("ep_hint_seen", false); set(v) = setBool("ep_hint_seen", v)
     var episodeFilter: String get() = prefs.getString("ep_filter", "ALL") ?: "ALL"; set(v) = prefs.edit().putString("ep_filter", v).apply()

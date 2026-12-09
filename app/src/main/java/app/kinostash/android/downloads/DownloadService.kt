@@ -1,5 +1,6 @@
 package app.kinostash.android.downloads
 
+import app.kinostash.android.downloads.DownloadEngine
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -118,6 +119,8 @@ class DownloadService : Service() {
         val total = active.sumOf { it.bytesTotal }
         val text = when {
             active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
+            active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
+            active.all { app.kinostash.android.downloads.StorageGuard.isNote(it.error) } -> "Waiting for free space (${active.size})"
             downloading.isEmpty() -> "Preparing ${active.size} download(s)…"
             else -> DownloadStatusText.overall(active)?.line ?: "${downloading.size} downloading"
         }

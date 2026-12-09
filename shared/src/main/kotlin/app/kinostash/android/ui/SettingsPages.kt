@@ -378,6 +378,12 @@ fun DownloadSettings() {
     val wifi by OfflineDownloads.wifiOnly.collectAsState()
     Section("Network") {
         ToggleRow("Download on Wi‑Fi only", "Downloads pause on mobile data and continue on Wi‑Fi.", wifi) { OfflineDownloads.setWifiOnly(it) }
+        if (Core.platform.hasBattery()) {
+            var charging by remember { mutableStateOf(Core.settings.downloadWhileCharging) }
+            ToggleRow("Only while charging", "Downloads wait until the phone is plugged in, to save battery on long queues.", charging) {
+                charging = it; Core.settings.downloadWhileCharging = it; OfflineDownloads.kick()
+            }
+        }
     }
     ConcurrentSection()
     SmartDownloadsSection()

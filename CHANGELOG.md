@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.114
+- New on phone: "Only while charging" (Settings › Downloads › Network). Downloads wait until the phone is plugged in, tagged "Plug in", and start by themselves once it is, which is handy for queuing a whole season overnight without draining the battery.
+- The download notification now also says when downloads are waiting to be plugged in or waiting for free space.
+
 ## 0.21.113
 - Background themes are now picked from little previews: each tile shows the background with a card and a button in your accent colour, so you can see how a theme looks before choosing. The chosen theme's description shows underneath.
 

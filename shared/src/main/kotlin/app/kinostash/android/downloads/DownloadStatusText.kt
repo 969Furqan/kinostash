@@ -11,6 +11,7 @@ object DownloadStatusText {
             i.error == DownloadEngine.STREAMING_NOTE -> "On hold" to Tone.WAITING
             i.error == DownloadEngine.REFRESH_NOTE -> "Reconnecting" to Tone.WAITING
             StorageGuard.isNote(i.error) -> "Needs space" to Tone.WAITING
+            i.error == DownloadEngine.CHARGING_NOTE -> "Plug in" to Tone.WAITING
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
@@ -98,6 +99,7 @@ object DownloadStatusText {
             DownloadStatus.QUEUED -> when {
                 i.error == DownloadEngine.STREAMING_NOTE -> "Paused while you stream; carries on afterwards" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.REFRESH_NOTE -> "Finding more people sharing this file… · $pct"
+                i.error == DownloadEngine.CHARGING_NOTE -> "Downloads only while charging (Settings › Downloads); starts when plugged in" + if (i.bytesDone > 0) " · $pct" else ""
                 StorageGuard.isNote(i.error) -> i.error + "; carries on by itself once there's room" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error != null -> listOfNotNull(friendlyError(i.error), pct.takeIf { i.bytesDone > 0 }).joinToString(" · ")
                 i.bytesDone > 0 -> "Starts when another download finishes · $pct"

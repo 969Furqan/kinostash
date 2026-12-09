@@ -64,6 +64,11 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun restartApp() = RestartActivity.restart(ctx)
 
+    override fun hasBattery() = true
+    override fun isCharging(): Boolean = runCatching {
+        ctx.getSystemService(android.os.BatteryManager::class.java).isCharging
+    }.getOrDefault(true)
+
     override fun readableImage(b: coil3.request.ImageRequest.Builder) = b.allowHardware(false)
 
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }

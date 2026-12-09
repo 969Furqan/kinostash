@@ -690,3 +690,8 @@ for a few).
 
 ## 0.21.113 — Background preview tiles
 - AppearanceSection: FlowRow of 92×64 tiles (bg, surface1 card, muted line, accent + surface2 pills; accent border + check when selected) replaces the radio list; selected description below.
+
+
+## 0.21.114 — Download only while charging
+- Platform.hasBattery/isCharging (Android: BatteryManager.isCharging). AppSettings.downloadWhileCharging ("dl_charging_only"); toggle shown only on devices with a battery.
+- DownloadEngine.schedule: holds items with CHARGING_NOTE while unplugged (no torrent warm-up either). Status tag "Plug in"; notification lines for charging/space waits. ChargingNoteTest.

@@ -179,6 +179,7 @@ abstract class DownloadEngine {
         running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
         val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
         val free = AutoClean.freeBytes()
+        val powerOk = !Core.settings.downloadWhileCharging || Core.platform.isCharging()
         active.forEachIndexed { index, item ->
             val isRunning = jobs[item.id]?.isActive == true
             val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
@@ -209,6 +210,13 @@ abstract class DownloadEngine {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.WAITING_FOR_WIFI, speed = 0) }
                     }
                 }
+                // "Only while charging" and not plugged in: wait, carry on when it's plugged in.
+                !powerOk -> {
+                    stopJob(item.id)
+                    if (item.status != DownloadStatus.QUEUED || item.error != CHARGING_NOTE) {
+                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = CHARGING_NOTE) }
+                    }
+                }
                 // Over the limit: wait (one already running is left to finish, no stop-start churn).
                 index >= slots && jobs[item.id]?.isActive != true -> {
                     stopJob(item.id)
@@ -226,7 +234,7 @@ abstract class DownloadEngine {
             }
         }
         // The next torrent in line finds its peers now, so it starts at speed when its turn comes.
-        if (netOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
+        if (netOk && powerOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
             val hash = next.infoHash!!
             if (warmed.add(hash)) scope.launch(Dispatchers.IO) {
                 runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(hash, next.trackers) }
@@ -583,6 +591,7 @@ abstract class DownloadEngine {
         private const val BOOST_CONNECTIONS = 200
         const val STREAMING_NOTE = "Paused while you're streaming"
         const val REFRESH_NOTE = "Finding more people sharing this file"
+        const val CHARGING_NOTE = "Waiting to be plugged in"
     }
 }
 
