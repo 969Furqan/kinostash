@@ -74,6 +74,10 @@ jobs:
             abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
             cp "$f" "dist/kinostash-${V}-${abi}.apk"
           done
+      - name: Check phones will accept this as an update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-update-path.sh dist "$GITHUB_REPOSITORY"
       - uses: actions/upload-artifact@v4
         with:
           name: android

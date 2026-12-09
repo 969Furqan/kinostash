@@ -728,3 +728,7 @@ for a few).
 
 ## 0.21.122 — Theme presets
 - ThemePreset enum (accent + background, selected/apply) in Theme.kt; pill chips drawn in each preset's own background with an accent dot, above the accent picker in AppearanceSection. SettingsIndex entry. ThemePresetTest.
+
+
+## 0.21.123 — Update-path check in the release pipeline (1.0 item 5)
+- scripts/check-update-path.sh: apksigner verify for every APK; compares the universal APK's SHA-256 signing cert and aapt2 versionCode against the latest release's universal APK (gh api REST asset download). release.yml android job runs it before uploading. Tested locally against v0.21.121/122 (same/lower code → error).

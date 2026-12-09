@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.123
+- Update safety: every release is now checked before it's published to make sure your phone will accept it as an update (same signing key as the version you have, and a higher version number). Nothing to do on your side; it just stops a broken update from ever reaching you.
+
 ## 0.21.122
 - Theme presets: Settings → General → Appearance now starts with six ready-made looks that pair an accent with a background: Cinema, Ocean, Cosy, Neon, Dusk and Grove. One tap and the whole app fades over; you can still fine-tune the colour and background below (phone and Windows).
 
