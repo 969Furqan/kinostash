@@ -52,4 +52,17 @@ class DownloadStatusTextTest {
         assertEquals("2 downloading · 1.0 MB/s · about 15 min left", o.line)
         assertNull(DownloadStatusText.overall(listOf(c)))
     }
+
+    @Test fun longQueuesSayWhenTheyllBeDone() {
+        val now = java.time.LocalDateTime.of(2026, 12, 9, 21, 12, 30)
+        assertNull(DownloadStatusText.doneBy(now, 50 * 60L))
+        assertEquals("22:15", DownloadStatusText.doneBy(now, 3600L)) // 22:12 rounded up
+        assertEquals("tomorrow 01:15", DownloadStatusText.doneBy(now, 4 * 3600L))
+        assertEquals("Fri 21:15", DownloadStatusText.doneBy(now, 47 * 3600L + 3600))
+        val mb = 1024L * 1024
+        val big = base.copy(id = "a", status = DownloadStatus.DOWNLOADING, bytesTotal = 7200 * mb, bytesDone = 0, speed = 1 * mb)
+        val o = DownloadStatusText.overall(listOf(big), now)!!
+        assertEquals("2 h left", o.timeLeft)
+        assertEquals("1 downloading · 1.0 MB/s · about 2 h left · done by 23:15", o.line)
+    }
 }

@@ -28,33 +28,52 @@ object DownloadStatusText {
     }
 
     /** Everything still downloading, taken together. */
-    class Overall(val count: Int, val speed: Long, val done: Long, val total: Long, val timeLeft: String?) {
+    class Overall(
+        val count: Int, val speed: Long, val done: Long, val total: Long, val timeLeft: String?,
+        /** Clock time the queue should be done by ("23:40", "tomorrow 07:15"), for waits over an hour. */
+        val doneBy: String? = null,
+    ) {
         val progress: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-        /** "2 downloading · 4.2 MB/s · about 18 min left" */
+        /** "2 downloading · 4.2 MB/s · about 18 min left", plus "· done by 23:40" for long waits. */
         val line: String get() = listOfNotNull(
             "$count downloading",
             speed.takeIf { it > 0 }?.let { "${formatBytes(it)}/s" },
             timeLeft?.let { "about $it" },
+            doneBy?.let { "done by $it" },
         ).joinToString(" · ")
     }
 
     /** Null when nothing is downloading or queued. */
-    fun overall(items: List<DownloadItem>): Overall? {
+    fun overall(items: List<DownloadItem>, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Overall? {
         val active = items.filter { it.status.isActive }
         if (active.isEmpty()) return null
         val speed = active.sumOf { it.speed }
         val total = active.sumOf { it.bytesTotal }
         val done = active.sumOf { it.bytesDone }
         // A time only when every size is known and the speed is steady.
-        val left = if (speed >= 16 * 1024 && active.all { it.bytesTotal > 0 }) eta((total - done).coerceAtLeast(0) / speed) else null
-        return Overall(active.size, speed, done, total, left)
+        val secs = if (speed >= 16 * 1024 && active.all { it.bytesTotal > 0 }) (total - done).coerceAtLeast(0) / speed else null
+        val left = secs?.let { eta(it) }
+        return Overall(active.size, speed, done, total, left, secs?.takeIf { left != null }?.let { doneBy(now, it) })
+    }
+
+    /** "23:40" today, "tomorrow 07:15", or null when it's under an hour away (the minutes say enough). */
+    internal fun doneBy(now: java.time.LocalDateTime, secs: Long): String? {
+        if (secs < 3600) return null
+        // Round up to the next 5 minutes: an estimate shouldn't look more exact than it is.
+        val at = now.plusSeconds(secs).let { t -> t.withSecond(0).withNano(0).plusMinutes(((5 - t.minute % 5) % 5).toLong()) }
+        val clock = at.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        return when (java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), at.toLocalDate())) {
+            0L -> clock
+            1L -> "tomorrow $clock"
+            else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.ENGLISH))
+        }
     }
 
     private fun eta(secs: Long): String? {
         return when {
             secs < 60 -> "under a minute left"
             secs < 3600 -> "${secs / 60} min left"
-            secs < 48 * 3600 -> "${secs / 3600} h ${(secs % 3600) / 60} min left"
+            secs < 48 * 3600 -> ((secs % 3600) / 60).let { m -> if (m == 0L) "${secs / 3600} h left" else "${secs / 3600} h $m min left" }
             else -> null // too far off to be meaningful
         }
     }

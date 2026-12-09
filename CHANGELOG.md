@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.117
+- Long download queues now say when they'll be finished: the Downloads summary (and the phone's download notification) reads e.g. "about 3 h 10 min left · done by 23:15", or "done by tomorrow 07:20" overnight. Whole hours read "2 h left" instead of "2 h 0 min left".
+
 ## 0.21.116
 - Clearer search results: sections are now headed simply "Movies · Cinemeta" or "Series · Cinemeta" instead of "Popular · Movie · Cinemeta". Catalog names only show when one addon has several different sections for the same type.
 

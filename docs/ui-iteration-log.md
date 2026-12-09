@@ -703,3 +703,7 @@ for a few).
 
 ## 0.21.116 — Plain search section titles
 - Search type labels plural ("Movies"); SearchDedupe names any addon+type's only section "Type · Addon" (not just absorbed ones). Tests updated (+1), LaunchTest looks for "Movies · Cinemeta".
+
+
+## 0.21.117 — "Done by" time for long queues
+- DownloadStatusText.overall(now) adds doneBy (≥1 h: HH:mm rounded up to 5 min, "tomorrow HH:mm", else "EEE HH:mm"); line appends "done by …". eta drops "0 min". Phone header, desktop Downloads page and Android notification all use the line. Test +1.
