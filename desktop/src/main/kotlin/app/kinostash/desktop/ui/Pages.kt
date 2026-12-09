@@ -1,5 +1,6 @@
 package app.kinostash.desktop.ui
 
+import app.kinostash.android.downloads.onDisk
 import androidx.compose.material.icons.outlined.MoreVert
 import app.kinostash.android.ui.capWidth
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -479,7 +481,7 @@ fun DownloadsPage() {
                             val pct = unfinished.takeIf { it.isNotEmpty() }?.let { u -> (u.sumOf { it.bytesDone }.toDouble() / u.sumOf { it.bytesTotal }.coerceAtLeast(1)).times(100).toInt().coerceIn(0, 100) }
                             Text(
                                 listOfNotNull(
-                                    "${g.size} item${if (g.size == 1) "" else "s"} · ${formatBytes(g.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal })}",
+                                    listOfNotNull("${g.size} item${if (g.size == 1) "" else "s"}", g.sumOf { it.onDisk }.takeIf { it > 0 }?.let { "${formatBytes(it)} on disk" }).joinToString(" · "),
                                     pct?.let { if (unfinished.any { it.status.isActive }) "downloading $it%" else "paused at $it%" },
                                     failed.size.takeIf { it > 0 }?.let { "$it failed" },
                                 ).joinToString(" · "),
@@ -556,7 +558,7 @@ private fun DownloadLine(d: DownloadItem) {
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }
         if (!done) {
             if (d.status.isActive) IconButton(onClick = { OfflineDownloads.pause(d.id) }) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
-            else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.PlayCircle, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume", tint = Color.White) }
+            else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.Download, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume download", tint = Color.White) }
         } else IconButton(onClick = { d.filePath?.let { (Core.platform as? DesktopPlatform)?.openFolder(File(it).parentFile) } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
         IconButton(onClick = { OfflineDownloads.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted) }
     }

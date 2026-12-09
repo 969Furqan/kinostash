@@ -647,3 +647,8 @@ for a few).
 - downloads/StorageGuard.kt: shortfall(item, free, onDisk) with a 300 MB reserve (preallocated split files not counted twice), mustStop for running items (< 150 MB free), note text, ENOSPC/"not enough space" detection.
 - DownloadEngine.schedule: waits with the note instead of starting; stops running ones at the reserve; one toast per 10 min. download(): disk-full errors wait instead of counting a failure.
 - DownloadStatusText: "Needs space" tag and detail. StorageGuardTest (6).
+
+
+## 0.21.104 — Downloads clarity
+- DownloadItem.onDisk (bytesTotal when complete, else bytesDone); group sizes on both apps use it (desktop "N on disk", skipped at 0).
+- Resume uses the Download icon with "Resume download" (phone card button and row, Windows row).

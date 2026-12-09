@@ -1,5 +1,6 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.downloads.onDisk
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -294,7 +295,7 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
         }
         if (failed.isNotEmpty()) add("${failed.size} failed")
     }.joinToString(" · ")
-    val size = g.items.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal }
+    val size = g.items.sumOf { it.onDisk }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -317,8 +318,8 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
                         Text(if (failed.size == 1) "Retry" else "Retry ${failed.size}", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     active.isEmpty() && paused.isNotEmpty() -> TextButton(onClick = { paused.forEach { OfflineDownloads.resume(it.id) } }, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                        Text("Resume", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Outlined.Download, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Resume download", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -358,7 +359,7 @@ private fun GroupHeader(g: DownloadGroup, onBack: () -> Unit, onDeleteAll: () ->
             Text(g.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${g.items.size} download${if (g.items.size == 1) "" else "s"} · " +
-                    formatBytes(g.items.filter { it.status == DownloadStatus.COMPLETED }.sumOf { it.bytesTotal }) + " on phone",
+                    formatBytes(g.items.sumOf { it.onDisk }) + " on phone",
                 color = Muted, fontSize = 12.sp,
             )
         }
@@ -417,7 +418,7 @@ private fun DownloadRow(
                     IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Watch now", tint = Accent) }
                     IconButton(onClick = onPause) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
                 } else {
-                    IconButton(onClick = onResume) { Icon(Icons.Outlined.Refresh, "Resume", tint = Color.White) }
+                    IconButton(onClick = onResume) { Icon(Icons.Outlined.Download, "Resume download", tint = Color.White) }
                 }
                 IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted, modifier = Modifier.size(20.dp)) }
             }
