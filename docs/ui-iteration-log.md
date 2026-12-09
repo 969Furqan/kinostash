@@ -686,3 +686,7 @@ for a few).
 
 ## 0.21.112 — More chip choices
 - ChoiceChips for start page, preferred quality and auto-delete delay (short labels + a lead-in line). Player choice keeps radio rows (long labels).
+
+
+## 0.21.113 — Background preview tiles
+- AppearanceSection: FlowRow of 92×64 tiles (bg, surface1 card, muted line, accent + surface2 pills; accent border + check when selected) replaces the radio list; selected description below.

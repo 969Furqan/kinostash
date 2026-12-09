@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.113
+- Background themes are now picked from little previews: each tile shows the background with a card and a button in your accent colour, so you can see how a theme looks before choosing. The chosen theme's description shows underneath.
+
 ## 0.21.112
 - More compact settings: "Open the app on", "Preferred quality" and "Auto-delete watched" now use rows of chips too (auto-delete reads "Delete a download this long after you finish watching it: Never · Right away · 1 day · …"), matching Text size and making Settings quicker to scan.
 

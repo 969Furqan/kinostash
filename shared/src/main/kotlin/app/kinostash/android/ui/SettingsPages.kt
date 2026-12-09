@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.Check
 import app.kinostash.android.Core
 import kotlinx.coroutines.launch
@@ -159,24 +161,42 @@ private fun AppearanceSection() {
         ) { Appearance.titleTint = it }
         Spacer(Modifier.height(14.dp))
         Text("Background", fontSize = 14.sp)
-        BackgroundStyle.entries.forEach { b ->
-            Row(
-                Modifier.fillMaxWidth().clickable { Appearance.background = b }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = Appearance.background == b, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Accent))
-                Spacer(Modifier.width(8.dp))
-                // A small preview of the shades.
-                Row(Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, Surface2, RoundedCornerShape(6.dp))) {
-                    listOf(b.bg, b.surface1, b.surface2).forEach { c -> androidx.compose.foundation.layout.Box(Modifier.size(14.dp, 22.dp).background(c)) }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(b.label, fontSize = 14.sp)
-                    Text(b.description, fontSize = 12.sp, color = Muted)
+        // A little picture of each: the page colour with a card and a button on it, in your accent.
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BackgroundStyle.entries.forEach { b ->
+                val selected = Appearance.background == b
+                Column(
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable { Appearance.background = b }.padding(2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(92.dp, 64.dp).clip(RoundedCornerShape(10.dp)).background(b.bg)
+                            .border(if (selected) 2.dp else 1.dp, if (selected) Accent else b.surface2, RoundedCornerShape(10.dp))
+                            .padding(8.dp),
+                    ) {
+                        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(b.surface1).padding(6.dp)) {
+                            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(0.7f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(b.muted.copy(alpha = 0.7f)))
+                            Spacer(Modifier.height(5.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.foundation.layout.Box(Modifier.size(22.dp, 9.dp).clip(RoundedCornerShape(5.dp)).background(Accent))
+                                Spacer(Modifier.width(4.dp))
+                                androidx.compose.foundation.layout.Box(Modifier.size(16.dp, 9.dp).clip(RoundedCornerShape(5.dp)).background(b.surface2))
+                            }
+                        }
+                        if (selected) androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Outlined.Check, "Selected", tint = Accent,
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(b.label, fontSize = 13.sp, color = if (selected) androidx.compose.ui.graphics.Color.White else Muted)
                 }
             }
         }
+        Text(Appearance.background.description, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
