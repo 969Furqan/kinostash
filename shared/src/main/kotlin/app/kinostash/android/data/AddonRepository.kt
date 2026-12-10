@@ -135,6 +135,14 @@ class AddonRepository(platform: Platform) {
         )
     }
 
+    /**
+     * Settings' "Check now" for an addon marked not responding: ask it for its manifest straight
+     * away, so its status shows the real answer (working again, or still down for a while longer).
+     */
+    fun checkNow(addon: Addon) {
+        background.launch { runCatching { AddonClient.getJson(addon.transportUrl, fresh = true) } }
+    }
+
     @Volatile private var warmedAt = 0L
 
     /**
@@ -170,16 +178,16 @@ class AddonRepository(platform: Platform) {
 
     /** Every addon's streams for one video, arriving as each addon answers (and kept a few minutes). */
     fun streamsFlow(type: String, id: String, fresh: Boolean = false): Flow<Partial<StreamItem>> =
-        streamRuns.get("$type|$id", fresh) { fetchStreams(type, id) }
+        streamRuns.get("$type|$id", fresh) { fetchStreams(type, id, fresh) }
 
     /** Start loading [id]'s streams now, so the list (or Play) is instant when it's needed. */
     fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
 
-    private fun fetchStreams(type: String, id: String) = fanOut(
+    private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = fanOut(
         _addons.value.filter { it.supports("stream", type, id) }, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
         timeoutFor = { a -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs) },
         name = { a -> a.name },
-        fetch = { a -> AddonClient.streams(a, type, id) },
+        fetch = { a -> AddonClient.streams(a, type, id, fresh) },
         merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
     )
 

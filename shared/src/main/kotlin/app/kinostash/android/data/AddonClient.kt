@@ -69,11 +69,13 @@ object AddonClient {
      * connection or a server hiccup (5xx, 429) is tried again. If it still fails, the last answer
      * kept on disk is used, even an old one, before giving up. An addon that keeps failing is
      * skipped for a short while (see [AddonHealth]).
+     * [fresh]: ask the addon even if an answer kept on disk is still fresh, or the addon is being
+     * skipped ("Try again", "Check now"); its answer, or failure, updates its record as usual.
      */
-    suspend fun getJson(url: String): JSONObject {
+    suspend fun getJson(url: String, fresh: Boolean = false): JSONObject {
         val started = System.currentTimeMillis()
         return try {
-            flights.run(url) { fetch(url) }
+            flights.run(if (fresh) "fresh|$url" else url) { fetch(url, fresh) }
         } catch (e: CancellationException) {
             // Our caller moved on (a search's time limit): the addon took at least this long.
             AddonHttp.addonKey(url)?.let { health.gaveUpAfter(it, System.currentTimeMillis() - started) }
@@ -99,10 +101,11 @@ object AddonClient {
         return CacheControl.Builder().maxAge((age / 1000).toInt(), TimeUnit.SECONDS).build()
     }
 
-    private suspend fun fetch(url: String): JSONObject {
+    private suspend fun fetch(url: String, fresh: Boolean): JSONObject {
         val kind = AddonHttp.kindOf(url)
         val key = AddonHttp.addonKey(url)?.takeIf { kind != AddonHttp.Kind.OTHER }
-        if (key != null && !health.allow(key)) return cached(url) ?: throw AddonUnavailableException(key)
+        // An addon being skipped is still asked when someone explicitly asks again.
+        if (key != null && !fresh && !health.allow(key)) return cached(url) ?: throw AddonUnavailableException(key)
         val started = System.currentTimeMillis()
         val deadline = started + (key?.let { health.budget(it, kind.baseMs, kind.maxMs) } ?: kind.baseMs)
         var attempt = 0
@@ -111,7 +114,7 @@ object AddonClient {
             var retryAfter: Long? = null
             val remaining = deadline - System.currentTimeMillis()
             last = try {
-                val a = send(url, remaining.coerceAtLeast(AddonHttp.MIN_ATTEMPT_MS), refreshControl())
+                val a = send(url, remaining.coerceAtLeast(AddonHttp.MIN_ATTEMPT_MS), if (fresh) CacheControl.FORCE_NETWORK else refreshControl())
                 val elapsed = System.currentTimeMillis() - started
                 when {
                     a.code in 200..299 -> {
@@ -297,8 +300,8 @@ object AddonClient {
         )
     }
 
-    suspend fun streams(addon: Addon, type: String, id: String): List<StreamItem> {
-        val arr = getJson("${addon.baseUrl}/stream/$type/${enc(id)}.json").optJSONArray("streams") ?: return emptyList()
+    suspend fun streams(addon: Addon, type: String, id: String, fresh: Boolean = false): List<StreamItem> {
+        val arr = getJson("${addon.baseUrl}/stream/$type/${enc(id)}.json", fresh).optJSONArray("streams") ?: return emptyList()
         return (0 until arr.length()).map { i ->
             val s = arr.getJSONObject(i)
             val hints = s.optJSONObject("behaviorHints")

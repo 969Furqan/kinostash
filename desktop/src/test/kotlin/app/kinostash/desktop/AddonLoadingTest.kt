@@ -222,6 +222,21 @@ class AddonClientTest {
         assertEquals(AddonHealth.State.DOWN, AddonClient.health.statusOf("$base/down")!!.state)
     }
 
+    @Test fun askingAgainSkipsTheKeptAnswerAndTestsADownAddon() = runBlocking {
+        script["/again/catalog/movie/top.json"] = listOf(500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 200 to 0L)
+        repeat(AddonHealth.TRIP_AFTER) { runCatching { AddonClient.getJson(url("again")) } }
+        assertEquals(AddonHealth.State.DOWN, AddonClient.health.statusOf("$base/again")!!.state)
+        val n = hitsOf("again")
+        // "Check now" / "Try again": asked even though it's being skipped, and its answer brings it back.
+        val json = AddonClient.getJson(url("again"), fresh = true)
+        assertEquals(n + 1, hitsOf("again"))
+        assertEquals("answer $n", json.getJSONArray("metas").getJSONObject(0).getString("name"))
+        assertEquals(AddonHealth.State.OK, AddonClient.health.statusOf("$base/again")!!.state)
+        // A fresh request goes to the addon even with a fresh answer on disk.
+        AddonClient.getJson(url("again"), fresh = true)
+        assertEquals(n + 2, hitsOf("again"))
+    }
+
     @Test fun answersWithoutCachingHeadersAreKeptForAWhile() = runBlocking {
         script["/stale/catalog/movie/top.json"] = listOf(200 to 0L, 500 to 0L)
         val first = AddonClient.getJson(url("stale")).toString()

@@ -397,7 +397,7 @@ private fun AddonsCard() {
                         (a.resources.keys.mapNotNull { RESOURCE_LABELS[it] }.distinct() + listOfNotNull(a.version?.toString()?.takeIf { it.isNotBlank() }?.let { "v$it" })).joinToString(" · "),
                         color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     )
-                    health[a.baseUrl]?.let { st -> AddonHealthLine(st) { app.kinostash.android.data.AddonClient.health.reset(a.baseUrl) } }
+                    health[a.baseUrl]?.let { st -> AddonHealthLine(st) { repo.checkNow(a) } }
                 }
             } }) { Row {
                 IconButton(enabled = i > 0, onClick = { repo.move(a, up = true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
