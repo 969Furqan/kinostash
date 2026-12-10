@@ -34,7 +34,7 @@ jobs:
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
       - name: Unit tests (shared code, desktop and phone)
-        run: ./gradlew :desktop:test :app:testReleaseUnitTest --no-daemon
+        run: ./gradlew :desktop:test :app:testReleaseUnitTest --continue --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: kinostash-apks
