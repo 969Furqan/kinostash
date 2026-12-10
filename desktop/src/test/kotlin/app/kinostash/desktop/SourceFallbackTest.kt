@@ -54,6 +54,41 @@ class SourceFallbackTest {
         assertFalse(SourceFallback.startTimedOut(90_000, torrent = true, speed = 500_000))
     }
 
+    private fun link(id: String, q: String) = StreamItem("A", q, "x", null, null, "https://cdn.example/$id.mkv", emptyList(), null)
+
+    @Test fun aStuckCopyGoesToABetterSharedOne() {
+        val cur = s("a", "1080p", 30)
+        val pick = SourceFallback().choose(listOf(cur, s("b", "1080p", 40), s("c", "1080p", 400), s("d", "2160p", 2000)), cur, pref, SourceFallback.Reason.STALLED)
+        assertEquals("c", pick?.infoHash)
+    }
+
+    @Test fun aSlowTorrentGoesToADirectLinkOfTheSameQualityFirst() {
+        val cur = s("a", "1080p", 30); val direct = link("d", "1080p")
+        assertEquals(direct, SourceFallback().choose(listOf(cur, s("b", "720p", 900), direct), cur, pref, SourceFallback.Reason.TOO_SLOW))
+    }
+
+    @Test fun aSlowCopyGoesToTheHighestLowerQuality() {
+        val cur = s("a", "2160p", 30)
+        val pick = SourceFallback().choose(listOf(cur, s("b", "720p", 900), s("c", "1080p", 300), s("e", "2160p", 3000)), cur, pref, SourceFallback.Reason.TOO_SLOW)
+        assertEquals("c", pick?.infoHash)
+    }
+
+    @Test fun nothingLighterMeansNoSwitch() {
+        val cur = s("a", "480p", 30)
+        val f = SourceFallback()
+        assertNull(f.choose(listOf(cur, s("b", "1080p", 900)), cur, pref, SourceFallback.Reason.TOO_SLOW))
+        assertEquals(0, f.switches)
+    }
+
+    @Test fun usesTheRankerItIsGiven() {
+        val cur = s("a", "1080p", 30); val b = s("b", "1080p", 40); val c = s("c", "1080p", 400)
+        val lowestSeeds = object : app.kinostash.android.player.CopyRanker {
+            override fun best(copies: List<StreamItem>, pref: QualityPref) = copies.minByOrNull { it.seeders ?: 0 }
+            override fun rank(quality: String?) = app.kinostash.android.data.VideoQuality.of(quality)?.ordinal
+        }
+        assertEquals(b, SourceFallback(ranker = lowestSeeds).choose(listOf(cur, b, c), cur, pref))
+    }
+
     @Test fun note() {
         assertEquals("Switched to another copy (1080p · 214 seeders)", SourceFallback.switchedNote(s("a", "1080p", 214)))
     }
