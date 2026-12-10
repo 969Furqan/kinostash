@@ -40,12 +40,19 @@ object OfflineSubtitles {
      * Fetch and save the default-language subtitles for [item]. Safe to call repeatedly: does
      * nothing when they're already saved or no default language is set. Returns how many were saved.
      */
-    suspend fun fetch(item: DownloadItem): Int = withContext(Dispatchers.IO) {
+    /**
+     * Save subtitles in your language for [item]. Once the file is downloaded its hash goes along,
+     * so subtitles timed for this exact copy are saved; [replace] swaps ones saved earlier for those.
+     */
+    suspend fun fetch(item: DownloadItem, replace: Boolean = false): Int = withContext(Dispatchers.IO) {
         val lang = Core.settings.subtitleLanguage
         val type = item.metaType ?: return@withContext 0
         val videoId = item.videoId ?: return@withContext 0
-        if (lang.isBlank() || hasSaved(item.id, lang)) return@withContext 0
-        val list = withTimeoutOrNull(15_000) { runCatching { Core.addons.subtitles(type, videoId) }.getOrNull() }.orEmpty()
+        if (lang.isBlank() || (!replace && hasSaved(item.id, lang))) return@withContext 0
+        val file = item.filePath?.let(::File)?.takeIf { it.isFile }
+        val extra = if (file != null) app.kinostash.android.data.VideoHash.extraFor(file.absolutePath, item.filename ?: file.name)
+            else app.kinostash.android.data.VideoHash.extra(null, item.filename)
+        val list = withTimeoutOrNull(15_000) { runCatching { Core.addons.subtitles(type, videoId, extra) }.getOrNull() }.orEmpty()
         val picks = list.filter { sameLanguage(it.lang, lang) }.distinctBy { it.url }.take(PER_DOWNLOAD)
         if (picks.isEmpty()) return@withContext 0
         val out = dir(item.id).apply { mkdirs() }

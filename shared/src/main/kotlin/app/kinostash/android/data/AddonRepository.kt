@@ -172,9 +172,18 @@ class AddonRepository(platform: Platform) {
 
     suspend fun streams(type: String, id: String): List<StreamItem> = streamsFlow(type, id).last().items
 
-    suspend fun subtitles(type: String, id: String): List<SubtitleItem> = coroutineScope {
+    /**
+     * Subtitles from every addon. With [extra] (the file's hash, size and name, see VideoHash) ones
+     * matching this exact file come first; an addon that can't take it is asked without.
+     */
+    suspend fun subtitles(type: String, id: String, extra: String = ""): List<SubtitleItem> = coroutineScope {
         _addons.value.filter { it.supports("subtitles", type, id) }
-            .map { a -> async { runCatching { AddonClient.subtitles(a, type, id) }.getOrDefault(emptyList()) } }
+            .map { a ->
+                async {
+                    (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, id, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
+                        ?: runCatching { AddonClient.subtitles(a, type, id) }.getOrDefault(emptyList())
+                }
+            }
             .awaitAll().flatten()
     }
 

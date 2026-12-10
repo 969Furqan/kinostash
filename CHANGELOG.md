@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+- **Subtitles timed for your exact copy**: Kinostash now tells subtitle addons which file you're playing (its OpenSubtitles hash, size and name, like Stremio does), and subtitles made for that exact release come first, so the one picked automatically is far more likely to be in sync. Only 128 KB of a stream is read to work this out, not the video (phone and Windows).
+- **Downloads get matching subtitles**: when a download finishes, its saved subtitles are replaced with ones timed for the downloaded file, if there are any.
+
 ## 1.1.2
 - **1440p is a quality now**: pick it as your preferred quality (Settings), and streams marked 1440p, 2K or QHD are recognised, labelled and sorted between 4K and 1080p instead of being treated as "unknown quality" (phone and Windows).
 - **Player menus on a landscape phone**: the sleep timer, speed and subtitle lists scroll instead of squeezing their last rows, which showed options with no label ("End of this episode" was the blank one).

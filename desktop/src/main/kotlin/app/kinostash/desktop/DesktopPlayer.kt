@@ -493,7 +493,9 @@ class PlayerSession(initial: PlayRequest) {
     // --- Subtitles ---------------------------------------------------------------------------
 
     private suspend fun fetchAddonSubtitles() {
-        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
+        // The file's hash, size and name: subtitles timed for this exact copy come first.
+        val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUrl, req.stream?.filename) }.getOrDefault("")
+        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
         availableSubs.value = list
         // Older downloads without saved subtitles: save them now that we're online.

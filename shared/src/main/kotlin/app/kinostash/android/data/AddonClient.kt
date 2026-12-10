@@ -184,10 +184,12 @@ object AddonClient {
         }
     }
 
-    suspend fun subtitles(addon: Addon, type: String, id: String): List<SubtitleItem> {
-        val arr = getJson("${addon.baseUrl}/subtitles/$type/${enc(id)}.json").optJSONArray("subtitles") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            val s = arr.getJSONObject(i)
+    /** [extra]: "videoHash=…&videoSize=…&filename=…" (see VideoHash), so subtitles timed for this exact file come first. */
+    suspend fun subtitles(addon: Addon, type: String, id: String, extra: String = ""): List<SubtitleItem> {
+        val path = if (extra.isBlank()) "${enc(id)}.json" else "${enc(id)}/$extra.json"
+        val arr = getJson("${addon.baseUrl}/subtitles/$type/$path").optJSONArray("subtitles") ?: return emptyList()
+        // OpenSubtitles marks how each one matched ("m": "h" = by the file's hash, i.e. timed for this copy): those first.
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.sortedBy { if (it.optString("m") == "h") 0 else 1 }.mapNotNull { s ->
             val url = s.optStr("url") ?: return@mapNotNull null
             SubtitleItem(s.optString("id", url), url, s.optString("lang", "und"))
         }

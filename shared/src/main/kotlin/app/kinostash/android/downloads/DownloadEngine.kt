@@ -578,6 +578,8 @@ abstract class DownloadEngine {
             it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null)
         }
         failures.remove(id)
+        // Now that the file is here: subtitles timed for this exact copy (by its hash) replace the ones saved at the start.
+        store.get(id)?.let { done -> scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(done, replace = true) } } }
         onFinished(item.title)
         releaseTorrent(item)
     }

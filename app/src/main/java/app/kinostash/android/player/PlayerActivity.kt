@@ -258,7 +258,9 @@ class PlayerActivity : ComponentActivity() {
 
     /** List the addons' subtitles; auto-attach the preferred language if the video has none built in. */
     private suspend fun fetchAddonSubtitles() {
-        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId) }.getOrNull() }
+        // The file's hash, size and name: subtitles timed for this exact copy come first.
+        val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUri?.toString(), req.stream?.filename) }.getOrDefault("")
+        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
         availableSubs.value = list
         // Subtitles turned off for this show stay off; a language picked for it beats the default.

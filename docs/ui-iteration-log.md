@@ -808,3 +808,6 @@ for a few).
 
 ## 1.1.2 — 1440p and scrolling player menus
 - StreamLabels.ORDER/QUALITY/normalize (2160p, 1440p, 1080p, 720p, 480p; 2K/QHD → 1440p) used by Models, StreamPicker (QualityPref.Q1440), StreamAggregator, StreamsScreen, DetailPage, both players, FasterCopy, DownloadStatusText. Phone Sleep/Speed/Subtitle dialogs scroll. QualityTest.
+
+## 1.2.0 — Hash-matched subtitles
+- data/VideoHash (OpenSubtitles hash from first/last 64 KB via file or HTTP ranges; extraFor with 6 s timeout; request extra videoHash/videoSize/filename). AddonClient.subtitles takes the extra path and sorts "m":"h" matches first; AddonRepository falls back to a plain request per addon. Used by PlayerActivity, DesktopPlayer and OfflineSubtitles (refetch with replace = true when a download finishes). VideoHashTest.
