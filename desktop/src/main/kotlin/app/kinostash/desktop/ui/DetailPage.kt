@@ -501,17 +501,23 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     val title = listOfNotNull(m.name, label).joinToString(" · ")
     var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
     var more by remember(videoId) { mutableStateOf(false) }
+    // Addons that didn't answer (down, or too slow), so the list can say what may be missing.
+    var failed by remember(videoId) { mutableStateOf<List<String>>(emptyList()) }
+    var attempt by remember(videoId) { mutableStateOf(0) }
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
     var tag by remember(videoId) { mutableStateOf<String?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
     val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
-    LaunchedEffect(videoId) {
+    LaunchedEffect(videoId, attempt) {
+        if (attempt > 0) streams = null
         // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
-        Core.addons.streamsFlow(m.type, videoId).collect { p ->
+        // "Try again" asks every addon afresh instead of reusing the last answers.
+        Core.addons.streamsFlow(m.type, videoId, fresh = attempt > 0).collect { p ->
             val playable = p.items.filter { it.isPlayable }
             if (playable.isNotEmpty() || p.complete) streams = playable
             more = !p.complete
+            failed = if (p.complete) p.failed else emptyList()
         }
     }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
@@ -532,7 +538,21 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         val list = streams
         if (list == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
         if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
-        if (list.isEmpty()) { Text("No streams found. Add a stream addon (e.g. Torrentio) in Addons.", color = Muted, modifier = Modifier.padding(16.dp)); return@Column }
+        if (list.isEmpty()) {
+            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(failed)
+            Column(Modifier.padding(16.dp)) {
+                Text(head, fontWeight = FontWeight.SemiBold)
+                Text(body, color = Muted, fontSize = 13.sp)
+                OutlinedButton(onClick = { attempt++ }, modifier = Modifier.padding(top = 8.dp)) { Text("Try again", color = Accent, maxLines = 1) }
+            }
+            return@Column
+        }
+        app.kinostash.android.ui.StreamsNotice.missing(failed)?.let { note ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { attempt++ }) { Text("Try again", color = Accent, maxLines = 1) }
+            }
+        }
         val best = StreamPicker.pick(list, Core.settings.quality)
         if (best != null) ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {

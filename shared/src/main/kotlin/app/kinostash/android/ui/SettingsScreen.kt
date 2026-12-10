@@ -336,11 +336,23 @@ private fun AccountCard() {
     }
 }
 
+/** How an addon has been answering lately: nothing when it's fine, a note when it's slow or down. */
+@Composable
+private fun AddonHealthLine(st: app.kinostash.android.data.AddonHealth.Status, onCheckNow: () -> Unit) {
+    val text = app.kinostash.android.data.AddonHealthText.of(st) ?: return
+    val down = st.state == app.kinostash.android.data.AddonHealth.State.DOWN
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = if (down) Color(0xFFFFB74D) else Muted, fontSize = 12.sp, modifier = Modifier.weight(1f, fill = false))
+        if (down) TextButton(onClick = onCheckNow) { Text("Check now", color = Accent, fontSize = 12.sp, maxLines = 1) }
+    }
+}
+
 @Composable
 private fun AddonsCard() {
     val scope = rememberCoroutineScope()
     val repo = Core.addons
     val addons by repo.addons.collectAsState()
+    val health by app.kinostash.android.data.AddonClient.health.status.collectAsState()
     var url by remember { mutableStateOf("") }
     Section("Addons") {
         Text("Paste an addon link (https://…/manifest.json or stremio://…). Configure Torrentio at torrentio.strem.fun/configure and paste its link here.", color = Muted, fontSize = 13.sp)
@@ -385,6 +397,7 @@ private fun AddonsCard() {
                         (a.resources.keys.mapNotNull { RESOURCE_LABELS[it] }.distinct() + listOfNotNull(a.version?.toString()?.takeIf { it.isNotBlank() }?.let { "v$it" })).joinToString(" · "),
                         color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     )
+                    health[a.baseUrl]?.let { st -> AddonHealthLine(st) { app.kinostash.android.data.AddonClient.health.reset(a.baseUrl) } }
                 }
             } }) { Row {
                 IconButton(enabled = i > 0, onClick = { repo.move(a, up = true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Move up") }
