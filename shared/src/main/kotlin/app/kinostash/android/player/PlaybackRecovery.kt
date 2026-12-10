@@ -29,7 +29,7 @@ class PlaybackRecovery(
     private val streams: suspend () -> List<StreamItem>,
     private val autoSwitch: () -> Boolean,
     private val pref: () -> QualityPref,
-    /** Called just before looking for another copy (which can take a few seconds), to say so. */
+    /** Called once another copy has been found, just before switching to it, to say so. */
     private val looking: (Reason) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     ranker: CopyRanker = CopyRanker.Picker,
@@ -126,8 +126,10 @@ class PlaybackRecovery(
             return Action.None
         }
 
-        if (!s.wantsPlay) { // paused: nothing is stuck
+        if (!s.wantsPlay) { // paused: nothing is stuck, and no stall clock keeps running
             stall.sample(false, 0); linkStuckSince = 0
+            rebuffer.paused()
+            suggestedAt = 0; stallSwitchTried = false
             return Action.None
         }
         rebuffer.sample(s.buffering, s.positionMs)
@@ -184,7 +186,6 @@ class PlaybackRecovery(
     private suspend fun switchOrNone(reason: Reason): Action {
         if (fallback.exhausted) { gaveUp += reason; return Action.NoneLeft(reason) }
         switching = true
-        looking(reason)
         val next = fallback.choose(load(), current, pref(), reason)
         if (next == null) { switching = false; gaveUp += reason; return Action.NoneLeft(reason) }
         return switched(next, reason)
@@ -193,6 +194,8 @@ class PlaybackRecovery(
     private fun switched(next: StreamItem, reason: Reason): Action {
         switching = true // until the player begins the new copy
         offer = null
+        // Said only once there is a copy to go to: with none, playback carries on as it was.
+        looking(reason)
         return Action.Switch(next, reason)
     }
 

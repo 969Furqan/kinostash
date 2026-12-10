@@ -25,6 +25,16 @@ class RebufferWatch(private val now: () -> Long = System::currentTimeMillis) {
         since = 0; graceUntil = 0; lastPos = -1; lastAt = 0; wasBuffering = false; bufferingSince = 0
     }
 
+    /**
+     * Paused by you: a stop in progress ends here (waiting while paused isn't buffering), and the
+     * first seconds after you resume are expected buffering, like after a seek.
+     */
+    fun paused() {
+        val t = now()
+        bufferingSince = 0; wasBuffering = false; lastPos = -1
+        if (since != 0L) graceUntil = maxOf(graceUntil, t + SEEK_GRACE_MS)
+    }
+
     /** Feed one sample a second while the video is meant to be playing. */
     fun sample(buffering: Boolean, positionMs: Long) {
         val t = now()

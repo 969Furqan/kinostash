@@ -210,6 +210,28 @@ class PlaybackRecoveryTest {
         assertEquals(Action.None, run(120, buffering = true, speed = 64 * 1024, position = { at }))
         assertEquals(before, fetches)
         assertNull(PlaybackRecovery.noneLeftNote(Reason.TOO_SLOW))
+        assertEquals(emptyList<Reason>(), looked) // with nowhere to go, nothing says it's switching
+    }
+
+    @Test fun timePausedDuringAStopDoesNotCount() {
+        val a = torrent("a", "1080p", 40); copies = listOf(a, torrent("c", "720p", 500))
+        begin(a)
+        play(60)
+        val at = t - 1_000_000L
+        assertEquals(Action.None, run(30, buffering = true, speed = 64 * 1024, position = { at }))
+        assertEquals(Action.None, run(120, buffering = true, wantsPlay = false, speed = 64 * 1024, position = { at }))
+        // Resumed and still buffering: the clock starts again after a short grace, not from before the pause.
+        assertEquals(Action.None, run(50, buffering = true, speed = 64 * 1024, position = { at }))
+        assertTrue(run(10, buffering = true, speed = 64 * 1024, position = { at }) is Action.Switch)
+    }
+
+    @Test fun anOfferIsNotTakenTheMomentYouResume() {
+        val a = torrent("a", "1080p", 10); copies = listOf(a, torrent("b", "1080p", 300))
+        begin(a)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        run(300, buffering = true, wantsPlay = false, speed = 0)
+        assertEquals(Action.None, run(5, buffering = true, speed = 0))
     }
 
     @Test fun switchingOffStopsSwitchingButNotReconnectingOrTheOffer() {
