@@ -58,7 +58,7 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 
-private val QUALITY_ORDER = app.kinostash.android.data.StreamLabels.ORDER
+private val QUALITY_ORDER = app.kinostash.android.data.VideoQuality.KEYS
 
 @Composable
 fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> Unit, onOpenDownloads: () -> Unit) {
@@ -123,7 +123,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 androidx.compose.material3.Button(
                     onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
-                                    ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "best"}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "best"}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
                         OfflineDownloads.enqueue(best,
@@ -132,7 +132,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 showName = meta?.name ?: title, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
                             ),
                         )
-                        Core.platform.toast("Downloading ${best.quality ?: ""} · ${best.seeders ?: 0} seeders")
+                        Core.platform.toast("Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} · ${best.seeders ?: 0} seeders")
                     },
                                     ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
             }
@@ -154,7 +154,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(quality == null && tag == null, { quality = null; tag = null }, { Text("All") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim)) }
                 if (qualities.size > 1) items(qualities) { q ->
-                    FilterChip(quality == q, { quality = if (quality == q) null else q }, { Text(app.kinostash.android.data.StreamLabels.quality(q) ?: q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+                    FilterChip(quality == q, { quality = if (quality == q) null else q }, { Text(app.kinostash.android.data.VideoQuality.label(q) ?: q) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
                 }
                 // Picture/sound filters, after the qualities; they combine with a quality.
                 items(tagsHere) { t ->
@@ -233,7 +233,7 @@ private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(s.quality?.uppercase()?.let { "$it · ${s.sourceLabel}" } ?: s.sourceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { Text(app.kinostash.android.data.VideoQuality.label(s.quality)?.let { "$it · ${s.sourceLabel}" } ?: s.sourceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
                 if (link == null) Text("This stream has no link that works outside Kinostash.", color = Muted, fontSize = 13.sp)
@@ -278,7 +278,7 @@ internal fun StreamTag(text: String, strong: Boolean = false, quiet: Boolean = f
 /** The stream's facts as tags: quality, size, how fast it should start, then picture/sound details. */
 @Composable
 internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: Int = 3) {
-    app.kinostash.android.data.StreamLabels.quality(s.quality)?.let { StreamTag(it, strong = true) }
+    app.kinostash.android.data.VideoQuality.label(s.quality)?.let { StreamTag(it, strong = true) }
     s.sizeLabel?.let { StreamTag(it) }
     app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)?.let { StreamTag(it, dot = healthColor(s.seeders)) }
     s.tags.take(maxDetails).forEach { StreamTag(it, quiet = true) }

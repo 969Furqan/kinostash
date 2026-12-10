@@ -9,7 +9,6 @@ package app.kinostash.android.data
  * - sorted by quality, then most seeders; direct links stay where their quality puts them.
  */
 object StreamAggregator {
-    private val ORDER = StreamLabels.ORDER
     private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
 
     // Bonus material and samples, not the film itself.
@@ -34,7 +33,7 @@ object StreamAggregator {
         streams.filter { it.infoHash == null && it.url != null }.groupBy { it.url }.values.forEach { merged += mergeCopies(it, it.first().fileIdx) }
         return merged
             .filter { !hideJunk || !isJunk(it) }
-            .sortedWith(compareBy<StreamItem>({ ORDER.indexOf(it.quality).let { i -> if (i < 0) ORDER.size else i } }, { -(it.seeders ?: 0) }))
+            .sortedWith(StreamPicker.LIST_ORDER)
     }
 
     private fun mergeCopies(copies: List<StreamItem>, fileIdx: Int?): StreamItem {
