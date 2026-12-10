@@ -69,3 +69,8 @@ compose.desktop {
         }
     }
 }
+
+// Failed tests show their full message and stack in the build log (CI keeps no test reports).
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed"); showStandardStreams = false }
+}
