@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+- **Faster, sturdier addon loading**: identical requests share one call, each kind of request has a sensible time limit (slow addons like Kitsu get more), dropped connections and server hiccups are retried, and Home shows a row's last posters at once while it reloads (phone and Windows).
+- **Says which addons didn't answer**: the stream list notes when an addon is down or too slow, with Try again; Settings → Addons marks an addon that isn't responding, with Check now.
+- **Fixed: streams that appear a minute later**: an addon's "nothing yet" answer is no longer kept, so streams it finds later show up when you look again.
+- **Fixed: one broken catalog no longer hides an addon**: an addon that answers with an error for one catalog or title isn't marked "Not responding", and its streams keep loading. Only an addon that doesn't answer at all, or whose host says it's overloaded, is skipped for a while.
+- 4K, 1440p and the other qualities are now read the same way everywhere ("UHD" and "FHD" are recognised, and "Movie_2160p" counts as 4K).
+
 ## 1.2.0
 - **Subtitles timed for your exact copy**: Kinostash now tells subtitle addons which file you're playing (its OpenSubtitles hash, size and name, like Stremio does), and subtitles made for that exact release come first, so the one picked automatically is far more likely to be in sync. Only 128 KB of a stream is read to work this out, not the video (phone and Windows).
 - **Downloads get matching subtitles**: when a download finishes, its saved subtitles are replaced with ones timed for the downloaded file, if there are any.

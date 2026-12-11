@@ -139,7 +139,12 @@ object AddonClient {
             val wait = AddonHttp.backoffMs(attempt, deadline - System.currentTimeMillis(), retryAfter) ?: break
             delay(wait)
         }
-        key?.let { health.failure(it, describe(last, deadline - started), offline()) }
+        key?.let {
+            val l = last
+            // It answered, only not usefully (a 500 for one catalog, an error page): it's up.
+            if ((l is HttpStatusException && !AddonHttp.addonDown(l.code)) || l is BrokenReplyException) health.success(it, System.currentTimeMillis() - started)
+            else health.failure(it, describe(l, deadline - started), offline())
+        }
         return cached(url) ?: throw last
     }
 

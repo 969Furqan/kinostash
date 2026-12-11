@@ -211,7 +211,7 @@ class AddonClientTest {
     }
 
     @Test fun downAddonIsSkippedQuickly() = runBlocking {
-        script["/down/catalog/movie/top.json"] = listOf(500 to 0L)
+        script["/down/catalog/movie/top.json"] = listOf(503 to 0L)
         repeat(AddonHealth.TRIP_AFTER) { runCatching { AddonClient.getJson(url("down")) } }
         val before = hitsOf("down")
         assertEquals(AddonHttp.MAX_ATTEMPTS * AddonHealth.TRIP_AFTER, before) // each call tried 3 times
@@ -222,8 +222,24 @@ class AddonClientTest {
         assertEquals(AddonHealth.State.DOWN, AddonClient.health.statusOf("$base/down")!!.state)
     }
 
+    @Test fun oneBrokenCatalogDoesntSkipTheAddon() = runBlocking {
+        script["/half/catalog/movie/broken.json"] = listOf(500 to 0L)
+        script["/half/catalog/movie/top.json"] = listOf(200 to 0L)
+        repeat(AddonHealth.TRIP_AFTER + 1) { runCatching { AddonClient.getJson("$base/half/catalog/movie/broken.json") } }
+        AddonClient.getJson("$base/half/catalog/movie/top.json") // still asked, not skipped
+        assertEquals(1, hits["/half/catalog/movie/top.json"]?.get())
+        assertEquals(AddonHealth.State.OK, AddonClient.health.statusOf("$base/half")!!.state)
+    }
+
+    @Test fun emptyAnswersArentKept() = runBlocking {
+        assertTrue(AddonHttp.isEmptyAnswer("""{"streams":[]}"""))
+        assertTrue(AddonHttp.isEmptyAnswer("""{ "metas" : [ ] , "cacheMaxAge": 0 }"""))
+        assertFalse(AddonHttp.isEmptyAnswer("""{"streams":[{"url":"x"}]}"""))
+        assertFalse(AddonHttp.isEmptyAnswer(null))
+    }
+
     @Test fun askingAgainSkipsTheKeptAnswerAndTestsADownAddon() = runBlocking {
-        script["/again/catalog/movie/top.json"] = listOf(500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 500 to 0L, 200 to 0L)
+        script["/again/catalog/movie/top.json"] = listOf(503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 503 to 0L, 200 to 0L)
         repeat(AddonHealth.TRIP_AFTER) { runCatching { AddonClient.getJson(url("again")) } }
         assertEquals(AddonHealth.State.DOWN, AddonClient.health.statusOf("$base/again")!!.state)
         val n = hitsOf("again")

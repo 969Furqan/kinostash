@@ -65,6 +65,14 @@ object AddonHttp {
     /** An HTTP error that means the addon is up but said no (404 etc.): not the addon's health. */
     fun addonIsUp(code: Int) = code in 200..499 && code != 408 && code != 429
 
+    /**
+     * An HTTP error that means the addon itself is unreachable or overloaded (its gateway or host
+     * answered for it): counts toward skipping it. Any other error, a plain 500 included, came from
+     * the addon, which is up: often one catalog or one title it can't handle, which mustn't get the
+     * whole addon (its streams too) skipped.
+     */
+    fun addonDown(code: Int) = code == 408 || code == 429 || code in 502..504 || code in 520..530
+
     const val MAX_ATTEMPTS = 3
     private const val FIRST_BACKOFF_MS = 400L
 
@@ -126,12 +134,22 @@ object AddonHttp {
      * is kept on disk for its kind's [Kind.freshMs], so it opens instantly next time and is there
      * to fall back on when the addon is down. Addons that say how long to keep things are left alone.
      */
+    private const val EMPTY_PEEK = 4096
+    private val EMPTY_LIST = Regex(""""(streams|metas|subtitles)"\s*:\s*\[\s*]""")
+
+    /** A whole reply (under [EMPTY_PEEK] bytes, so it's all there) whose list of results is empty. */
+    fun isEmptyAnswer(body: String?): Boolean =
+        body != null && body.length < EMPTY_PEEK && EMPTY_LIST.containsMatchIn(body)
+
     object DefaultFreshness : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val response = chain.proceed(chain.request())
             val kind = kindOf(chain.request().url.toString())
             if (kind.freshMs <= 0 || response.code != 200) return response
             if (response.header("Cache-Control") != null || response.header("Expires") != null) return response
+            // "Nothing (yet)" isn't kept: addons that look up streams in the background answer empty
+            // first and have them a minute later, and an empty catalog page is usually a hiccup.
+            if (isEmptyAnswer(runCatching { response.peekBody(EMPTY_PEEK.toLong()).string() }.getOrNull())) return response
             return response.newBuilder()
                 .header("Cache-Control", "public, max-age=${kind.freshMs / 1000}")
                 .removeHeader("Pragma")
