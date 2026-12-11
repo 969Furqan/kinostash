@@ -35,12 +35,26 @@ class SplitDownloadTest {
                     if (refuseParts && range != null && range != "0-0" && range.substringAfter('-').isNotEmpty()) {
                         ex.sendResponseHeaders(503, -1); ex.close(); return@createContext
                     }
-                    val body = bytes.copyOfRange(from, to + 1)
+                    val length = to - from + 1
                     if (range != null) ex.responseHeaders.add("Content-Range", "bytes $from-$to/${bytes.size}")
-                    ex.sendResponseHeaders(if (range != null) 206 else 200, body.size.toLong())
+                    ex.sendResponseHeaders(if (range != null) 206 else 200, length.toLong())
                     // slowFirst: the connection for the start of the file crawls (one slow connection out of several).
                     val pause = if (slowFirst && from == 0 && to > 0) 400L else 5L
-                    runCatching { ex.responseBody.use { out -> body.toList().chunked(1 shl 20).forEach { out.write(it.toByteArray()); Thread.sleep(pause) } } }
+                    // Written straight from [bytes] in 1 MB slices. Copying or boxing the body per request used
+                    // hundreds of MB, and on a small test heap the server ran out of memory mid-body, left the
+                    // response short and the connection open, and the download waited for bytes that never came.
+                    try {
+                        ex.responseBody.use { out ->
+                            var at = from
+                            while (at <= to) {
+                                val n = minOf(1 shl 20, to + 1 - at)
+                                out.write(bytes, at, n); at += n
+                                Thread.sleep(pause)
+                            }
+                        }
+                    } catch (_: java.io.IOException) {
+                        // The client hung up early, as it does when another connection takes over part of a range.
+                    }
                 } finally { now.decrementAndGet() }
             }
             start()
