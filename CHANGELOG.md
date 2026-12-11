@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+- **Fixed: streams that appear a minute later**: when an addon answered "nothing yet" (some look streams up in the background and have them a minute later), that empty answer was kept for 10 minutes, so the streams never showed. Empty answers are no longer kept (phone and Windows).
+- **Fixed: one broken catalog no longer hides an addon**: an addon that answered with an error for one catalog or title was marked "Not responding" after three tries and skipped everywhere, its streams included. Now only an addon that doesn't answer at all, or whose host says it's overloaded, is skipped for a while.
+
 ## 1.3.0
 - **Playback recovers from more stalls**: besides a copy that fails or won't start, the player now also moves on from one that keeps stopping to buffer (to a lighter copy, or a direct link of the same quality), from a torrent stuck mid-film (to a better-shared copy, or any other if there isn't one) and from a direct link that stops sending data. It reconnects first where that helps, continues from the same moment, never goes back to a copy it already tried and makes at most 3 switches per video. Time spent paused never counts as a stall (phone and Windows).
 - **Addons that are slow or down no longer hold things up**: a dropped connection is tried again, an addon that keeps failing is skipped for a while (Settings › Addons says which, and "Check now" really asks it), and what it showed last time stays on screen instead of an empty row. Stream lists say when an addon didn't answer, with Try again (phone and Windows).

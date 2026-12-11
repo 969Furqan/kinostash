@@ -811,3 +811,7 @@ for a few).
 
 ## 1.2.0 — Hash-matched subtitles
 - data/VideoHash (OpenSubtitles hash from first/last 64 KB via file or HTTP ranges; extraFor with 6 s timeout; request extra videoHash/videoSize/filename). AddonClient.subtitles takes the extra path and sorts "m":"h" matches first; AddonRepository falls back to a plain request per addon. Used by PlayerActivity, DesktopPlayer and OfflineSubtitles (refetch with replace = true when a download finishes). VideoHashTest.
+
+## 1.3.1 — Fixes to 1.3.0's addon loading (review of Duet's PR #2)
+- AddonHttp.DefaultFreshness no longer caches empty streams/metas/subtitles replies (isEmptyAnswer on a 4 KB peek).
+- AddonHealth trips only on no answer or 408/429/502–504/520–530 (AddonHttp.addonDown); a plain 500 or a broken reply records the addon as up. Tests: oneBrokenCatalogDoesntSkipTheAddon, emptyAnswersArentKept; AddonLoadingTest's down-addon cases use 503.
