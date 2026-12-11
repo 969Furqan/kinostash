@@ -573,7 +573,7 @@ private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
                 if (l.isEmpty()) item { Text("No other sources found.", color = Muted) }
                 items(l) { st ->
                     Column(Modifier.fillMaxWidth().clickable { s.switchSource(st); onClose() }.padding(vertical = 8.dp)) {
-                        Text(listOfNotNull(st.quality?.uppercase(), st.seeders?.let { "$it seeders" }, st.sizeLabel).joinToString(" · "), fontWeight = FontWeight.SemiBold)
+                        Text(listOfNotNull(app.kinostash.android.data.VideoQuality.label(st.quality), st.seeders?.let { "$it seeders" }, st.sizeLabel).joinToString(" · "), fontWeight = FontWeight.SemiBold)
                         Text(st.description.lines().firstOrNull().orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

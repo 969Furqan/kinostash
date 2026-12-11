@@ -62,6 +62,6 @@ class SourceFallback(private val now: () -> Long = System::currentTimeMillis) {
 
         /** "Switched to another copy (1080p · 214 seeders)". */
         fun switchedNote(s: StreamItem): String =
-            "Switched to another copy" + listOfNotNull(s.quality, s.seeders?.let { "$it seeders" }).joinToString(" · ").let { if (it.isEmpty()) "" else " ($it)" }
+            "Switched to another copy" + listOfNotNull(app.kinostash.android.data.VideoQuality.label(s.quality), s.seeders?.let { "$it seeders" }).joinToString(" · ").let { if (it.isEmpty()) "" else " ($it)" }
     }
 }

@@ -103,7 +103,7 @@ import app.kinostash.android.ui.formatRelease
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-private val QUALITIES = app.kinostash.android.data.StreamLabels.ORDER
+private val QUALITIES = app.kinostash.android.data.VideoQuality.KEYS
 
 /**
  * A title: backdrop with the details on the left, and on the right a panel with the seasons and
@@ -525,7 +525,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
         OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
-        Core.platform.toast("Added to Downloads · ${app.kinostash.android.data.StreamLabels.quality(s.quality) ?: ""} ${s.sizeLabel ?: ""}".trim())
+        Core.platform.toast("Added to Downloads · ${app.kinostash.android.data.VideoQuality.label(s.quality) ?: ""} ${s.sizeLabel ?: ""}".trim())
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp, 12.dp, 16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -556,7 +556,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         val best = StreamPicker.pick(list, Core.settings.quality)
         if (best != null) ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
-                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.StreamLabels.quality(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
@@ -572,7 +572,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         val tagsHere = remember(list) { app.kinostash.android.data.StreamTags.ORDER.filter { t -> list.any { t in it.tags } } }
         if (qualities.size > 1 || tagsHere.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item { Pill("All", quality == null && tag == null) { quality = null; tag = null } }
-            if (qualities.size > 1) items(qualities) { q -> Pill(app.kinostash.android.data.StreamLabels.quality(q) ?: q, quality == q) { quality = if (quality == q) null else q } }
+            if (qualities.size > 1) items(qualities) { q -> Pill(app.kinostash.android.data.VideoQuality.label(q) ?: q, quality == q) { quality = if (quality == q) null else q } }
             items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
