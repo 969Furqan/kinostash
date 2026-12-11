@@ -69,8 +69,20 @@ class SplitDownloadTest {
                 if (s.status == DownloadStatus.COMPLETED || s.status == DownloadStatus.FAILED) break
                 Thread.sleep(100)
             }
-            return OfflineDownloads.store.get("d1")!! to parallel.get()
+            val last = OfflineDownloads.store.get("d1")!!
+            if (last.status != DownloadStatus.COMPLETED && last.status != DownloadStatus.FAILED) throw AssertionError(stuckReport(last, requests))
+            return last to parallel.get()
         } finally { engine.shutdown(); srv.stop(0) }
+    }
+
+    /** Why a download didn't finish in time: where it got to, and what each download and server thread was doing. */
+    private fun stuckReport(d: DownloadItem, requests: AtomicInteger): String {
+        val threads = Thread.getAllStackTraces().filter { (_, st) ->
+            st.any { f -> f.className.startsWith("app.kinostash") || f.className.contains("okhttp3") || f.className.contains("httpserver") }
+        }.entries.joinToString("\n") { (t, st) ->
+            "  ${t.name} ${t.state}:\n" + st.take(12).joinToString("\n") { "      at $it" }
+        }
+        return "still ${d.status} after 60 s: ${d.bytesDone}/${d.bytesTotal} bytes, error ${d.error}, ${requests.get()} requests\n$threads"
     }
 
     @Test fun bigDirectDownloadUsesSeveralConnections() {
