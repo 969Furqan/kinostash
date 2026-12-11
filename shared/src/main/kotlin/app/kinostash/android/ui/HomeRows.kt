@@ -258,6 +258,8 @@ object HomeRows {
         rows.filter { r -> emptyRows["$tab|${r.key}"]?.let { now - it >= EMPTY_RETRY_MS } ?: true }
 
     fun refresh() {
+        // Answers kept on disk before now aren't reused either: everything really reloads.
+        AddonClient.refreshAll()
         emptyRows.clear()
         cache.replaceAll { _, v -> 0L to v.second }
         HomeTabs.markStale()
@@ -288,6 +290,18 @@ object HomeRows {
             else cached("because:${row.type}:${seed.metaId}")
         }
         Kind.UP_NEXT -> if (upNextShows().isEmpty()) Loaded(emptyList()) else cached(upNextKey())
+        else -> null
+    }
+
+    /**
+     * What a catalog row held the last time it loaded (kept on disk, any age), shown while it
+     * loads again: on opening the app, rows from a slow addon (Kitsu) show their last posters at
+     * once instead of a placeholder. Null for rows Kinostash builds itself.
+     */
+    suspend fun lastKnown(row: Row): Loaded? = when (row.kind) {
+        Kind.CATALOG, Kind.GENRE, Kind.LATEST ->
+            AddonClient.cachedCatalog(row.addon!!, row.catalog!!, genre = row.genre)
+                ?.distinctBy { it.type + it.id }?.takeIf { it.isNotEmpty() }?.let { l -> Loaded(l.map { it.item() }) }
         else -> null
     }
 
@@ -455,7 +469,13 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
                 else -> Unit
             }
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
-            LaunchedEffect(row.key, dep, HomeRows.refreshTick) { loaded = HomeRows.load(row) }
+            LaunchedEffect(row.key, dep, HomeRows.refreshTick) {
+                // Nothing in memory yet (just opened): show the last posters kept on disk while it loads.
+                val lastKnown = if (loaded == null) HomeRows.lastKnown(row)?.also { loaded = it } else null
+                val fresh = HomeRows.load(row)
+                // The addon failed or is down: keep showing what it had rather than dropping the row.
+                if (lastKnown == null || fresh.items.isNotEmpty()) loaded = fresh
+            }
             return loaded
         }
     }

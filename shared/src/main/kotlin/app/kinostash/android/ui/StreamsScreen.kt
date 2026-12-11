@@ -74,6 +74,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var streams by remember { mutableStateOf<List<StreamItem>?>(null) }
     // Some addons haven't answered yet.
     var more by remember { mutableStateOf(false) }
+    // Addons that didn't answer (down, or too slow), so the list can say what may be missing.
+    var failed by remember { mutableStateOf<List<String>>(emptyList()) }
     var quality by remember { mutableStateOf<String?>(null) }
     var tag by remember { mutableStateOf<String?>(null) } // e.g. only HDR or only REMUX
     // Which torrent files are queued or downloading (not their progress).
@@ -87,10 +89,12 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     LaunchedEffect(type, videoId, attempt) {
         streams = null
         // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
-        Core.addons.streamsFlow(type, videoId).collect { p ->
+        // "Try again" asks every addon afresh instead of reusing the last answers.
+        Core.addons.streamsFlow(type, videoId, fresh = attempt > 0).collect { p ->
             val playable = p.items.filter { it.isPlayable }
             if (playable.isNotEmpty() || p.complete) streams = playable
             more = !p.complete
+            failed = if (p.complete) p.failed else emptyList()
         }
     }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
@@ -113,9 +117,16 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         if (list == null) { Loading(); return@Column }
         if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
-            EmptyState(Icons.Outlined.CloudOff, "No streams found", "Your stream addons had nothing for this. Try again, or add a stream addon (e.g. Torrentio) in Settings → Addons.",
+            val (head, body) = StreamsNotice.empty(failed)
+            EmptyState(Icons.Outlined.CloudOff, head, body,
                 action = { androidx.compose.material3.OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } })
             return@Column
+        }
+        StreamsNotice.missing(failed)?.let { note ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { attempt++ }) { Text("Try again", color = Accent, maxLines = 1) }
+            }
         }
         val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
         if (best != null) {

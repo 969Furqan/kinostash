@@ -1,37 +1,159 @@
 package app.kinostash.android.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import app.kinostash.android.data.AddonHttp.await
+import okhttp3.CacheControl
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+
+/** An addon answered with an HTTP error. */
+class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+/** An addon answered, but not with JSON (an error page, a cut-off reply). */
+class BrokenReplyException : IOException("Not a valid addon reply")
+
+/** An addon that keeps failing is being skipped for a short while, and nothing was cached to show instead. */
+class AddonUnavailableException(key: String) : IOException("Not responding: $key")
 
 /** HTTP client for the Stremio addon protocol (https://github.com/Stremio/stremio-addon-sdk). */
 object AddonClient {
     @Volatile var http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // Calls run without holding a thread each (see getJson); allow plenty at once, since one
+        // addon (Kitsu) can serve a dozen Home rows.
+        .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+        .addNetworkInterceptor(AddonHttp.DefaultFreshness)
         .build()
         private set
 
     /**
      * Keep addon responses on disk as long as the addon allows (Cinemeta and Torrentio send
-     * Cache-Control), so a title or search opened again loads without the network round trip.
+     * Cache-Control; others get a default per kind, see [AddonHttp.DefaultFreshness]), so a title or
+     * search opened again loads without the network round trip, and there's something to show when
+     * an addon is down.
      */
     fun installCache(dir: java.io.File) {
         http = http.newBuilder().cache(okhttp3.Cache(java.io.File(dir, "addon-http"), 20L * 1024 * 1024)).build()
     }
 
-    suspend fun getJson(url: String): JSONObject = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).header("User-Agent", "Kinostash").build()
-        http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            JSONObject(r.body?.string() ?: "{}")
+    /** How each addon has been answering: time limits, skipping one that's down, and Settings' status line. */
+    val health = AddonHealth()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flights = AddonHttp.SingleFlight<String, JSONObject>(scope)
+
+    /** Pull to refresh: answers kept before this aren't reused, so everything is fetched again once. */
+    @Volatile var refreshedAt = 0L
+        private set
+
+    fun refreshAll(now: Long = System.currentTimeMillis()) { refreshedAt = now }
+
+    /**
+     * GET an addon (or other JSON) URL. Identical requests at the same time share one; each kind
+     * of request has a time limit (longer for an addon known to be slow), within which a dropped
+     * connection or a server hiccup (5xx, 429) is tried again. If it still fails, the last answer
+     * kept on disk is used, even an old one, before giving up. An addon that keeps failing is
+     * skipped for a short while (see [AddonHealth]).
+     * [fresh]: ask the addon even if an answer kept on disk is still fresh, or the addon is being
+     * skipped ("Try again", "Check now"); its answer, or failure, updates its record as usual.
+     */
+    suspend fun getJson(url: String, fresh: Boolean = false): JSONObject {
+        val started = System.currentTimeMillis()
+        return try {
+            flights.run(if (fresh) "fresh|$url" else url) { fetch(url, fresh) }
+        } catch (e: CancellationException) {
+            // Our caller moved on (a search's time limit): the addon took at least this long.
+            AddonHttp.addonKey(url)?.let { health.gaveUpAfter(it, System.currentTimeMillis() - started) }
+            throw e
         }
+    }
+
+    private fun offline() = runCatching { !Connectivity.online.value }.getOrDefault(false)
+
+    private class Answer(val code: Int, val body: String?, val retryAfterMs: Long?)
+
+    private suspend fun send(url: String, timeoutMs: Long, cache: CacheControl?): Answer {
+        val req = Request.Builder().url(url).header("User-Agent", "Kinostash").apply { cache?.let { cacheControl(it) } }.build()
+        val call = http.newCall(req)
+        call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        return call.await { r -> Answer(r.code, if (r.isSuccessful) r.body?.string() else null, AddonHttp.retryAfterMs(r.header("Retry-After"))) }
+    }
+
+    /** After pull to refresh, only answers newer than the refresh count as fresh. */
+    private fun refreshControl(): CacheControl? {
+        val age = System.currentTimeMillis() - refreshedAt
+        if (refreshedAt == 0L || age > 60 * 60_000L) return null
+        return CacheControl.Builder().maxAge((age / 1000).toInt(), TimeUnit.SECONDS).build()
+    }
+
+    private suspend fun fetch(url: String, fresh: Boolean): JSONObject {
+        val kind = AddonHttp.kindOf(url)
+        val key = AddonHttp.addonKey(url)?.takeIf { kind != AddonHttp.Kind.OTHER }
+        // An addon being skipped is still asked when someone explicitly asks again.
+        if (key != null && !fresh && !health.allow(key)) return cached(url) ?: throw AddonUnavailableException(key)
+        val started = System.currentTimeMillis()
+        val deadline = started + (key?.let { health.budget(it, kind.baseMs, kind.maxMs) } ?: kind.baseMs)
+        var attempt = 0
+        var last: IOException
+        while (true) {
+            var retryAfter: Long? = null
+            val remaining = deadline - System.currentTimeMillis()
+            last = try {
+                val a = send(url, remaining.coerceAtLeast(AddonHttp.MIN_ATTEMPT_MS), if (fresh) CacheControl.FORCE_NETWORK else refreshControl())
+                val elapsed = System.currentTimeMillis() - started
+                when {
+                    a.code in 200..299 -> {
+                        val json = try { JSONObject(a.body ?: "{}") } catch (e: JSONException) { null }
+                        if (json != null) { key?.let { health.success(it, elapsed) }; return json }
+                        BrokenReplyException()
+                    }
+                    AddonHttp.retryableStatus(a.code) -> { retryAfter = a.retryAfterMs; HttpStatusException(a.code) }
+                    else -> {
+                        // The addon is up and said no (404 for an unknown title, etc.): not worth a retry.
+                        if (key != null && AddonHttp.addonIsUp(a.code)) health.success(key, elapsed)
+                        throw HttpStatusException(a.code)
+                    }
+                }
+            } catch (e: HttpStatusException) {
+                throw e
+            } catch (e: IOException) {
+                e
+            }
+            attempt++
+            if (attempt >= AddonHttp.MAX_ATTEMPTS || offline() || last is BrokenReplyException) break
+            val wait = AddonHttp.backoffMs(attempt, deadline - System.currentTimeMillis(), retryAfter) ?: break
+            delay(wait)
+        }
+        key?.let { health.failure(it, describe(last, deadline - started), offline()) }
+        return cached(url) ?: throw last
+    }
+
+    /** The last answer kept on disk for [url], however old (up to a week), or null. */
+    private suspend fun cached(url: String): JSONObject? = runCatching {
+        val a = send(url, 3_000, CacheControl.Builder().onlyIfCached().maxStale(7, TimeUnit.DAYS).build())
+        if (a.code == 200) a.body?.let { JSONObject(it) } else null
+    }.getOrNull()
+
+    private fun describe(e: IOException, limitMs: Long): String = when (e) {
+        is HttpStatusException -> "Server error (HTTP ${e.code})"
+        is UnknownHostException, is ConnectException -> "Can't connect"
+        is InterruptedIOException -> "No answer within ${(limitMs + 999) / 1000} s"
+        else -> e.message ?: "Failed"
     }
 
     /** Accepts manifest URLs, base URLs and stremio:// links. */
@@ -97,14 +219,27 @@ object AddonClient {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null): List<MetaPreview> {
+    fun catalogUrl(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null): String {
         val extra = buildList {
             if (search != null) add("search=${enc(search)}")
             if (genre != null) add("genre=${enc(genre)}")
             if (skip > 0) add("skip=$skip")
         }.joinToString("&")
-        val url = "${addon.baseUrl}/catalog/${c.type}/${enc(c.id)}" + (if (extra.isNotEmpty()) "/$extra" else "") + ".json"
-        val arr = getJson(url).optJSONArray("metas") ?: return emptyList()
+        return "${addon.baseUrl}/catalog/${c.type}/${enc(c.id)}" + (if (extra.isNotEmpty()) "/$extra" else "") + ".json"
+    }
+
+    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null): List<MetaPreview> =
+        parseCatalog(c, getJson(catalogUrl(addon, c, search, skip, genre)))
+
+    /**
+     * What this catalog page held the last time it loaded, from disk and however old (up to a
+     * week), without the network: shown while it loads again, so Home isn't blank on opening.
+     */
+    suspend fun cachedCatalog(addon: Addon, c: CatalogDef, genre: String? = null): List<MetaPreview>? =
+        cached(catalogUrl(addon, c, genre = genre))?.let { runCatching { parseCatalog(c, it) }.getOrNull() }
+
+    private fun parseCatalog(c: CatalogDef, json: JSONObject): List<MetaPreview> {
+        val arr = json.optJSONArray("metas") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val m = arr.getJSONObject(i)
             val raw = m.optStr("id") ?: return@mapNotNull null
@@ -165,8 +300,8 @@ object AddonClient {
         )
     }
 
-    suspend fun streams(addon: Addon, type: String, id: String): List<StreamItem> {
-        val arr = getJson("${addon.baseUrl}/stream/$type/${enc(id)}.json").optJSONArray("streams") ?: return emptyList()
+    suspend fun streams(addon: Addon, type: String, id: String, fresh: Boolean = false): List<StreamItem> {
+        val arr = getJson("${addon.baseUrl}/stream/$type/${enc(id)}.json", fresh).optJSONArray("streams") ?: return emptyList()
         return (0 until arr.length()).map { i ->
             val s = arr.getJSONObject(i)
             val hints = s.optJSONObject("behaviorHints")

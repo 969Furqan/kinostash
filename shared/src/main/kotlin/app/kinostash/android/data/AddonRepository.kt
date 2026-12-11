@@ -63,6 +63,8 @@ class AddonRepository(platform: Platform) {
         val url = AddonClient.normalizeManifestUrl(rawUrl)
         val json = AddonClient.getJson(url)
         val addon = AddonClient.parseManifest(url, json)
+        // Reinstalled (or newly configured): start its record afresh.
+        AddonClient.health.reset(addon.baseUrl)
         commit(entries.filterNot { (u, m) -> u == url || m.optString("id") == addon.id } + (url to json))
         return addon
     }
@@ -111,7 +113,10 @@ class AddonRepository(platform: Platform) {
         val anime = type == "anime"
         val targets = _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (anime && it.type in listOf("movie", "series"))) }.map { a to it } }
         fanOut(
-            targets, timeoutMs = 8_000,
+            targets, timeoutMs = AddonHttp.Kind.SEARCH.baseMs,
+            // A search addon known to be slow gets a little longer instead of always being cut off.
+            timeoutFor = { (a, _) -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.SEARCH.baseMs, AddonHttp.Kind.SEARCH.maxMs) },
+            name = { (a, _) -> a.name },
             fetch = { (a, c) ->
                 // Movie/series results need the anime ID list to be filtered; anime catalogs don't.
                 val needsIds = anime && c.type in listOf("movie", "series")
@@ -128,6 +133,14 @@ class AddonRepository(platform: Platform) {
             },
             merge = { list -> SearchDedupe.apply(list.filter { it.items.isNotEmpty() }.distinctBy { it.key }) },
         )
+    }
+
+    /**
+     * Settings' "Check now" for an addon marked not responding: ask it for its manifest straight
+     * away, so its status shows the real answer (working again, or still down for a while longer).
+     */
+    fun checkNow(addon: Addon) {
+        background.launch { runCatching { AddonClient.getJson(addon.transportUrl, fresh = true) } }
     }
 
     @Volatile private var warmedAt = 0L
@@ -151,22 +164,30 @@ class AddonRepository(platform: Platform) {
 
     suspend fun search(query: String, type: String? = null): List<SearchSection> = searchFlow(query, type).last().items
 
+    /**
+     * A title's details from the first addon (in your order) that has them. The next addon is
+     * asked too if the one before it fails, or hasn't answered within [META_HEDGE_MS], so one slow
+     * or broken addon doesn't hold up the title page; an earlier addon's answer still wins when it
+     * comes in time. Addons currently being skipped (not responding) go last.
+     */
     suspend fun meta(type: String, id: String): MetaDetail? {
-        for (a in _addons.value.filter { it.supports("meta", type, id) }) {
-            runCatching { AddonClient.meta(a, type, id) }.getOrNull()?.let { return it }
-        }
-        return null
+        val candidates = _addons.value.filter { it.supports("meta", type, id) }
+            .sortedBy { if (AddonClient.health.statusOf(it.baseUrl)?.state == AddonHealth.State.DOWN) 1 else 0 }
+        return firstInOrder(candidates, META_HEDGE_MS) { a -> AddonClient.meta(a, type, id) }
     }
 
     /** Every addon's streams for one video, arriving as each addon answers (and kept a few minutes). */
-    fun streamsFlow(type: String, id: String): Flow<Partial<StreamItem>> = streamRuns.get("$type|$id") { fetchStreams(type, id) }
+    fun streamsFlow(type: String, id: String, fresh: Boolean = false): Flow<Partial<StreamItem>> =
+        streamRuns.get("$type|$id", fresh) { fetchStreams(type, id, fresh) }
 
     /** Start loading [id]'s streams now, so the list (or Play) is instant when it's needed. */
     fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
 
-    private fun fetchStreams(type: String, id: String) = fanOut(
-        _addons.value.filter { it.supports("stream", type, id) }, timeoutMs = 20_000,
-        fetch = { a -> AddonClient.streams(a, type, id) },
+    private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = fanOut(
+        _addons.value.filter { it.supports("stream", type, id) }, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
+        timeoutFor = { a -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs) },
+        name = { a -> a.name },
+        fetch = { a -> AddonClient.streams(a, type, id, fresh) },
         merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
     )
 
@@ -188,6 +209,8 @@ class AddonRepository(platform: Platform) {
     }
 
     companion object {
+        /** Ask the next meta addon too when the one before hasn't answered in this long. */
+        const val META_HEDGE_MS = 3_000L
         const val TORRENTSDB = "https://torrentsdb.com/manifest.json"
         private const val TORRENTSDB_ID = "com.torrentsdb.addon"
         private const val BUNDLED_TORRENTSDB = "bundled_torrentsdb"
