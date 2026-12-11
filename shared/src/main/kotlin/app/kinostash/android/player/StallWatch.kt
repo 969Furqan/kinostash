@@ -1,13 +1,5 @@
 package app.kinostash.android.player
 
-import app.kinostash.android.Core
-import app.kinostash.android.data.StreamItem
-import app.kinostash.android.server.ServerUrls
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-
 /**
  * Notices a torrent stream that has stalled mid-film: buffering, with the few peers left sending
  * nothing. The streaming server keeps those peers and asks the trackers for more only now and
@@ -15,7 +7,8 @@ import java.net.URL
  *
  * First it reconnects (the server starts the torrent afresh: new DHT lookup, tracker announces,
  * new connections), which is what closing and reopening the video used to fix by hand. If that
- * doesn't help, it suggests a better-seeded copy of the same quality.
+ * doesn't help, it suggests a better-seeded copy of the same quality (see [PlaybackRecovery]).
+ * The talking to the streaming server is in [TorrentSwarm].
  */
 class StallWatch(private val now: () -> Long = System::currentTimeMillis) {
     enum class Action { NONE, RECONNECT, SUGGEST_SWITCH }
@@ -23,6 +16,9 @@ class StallWatch(private val now: () -> Long = System::currentTimeMillis) {
     private var stalledSince = 0L
     private var lastReconnect = 0L
     private var reconnects = 0
+
+    /** Buffering with almost no data coming right now. */
+    val stalling get() = stalledSince != 0L
 
     /** Feed one sample a second; [speed] in bytes/s. */
     fun sample(buffering: Boolean, speed: Long): Action {
@@ -60,37 +56,5 @@ class StallWatch(private val now: () -> Long = System::currentTimeMillis) {
             stalled -> "Waiting for data · ${if (peers == 1) "1 person" else "$peers people"} connected"
             else -> "$peers connected · ${app.kinostash.android.downloads.formatBytes(speed)}/s"
         }
-
-        /**
-         * Drop the torrent from the server and start it again with every peer source, so it
-         * reconnects from scratch. Skipped while a download uses the same torrent.
-         */
-        suspend fun reconnect(infoHash: String, trackers: List<String>): Boolean = withContext(Dispatchers.IO) {
-            val hash = infoHash.lowercase()
-            val downloading = app.kinostash.android.downloads.OfflineDownloads.store.items.value
-                .any { it.infoHash?.lowercase() == hash && it.status.isActive }
-            if (downloading) return@withContext false
-            runCatching {
-                (URL("${ServerUrls.BASE_URL}/$hash/remove").openConnection() as HttpURLConnection).run {
-                    connectTimeout = 2_000; readTimeout = 5_000
-                    try { inputStream.use { it.readBytes() } } finally { disconnect() }
-                }
-                (URL(ServerUrls.createUrl(hash)).openConnection() as HttpURLConnection).run {
-                    requestMethod = "POST"; doOutput = true; connectTimeout = 2_000; readTimeout = 30_000
-                    setRequestProperty("Content-Type", "application/json")
-                    outputStream.use { it.write(ServerUrls.createBody(hash, trackers, minPeers = 60, maxPeers = 250).toByteArray()) }
-                    try { inputStream.use { it.readBytes() } } finally { disconnect() }
-                }
-                true
-            }.getOrDefault(false)
-        }
-
-        /** A better-seeded copy of [current] (same quality when there is one), or null. */
-        suspend fun betterCopy(type: String, videoId: String, current: StreamItem): StreamItem? = runCatching {
-            val streams = Core.addons.streams(type, videoId).filter { it.isPlayable && it.isTorrent && it.infoHash != current.infoHash }
-            val mine = current.seeders ?: 0
-            val better = streams.filter { (it.seeders ?: 0) >= maxOf(20, mine * 2) }
-            (better.filter { it.quality == current.quality }.ifEmpty { better }).maxByOrNull { it.seeders ?: 0 }
-        }.getOrNull()
     }
 }

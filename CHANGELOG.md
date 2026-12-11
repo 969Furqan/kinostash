@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- **Playback recovers from more stalls**: besides a copy that fails or won't start, the player now also moves on from one that keeps stopping to buffer (to a lighter copy, or a direct link of the same quality), from a torrent stuck mid-film (to a better-shared copy, or any other if there isn't one) and from a direct link that stops sending data. It reconnects first where that helps, continues from the same moment, never goes back to a copy it already tried and makes at most 3 switches per video. Time spent paused never counts as a stall (phone and Windows).
+- **Addons that are slow or down no longer hold things up**: a dropped connection is tried again, an addon that keeps failing is skipped for a while (Settings › Addons says which, and "Check now" really asks it), and what it showed last time stays on screen instead of an empty row. Stream lists say when an addon didn't answer, with Try again (phone and Windows).
+- **Quality reads the same everywhere**: the player's source list and messages say "4K" and "1080p" like the rest of the app instead of "2160P". Release names written with underscores (Movie_2160p_HDR), UHD and FHD are recognised, and "1080p UHD BluRay" counts as 1080p.
+
 ## 1.2.0
 - **Subtitles timed for your exact copy**: Kinostash now tells subtitle addons which file you're playing (its OpenSubtitles hash, size and name, like Stremio does), and subtitles made for that exact release come first, so the one picked automatically is far more likely to be in sync. Only 128 KB of a stream is read to work this out, not the video (phone and Windows).
 - **Downloads get matching subtitles**: when a download finishes, its saved subtitles are replaced with ones timed for the downloaded file, if there are any.
