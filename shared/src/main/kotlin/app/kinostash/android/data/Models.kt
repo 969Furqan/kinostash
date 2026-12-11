@@ -109,9 +109,10 @@ data class StreamItem(
         val unit = when (label.trim().last { it.isLetter() && it != 'B' && it != 'b' }.uppercaseChar()) { 'K' -> 1L shl 10; 'M' -> 1L shl 20; 'G' -> 1L shl 30; 'T' -> 1L shl 40; else -> return@lazy null }
         (n * unit).toLong()
     }
-    val quality: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        QUALITY.find("$name $description")?.value?.let(StreamLabels::normalize)
-    }
+    /** Its resolution, from the addon's name and description; null when they don't say. */
+    val videoQuality: VideoQuality? by lazy(LazyThreadSafetyMode.PUBLICATION) { VideoQuality.parse("$name $description") }
+    /** [videoQuality]'s key: "2160p", "1440p", "1080p"…, or null. */
+    val quality: String? get() = videoQuality?.key
 
     /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
     /** Picture and sound details worth knowing before you pick (HDR, DV, HEVC, REMUX, Atmos…). */
@@ -129,12 +130,16 @@ data class StreamItem(
         val SEEDERS = Regex("""👤\s*(\d+)""")
         val SIZE = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""")
         private val ANY_SIZE = Regex("""\b(\d+(?:[.,]\d+)?\s?[KMGT]i?B)\b""", RegexOption.IGNORE_CASE)
-        val QUALITY = StreamLabels.QUALITY
     }
 }
 
 data class SubtitleItem(val id: String, val url: String, val lang: String)
 
+/**
+ * Picture and sound details shown as tags and filters, in display order. The companion of
+ * [VideoQuality] for everything that isn't a resolution: a new tag (another codec, HDR format or
+ * audio format) is one line here, and [StreamItem.tags], the tag filters and [StreamTags.ORDER] follow.
+ */
 private val STREAM_TAGS = listOf(
     "DV" to Regex("""(?i)(?<![a-z])(dv|dovi|dolby ?vision)(?![a-z])"""),
     "HDR10+" to Regex("""(?i)hdr10(\+|plus)"""),

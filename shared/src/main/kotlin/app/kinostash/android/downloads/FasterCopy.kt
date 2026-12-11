@@ -56,8 +56,7 @@ object FasterCopy {
     }
 
     /** "1080p", "2160p"… from the download's subtitle ("1080P · 1.4 GB · Torrentio"). */
-    private fun qualityOf(item: DownloadItem): String? =
-        app.kinostash.android.data.StreamLabels.QUALITY.find(item.subtitle)?.value?.let(app.kinostash.android.data.StreamLabels::normalize)
+    private fun qualityOf(item: DownloadItem): String? = app.kinostash.android.data.VideoQuality.parse(item.subtitle)?.key
 
     /** The best-seeded other torrent of the same quality (any quality when the download's isn't known or none match). */
     fun pick(streams: List<StreamItem>, item: DownloadItem): StreamItem? {
@@ -80,7 +79,7 @@ object FasterCopy {
         OfflineDownloads.enqueue(better, meta) ?: return "That copy can't be downloaded"
         OfflineDownloads.delete(item.id)
         mark(item.id, false)
-        return "Switched to a copy with ${better.seeders} seeds" + (better.quality?.let { " (${app.kinostash.android.data.StreamLabels.quality(it)})" } ?: "")
+        return "Switched to a copy with ${better.seeders} seeds" + (better.quality?.let { " (${app.kinostash.android.data.VideoQuality.label(it)})" } ?: "")
     }
 
     // --- Failed downloads ------------------------------------------------------------------
@@ -124,7 +123,7 @@ object FasterCopy {
             OfflineDownloads.delete(item.id)
             Core.platform.toast(
                 "\"${item.title}\" couldn't be downloaded ($reason). Downloading another copy" +
-                    (next.quality?.let { " (${app.kinostash.android.data.StreamLabels.quality(it)})" } ?: "") + ".",
+                    (next.quality?.let { " (${app.kinostash.android.data.VideoQuality.label(it)})" } ?: "") + ".",
                 long = true,
             )
         }

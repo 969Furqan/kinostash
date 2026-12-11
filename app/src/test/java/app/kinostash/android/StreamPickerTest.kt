@@ -3,6 +3,7 @@ package app.kinostash.android
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamPicker
+import app.kinostash.android.data.VideoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,31 +22,31 @@ class StreamPickerTest {
     }
 
     @Test fun preferredQualityWithMostSeeders() {
-        assertEquals("h1080p400", StreamPicker.pick(streams, QualityPref.Q1080)?.infoHash)
+        assertEquals("h1080p400", StreamPicker.pick(streams, QualityPref.of(VideoQuality.P1080))?.infoHash)
     }
 
     @Test fun fallsBackToNextLowerQuality() {
         val no720 = streams.filterNot { it.quality == "720p" } + s("480p", 30)
-        assertEquals("h480p30", StreamPicker.pick(no720, QualityPref.Q720)?.infoHash)
+        assertEquals("h480p30", StreamPicker.pick(no720, QualityPref.of(VideoQuality.P720))?.infoHash)
     }
 
     @Test fun fallsBackToHigherWhenNothingLower() {
         val only4k = listOf(s("2160p", 5), s("2160p", 9))
-        assertEquals("h2160p9", StreamPicker.pick(only4k, QualityPref.Q480)?.infoHash)
+        assertEquals("h2160p9", StreamPicker.pick(only4k, QualityPref.of(VideoQuality.P480))?.infoHash)
     }
 
     @Test fun barelySharedPreferredQualityGivesWayToAWellSharedOne() {
         val thin1080 = listOf(s("1080p", 2), s("720p", 300), s("480p", 40))
-        assertEquals("h720p300", StreamPicker.pick(thin1080, QualityPref.Q1080)?.infoHash)
+        assertEquals("h720p300", StreamPicker.pick(thin1080, QualityPref.of(VideoQuality.P1080))?.infoHash)
         // The next quality isn't much better shared either: keep the preferred one.
         val allThin = listOf(s("1080p", 2), s("720p", 8))
-        assertEquals("h1080p2", StreamPicker.pick(allThin, QualityPref.Q1080)?.infoHash)
+        assertEquals("h1080p2", StreamPicker.pick(allThin, QualityPref.of(VideoQuality.P1080))?.infoHash)
         // Five or more seeders is enough to keep the preferred quality.
-        assertEquals("h1080p5", StreamPicker.pick(listOf(s("1080p", 5), s("720p", 900)), QualityPref.Q1080)?.infoHash)
+        assertEquals("h1080p5", StreamPicker.pick(listOf(s("1080p", 5), s("720p", 900)), QualityPref.of(VideoQuality.P1080))?.infoHash)
     }
 
     @Test fun orderIsPreferredThenLowerThenHigher() {
-        assertEquals(listOf("1080p", "720p", "480p", "1440p", "2160p", null), StreamPicker.qualityOrder(QualityPref.Q1080))
+        assertEquals(listOf("1080p", "720p", "480p", "1440p", "2160p", null), StreamPicker.qualityOrder(QualityPref.of(VideoQuality.P1080)))
     }
 
     private fun sized(q: String, seeds: Int, size: String) = StreamItem("Torrentio", q, "👤 $seeds 💾 $size", "h$q$size", 0, null, emptyList(), null)

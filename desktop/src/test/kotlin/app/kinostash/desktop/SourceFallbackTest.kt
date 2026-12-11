@@ -65,9 +65,9 @@ class QualityTest {
         assertEquals("1440p", s("Movie 1440p WEB").quality)
         assertEquals("1440p", s("Movie 2K HDR").quality)
         assertEquals("2160p", s("Movie 4K").quality)
-        assertEquals("1440p", app.kinostash.android.data.StreamLabels.quality("1440p"))
+        assertEquals("1440p", app.kinostash.android.data.VideoQuality.label("1440p"))
     }
     @Test fun preferring1440pFallsBackDownThenUp() {
-        assertEquals(listOf("1440p", "1080p", "720p", "480p", "2160p", null), app.kinostash.android.data.StreamPicker.qualityOrder(QualityPref.Q1440))
+        assertEquals(listOf("1440p", "1080p", "720p", "480p", "2160p", null), app.kinostash.android.data.StreamPicker.qualityOrder(QualityPref.of(app.kinostash.android.data.VideoQuality.P1440)))
     }
 }

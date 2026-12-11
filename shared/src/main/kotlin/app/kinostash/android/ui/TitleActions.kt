@@ -186,7 +186,7 @@ object TitleActions {
                 showName = meta.name, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
             ),
         ) ?: return "This stream can't be downloaded"
-        return "Downloading ${best.quality ?: ""} ${best.sizeLabel ?: ""}".replace(Regex("\\s+"), " ").trim()
+        return "Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} ${best.sizeLabel ?: ""}".replace(Regex("\\s+"), " ").trim()
     }
 }
 

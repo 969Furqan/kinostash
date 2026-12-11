@@ -682,7 +682,7 @@ class PlayerSession(initial: PlayRequest) {
 
     suspend fun alternativeStreams(): List<StreamItem> =
         Core.addons.streams(req.metaType, req.videoId).filter { it.isPlayable }
-            .sortedWith(compareBy<StreamItem>({ app.kinostash.android.data.StreamLabels.ORDER.indexOf(it.quality).let { i -> if (i < 0) 99 else i } }, { -(it.seeders ?: 0) }))
+            .sortedWith(app.kinostash.android.data.StreamPicker.LIST_ORDER)
 
     /** Switch to another stream and continue from the same moment. */
     fun switchSource(stream: StreamItem) {
