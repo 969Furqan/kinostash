@@ -1,0 +1,276 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.VideoQuality
+import app.kinostash.android.player.PlaybackRecovery
+import app.kinostash.android.player.PlaybackRecovery.Action
+import app.kinostash.android.player.PlaybackRecovery.Sample
+import app.kinostash.android.player.SourceFallback
+import app.kinostash.android.player.SourceFallback.Reason
+import app.kinostash.android.player.SwarmStats
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlaybackRecoveryTest {
+    private var t = 1_000_000L
+    private var auto = true
+    private var fetches = 0
+    private val looked = mutableListOf<Reason>()
+    private var copies: List<StreamItem> = emptyList()
+    private val r = PlaybackRecovery(
+        streams = { fetches++; copies },
+        autoSwitch = { auto },
+        pref = { QualityPref.of(VideoQuality.P1080) },
+        looking = { looked += it },
+        now = { t },
+    )
+
+    private fun torrent(hash: String, q: String, seeds: Int) = StreamItem("A", q, "x 👤 $seeds", hash, 0, null, emptyList(), null)
+    private fun link(id: String, q: String) = StreamItem("A", q, "x", null, null, "https://cdn.example/$id.mkv", emptyList(), null)
+
+    private fun begin(s: StreamItem, online: Boolean = true) = runBlocking { r.beginSource(s, online) }
+
+    /** Feed [secs] one-second samples; return the first action that isn't None (or None). */
+    private fun run(
+        secs: Int, buffering: Boolean, started: Boolean = true, wantsPlay: Boolean = true,
+        speed: Long? = null, peers: Int = 3, position: () -> Long = { 0L },
+    ): Action = runBlocking {
+        repeat(secs) {
+            t += 1000
+            val a = r.tick(Sample(wantsPlay, buffering, started, position(), speed?.let { SwarmStats(peers, it) }))
+            if (a != Action.None) return@runBlocking a
+        }
+        Action.None
+    }
+
+    /** Plays normally for [secs], the position moving with the clock. */
+    private fun play(secs: Int) = run(secs, buffering = false, position = { t - 1_000_000L })
+
+    @Test fun aLinkThatDoesNotStartIsSwappedForTheSameQuality() {
+        val a = link("a", "1080p"); copies = listOf(a, torrent("b", "2160p", 900), link("c", "1080p"))
+        begin(a)
+        assertEquals(Action.None, run(29, buffering = true, started = false))
+        val act = run(2, buffering = true, started = false)
+        assertEquals(Action.Switch(copies[2], Reason.NOT_STARTING), act)
+        assertEquals(listOf(Reason.NOT_STARTING), looked)
+    }
+
+    @Test fun pausedBeforeTheStartDoesNotCount() {
+        val a = link("a", "1080p"); copies = listOf(a, link("c", "1080p"))
+        begin(a)
+        assertEquals(Action.None, run(120, buffering = true, started = false, wantsPlay = false))
+        assertEquals(Action.None, run(29, buffering = true, started = false))
+    }
+
+    @Test fun aTorrentStartingSlowlyButSteadilyIsLeftAlone() {
+        val a = torrent("a", "1080p", 50); copies = listOf(a, torrent("b", "1080p", 40))
+        begin(a)
+        assertEquals(Action.None, run(120, buffering = true, started = false, speed = 500_000))
+    }
+
+    @Test fun aDroppedConnectionIsReconnectedBeforeSwitching() = runBlocking {
+        val a = link("a", "1080p"); val b = link("b", "1080p"); copies = listOf(a, b)
+        begin(a)
+        assertTrue(r.onError(started = true, network = true) is Action.Reconnect)
+        begin(a) // the player starts the same copy again
+        t += 30_000
+        assertEquals(Action.Switch(b, Reason.FAILED_MIDWAY), r.onError(started = true, network = true))
+    }
+
+    @Test fun withSwitchingOffAnErrorIsExplained() = runBlocking {
+        auto = false
+        val a = link("a", "1080p"); copies = listOf(a, link("b", "1080p"))
+        begin(a)
+        assertEquals(Action.NoneLeft(Reason.FAILED_TO_START), r.onError(started = false, network = false))
+        assertEquals(0, fetches)
+    }
+
+    @Test fun aDownloadedFileIsNeverSwitched() = runBlocking {
+        val a = torrent("a", "1080p", 50); copies = listOf(a, torrent("b", "1080p", 400))
+        begin(a, online = false)
+        assertEquals(Action.None, run(300, buffering = true, speed = 0))
+        assertEquals(Action.NoneLeft(Reason.FAILED_MIDWAY), r.onError(started = true, network = true))
+    }
+
+    @Test fun aStuckTorrentIsReconnectedThenOfferedABetterCopyThenSwitched() {
+        val a = torrent("a", "1080p", 10); val better = torrent("b", "1080p", 300); copies = listOf(a, torrent("c", "720p", 900), better)
+        begin(a)
+        play(60)
+        assertEquals(Action.Reconnect(restartSwarm = true, message = "Reconnecting to find more people sharing this…"), run(16, buffering = true, speed = 0))
+        assertEquals(Action.None, run(21, buffering = true, speed = 0))
+        assertEquals(better, r.offer) // the same quality, well shared
+        assertEquals(Action.Switch(better, Reason.STALLED), run(31, buffering = true, speed = 0))
+        assertEquals(1, r.fallback.switches)
+    }
+
+    @Test fun playingAgainTakesTheOfferAway() {
+        val a = torrent("a", "1080p", 10); copies = listOf(a, torrent("b", "1080p", 300))
+        begin(a)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        assertTrue(r.offer != null)
+        play(1)
+        assertNull(r.offer)
+    }
+
+    @Test fun withNothingBetterAStuckTorrentStillMovesToAnotherCopy() {
+        val a = torrent("a", "1080p", 300); val other = torrent("b", "1080p", 250); copies = listOf(a, other)
+        begin(a)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        assertNull(r.offer) // 250 seeders isn't clearly better than 300: no button
+        assertEquals(Action.Switch(other, Reason.STALLED), run(31, buffering = true, speed = 0))
+    }
+
+    @Test fun aStuckCopyNeverGoesBackToOneAlreadyTried() {
+        val a = torrent("a", "1080p", 10); val b = torrent("b", "1080p", 300); copies = listOf(a, b)
+        begin(a)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        assertEquals(Action.Switch(b, Reason.STALLED), run(31, buffering = true, speed = 0))
+        begin(b)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        assertNull(r.offer) // a was tried already
+        assertEquals(Action.NoneLeft(Reason.STALLED), run(31, buffering = true, speed = 0))
+        assertEquals("No other copy to switch to. Still trying this one…", PlaybackRecovery.noneLeftNote(Reason.STALLED))
+    }
+
+    @Test fun pausingWhileBufferingIsNotAStall() {
+        val a = torrent("a", "1080p", 10); copies = listOf(a, torrent("b", "1080p", 300))
+        begin(a)
+        play(60)
+        assertEquals(Action.None, run(600, buffering = true, wantsPlay = false, speed = 0))
+    }
+
+    @Test fun aStuckLinkIsReconnectedThenSwitched() {
+        val a = link("a", "1080p"); val b = link("b", "1080p"); copies = listOf(a, b)
+        begin(a)
+        play(60)
+        val frozen = t - 1_000_000L
+        assertEquals(Action.None, run(29, buffering = true, position = { frozen }))
+        assertTrue(run(2, buffering = true, position = { frozen }) is Action.Reconnect)
+        begin(a) // reconnecting starts the same copy again
+        play(30)
+        val frozen2 = t - 1_000_000L
+        assertEquals(Action.Switch(b, Reason.STALLED), run(31, buffering = true, position = { frozen2 }))
+    }
+
+    @Test fun aTorrentThatIsTooSlowForItsQualityMovesToALighterCopy() {
+        val a = torrent("a", "1080p", 40); val lighter = torrent("c", "720p", 500); copies = listOf(a, torrent("b", "2160p", 900), lighter)
+        begin(a)
+        play(60)
+        // Data comes (64 KB/s), just not fast enough: one long stop.
+        val at = t - 1_000_000L
+        assertEquals(Action.None, run(44, buffering = true, speed = 64 * 1024, position = { at }))
+        assertEquals(Action.Switch(lighter, Reason.TOO_SLOW), run(3, buffering = true, speed = 64 * 1024, position = { at }))
+        assertEquals("Switched to a lighter copy (720p · 500 seeders)", SourceFallback.switchedNote(lighter, Reason.TOO_SLOW))
+    }
+
+    @Test fun aCopyThatKeepsStoppingMovesToALighterOne() {
+        val a = link("a", "2160p"); val lighter = link("c", "1080p"); copies = listOf(a, lighter)
+        begin(a)
+        var pos = 0L
+        var result: Action = Action.None
+        // 20 s of playing, then 12 s of buffering, over and over.
+        for (round in 1..8) {
+            result = run(20, buffering = false, position = { pos += 1000; pos }).takeIf { it != Action.None }
+                ?: run(12, buffering = true, position = { pos })
+            if (result != Action.None) break
+        }
+        assertEquals(Action.Switch(lighter, Reason.TOO_SLOW), result)
+    }
+
+    @Test fun seekingIsNotBuffering() {
+        val a = link("a", "2160p"); copies = listOf(a, link("c", "1080p"))
+        begin(a)
+        var pos = 0L
+        var result: Action = Action.None
+        // Each round: play 20 s, jump ahead 10 minutes, buffer 8 s at the new spot.
+        for (round in 1..10) {
+            result = run(20, buffering = false, position = { pos += 1000; pos })
+            pos += 600_000
+            if (result == Action.None) result = run(8, buffering = true, position = { pos })
+            if (result != Action.None) break
+        }
+        assertEquals(Action.None, result)
+    }
+
+    @Test fun withNothingLighterItStaysAndDoesNotAskAgain() {
+        val a = torrent("a", "720p", 40); copies = listOf(a, torrent("b", "1080p", 900))
+        begin(a)
+        play(60)
+        val at = t - 1_000_000L
+        assertEquals(Action.NoneLeft(Reason.TOO_SLOW), run(50, buffering = true, speed = 64 * 1024, position = { at }))
+        val before = fetches
+        assertEquals(Action.None, run(120, buffering = true, speed = 64 * 1024, position = { at }))
+        assertEquals(before, fetches)
+        assertNull(PlaybackRecovery.noneLeftNote(Reason.TOO_SLOW))
+        assertEquals(emptyList<Reason>(), looked) // with nowhere to go, nothing says it's switching
+    }
+
+    @Test fun timePausedDuringAStopDoesNotCount() {
+        val a = torrent("a", "1080p", 40); copies = listOf(a, torrent("c", "720p", 500))
+        begin(a)
+        play(60)
+        val at = t - 1_000_000L
+        assertEquals(Action.None, run(30, buffering = true, speed = 64 * 1024, position = { at }))
+        assertEquals(Action.None, run(120, buffering = true, wantsPlay = false, speed = 64 * 1024, position = { at }))
+        // Resumed and still buffering: the clock starts again after a short grace, not from before the pause.
+        assertEquals(Action.None, run(50, buffering = true, speed = 64 * 1024, position = { at }))
+        assertTrue(run(10, buffering = true, speed = 64 * 1024, position = { at }) is Action.Switch)
+    }
+
+    @Test fun anOfferIsNotTakenTheMomentYouResume() {
+        val a = torrent("a", "1080p", 10); copies = listOf(a, torrent("b", "1080p", 300))
+        begin(a)
+        play(60)
+        run(16, buffering = true, speed = 0); run(21, buffering = true, speed = 0)
+        run(300, buffering = true, wantsPlay = false, speed = 0)
+        assertEquals(Action.None, run(5, buffering = true, speed = 0))
+    }
+
+    @Test fun switchingOffStopsSwitchingButNotReconnectingOrTheOffer() {
+        auto = false
+        val a = torrent("a", "1080p", 10); copies = listOf(a, torrent("b", "1080p", 300))
+        begin(a)
+        play(60)
+        assertTrue(run(16, buffering = true, speed = 0) is Action.Reconnect)
+        run(21, buffering = true, speed = 0)
+        assertTrue(r.offer != null)
+        assertEquals(Action.None, run(300, buffering = true, speed = 0))
+    }
+
+    @Test fun stopsAfterThreeAutomaticSwitches() = runBlocking {
+        copies = (1..10).map { link("h$it", "1080p") }
+        var cur = copies[0]
+        begin(cur)
+        repeat(SourceFallback.MAX_SWITCHES) {
+            val a = r.onError(started = false, network = false)
+            assertTrue(a is Action.Switch)
+            cur = (a as Action.Switch).stream
+            begin(cur)
+        }
+        assertEquals(Action.NoneLeft(Reason.FAILED_TO_START), r.onError(started = false, network = false))
+    }
+
+    @Test fun nothingElseHappensUntilTheNewCopyBegins() = runBlocking {
+        val a = link("a", "1080p"); copies = listOf(a, link("b", "1080p"), link("c", "1080p"))
+        begin(a)
+        assertTrue(r.onError(started = false, network = false) is Action.Switch)
+        assertEquals(Action.None, r.onError(started = false, network = false))
+        assertEquals(Action.None, run(60, buffering = true, started = false))
+    }
+
+    @Test fun theAddonsAreAskedOnceInAWhile() = runBlocking {
+        copies = (1..10).map { link("h$it", "1080p") }
+        begin(copies[0])
+        r.onError(started = false, network = false); begin(copies[1])
+        r.onError(started = false, network = false); begin(copies[2])
+        assertEquals(1, fetches)
+    }
+}

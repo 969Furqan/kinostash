@@ -284,7 +284,7 @@ fun PlayerSettings() {
     }
     Section("When a copy won't play") {
         var autoSwitch by remember { mutableStateOf(s.autoSwitchSource) }
-        ToggleRow("Switch copies automatically", "If a copy fails or won't start, or stays stuck mid-film, play the next best one from the same moment.", autoSwitch) { autoSwitch = it; s.autoSwitchSource = it }
+        ToggleRow("Switch copies automatically", "If a copy fails, won't start, gets stuck or keeps buffering, play the next best one from the same moment.", autoSwitch) { autoSwitch = it; s.autoSwitchSource = it }
     }
     Section("Skip intro") {
         var autoSkip by remember { mutableStateOf(s.autoSkipIntro) }

@@ -1,11 +1,9 @@
 # Changelog
 
-## 1.2.1
-- **Faster, sturdier addon loading**: identical requests share one call, each kind of request has a sensible time limit (slow addons like Kitsu get more), dropped connections and server hiccups are retried, and Home shows a row's last posters at once while it reloads (phone and Windows).
-- **Says which addons didn't answer**: the stream list notes when an addon is down or too slow, with Try again; Settings → Addons marks an addon that isn't responding, with Check now.
-- **Fixed: streams that appear a minute later**: an addon's "nothing yet" answer is no longer kept, so streams it finds later show up when you look again.
-- **Fixed: one broken catalog no longer hides an addon**: an addon that answers with an error for one catalog or title isn't marked "Not responding", and its streams keep loading. Only an addon that doesn't answer at all, or whose host says it's overloaded, is skipped for a while.
-- 4K, 1440p and the other qualities are now read the same way everywhere ("UHD" and "FHD" are recognised, and "Movie_2160p" counts as 4K).
+## 1.3.0
+- **Playback recovers from more stalls**: besides a copy that fails or won't start, the player now also moves on from one that keeps stopping to buffer (to a lighter copy, or a direct link of the same quality), from a torrent stuck mid-film (to a better-shared copy, or any other if there isn't one) and from a direct link that stops sending data. It reconnects first where that helps, continues from the same moment, never goes back to a copy it already tried and makes at most 3 switches per video. Time spent paused never counts as a stall (phone and Windows).
+- **Addons that are slow or down no longer hold things up**: a dropped connection is tried again, an addon that keeps failing is skipped for a while (Settings › Addons says which, and "Check now" really asks it), and what it showed last time stays on screen instead of an empty row. Stream lists say when an addon didn't answer, with Try again (phone and Windows).
+- **Quality reads the same everywhere**: the player's source list and messages say "4K" and "1080p" like the rest of the app instead of "2160P". Release names written with underscores (Movie_2160p_HDR), UHD and FHD are recognised, and "1080p UHD BluRay" counts as 1080p.
 
 ## 1.2.0
 - **Subtitles timed for your exact copy**: Kinostash now tells subtitle addons which file you're playing (its OpenSubtitles hash, size and name, like Stremio does), and subtitles made for that exact release come first, so the one picked automatically is far more likely to be in sync. Only 128 KB of a stream is read to work this out, not the video (phone and Windows).

@@ -24,7 +24,7 @@ object SettingsIndex {
         Entry("Forget per-show player choices", SettingsPage.GENERAL, "audio language subtitles speed remembered reset track memory"),
         Entry("Which rows show on Home", SettingsPage.HOME, "catalogs rows order reorder hide"),
         Entry("Play with", SettingsPage.PLAYER, "external player vlc mx"),
-        Entry("Switch copies automatically", SettingsPage.PLAYER, "fallback another stream source copy fails stuck buffering stall"),
+        Entry("Switch copies automatically", SettingsPage.PLAYER, "fallback another stream source copy fails stuck buffering stall slow lighter"),
         Entry("Double-tap to seek", SettingsPage.PLAYER, "skip seconds forward back"),
         Entry("Brightness and volume gestures", SettingsPage.PLAYER, "swipe gestures brightness volume"),
         Entry("Swipe sideways to seek", SettingsPage.PLAYER, "gesture scrub"),
