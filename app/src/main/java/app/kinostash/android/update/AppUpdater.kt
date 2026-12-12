@@ -188,7 +188,15 @@ object AppUpdater {
         fetchLatestFromWeb()
     }
 
-    private val abi get() = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" } ?: "universal"
+    /**
+     * This device's build in a release's file names. Phone APKs are kinostash-<version>-<abi>.apk;
+     * TV APKs are kinostash-tv-<version>-arm64.apk / -arm32.apk, named so that no phone (whatever
+     * its version) mistakes one for its own.
+     */
+    private val abi get() = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" }
+        ?.let { if (!BuildConfig.IS_TV) it else if (it == "arm64-v8a") "arm64" else "arm32" } ?: "universal"
+
+    private fun apkName(version: String, abi: String) = "${BuildConfig.APK_PREFIX}$version-$abi.apk"
 
     /**
      * No API needed: /releases/latest redirects to the newest tag, assets have predictable names
@@ -205,7 +213,7 @@ object AppUpdater {
         val sums = runCatching { downloadText("$base/SHA256SUMS.txt") }.getOrNull().orEmpty()
             .lineSequence().map { it.trim().split(Regex("\\s+")) }.filter { it.size >= 2 }
             .associate { it.last().trimStart('*') to it.first().lowercase() }
-        val name = listOf("kinostash-$version-$abi.apk", "kinostash-$version-universal.apk").firstOrNull { it in sums }
+        val name = listOf(apkName(version, abi), apkName(version, "universal")).firstOrNull { it in sums }
             ?: throw IOException("No APK for this device in release $tag")
         val url = "$base/$name"
         val size = runCatching {
@@ -237,8 +245,8 @@ object AppUpdater {
             val a = assets.getJSONObject(i)
             val name = a.optString("name")
             when {
-                name.endsWith(".apk") && name.contains(abi) -> apk = a
-                name.endsWith(".apk") && name.contains("universal") -> fallback = a
+                name == apkName(version, abi) -> apk = a
+                name == apkName(version, "universal") -> fallback = a
                 name == "SHA256SUMS.txt" -> sums = a.optString("browser_download_url")
             }
         }

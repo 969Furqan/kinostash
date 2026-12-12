@@ -33,10 +33,12 @@ jobs:
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
-      - name: Unit tests (shared code, desktop and phone)
-        run: ./gradlew :desktop:test :app:testReleaseUnitTest --continue --no-daemon
+      - name: Unit tests (shared code, desktop, phone and TV)
+        run: ./gradlew :desktop:test :app:testReleaseUnitTest :tv:testDebugUnitTest --continue --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: kinostash-apks
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            tv/build/outputs/apk/release/*.apk
           retention-days: 7 # CI builds; releases keep their files on the Releases page

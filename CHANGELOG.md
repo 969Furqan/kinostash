@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+- **Kinostash for Android TV**: a new, lightweight TV app (about 23 MB, against 71 MB for the phone app) driven entirely by the remote, laid out like Crunchyroll's TV app:
+  - A side menu (Search, Home, My List, Settings) that opens as you move into it.
+  - Home has a large header for the title in focus (backdrop, logo, facts, summary) with Play, My List and Details, and rows of cards underneath. Continue watching carries on where you stopped.
+  - Title pages have one button that does the obvious thing (Play, Start watching S1 E1, Resume S2 E4 · 12m left), seasons and episode cards with progress, and "Other copies" to pick the stream yourself.
+  - The player: OK pauses, ◀ ▶ jump 10 s (faster when held), Skip intro and Up next take OK straight away, and panels for audio, subtitles and other copies. Stalled copies are switched like on the phone.
+  - Search with the TV's keyboard or voice, My List (watchlist and history), and Settings (Stremio sign-in, quality, subtitles, addons, updates).
+  - It has your library, Stremio sync, addons and the phone's player engine, but no downloads.
+  - Install `kinostash-tv-<version>-arm32.apk` (most TVs and sticks) or `-arm64.apk`. It updates itself.
+
 ## 1.3.1
 - **Fixed: streams that appear a minute later**: when an addon answered "nothing yet" (some look streams up in the background and have them a minute later), that empty answer was kept for 10 minutes, so the streams never showed. Empty answers are no longer kept (phone and Windows).
 - **Fixed: one broken catalog no longer hides an addon**: an addon that answered with an error for one catalog or title was marked "Not responding" after three tries and skipped everywhere, its streams included. Now only an addon that doesn't answer at all, or whose host says it's overloaded, is skipped for a while.

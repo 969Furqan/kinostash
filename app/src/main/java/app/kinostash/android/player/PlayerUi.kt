@@ -716,7 +716,7 @@ private fun PanelSlider(label: String, value: String, v: Float, range: ClosedFlo
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun SubtitleLayer(a: PlayerActivity, showSampleWhenEmpty: Boolean) {
+internal fun SubtitleLayer(a: PlayerActivity, showSampleWhenEmpty: Boolean) {
     val settings = Core.settings
     val styleVersion = a.subStyleVersion.intValue
     val cues = a.cues.value

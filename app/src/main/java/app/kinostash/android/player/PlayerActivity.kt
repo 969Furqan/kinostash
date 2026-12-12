@@ -28,7 +28,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import app.kinostash.android.App
 import app.kinostash.android.data.PlayerChoice
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.SubtitleItem
@@ -50,8 +49,11 @@ import java.io.File
 /** One selectable audio or subtitle track. */
 data class TrackOption(val label: String, val group: Tracks.Group?, val index: Int, val selected: Boolean)
 
-/** Fullscreen player: torrents through Stremio's server, direct links and downloaded files. */
-class PlayerActivity : ComponentActivity() {
+/**
+ * Fullscreen player: torrents through Stremio's server, direct links and downloaded files. The TV app
+ * uses the same player with its own remote-control screen (see [content]).
+ */
+open class PlayerActivity : ComponentActivity() {
     var player: ExoPlayer? = null
         private set
     lateinit var req: PlayRequest
@@ -173,7 +175,7 @@ class PlayerActivity : ComponentActivity() {
                 })
             }
         req.party?.let { attachParty(it) }
-        setContent { KinostashTheme { PlayerUi(this) } }
+        setContent { content() }
         lifecycleScope.launch { start(resumeAt = null) }
         lifecycleScope.launch {
             while (isActive) {
@@ -191,6 +193,10 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch { while (isActive) { delay(5_000); saveProgress() } }
     }
 
+    /** The player's screen: touch controls on phones (the TV app shows remote-control ones). */
+    @androidx.compose.runtime.Composable
+    protected open fun content() { KinostashTheme { PlayerUi(this) } }
+
     /** Resolve what to play and start it. [resumeAt] overrides the saved position (source switches). */
     private suspend fun start(resumeAt: Long?) {
         error.value = null; problem.value = null
@@ -204,10 +210,10 @@ class PlayerActivity : ComponentActivity() {
                 online = true
                 OfflineDownloads.setStreaming(true) // downloads step aside while you watch
                 status.value = "Starting streaming server…"
-                val ok = runCatching { App.instance.server.ensureRunning() }
+                val ok = runCatching { Core.server.ensureRunning() }
                 if (ok.isFailure) { showProblem("STREAM_SERVER", null, ok.exceptionOrNull()); return }
                 status.value = "Finding peers…"
-                Uri.parse(App.instance.server.torrentUrl(s.infoHash, s.fileIdx, s.trackers))
+                Uri.parse((Core.server as app.kinostash.android.server.NodeStreamingServer).torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
             s?.url != null -> { online = true; OfflineDownloads.setStreaming(true); Uri.parse(s.url) }
             else -> { error.value = "Nothing to play"; return }
@@ -605,9 +611,12 @@ class PlayerActivity : ComponentActivity() {
         // The request is handed over in memory (it holds a whole stream description).
         @Volatile private var pending: PlayRequest? = null
 
+        /** Which player screen opens: the phone's, or the TV app's. */
+        @Volatile var screen: Class<out PlayerActivity> = PlayerActivity::class.java
+
         fun start(ctx: Context, req: PlayRequest) {
             pending = req
-            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply { if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            ctx.startActivity(Intent(ctx, screen).apply { if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
         }
 
         private fun isOnline(ctx: Context): Boolean {

@@ -1,0 +1,246 @@
+package app.kinostash.android.tv
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.kinostash.android.Core
+import app.kinostash.android.data.LibraryItem
+import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.data.WatchEntry
+import app.kinostash.android.ui.HomeRows
+import app.kinostash.android.ui.MetaCache
+import app.kinostash.android.ui.Muted
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What the big header at the top of Home shows: the featured title, or the card last in focus. */
+private data class Spot(val type: String, val id: String, val name: String, val poster: String?, val caption: String? = null)
+
+/** Rows Home can fill by itself on TV (your library is on My List; there are no downloads). */
+private val TV_KINDS = setOf(
+    HomeRows.Kind.UP_NEXT, HomeRows.Kind.BECAUSE, HomeRows.Kind.LATEST, HomeRows.Kind.CATALOG, HomeRows.Kind.GENRE, HomeRows.Kind.ANIME,
+)
+
+/**
+ * Home, laid out like Crunchyroll's TV app: the top half is a large header for one title (its
+ * backdrop, name, facts and summary), and rows of cards fill the bottom. The header first shows a
+ * featured title with Play and My List; once you move into the rows it follows the card in focus.
+ * The row in use always sits in the same place, just under the header.
+ */
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+fun TvHome(nav: TvNav) {
+    val addons by Core.addons.addons.collectAsState()
+    val history by Core.history.entries.collectAsState()
+    val rows = remember(addons, HomeRows.version) { HomeRows.forTab(addons, "").filter { it.kind in TV_KINDS } }
+    val continueList = remember(history) { Core.history.continueWatching().take(20) }
+
+    var featured by remember { mutableStateOf<Spot?>(null) }
+    var focusedCard by remember { mutableStateOf<Spot?>(null) }
+    val spot = focusedCard ?: featured
+    // The header's backdrop and summary need the title's details; wait until focus settles.
+    var meta by remember { mutableStateOf<MetaDetail?>(null) }
+    LaunchedEffect(spot?.type, spot?.id) {
+        val s = spot ?: return@LaunchedEffect
+        if (meta?.id != s.id) meta = MetaCache.get(s.type, s.id)
+        delay(300)
+        meta = runCatching { MetaCache.load(s.type, s.id) }.getOrNull() ?: meta
+    }
+    val shown = meta?.takeIf { it.id == spot?.id }
+    val playFocus = remember { FocusRequester() }
+
+    Box(Modifier.fillMaxSize()) {
+        Backdrop(shown?.background ?: shown?.poster, Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize()) {
+            // The header.
+            Column(Modifier.fillMaxWidth().height(HEADER).padding(start = 48.dp, top = 32.dp, end = 48.dp)) {
+                if (spot != null) {
+                    TitleArt(shown?.logo, spot.name, logoHeight = 72.dp, textSize = 36.sp, width = 620.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        spot.caption ?: factsLine(shown?.releaseInfo, shown?.imdbRating?.let { "★ $it" }, HomeRows.typeLabel(spot.type), shown?.genres?.take(3)?.joinToString(", ")),
+                        color = Color(0xFFCFD2D9), fontSize = 15.sp, maxLines = 1,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(shown?.description.orEmpty(), color = Muted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(620.dp))
+                    // Play, My List and Details for the title shown (Crunchyroll's "Start watching" banner):
+                    // the featured one, or the card you were on (press Up from the rows to get here).
+                    Spacer(Modifier.height(18.dp))
+                    FeaturedButtons(spot, shown, nav, playFocus)
+                }
+            }
+            // The rows.
+            val density = LocalDensity.current
+            val lead = with(density) { 8.dp.toPx() }
+            val outer = LocalBringIntoViewSpec.current
+            val listState = rememberLazyListState()
+            CompositionLocalProvider(LocalBringIntoViewSpec provides PinnedScroll(lead)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(26.dp),
+                ) {
+                    if (continueList.isNotEmpty()) item(key = "continue") {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides outer) {
+                            ContinueRow(continueList, nav) { focusedCard = it }
+                        }
+                    }
+                    items(rows, key = { it.key }) { row ->
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides outer) {
+                            CatalogRow(row, nav, onFirst = { if (featured == null) featured = it }) { focusedCard = it }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // When the app opens, focus starts on Play.
+    LaunchedEffect(featured != null) {
+        if (featured != null && !nav.startFocusDone) { nav.startFocusDone = true; delay(100); runCatching { playFocus.requestFocus() } }
+    }
+}
+
+private val HEADER = 296.dp
+
+@Composable
+private fun FeaturedButtons(s: Spot, meta: MetaDetail?, nav: TvNav, playFocus: FocusRequester) {
+    val library by Core.library.items.collectAsState()
+    val inList = library.any { it.id == s.id }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TvButton(
+            if (busy) "Finding a stream…" else if (s.type == "movie") "Play" else "Start watching",
+            Modifier.focusRequester(playFocus), icon = Icons.Outlined.PlayArrow, primary = true,
+        ) {
+            if (busy) return@TvButton
+            // Series: the page, where the episode to continue from is picked. Movies play at once.
+            if (s.type != "movie" || meta == null) { nav.open(TitleRef(s.type, s.id, s.name, s.poster)); return@TvButton }
+            busy = true
+            scope.launch { TitleActions.playBestOrSay(meta, null); busy = false }
+        }
+        TvButton(if (inList) "In My List" else "My List", icon = if (inList) Icons.Outlined.Check else Icons.Outlined.Add) {
+            toggleMyList(s.type, s.id, s.name, s.poster)
+        }
+        TvButton("Details", icon = Icons.Outlined.Info) { nav.open(TitleRef(s.type, s.id, s.name, s.poster)) }
+    }
+}
+
+/** Add to or remove from your library (synced with Stremio when signed in). */
+fun toggleMyList(type: String, id: String, name: String, poster: String?) {
+    if (Core.library.contains(id)) { Core.library.remove(id); Core.platform.toast("Removed from My List") }
+    else { Core.library.add(LibraryItem(id, type, name, poster, System.currentTimeMillis())); Core.platform.toast("Added to My List") }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun ContinueRow(list: List<WatchEntry>, nav: TvNav, onFocus: (Spot?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val lead = with(LocalDensity.current) { 48.dp.toPx() }
+    Column {
+        RowTitle("Continue watching", Modifier.padding(start = 48.dp))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                items(list, key = { it.metaId }) { e ->
+                    val meta = remember(e.metaId) { MetaCache.get(e.type, e.metaId) }
+                    val image = meta?.videos?.find { it.id == e.videoId }?.thumbnail ?: meta?.background ?: e.poster
+                    LaunchedEffect(e.metaId) { MetaCache.prefetch(e.type, e.metaId) }
+                    WideCard(
+                        e.name, image,
+                        caption = listOfNotNull(e.label?.substringBefore(" · "), timeLeft(e.positionMs, e.durationMs)).joinToString(" · "),
+                        progress = e.progress,
+                        onFocus = { f -> if (f) onFocus(Spot(e.type, e.metaId, e.name, e.poster, listOfNotNull(e.label, timeLeft(e.positionMs, e.durationMs)).joinToString("  ·  "))) },
+                        // Long press: the title's page instead of carrying on.
+                        onLongClick = { nav.open(TitleRef(e.type, e.metaId, e.name, e.poster)) },
+                    ) {
+                        // Carry on where you stopped, as Crunchyroll does.
+                        scope.launch {
+                            val m = runCatching { MetaCache.load(e.type, e.metaId) }.getOrNull()
+                            if (m == null) { Core.platform.toast("Couldn't load this title"); return@launch }
+                            TitleActions.playBestOrSay(m, m.videos.find { it.id == e.videoId })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun CatalogRow(row: HomeRows.Row, nav: TvNav, onFirst: (Spot) -> Unit, onFocus: (Spot?) -> Unit) {
+    var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
+    LaunchedEffect(row.key, HomeRows.refreshTick) {
+        if (loaded == null) HomeRows.lastKnown(row)?.let { loaded = it }
+        val fresh = runCatching { HomeRows.load(row) }.getOrNull()
+        if (fresh != null && (fresh.items.isNotEmpty() || loaded == null)) loaded = fresh
+    }
+    val items = loaded?.items ?: return
+    if (items.isEmpty()) return
+    LaunchedEffect(items.first().id) { items.first().let { onFirst(Spot(it.type, it.id, it.name, it.poster)) } }
+    val watched by Core.history.watchedIds.collectAsState()
+    val lead = with(LocalDensity.current) { 48.dp.toPx() }
+    Column {
+        RowTitle(loaded?.title ?: row.title(""), Modifier.padding(start = 48.dp))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                items(items, key = { it.type + it.id }) { it ->
+                    PosterCard(
+                        it.name, it.poster, width = 124.dp, caption = it.subtitle, watched = it.id in watched,
+                        onFocus = { f -> if (f) onFocus(Spot(it.type, it.id, it.name, it.poster)) },
+                        onLongClick = { toggleMyList(it.type, it.id, it.name, it.poster) },
+                    ) { nav.open(TitleRef(it.type, it.id, it.name, it.poster)) }
+                }
+            }
+        }
+    }
+}
+
+/** Play the best stream for a title or episode, saying so when there's nothing to play. */
+object TitleActions {
+    suspend fun playBestOrSay(meta: MetaDetail, video: app.kinostash.android.data.Video?) {
+        Core.platform.toast("Finding the best stream…")
+        val problem = runCatching { app.kinostash.android.ui.TitleActions.playBest(meta, video) }.getOrElse { "Couldn't load streams" }
+        if (problem != null) Core.platform.toast(problem)
+    }
+}

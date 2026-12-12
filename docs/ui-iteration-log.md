@@ -815,3 +815,10 @@ for a few).
 ## 1.3.1 — Fixes to 1.3.0's addon loading (review of Duet's PR #2)
 - AddonHttp.DefaultFreshness no longer caches empty streams/metas/subtitles replies (isEmptyAnswer on a 4 KB peek).
 - AddonHealth trips only on no answer or 408/429/502–504/520–530 (AddonHttp.addonDown); a plain 500 or a broken reply records the addon as up. Tests: oneBrokenCatalogDoesntSkipTheAddon, emptyAnswersArentKept; AddonLoadingTest's down-addon cases use 503.
+
+## 1.4.0 — Android TV app
+- New module tv/ (applicationId app.kinostash.tv, namespace app.kinostash.android): compiles shared/ plus the phone's Android code (platform, StremioServer, PlayerActivity engine, AppUpdater) with its own Compose screens: TvActivity/TvRoot (expanding side rail, title-page stack with focus return), TvHome (immersive header + rows, PinnedScroll/RowScroll bring-into-view specs), TvDetail (resume target, seasons, episodes, SourcesPanel), TvPages (Search, My List), TvSettings, TvPlayer (TvPlayerActivity extends PlayerActivity; remote key handling, tracks/copies panels, skip/up-next).
+- Release builds are R8-shrunk (no obfuscation) with shrinkResources and per-ABI APKs only; WorkManager's startup provider removed. 23 MB per APK; code 4.3 MB.
+- PlayerActivity is open with a content() hook and PlayerActivity.screen; it uses Core.server instead of App.instance. AndroidPlatform open. AppUpdater matches exact asset names (BuildConfig.APK_PREFIX, IS_TV; TV ABIs arm64/arm32 so older phones' contains(abi) never matches TV files).
+- Compose 1.7 focusRestorer crashes in lazy rows ("Release should only be called once"); replaced with FocusMemory.
+- Release/Build workflows build, test and publish kinostash-tv-<v>-arm64.apk / -arm32.apk. Tests: TvLaunchTest (remote-only walk through every page, Robolectric 4.16 native graphics, non-touch mode), TvPlayerTest.

@@ -31,6 +31,9 @@ android {
         versionCode = propOrEnv("VERSION_CODE")?.toIntOrNull() ?: (vParts[0] * 1_000_000 + minOf(vParts[1], 999) * 1_000 + minOf(vParts[2], 999))
         // GitHub repository whose Releases the in-app updater checks.
         buildConfigField("String", "UPDATE_REPO", "\"${propOrEnv("UPDATE_REPO") ?: "969Furqan/kinostash"}\"")
+        // Release file names the in-app updater looks for (the TV app's differ, see tv/).
+        buildConfigField("String", "APK_PREFIX", "\"kinostash-\"")
+        buildConfigField("boolean", "IS_TV", "false")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

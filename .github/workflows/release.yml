@@ -64,7 +64,7 @@ jobs:
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
           UPDATE_REPO: ${{ github.repository }}
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: ./gradlew :app:assembleRelease :tv:assembleRelease --no-daemon
       - name: Collect APKs
         env:
           V: ${{ needs.check.outputs.version }}
@@ -74,6 +74,14 @@ jobs:
             abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
             cp "$f" "dist/kinostash-${V}-${abi}.apk"
           done
+          # TV: kinostash-tv-<version>-arm64.apk / -arm32.apk (names no phone's updater matches).
+          for f in tv/build/outputs/apk/release/*.apk; do
+            case "$(basename "$f")" in
+              *arm64-v8a*) cp "$f" "dist/kinostash-tv-${V}-arm64.apk" ;;
+              *armeabi-v7a*) cp "$f" "dist/kinostash-tv-${V}-arm32.apk" ;;
+            esac
+          done
+          ls -la dist
       - name: Check phones will accept this as an update
         env:
           GH_TOKEN: ${{ github.token }}

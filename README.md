@@ -34,8 +34,18 @@ keyboard shortcuts in the player). Download `kinostash-<version>-windows-x64.msi
   provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 - Run from source: `./gradlew :desktop:run` (add `-PrunArgs=/path/to/video.mkv` to open a file).
 
-Code layout: `shared/` holds everything both apps use (data, sync, downloads, screens);
-`app/` is Android, `desktop/` is the desktop app.
+## Android TV
+
+A lightweight TV app driven entirely by the remote, laid out like Crunchyroll's TV app: a side menu
+(Search, Home, My List, Settings), a large header that follows the title in focus, rows of cards, title
+pages with seasons and episodes, and a player with Skip intro, Up next and audio/subtitle panels. It has
+the phone's library, Stremio sync, addons and player engine, but no downloads. Download
+`kinostash-tv-<version>-arm32.apk` (most TVs and streaming sticks) or `-arm64.apk` from the
+[latest release](../../releases/latest); it updates itself like the phone app.
+
+Code layout: `shared/` holds everything the apps use (data, sync, downloads, screens);
+`app/` is Android, `desktop/` is the desktop app, and `tv/` is the TV app (its own screens on top of
+the phone's Android code, shrunk in release builds).
 
 ## How it works
 
