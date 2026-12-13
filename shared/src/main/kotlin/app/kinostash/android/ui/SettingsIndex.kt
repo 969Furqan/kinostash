@@ -45,6 +45,7 @@ object SettingsIndex {
         Entry("Check for updates", SettingsPage.UPDATES, "version update automatically"),
         Entry("Stremio account", SettingsPage.ACCOUNT, "sign in login import library sync"),
         Entry("Addons", SettingsPage.ADDONS, "install remove torrentio catalogs sources"),
+        Entry("Profiles", SettingsPage.ACCOUNT, "profile profiles people person family who's watching switch user users kids add"),
         Entry("Debrid service", SettingsPage.ADDONS, "real-debrid realdebrid rd alldebrid premiumize torbox api key instant cached premium"),
         Entry("Hide cam copies and extras", SettingsPage.ADDONS, "cam ts trailers samples junk"),
         Entry("Torrent speed", SettingsPage.SERVER, "streaming server peers connections cache"),

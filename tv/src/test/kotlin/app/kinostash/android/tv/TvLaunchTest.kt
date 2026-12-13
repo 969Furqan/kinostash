@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -88,6 +89,14 @@ class TvLaunchTest {
         rule.onAllNodesWithText("Preferred quality").onFirst().assertExists()
         press(Key.DirectionRight); press(Key.DirectionDown, 3); press(Key.DirectionCenter); settle(1_000)
         shot("11-settings-panel")
+        // A second person: "Who's watching?" works with the remote, and picking yourself carries on.
+        back() // close the subtitles panel
+        rule.runOnUiThread { app.kinostash.android.Core.profiles.add("Anna"); app.kinostash.android.ui.ProfileGate.show = true }
+        settle(1_500)
+        shot("12-whos-watching")
+        rule.onAllNodesWithText("Who's watching?").onFirst().assertExists()
+        press(Key.DirectionCenter); settle(800) // the current profile is focused: OK carries on
+        rule.onAllNodesWithText("Who's watching?").assertCountEquals(0)
     }
 }
 

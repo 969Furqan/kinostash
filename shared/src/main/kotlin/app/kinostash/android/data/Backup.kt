@@ -23,6 +23,9 @@ object Backup {
         "addons.json", "last_streams.json", "ratings.json",
     )
 
+    /** Addons are the device's; the rest is the profile's (see Profiles). */
+    private fun dirFor(platform: app.kinostash.android.platform.Platform, name: String) = if (name == "addons.json") platform.filesDir else platform.profileDir
+
     /** Settings stores worth carrying over. */
     val PREFS = listOf(
         "settings", "appearance", "catalog", "track_memory", "skip_learned", "skip_times",
@@ -36,7 +39,7 @@ object Backup {
 
     fun export(platform: Platform, now: Long = System.currentTimeMillis()): String {
         val files = JSONObject()
-        FILES.forEach { name -> File(platform.filesDir, name).takeIf { it.isFile }?.let { files.put(name, it.readText()) } }
+        FILES.forEach { name -> File(dirFor(platform, name), name).takeIf { it.isFile }?.let { files.put(name, it.readText()) } }
         val prefs = JSONObject()
         PREFS.forEach { store ->
             val values = JSONObject()
@@ -88,7 +91,7 @@ object Backup {
         val files = o.optJSONObject("files") ?: JSONObject()
         for (name in FILES) {
             if (!files.has(name)) continue
-            val target = File(platform.filesDir, name)
+            val target = File(dirFor(platform, name), name)
             val tmp = File(platform.filesDir, "$name.restore")
             tmp.writeText(files.getString(name))
             if (!replaceFile(tmp, target)) return false

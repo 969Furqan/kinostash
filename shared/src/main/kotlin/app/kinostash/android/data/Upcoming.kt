@@ -32,7 +32,7 @@ data class EpisodeRelease(
  * Metadata is cached and refreshed at most every [MAX_AGE_MS].
  */
 class Upcoming(platform: Platform, private val addons: AddonRepository, private val library: Library) {
-    private val file = File(platform.filesDir, "series_schedule.json")
+    private val file = File(platform.profileDir, "series_schedule.json")
 
     private data class Cached(val fetchedAt: Long, val status: String?, val releases: List<EpisodeRelease>)
     private val cache: MutableMap<String, Cached> = load().toMutableMap()

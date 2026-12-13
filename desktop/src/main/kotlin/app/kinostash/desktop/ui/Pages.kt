@@ -451,7 +451,7 @@ fun DownloadsPage() {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Download options", tint = Muted) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Open folder") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = { menu = false; (Core.platform as? DesktopPlatform)?.openFolder(dir) })
+                    DropdownMenuItem(text = { Text("Open folder") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = { menu = false; (Core.device as? DesktopPlatform)?.openFolder(dir) })
                     DropdownMenuItem(text = { Text("Change folder…") }, onClick = {
                         menu = false
                         val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
@@ -587,7 +587,7 @@ private fun DownloadLine(d: DownloadItem) {
         if (!done) {
             if (d.status.isActive) IconButton(onClick = { OfflineDownloads.pause(d.id) }) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
             else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.Download, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume download", tint = Color.White) }
-        } else IconButton(onClick = { d.filePath?.let { (Core.platform as? DesktopPlatform)?.openFolder(File(it).parentFile) } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
+        } else IconButton(onClick = { d.filePath?.let { (Core.device as? DesktopPlatform)?.openFolder(File(it).parentFile) } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
         IconButton(onClick = { OfflineDownloads.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted) }
     }
 }

@@ -826,3 +826,8 @@ for a few).
 ## 1.5.0 — Debrid account in Settings
 - data/Debrid: DebridService (Torrentio option key, key page), check() against each service's account API (RD /rest/1.0/user, AD /v4/user, PM /api/account/info, TorBox /v1/api/user/me) with parse() for tests; torrentioUrl() rewrites Torrentio's |-separated options (other options kept, other debrid keys removed, debridoptions=nodownloadlinks); connect()/disconnect(). TorrentsDB ignores debrid options (checked), so Torrentio carries the debrid links.
 - ui/DebridCard on Settings › Addons (phone and Windows) and a Debrid row + panel in TV Settings; settings search entry. DebridTest.
+
+## 1.6.0 — Profiles
+- data/Profiles: profile list and current one in the device prefs "profiles"; Platform.profileDir (device filesDir for the first profile "main", filesDir/profiles/<id> otherwise) for watch history, library, categories, ratings, searches, last streams and the series schedule; personal prefs stores (stremio_account, stremio_sync, watch_sync, track_memory, library_view) are named p_<id>_<name> for other profiles. Core.device is the raw platform; Core.platform the profile's view. Switching sets the profile and restarts the app (restartApp), skipping the picker once (just_switched).
+- AutoClean keeps downloads another profile has in progress (Profiles.inProgressElsewhere). Backup reads and writes personal files in the profile's folder, addons in the device's.
+- UI: shared ProfileGate/WhoIsWatchingGate and WhoIsWatching (phone and Windows roots), ProfilesCard on Settings › Profiles & Stremio account; TV TvWhoIsWatching, a profile badge at the top of the side menu, Settings rows and panels. ProfilesTest; TvLaunchTest picks a profile with the remote.

@@ -8,7 +8,7 @@ import java.io.File
 
 /** Which stream you last played for each video, so the streams list can show it first. */
 class LastStreams(platform: Platform) {
-    private val file = File(platform.filesDir, "last_streams.json")
+    private val file = File(platform.profileDir, "last_streams.json")
     private val _byVideo = MutableStateFlow(runCatching {
         val o = JSONObject(file.readText()); o.keys().asSequence().associateWith { o.getString(it) }
     }.getOrDefault(emptyMap()))

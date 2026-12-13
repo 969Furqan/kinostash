@@ -32,6 +32,8 @@ interface Prefs {
 interface Platform {
     /** Private app data (library, history, settings…). */
     val filesDir: File
+    /** Where the person using the app keeps their own data (history, library…): see Profiles. The device's [filesDir] by default. */
+    val profileDir: File get() = filesDir
     /** Disposable cache (subtitles, images…). */
     val cacheDir: File
     val appVersion: String

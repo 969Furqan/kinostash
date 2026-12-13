@@ -28,7 +28,7 @@ class WatchHistory(platform: Platform) {
     var onChange: ((metaId: String) -> Unit)? = null
     /** Called once when a video is watched to the end in the player (not when marked by hand). */
     var onFinished: ((WatchEntry) -> Unit)? = null
-    private val file = File(platform.filesDir, "watch_history.json")
+    private val file = File(platform.profileDir, "watch_history.json")
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
 

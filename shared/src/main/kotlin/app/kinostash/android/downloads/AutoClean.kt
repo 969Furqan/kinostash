@@ -31,8 +31,10 @@ object AutoClean {
         if (delay == AutoDeleteDelay.OFF) return emptyList()
         if (s.autoDeleteOnlyWhenLow && freeBytes() >= LOW_STORAGE_BYTES) return emptyList()
         val now = System.currentTimeMillis()
+        // Someone else on this device is partway through it: keep it for them.
+        val othersWatching = runCatching { Core.profiles.inProgressElsewhere() }.getOrDefault(emptySet())
         return watchedDownloads().filter { d ->
-            d.videoId != excludeVideoId &&
+            d.videoId != excludeVideoId && d.videoId !in othersWatching &&
                 (s.autoDeleteMovies || d.metaType != "movie") &&
                 now - (watchedAt(d.videoId) ?: now) >= delay.ms
         }

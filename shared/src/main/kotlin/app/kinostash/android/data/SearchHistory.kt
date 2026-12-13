@@ -8,7 +8,7 @@ import java.io.File
 
 /** Recent searches (stored on the phone only). */
 class SearchHistory(platform: Platform) {
-    private val file = File(platform.filesDir, "search_history.json")
+    private val file = File(platform.profileDir, "search_history.json")
     private val _items = MutableStateFlow(runCatching {
         val a = JSONArray(file.readText()); (0 until a.length()).map { a.getString(it) }
     }.getOrDefault(emptyList()))

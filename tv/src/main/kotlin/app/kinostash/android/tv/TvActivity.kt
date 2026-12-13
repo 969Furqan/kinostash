@@ -151,7 +151,19 @@ fun TvRoot(onExit: () -> Unit) {
                 .focusGroup(),
         ) {
             Column(Modifier.fillMaxHeight().padding(vertical = 36.dp, horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("K", color = Accent, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 12.dp, bottom = 24.dp))
+                // Who's watching: their badge; pressing it picks someone else.
+                val me = Core.profiles.current
+                Row(
+                    Modifier.padding(bottom = 24.dp).clip(RoundedCornerShape(50))
+                        .tvClickable(shape = RoundedCornerShape(50), scaleTo = 1f) { app.kinostash.android.ui.ProfileGate.show = true }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    app.kinostash.android.ui.ProfileAvatar(me, 34.dp)
+                    AnimatedVisibility(railOpen, enter = fadeIn(), exit = fadeOut()) {
+                        Row { Spacer(Modifier.width(12.dp)); Text(if (Core.profiles.several) me.name else "Profiles", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    }
+                }
                 TvTab.entries.forEach { t ->
                     RailItem(t, selected = nav.tab == t, open = railOpen, modifier = Modifier.focusRequester(railFocus.getValue(t))) { nav.tab = t }
                 }
@@ -164,6 +176,9 @@ fun TvRoot(onExit: () -> Unit) {
             androidx.compose.runtime.key(nav.stack.size, ref) { TvDetail(ref, nav) }
         }
         TvUpdatePrompt()
+        // Who's watching, when the app opens on a TV shared by several people (or from the menu).
+        LaunchedEffect(Unit) { app.kinostash.android.ui.ProfileGate.decideOnce() }
+        if (app.kinostash.android.ui.ProfileGate.show) TvWhoIsWatching { app.kinostash.android.ui.ProfileGate.show = false }
     }
 }
 

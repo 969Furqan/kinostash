@@ -11,7 +11,7 @@ import java.io.File
  * Kept on this device, in backups, and in list exports ("Your Rating"), and read from IMDb exports.
  */
 class Ratings(platform: Platform) {
-    private val file = File(platform.filesDir, FILE)
+    private val file = File(platform.profileDir, FILE)
     private val _all = MutableStateFlow(load())
     /** Title id -> rating 1..10. */
     val all: StateFlow<Map<String, Int>> = _all

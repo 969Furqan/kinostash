@@ -135,8 +135,9 @@ fun TvHome(nav: TvNav) {
         }
     }
     // When the app opens, focus starts on Play.
-    LaunchedEffect(featured != null) {
-        if (featured != null && !nav.startFocusDone) { nav.startFocusDone = true; delay(100); runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(featured != null, app.kinostash.android.ui.ProfileGate.show) {
+        // Not while "Who's watching?" is up: focus goes to Play once someone's picked.
+        if (featured != null && !nav.startFocusDone && !app.kinostash.android.ui.ProfileGate.show) { nav.startFocusDone = true; delay(100); runCatching { playFocus.requestFocus() } }
     }
 }
 

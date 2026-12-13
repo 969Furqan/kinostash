@@ -19,7 +19,14 @@ object Core {
     /** For app-wide background work (sync etc.). */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** The platform as the person using the app sees it (their own files and personal settings; see Profiles). */
     lateinit var platform: Platform
+        private set
+    /** The device's own platform, the same whoever is using the app. */
+    lateinit var device: Platform
+        private set
+    /** The people who use this device. */
+    lateinit var profiles: app.kinostash.android.data.Profiles
         private set
     lateinit var addons: AddonRepository
         private set
@@ -71,8 +78,11 @@ object Core {
     }
     lateinit var updates: app.kinostash.android.update.AppUpdates
 
-    fun init(platform: Platform) {
-        this.platform = platform
+    fun init(devicePlatform: Platform) {
+        device = devicePlatform
+        profiles = app.kinostash.android.data.Profiles(devicePlatform)
+        // From here on, [platform] is the profile's view of the device.
+        platform = profiles.platformFor()
         app.kinostash.android.ui.Images.install(platform.cacheDir)
         app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
         addons = AddonRepository(platform)

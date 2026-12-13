@@ -14,7 +14,7 @@ class Library(platform: Platform) {
     /** Called after a title is added (true) or removed (false) by the user, e.g. to sync with Stremio. */
     var onChange: ((LibraryItem, Boolean) -> Unit)? = null
 
-    private val file = File(platform.filesDir, "library.json")
+    private val file = File(platform.profileDir, "library.json")
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<LibraryItem>> = _items
 
@@ -29,7 +29,7 @@ class Library(platform: Platform) {
     fun contains(id: String) = _items.value.any { it.id == id }
 
     // --- Categories (your own lists, e.g. "Anime", "Watch later") ---------------------------
-    private val catFile = File(platform.filesDir, "library_categories.json")
+    private val catFile = File(platform.profileDir, "library_categories.json")
     private val _categories = MutableStateFlow(loadCategories())
     /** Category name -> ids of titles in it, in creation order. */
     val categories: StateFlow<Map<String, Set<String>>> = _categories

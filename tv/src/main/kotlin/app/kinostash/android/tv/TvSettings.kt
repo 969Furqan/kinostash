@@ -48,7 +48,7 @@ import app.kinostash.android.ui.Muted
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID }
+private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE }
 
 /** Settings: what a TV needs, one list, each choice in a panel on the right. */
 @Composable
@@ -64,6 +64,13 @@ fun TvSettings() {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, top = 36.dp, end = 48.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { PageTitle("Settings", Modifier.padding(bottom = 16.dp)) }
+            item { Section("Profiles") }
+            item(key = "prof$tick") {
+                SettingRow("Who's watching", Core.profiles.current.name + if (Core.profiles.several) " · press to switch" else " · add people so each gets their own progress and My List") {
+                    if (Core.profiles.several) app.kinostash.android.ui.ProfileGate.show = true else panel = Panel.ADD_PROFILE
+                }
+            }
+            item(key = "profm$tick") { SettingRow("Manage profiles", "${Core.profiles.all.size} on this TV · add or remove people") { panel = Panel.PROFILES } }
             item { Section("Account") }
             item {
                 SettingRow("Stremio account", email ?: "Not signed in · sign in to bring your library, progress and addons") {
@@ -124,6 +131,23 @@ fun TvSettings() {
             }
             Panel.ADD_ADDON -> AddAddonPanel { panel = null }
             Panel.DEBRID -> DebridPanel { tick++; panel = null }
+            Panel.PROFILES -> SidePanel("Profiles", onClose = { panel = null }) {
+                item { PanelRow("Add a person", "Their own Continue watching, history, My List and Stremio account") { panel = Panel.ADD_PROFILE } }
+                items(Core.profiles.all, key = { it.id }) { p ->
+                    var confirm by remember { mutableStateOf(false) }
+                    val me = p.id == Core.profiles.current.id
+                    val removable = !me && p.id != app.kinostash.android.data.Profiles.MAIN
+                    PanelRow(
+                        p.name,
+                        when { me -> "Watching now"; confirm -> "Press OK again to remove ${p.name} and their progress"; removable -> "Press OK to remove"; else -> "The TV's first profile" },
+                        selected = me,
+                    ) {
+                        if (!removable) return@PanelRow
+                        if (confirm) { Core.profiles.remove(p.id); tick++; Core.platform.toast("Removed ${p.name}"); panel = null } else confirm = true
+                    }
+                }
+            }
+            Panel.ADD_PROFILE -> AddProfilePanel { tick++; panel = null }
             null -> Unit
         }
     }
@@ -245,6 +269,24 @@ private fun DebridPanel(onClose: () -> Unit) {
                         .onFailure { error = it.message }
                     busy = false
                 }
+            }
+        }
+    }
+}
+
+/** Add a person by name; they're picked from "Who's watching?" (or the menu's profile badge). */
+@Composable
+private fun AddProfilePanel(onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    SidePanel("Add a person", onClose = onClose) {
+        item { Text("Their name (each person gets their own progress, history and My List).", color = Muted, fontSize = 14.sp) }
+        item { OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, colors = fieldColors()) }
+        item {
+            TvButton("Add", primary = true) {
+                if (name.isBlank()) return@TvButton
+                val p = Core.profiles.add(name)
+                Core.platform.toast("Added ${p.name}. Pick them from Who's watching.")
+                onClose()
             }
         }
     }

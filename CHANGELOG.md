@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+- **Profiles**: everyone who uses a phone, PC or TV gets their own Continue watching, progress and history, watched marks, library (My List), ratings, searches, per-show audio/subtitle choices and Stremio account. Addons, settings and downloads stay shared. Add people in Settings › Profiles & Stremio account (on TV: Settings › Profiles). With more than one person, Kinostash asks "Who's watching?" when it opens (this can be turned off). Switching restarts Kinostash so everything loads that person's things. On TV, your badge at the top of the side menu switches person.
+  - Nothing moves for one-person devices: the first profile keeps your existing data.
+  - Auto-delete of watched downloads now keeps a download someone else on the device is partway through.
+
 ## 1.5.0
 - **Debrid account in Settings**: have Real-Debrid, AllDebrid, Premiumize or TorBox? Settings › Addons › Debrid service: pick it, paste its API key, done. Kinostash checks the key with the service (and shows your premium status), then sets Torrentio up with it, keeping your other Torrentio options. Copies the service already has start instantly at full speed with no peers needed, and "Play best" prefers them. TorrentsDB keeps offering ordinary torrents for anything the service doesn't have yet. Disconnect puts Torrentio back as it was (phone, Windows and TV).
 
