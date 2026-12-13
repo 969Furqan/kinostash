@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
@@ -65,6 +66,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -394,6 +396,15 @@ fun PlayerUi(a: PlayerActivity) {
                     }; touch()
                 }
                 val sleepOn = SleepTimer.mode.value != null
+                // A linked TV: carry on there from this moment (this player closes once the TV starts).
+                val tvs by app.kinostash.android.data.TvLink.links.collectAsState()
+                var sentToTv by remember { mutableStateOf(false) }
+                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) a.finish() }
+                if (tvs.isNotEmpty()) IconButton(onClick = {
+                    a.player?.pause()
+                    sentToTv = true
+                    app.kinostash.android.ui.TvRemote.send(a.req.copy(filePath = null, downloadId = null, party = null), a.positionMs.longValue)
+                }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
                 IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
                     androidx.compose.material3.BadgedBox(badge = {
                         val n = a.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0

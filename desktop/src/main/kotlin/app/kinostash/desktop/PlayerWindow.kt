@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -66,6 +67,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -390,6 +392,15 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 TextButton(modifier = Modifier.capWidth(), onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
                     Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // A linked TV: carry on there from this moment (the player here closes once the TV starts).
+                val tvs by app.kinostash.android.data.TvLink.links.collectAsState()
+                var sentToTv by remember { mutableStateOf(false) }
+                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) DesktopPlayer.closeAll() }
+                if (tvs.isNotEmpty()) IconButton(onClick = {
+                    if (s.wantsPlay) s.togglePlay()
+                    sentToTv = true
+                    app.kinostash.android.ui.TvRemote.send(s.req.copy(filePath = null, downloadId = null, party = null), s.positionMs.longValue)
+                }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
                 IconButton(onClick = { s.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in VLC", tint = Color.White) }
                 IconButton(onClick = onToggleFullscreen) { Icon(if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen, "Fullscreen (F)", tint = Color.White) }
             }

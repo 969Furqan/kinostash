@@ -77,11 +77,40 @@ import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.android.ui.Muted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 /** The player with remote-control screens: the same engine as the phone's (sources, recovery, subtitles, up next). */
 class TvPlayerActivity : PlayerActivity() {
     @Composable
     override fun content() { KinostashTheme { TvPlayerUi(this) } }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        current = java.lang.ref.WeakReference(this)
+        // Linked phones show what's playing in their remote: tell them every couple of seconds.
+        lifecycleScope.launch {
+            while (true) {
+                delay(2_000)
+                if (!firstFrame.value) continue
+                app.kinostash.android.data.TvLink.reportNow(
+                    app.kinostash.android.data.TvNowPlaying(
+                        req.metaName.ifBlank { title.value }, req.label, req.poster, positionMs.longValue, durationMs.longValue,
+                        isPlaying.value, upNext.next.value != null, System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (current?.get() === this) { current = null; app.kinostash.android.data.TvLink.reportNow(null) }
+        super.onDestroy()
+    }
+
+    companion object {
+        /** The player on screen, for the phone's remote. */
+        @Volatile var current: java.lang.ref.WeakReference<TvPlayerActivity>? = null
+    }
 }
 
 private enum class TvPanel { TRACKS, SOURCES }

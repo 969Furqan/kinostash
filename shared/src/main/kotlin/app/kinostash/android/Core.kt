@@ -107,6 +107,8 @@ object Core {
         // Library changes go through the sync outbox, so they reach Stremio even after being offline.
         library.onChange = { item, added -> stremioSync.libraryChanged(item, added) }
         stremioSync.start()
+        // Linked TVs (or, on a TV, linked phones): keep their private rooms open for Play on TV.
+        runCatching { app.kinostash.android.data.TvLink.listen() }
         app.kinostash.android.data.Connectivity.start()
     }
 }

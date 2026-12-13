@@ -7,6 +7,7 @@ import app.kinostash.android.CrashReporter
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.server.StremioServer
+import kotlinx.coroutines.launch
 
 /** Kinostash on a TV: the same library, addons, sync and player as the phone, without downloads. */
 class TvApp : Application() {
@@ -29,6 +30,9 @@ class TvApp : Application() {
         // The download list stays empty on TV; the player and Home only look it up.
         OfflineDownloads.init()
         app.kinostash.android.update.AppUpdater.init(this)
+        // Play on TV and the remote, from linked phones and computers.
+        registerActivityLifecycleCallbacks(Foreground)
+        app.kinostash.android.data.TvLink.receiver = TvReceiver
     }
 }
 
@@ -37,4 +41,47 @@ class TvPlatform(ctx: android.content.Context) : AndroidPlatform(ctx) {
     override fun startDownloads() {}
     override fun hasBattery() = false
     override fun isCharging() = true
+}
+
+/** Whether one of the app's screens is showing (a TV can only start the player then). */
+object Foreground : android.app.Application.ActivityLifecycleCallbacks {
+    @Volatile var started = 0
+        private set
+    override fun onActivityStarted(a: android.app.Activity) { started++ }
+    override fun onActivityStopped(a: android.app.Activity) { started = (started - 1).coerceAtLeast(0) }
+    override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+    override fun onActivityResumed(a: android.app.Activity) {}
+    override fun onActivityPaused(a: android.app.Activity) {}
+    override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+    override fun onActivityDestroyed(a: android.app.Activity) {}
+}
+
+/** What the TV does when a linked phone or computer sends something to play, or presses a remote button. */
+object TvReceiver : app.kinostash.android.data.TvLink.Receiver {
+    override fun play(req: app.kinostash.android.player.PlayRequest, resumeMs: Long?): Boolean {
+        if (Foreground.started == 0) return false // Android won't let a background app open the player
+        // Carry on from where the phone was: the player resumes from the watch history.
+        if (resumeMs != null && resumeMs > 0) Core.history.update(
+            app.kinostash.android.data.WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, resumeMs, 0, System.currentTimeMillis()),
+            force = true, notify = false,
+        )
+        TvPlayerActivity.current?.get()?.takeIf { !it.isFinishing }?.finish()
+        if (req.stream != null) Core.player.play(req)
+        else Core.appScope.launch { // a downloaded file on the phone: the TV picks its own copy
+            val meta = runCatching { app.kinostash.android.ui.MetaCache.load(req.metaType, req.metaId) }.getOrNull() ?: return@launch
+            TitleActions.playBestOrSay(meta, meta.videos.find { it.id == req.videoId })
+        }
+        return true
+    }
+
+    override fun command(cmd: String, value: Long) {
+        val a = TvPlayerActivity.current?.get()?.takeIf { !it.isFinishing } ?: return
+        when (cmd) {
+            "toggle" -> a.togglePlay()
+            "seek" -> a.seekBy(value)
+            "seekTo" -> a.seekTo(value)
+            "next" -> a.upNext.playNow()
+            "stop" -> a.finish()
+        }
+    }
 }

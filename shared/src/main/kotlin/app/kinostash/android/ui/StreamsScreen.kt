@@ -147,6 +147,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     },
                                     ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
             }
+            // A linked TV: send the same pick there instead.
+            PlayOnTvButton({ request(best) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (Core.groups.hostedGroups().isNotEmpty()) {
                 var pick by remember { mutableStateOf(false) }
                 TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }

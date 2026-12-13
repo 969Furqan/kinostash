@@ -560,6 +560,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             }
             OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        if (best != null) app.kinostash.android.ui.PlayOnTvButton({ request(best) }, Modifier.padding(horizontal = 16.dp))
         if (best != null && Core.groups.hostedGroups().isNotEmpty()) {
             var pick by remember { mutableStateOf(false) }
             TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }

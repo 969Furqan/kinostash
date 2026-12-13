@@ -86,11 +86,12 @@ class TvLaunchTest {
         shot("9-mylist")
         press(Key.DirectionDown); settle(1_000)
         shot("10-settings")
-        rule.onAllNodesWithText("Preferred quality").onFirst().assertExists()
-        press(Key.DirectionRight); press(Key.DirectionDown, 3); press(Key.DirectionCenter); settle(1_000)
+        rule.onAllNodesWithText("Sign in with your phone").onFirst().assertExists()
+        // Into the list and down to Manage profiles: its panel opens.
+        press(Key.DirectionRight); press(Key.DirectionDown); press(Key.DirectionCenter); settle(1_000)
         shot("11-settings-panel")
         // A second person: "Who's watching?" works with the remote, and picking yourself carries on.
-        back() // close the subtitles panel
+        back() // close the panel
         rule.runOnUiThread { app.kinostash.android.Core.profiles.add("Anna"); app.kinostash.android.ui.ProfileGate.show = true }
         settle(1_500)
         shot("12-whos-watching")

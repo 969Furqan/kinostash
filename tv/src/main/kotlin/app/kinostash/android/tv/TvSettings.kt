@@ -48,7 +48,7 @@ import app.kinostash.android.ui.Muted
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE }
+private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE, PAIR, LINKS }
 
 /** Settings: what a TV needs, one list, each choice in a panel on the right. */
 @Composable
@@ -72,11 +72,21 @@ fun TvSettings() {
             }
             item(key = "profm$tick") { SettingRow("Manage profiles", "${Core.profiles.all.size} on this TV · add or remove people") { panel = Panel.PROFILES } }
             item { Section("Account") }
+            // The easy way first: type a code on the phone instead of an email and password on the remote.
             item {
-                SettingRow("Stremio account", email ?: "Not signed in · sign in to bring your library, progress and addons") {
+                SettingRow("Sign in with your phone", "Shows a code to type in Kinostash on your phone: it brings your account, addons and debrid service, and Play on TV works") {
+                    panel = Panel.PAIR
+                }
+            }
+            item {
+                SettingRow("Stremio account", email ?: "Not signed in · or sign in here with email and password") {
                     if (email == null) panel = Panel.SIGN_IN
                     else { Core.account.logout(); Core.platform.toast("Signed out") }
                 }
+            }
+            item(key = "links$tick") {
+                val n = app.kinostash.android.data.TvLink.links.value.size
+                SettingRow("Linked phones and computers", if (n == 0) "None yet: sign in with your phone to link it" else "$n linked · they can Play on TV and work as a remote") { panel = Panel.LINKS }
             }
             if (email != null) item { SettingRow("Sync now", "Bring your library and progress up to date with Stremio") { Core.platform.toast("Syncing with Stremio…"); scope.launch { val n = runCatching { Core.stremioSync.syncNow(full = true) }; Core.platform.toast(if (n.isSuccess) "Up to date with Stremio" else "Sync failed: ${n.exceptionOrNull()?.message}") } } }
             item { Section("Playback") }
@@ -148,6 +158,17 @@ fun TvSettings() {
                 }
             }
             Panel.ADD_PROFILE -> AddProfilePanel { tick++; panel = null }
+            Panel.PAIR -> PairPanel { tick++; panel = null }
+            Panel.LINKS -> SidePanel("Linked phones and computers", onClose = { panel = null }) {
+                val links = app.kinostash.android.data.TvLink.links.value
+                if (links.isEmpty()) item { Text("Nothing linked yet. Choose \"Sign in with your phone\" to link one.", color = Muted, fontSize = 14.sp) }
+                items(links, key = { it.id }) { l ->
+                    var confirm by remember { mutableStateOf(false) }
+                    PanelRow(l.name, if (confirm) "Press OK again to unlink it" else "Can send things to play here and work as a remote. Press OK to unlink") {
+                        if (confirm) { app.kinostash.android.data.TvLink.forget(l); tick++; Core.platform.toast("Unlinked ${l.name}"); panel = null } else confirm = true
+                    }
+                }
+            }
             null -> Unit
         }
     }
@@ -287,6 +308,41 @@ private fun AddProfilePanel(onClose: () -> Unit) {
                 val p = Core.profiles.add(name)
                 Core.platform.toast("Added ${p.name}. Pick them from Who's watching.")
                 onClose()
+            }
+        }
+    }
+}
+
+/** A code to type on the phone; the phone signs this TV in and links the two. */
+@Composable
+internal fun PairPanel(onClose: () -> Unit) {
+    val state by app.kinostash.android.data.TvLink.tvPairing.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.kinostash.android.data.TvLink.startTvPairing() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.kinostash.android.data.TvLink.stopTvPairing() } }
+    SidePanel("Sign in with your phone", onClose = onClose) {
+        when (val st = state) {
+            null, is app.kinostash.android.data.TvLink.TvPairing.Waiting -> {
+                item { Text("On your phone or computer, open Kinostash › Settings › Profiles & Stremio account › Your TV, and type:", color = Muted, fontSize = 15.sp) }
+                item {
+                    Text(
+                        (st as? app.kinostash.android.data.TvLink.TvPairing.Waiting)?.code?.let { app.kinostash.android.data.TvLink.pretty(it) } ?: "…",
+                        color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp,
+                        modifier = Modifier.padding(vertical = 18.dp),
+                    )
+                }
+                item { Text("This TV gets the phone's Stremio account (or its addons) and debrid service. The code works for 10 minutes.", color = Muted, fontSize = 14.sp) }
+                item { TvButton("New code") { app.kinostash.android.data.TvLink.startTvPairing() } }
+            }
+            is app.kinostash.android.data.TvLink.TvPairing.Applying -> item { Text("Signing in from ${st.from}…", color = Color.White, fontSize = 20.sp) }
+            is app.kinostash.android.data.TvLink.TvPairing.Done -> {
+                item { Text("Done", color = Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+                item { Text(st.summary, color = Color.White, fontSize = 16.sp) }
+                item { Text("${st.from} can now Play on TV and work as a remote while Kinostash is open here.", color = Muted, fontSize = 14.sp) }
+                item { TvButton("Close", primary = true) { onClose() } }
+            }
+            is app.kinostash.android.data.TvLink.TvPairing.Failed -> {
+                item { Text(st.message, color = Color(0xFFFFB74D), fontSize = 16.sp) }
+                item { TvButton("New code", primary = true) { app.kinostash.android.data.TvLink.startTvPairing() } }
             }
         }
     }

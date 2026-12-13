@@ -80,7 +80,7 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
     DOWNLOADS("Downloads", "Wi‑Fi only, smart downloads, auto-delete", androidx.compose.material.icons.Icons.Outlined.Download),
     LIBRARY("Library & backup", "New-episode alerts, backup and restore", androidx.compose.material.icons.Icons.Outlined.Notifications),
     UPDATES("App updates", "Check now, automatic updates", androidx.compose.material.icons.Icons.Outlined.SystemUpdate),
-    ACCOUNT("Profiles & Stremio account", "Who uses this device, sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
+    ACCOUNT("Profiles & Stremio account", "Who uses this device, your TV, sign in, import addons and library", androidx.compose.material.icons.Icons.Outlined.AccountCircle),
     ADDONS("Addons", "Catalogs and stream sources", androidx.compose.material.icons.Icons.Outlined.Extension),
     SERVER("Streaming server", "Torrent speed, status, log", androidx.compose.material.icons.Icons.Outlined.Dns),
     ABOUT("About", "Version, developer, licences", androidx.compose.material.icons.Icons.Outlined.Info);
@@ -709,7 +709,7 @@ fun SettingsPageContent(p: SettingsPage) {
                     ListImportSection(); BackupSection()
                 }
                 SettingsPage.UPDATES -> UpdatesCard()
-                SettingsPage.ACCOUNT -> { ProfilesCard(); AccountCard() }
+                SettingsPage.ACCOUNT -> { ProfilesCard(); TvLinksCard(); AccountCard() }
                 SettingsPage.ADDONS -> { DebridCard(); AddonsCard(); RecommendedCatalogs() }
                 SettingsPage.SERVER -> ServerCard()
                 SettingsPage.ABOUT -> AboutCard()

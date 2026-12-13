@@ -42,6 +42,15 @@ class StremioAccount(platform: Platform) {
         _email.value = email
     }
 
+    /** The sign-in to hand to your TV (see TvLink), or null when not signed in. */
+    fun shareable(): Pair<String, String>? = authKey?.let { k -> _email.value?.let { k to it } }
+
+    /** Signed in by another of your devices: use its sign-in here. */
+    fun useSignIn(authKey: String, email: String) {
+        prefs.edit().putString("authKey", authKey).putString("email", email).apply()
+        _email.value = email
+    }
+
     fun logout() {
         prefs.edit().clear().apply()
         _email.value = null

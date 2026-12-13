@@ -195,7 +195,7 @@ open class PlayerActivity : ComponentActivity() {
 
     /** The player's screen: touch controls on phones (the TV app shows remote-control ones). */
     @androidx.compose.runtime.Composable
-    protected open fun content() { KinostashTheme { PlayerUi(this) } }
+    protected open fun content() { KinostashTheme { PlayerUi(this); app.kinostash.android.ui.TvRemoteHost() } }
 
     /** Resolve what to play and start it. [resumeAt] overrides the saved position (source switches). */
     private suspend fun start(resumeAt: Long?) {

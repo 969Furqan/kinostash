@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+- **Sign in your TV with your phone**: on the TV, Settings › Sign in with your phone shows a code. Type it on your phone or computer (Settings › Profiles & Stremio account › Your TV) and the TV gets your Stremio account, or your addons if you don't use one, plus your debrid service. No email or password with the remote. The code works for 10 minutes and only opens a short-lived, end-to-end encrypted room on the relay, which never sees your sign-in.
+- **Play on TV**: once linked, a "Play on <your TV>" button sits under Play on the stream list (phone and Windows), and the player has a cast button that moves what you're watching to the TV from the same moment. The TV and phone don't need to be on the same Wi-Fi; Kinostash has to be open on the TV. A downloaded file is played from the TV's own best copy.
+- **Phone as a remote**: while the TV plays, the phone (or PC) shows what's on with play/pause, ±10 s, a seek bar, next episode and stop. Open it any time from Settings › Your TV › Remote.
+
 ## 1.6.0
 - **Profiles**: everyone who uses a phone, PC or TV gets their own Continue watching, progress and history, watched marks, library (My List), ratings, searches, per-show audio/subtitle choices and Stremio account. Addons, settings and downloads stay shared. Add people in Settings › Profiles & Stremio account (on TV: Settings › Profiles). With more than one person, Kinostash asks "Who's watching?" when it opens (this can be turned off). Switching restarts Kinostash so everything loads that person's things. On TV, your badge at the top of the side menu switches person.
   - Nothing moves for one-person devices: the first profile keeps your existing data.

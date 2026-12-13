@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 Root(openDownloads.intValue, openLibrary.intValue, openSettings.intValue)
                 UpdatePrompt()
                 CrashDialog(lastCrash)
+                TvRemoteHost()
                 WhoIsWatchingGate()
             }
         }
