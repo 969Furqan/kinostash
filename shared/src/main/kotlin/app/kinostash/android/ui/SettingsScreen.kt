@@ -710,7 +710,7 @@ fun SettingsPageContent(p: SettingsPage) {
                 }
                 SettingsPage.UPDATES -> UpdatesCard()
                 SettingsPage.ACCOUNT -> AccountCard()
-                SettingsPage.ADDONS -> { AddonsCard(); RecommendedCatalogs() }
+                SettingsPage.ADDONS -> { DebridCard(); AddonsCard(); RecommendedCatalogs() }
                 SettingsPage.SERVER -> ServerCard()
                 SettingsPage.ABOUT -> AboutCard()
             }

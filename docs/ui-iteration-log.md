@@ -822,3 +822,7 @@ for a few).
 - PlayerActivity is open with a content() hook and PlayerActivity.screen; it uses Core.server instead of App.instance. AndroidPlatform open. AppUpdater matches exact asset names (BuildConfig.APK_PREFIX, IS_TV; TV ABIs arm64/arm32 so older phones' contains(abi) never matches TV files).
 - Compose 1.7 focusRestorer crashes in lazy rows ("Release should only be called once"); replaced with FocusMemory.
 - Release/Build workflows build, test and publish kinostash-tv-<v>-arm64.apk / -arm32.apk. Tests: TvLaunchTest (remote-only walk through every page, Robolectric 4.16 native graphics, non-touch mode), TvPlayerTest.
+
+## 1.5.0 — Debrid account in Settings
+- data/Debrid: DebridService (Torrentio option key, key page), check() against each service's account API (RD /rest/1.0/user, AD /v4/user, PM /api/account/info, TorBox /v1/api/user/me) with parse() for tests; torrentioUrl() rewrites Torrentio's |-separated options (other options kept, other debrid keys removed, debridoptions=nodownloadlinks); connect()/disconnect(). TorrentsDB ignores debrid options (checked), so Torrentio carries the debrid links.
+- ui/DebridCard on Settings › Addons (phone and Windows) and a Debrid row + panel in TV Settings; settings search entry. DebridTest.

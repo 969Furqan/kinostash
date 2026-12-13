@@ -48,7 +48,7 @@ import app.kinostash.android.ui.Muted
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON }
+private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID }
 
 /** Settings: what a TV needs, one list, each choice in a panel on the right. */
 @Composable
@@ -79,6 +79,13 @@ fun TvSettings() {
             item(key = "skip$tick") { SettingRow("Skip intros by themselves", onOff(s.autoSkipIntro)) { s.autoSkipIntro = !s.autoSkipIntro; tick++ } }
             item(key = "sw$tick") { SettingRow("Switch copies when one stalls", onOff(s.autoSwitchSource)) { s.autoSwitchSource = !s.autoSwitchSource; tick++ } }
             item { Section("Addons") }
+            item(key = "debrid$tick") {
+                val d = app.kinostash.android.data.Debrid.service
+                SettingRow("Debrid service", d?.let { "${it.label}" + (app.kinostash.android.data.Debrid.user?.let { u -> " · $u" } ?: "") + " · press to disconnect" } ?: "Not set · copies Real-Debrid, AllDebrid, Premiumize or TorBox has ready start instantly") {
+                    if (d == null) panel = Panel.DEBRID
+                    else scope.launch { app.kinostash.android.data.Debrid.disconnect(); tick++; Core.platform.toast("Disconnected ${d.label}") }
+                }
+            }
             item { SettingRow("Your addons", "${addons.size} installed · ${addons.take(4).joinToString(", ") { it.name }}") { panel = Panel.ADDONS } }
             item { Section("About") }
             item {
@@ -116,6 +123,7 @@ fun TvSettings() {
                 }
             }
             Panel.ADD_ADDON -> AddAddonPanel { panel = null }
+            Panel.DEBRID -> DebridPanel { tick++; panel = null }
             null -> Unit
         }
     }
@@ -205,6 +213,37 @@ private fun AddAddonPanel(onClose: () -> Unit) {
                     busy = false
                     Core.platform.toast(r.map { "Added ${it.name}" }.getOrElse { "Couldn't add it: ${it.message}" })
                     if (r.isSuccess) onClose()
+                }
+            }
+        }
+    }
+}
+
+/** Connect a debrid service with its API key (checked with the service, then Torrentio is set up with it). */
+@Composable
+private fun DebridPanel(onClose: () -> Unit) {
+    var service by remember { mutableStateOf(app.kinostash.android.data.DebridService.REAL_DEBRID) }
+    var key by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    SidePanel("Debrid service", onClose = onClose) {
+        item { Text("Pick your service and type its API key (find it at ${service.keyPage.removePrefix("https://")}).", color = Muted, fontSize = 14.sp) }
+        items(app.kinostash.android.data.DebridService.entries, key = { it.name }) { s -> PanelRow(s.label, selected = s == service) { service = s; error = null } }
+        item {
+            OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("${service.label} API key") },
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = fieldColors())
+        }
+        error?.let { e -> item { Text(e, color = Color(0xFFFFB74D), fontSize = 14.sp) } }
+        item {
+            TvButton(if (busy) "Checking…" else "Connect", primary = true) {
+                if (busy || key.isBlank()) return@TvButton
+                busy = true
+                scope.launch {
+                    runCatching { app.kinostash.android.data.Debrid.connect(service, key) }
+                        .onSuccess { Core.platform.toast("Connected ${service.label}"); onClose() }
+                        .onFailure { error = it.message }
+                    busy = false
                 }
             }
         }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0
+- **Debrid account in Settings**: have Real-Debrid, AllDebrid, Premiumize or TorBox? Settings › Addons › Debrid service: pick it, paste its API key, done. Kinostash checks the key with the service (and shows your premium status), then sets Torrentio up with it, keeping your other Torrentio options. Copies the service already has start instantly at full speed with no peers needed, and "Play best" prefers them. TorrentsDB keeps offering ordinary torrents for anything the service doesn't have yet. Disconnect puts Torrentio back as it was (phone, Windows and TV).
+
 ## 1.4.0
 - **Kinostash for Android TV**: a new, lightweight TV app (about 23 MB, against 71 MB for the phone app) driven entirely by the remote, laid out like Crunchyroll's TV app:
   - A side menu (Search, Home, My List, Settings) that opens as you move into it.
