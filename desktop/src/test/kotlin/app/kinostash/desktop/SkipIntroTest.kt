@@ -76,4 +76,15 @@ class SkipIntroTest {
         run(d, (0..20).map { 0L to it * 500L } + (0..10).map { 90_000L + it * 500 to 10_500L + it * 500 })
         assertTrue(jumps.isEmpty())
     }
+
+    @Test fun noOfferBeforeTheVideoLoads() {
+        runCatching { app.kinostash.android.Core.init(TestPlatform("skip")) }
+        val sk = app.kinostash.android.player.SkipSession("tt1", "tt1:1:2", kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        sk.segments.value = listOf(app.kinostash.android.player.SkipSegment(app.kinostash.android.player.SkipSegment.Kind.INTRO, 5_000, 95_000, learned = true))
+        // Resuming at 25:00: while it loads the player says 0:00 and doesn't know the length yet.
+        assertEquals(null, sk.offer(0, 0))
+        assertEquals(null, sk.offer(25 * 60_000L, 50 * 60_000L)) // loaded, past the intro
+        // Inside the intro once loaded: offered.
+        assertEquals(app.kinostash.android.player.SkipSegment.Kind.INTRO, sk.offer(30_000, 50 * 60_000L)?.kind)
+    }
 }

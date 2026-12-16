@@ -264,7 +264,10 @@ class SkipSession(val metaId: String, val videoId: String, private val scope: Co
 
     /** What to offer at [posMs]: inside a segment, or (learned intros drift a little) just before one. */
     fun offer(posMs: Long, durationMs: Long): SkipSegment? = segments.value.firstOrNull { s ->
-        if (durationMs > 0 && s.startMs >= durationMs) return@firstOrNull false
+        // Nothing until the video has loaded: before that the player says 0:00, even when you're about
+        // to carry on from the middle of the episode (resuming), and an offer there would show (or
+        // auto-skip) an intro you're nowhere near.
+        if (durationMs <= 0 || s.startMs >= durationMs) return@firstOrNull false
         val from = if (s.learned) s.startMs - 8_000 else s.startMs
         val until = s.endMs - if (s.learned) 8_000 else 2_000
         posMs in from..until

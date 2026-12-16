@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.2
+- **Fixed: Skip intro when carrying on mid-episode**: picking an episode back up from where you stopped no longer shows "Skip intro" (or skips it by itself, with an Undo that would take you back to the start) while it loads. Before the video loaded, the player reported 0:00 and the button went by that. It now only appears once the video is playing, and only when you're actually in the intro (phone, Windows and TV).
+
 ## 1.7.1
 - **Windows: Resume and Watch play straight away**: on a series page, "Resume S1E1" / "Watch S1E2" now starts playing (your downloaded copy, the copy you were watching, or the best pick) instead of only opening the list of copies. The list still opens on the right if you want another one.
 - **Resume uses the copy you were watching**: carrying on with an episode or film now picks the same copy you played last time, when it's still offered, so you land back at the right moment in the same file (phone, Windows and TV).

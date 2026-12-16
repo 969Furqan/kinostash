@@ -839,3 +839,6 @@ for a few).
 
 ## 1.7.1 — Desktop Resume plays directly
 - Desktop DetailPage: the series Resume/Watch button plays (playIfDownloaded, else TitleActions.playBest) and opens the streams panel alongside, like phone and TV. TitleActions.playBest prefers the last-played stream (LastStreams) when there's a resume point for the video.
+
+## 1.7.2 — No skip offer before the video loads
+- SkipSession.offer returns nothing until the duration is known (before loading, the position reads 0:00 even when resuming mid-episode, so a learned intro, offered from 8 s before its start, showed and could auto-skip). SkipIntroTest.noOfferBeforeTheVideoLoads.
