@@ -842,3 +842,6 @@ for a few).
 
 ## 1.7.2 — No skip offer before the video loads
 - SkipSession.offer returns nothing until the duration is known (before loading, the position reads 0:00 even when resuming mid-episode, so a learned intro, offered from 8 s before its start, showed and could auto-skip). SkipIntroTest.noOfferBeforeTheVideoLoads.
+
+## 1.7.3 — Library header layout
+- Desktop LibraryPage: row 1 tabs left / actions right (FlowRow end-aligned), row 2 filters left / "Sort: …" right; Pill gains an icon and, with Dropdown and FindField, a shared TOOLBAR_HEIGHT (38 dp). Phone LibraryScreen: Find, Surprise me and Select as icon buttons in the title row (published with SideEffect); the chip row is sort + filters. ScreenshotTest adds desktop-library-wide.

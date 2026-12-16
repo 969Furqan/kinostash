@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.Checklist
 import app.kinostash.android.Core
 import app.kinostash.desktop.DesktopPlatform
 import app.kinostash.android.ui.HomeTabs
@@ -190,10 +191,10 @@ fun DiscoverPage(nav: DesktopNav) {
 fun Dropdown(label: String, options: List<String>, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Text(
-            "$label  ▾", fontSize = 13.sp, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Surface2).clickable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+        Box(
+            Modifier.height(TOOLBAR_HEIGHT).clip(RoundedCornerShape(TOOLBAR_HEIGHT / 2)).background(Surface2).clickable { open = true }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("$label  ▾", fontSize = 13.sp, maxLines = 1) }
         DropdownMenu(open, { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
         }
@@ -232,24 +233,39 @@ fun LibraryPage(nav: DesktopNav) {
     }
     Column(Modifier.fillMaxSize()) {
         PageTitle("Library")
-        // Wraps onto a second line in a narrow window or with large text, rather than cutting off.
-        FlowRow(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Library", tab == 0) { tab = 0 }
-            Pill("History", tab == 1) { tab = 1 }
-            if (tab == 0) {
-                val nMovies = library.count { it.type == "movie" }; val nSeries = library.count { it.type == "series" }
-                Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types (${library.size})", "Movies ($nMovies)", "Series ($nSeries)")) { type = listOf(null, "movie", "series")[it] }
-                if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.map { (k, v) -> "$k (${v.count { id -> library.any { it.id == id } }})" }) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
-                val nWatched = library.count { watch[it.id]?.watched == true }
-                Dropdown(listOf("Watched or not", "Unwatched", "Watched")[seen], listOf("Watched or not", "Unwatched (${library.size - nWatched})", "Watched ($nWatched)")) { seen = it }
-                Dropdown(sorts[sort], sorts) { sort = it }
+        // Two rows: what you're looking at (tabs) with what you can do (find, surprise, select) on the
+        // right; then how it's narrowed down (filters) with the order (sort) on the right. Each side
+        // wraps by itself in a narrow window or with large text instead of cutting off.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalAlignment = Alignment.Top) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Library", tab == 0) { tab = 0 }
+                Pill("History", tab == 1) { tab = 1 }
+            }
+            if (tab == 0) FlowRow(
+                Modifier.weight(1f).padding(start = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (library.size >= 8) FindField(find, { find = it }, "Find in your library", Modifier.width(220.dp))
                 var last by remember { mutableStateOf<String?>(null) }
                 val pool = library.filter { (type == null || it.type == type) && (category == null || it.id in cats[category].orEmpty()) }
-                if (pool.any { watch[it.id]?.watched != true }) OutlinedButton(onClick = {
+                if (pool.any { watch[it.id]?.watched != true }) Pill("Surprise me", false, icon = Icons.Outlined.Casino) {
                     app.kinostash.android.data.LibraryPick.pick(pool, watch, last)?.let { last = it.id; nav.openTitle(it.type, it.id) }
-                }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                if (library.size >= 8) FindField(find, { find = it }, "Find in your library", Modifier.width(240.dp))
-                if (tab == 0 && library.size >= 2) Pill(if (picked == null) "Select" else "Done selecting", picked != null) { picked = if (picked == null) emptySet() else null }
+                }
+                if (library.size >= 2) Pill(if (picked == null) "Select" else "Done selecting", picked != null, icon = if (picked == null) Icons.Outlined.Checklist else null) { picked = if (picked == null) emptySet() else null }
+            }
+        }
+        if (tab == 0) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalAlignment = Alignment.Top) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val nMovies = library.count { it.type == "movie" }; val nSeries = library.count { it.type == "series" }
+                    Dropdown(when (type) { "movie" -> "Movies"; "series" -> "Series"; else -> "All types" }, listOf("All types (${library.size})", "Movies ($nMovies)", "Series ($nSeries)")) { type = listOf(null, "movie", "series")[it] }
+                    if (cats.isNotEmpty()) Dropdown(category ?: "All categories", listOf("All categories") + cats.map { (k, v) -> "$k (${v.count { id -> library.any { it.id == id } }})" }) { category = if (it == 0) null else cats.keys.toList()[it - 1] }
+                    val nWatched = library.count { watch[it.id]?.watched == true }
+                    Dropdown(listOf("Watched or not", "Unwatched", "Watched")[seen], listOf("Watched or not", "Unwatched (${library.size - nWatched})", "Watched ($nWatched)")) { seen = it }
+                }
+                Spacer(Modifier.width(16.dp))
+                Dropdown("Sort: ${sorts[sort]}", sorts) { sort = it }
             }
         }
         Spacer(Modifier.height(12.dp))

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.3
+- **Tidier Library header**:
+  - Windows: the Library / History tabs sit on the left with Find, Surprise me and Select on the right. Below, the filters (type, category, watched) sit on the left with Sort on the right. Every pill, menu and search box is the same height and style, and each side wraps by itself in a narrow window instead of mixing together.
+  - Phone: Find, Surprise me and Select are icons beside the Library title, so they no longer run off the screen. The row below is just sort and filters.
+
 ## 1.7.2
 - **Fixed: Skip intro when carrying on mid-episode**: picking an episode back up from where you stopped no longer shows "Skip intro" (or skips it by itself, with an Undo that would take you back to the start) while it loads. Before the video loaded, the player reported 0:00 and the button went by that. It now only appears once the video is playing, and only when you're actually in the intro (phone, Windows and TV).
 

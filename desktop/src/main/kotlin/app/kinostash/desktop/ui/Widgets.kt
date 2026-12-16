@@ -266,18 +266,24 @@ fun PageTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label, fontSize = 13.sp, color = if (selected) Color(0xFF1A1205) else Color.White, fontWeight = if (selected) FontWeight.Bold else null,
-        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (selected) Accent else Surface2).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    )
+fun Pill(label: String, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.height(TOOLBAR_HEIGHT).clip(RoundedCornerShape(TOOLBAR_HEIGHT / 2)).background(if (selected) Accent else Surface2).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { androidx.compose.material3.Icon(icon, null, tint = if (selected) Color(0xFF1A1205) else Accent, modifier = Modifier.size(18.dp)); androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)) }
+        Text(label, fontSize = 13.sp, color = if (selected) Color(0xFF1A1205) else Color.White, fontWeight = if (selected) FontWeight.Bold else null, maxLines = 1)
+    }
 }
+
+/** Every pill, menu and search box in a row of controls is this tall, so they line up. */
+val TOOLBAR_HEIGHT = 38.dp
 
 /** A rounded search box (settings search, find in library); ✕ clears it, Esc too. */
 @Composable
 fun FindField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Row(
-        modifier.height(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(app.kinostash.android.ui.Surface2).padding(horizontal = 14.dp),
+        modifier.height(TOOLBAR_HEIGHT).clip(androidx.compose.foundation.shape.RoundedCornerShape(TOOLBAR_HEIGHT / 2)).background(app.kinostash.android.ui.Surface2).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, tint = app.kinostash.android.ui.Muted, modifier = Modifier.size(18.dp))

@@ -107,7 +107,12 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text("Library", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp))
+        // The page's actions sit with its title (as icons), so the rows below are only tabs, then sort and filters.
+        val actions = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Library", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            if (tab == LibTab.LIBRARY) actions.value?.invoke()
+        }
         androidx.compose.foundation.lazy.LazyRow(modifier = Modifier.fadeEnd(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LibTab.entries) { t ->
                 FilterChip(t == tab, { tab = t }, { Text(t.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
@@ -166,14 +171,22 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).focusRequester(focus),
                     )
                 }
+                // Find, Surprise me (a random unfinished title from what's shown) and Select, by the title.
+                var lastPick by remember { mutableStateOf<String?>(null) }
+                val acts: @Composable () -> Unit = {
+                    if (items.size >= 8) androidx.compose.material3.IconButton(onClick = { find = if (find == null) "" else null }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, "Find in your library", tint = if (find != null) Accent else androidx.compose.ui.graphics.Color.White)
+                    }
+                    if (shown.any { watch[it.id]?.watched != true }) androidx.compose.material3.IconButton(onClick = {
+                        app.kinostash.android.data.LibraryPick.pick(shown, watch, lastPick)?.let { lastPick = it.id; onOpen(it.type, it.id) }
+                    }) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Casino, "Surprise me", tint = Accent) }
+                    if (shown.size >= 2) androidx.compose.material3.IconButton(onClick = { picked = if (picked == null) emptySet() else null }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Checklist, if (picked == null) "Select" else "Done selecting", tint = if (picked != null) Accent else androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                androidx.compose.runtime.SideEffect { actions.value = acts }
                 // Sort, then filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (find == null && items.size >= 8) item(key = "find") {
-                        androidx.compose.material3.AssistChip(
-                            onClick = { find = "" }, label = { Text("Find") },
-                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null) },
-                        )
-                    }
                     item(key = "sort") {
                         Box {
                             androidx.compose.material3.AssistChip(
@@ -189,22 +202,6 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                                 }
                             }
                         }
-                    }
-                    // A random unfinished title from what's shown (filters apply).
-                    if (shown.any { watch[it.id]?.watched != true }) item(key = "surprise") {
-                        var last by remember { mutableStateOf<String?>(null) }
-                        androidx.compose.material3.AssistChip(
-                            onClick = { app.kinostash.android.data.LibraryPick.pick(shown, watch, last)?.let { last = it.id; onOpen(it.type, it.id) } },
-                            label = { Text("Surprise me") },
-                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Casino, null) },
-                        )
-                    }
-                    if (shown.size >= 2) item(key = "select") {
-                        androidx.compose.material3.AssistChip(
-                            onClick = { picked = if (picked == null) emptySet() else null },
-                            label = { Text(if (picked == null) "Select" else "Done") },
-                            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Checklist, null) },
-                        )
                     }
                     items(filters, key = { it.first ?: "all" }) { (v, l, n) ->
                         Box(Modifier.combinedClickable(onClick = { filter = v }, onLongClick = { if (v?.startsWith("cat:") == true) editCategory = l })) {

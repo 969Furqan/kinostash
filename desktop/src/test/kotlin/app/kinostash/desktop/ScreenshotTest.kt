@@ -159,6 +159,7 @@ class ScreenshotTest {
         shot("desktop-board-narrow", 12, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-downloads-narrow", 4, widthDp = 900, heightDp = 700) { app.kinostash.desktop.ui.DownloadsPage() }
         shot("desktop-library-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.LibraryPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-library-wide", 8, widthDp = 1400, heightDp = 760) { app.kinostash.desktop.ui.LibraryPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-discover-narrow", 10, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.DiscoverPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-calendar-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.CalendarPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-settings-narrow", 6, widthDp = 900, heightDp = 900, textSize = L) { app.kinostash.desktop.ui.SettingsPage() }
