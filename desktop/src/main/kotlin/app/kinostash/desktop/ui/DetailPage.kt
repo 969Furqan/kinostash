@@ -189,18 +189,32 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
             val target = resume ?: next
             // Fetch what Play would start now, so it (and the stream list) doesn't wait on the addons.
             LaunchedEffect(m.id, target?.id) { Core.addons.prefetchStreams(m.type, if (isMovie) m.id else target?.id ?: return@LaunchedEffect) }
-            if (!isMovie && target != null) Button(
-                onClick = { onPlay(target) },
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
-            ) {
-                Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp))
-                Text(
-                    listOfNotNull(
-                        (if (resume != null) "Resume " else "Watch ") + TitleActions.label(target).substringBefore(" · "),
-                        if (resume != null) lastWatched?.let { app.kinostash.android.ui.timeLeft(it) } else null,
-                    ).joinToString(" · "),
-                    fontWeight = FontWeight.Bold,
-                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // One click plays: the downloaded copy, the copy you were watching, or the best pick (the list
+            // of copies is on the right for choosing another).
+            if (!isMovie && target != null) {
+                val scope = rememberCoroutineScope()
+                var starting by remember { mutableStateOf(false) }
+                Button(
+                    onClick = {
+                        if (TitleActions.playIfDownloaded(target.id)) return@Button
+                        onShowStreams(target)
+                        starting = true
+                        scope.launch { TitleActions.playBest(m, target)?.let { Core.platform.toast(it) }; starting = false }
+                    },
+                    enabled = !starting,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
+                ) {
+                    if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A1205))
+                    else Icon(Icons.Outlined.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (starting) "Finding a stream…" else listOfNotNull(
+                            (if (resume != null) "Resume " else "Watch ") + TitleActions.label(target).substringBefore(" · "),
+                            if (resume != null) lastWatched?.let { app.kinostash.android.ui.timeLeft(it) } else null,
+                        ).joinToString(" · "),
+                        fontWeight = FontWeight.Bold,
+                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (isMovie && TitleActions.downloaded(m.id) != null) Button(
                 onClick = { onPlay(null) }, colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),

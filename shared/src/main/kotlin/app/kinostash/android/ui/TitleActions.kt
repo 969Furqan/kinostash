@@ -122,7 +122,11 @@ object TitleActions {
         preparing.value = preparing.value + videoId
         try {
             val streams = Core.addons.streams(meta.type, videoId)
-            val best = StreamPicker.pick(streams, Core.settings.quality) ?: return "No streams found"
+            // Carrying on with a video: the copy you were watching (the resume point is in that file);
+            // otherwise the best one for your quality setting.
+            val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
+            val best = streams.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
+                ?: StreamPicker.pick(streams, Core.settings.quality) ?: return "No streams found"
             val label = video?.let { label(it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 Core.player.play(

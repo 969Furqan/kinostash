@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+- **Windows: Resume and Watch play straight away**: on a series page, "Resume S1E1" / "Watch S1E2" now starts playing (your downloaded copy, the copy you were watching, or the best pick) instead of only opening the list of copies. The list still opens on the right if you want another one.
+- **Resume uses the copy you were watching**: carrying on with an episode or film now picks the same copy you played last time, when it's still offered, so you land back at the right moment in the same file (phone, Windows and TV).
+
 ## 1.7.0
 - **Sign in your TV with your phone**: on the TV, Settings › Sign in with your phone shows a code. Type it on your phone or computer (Settings › Profiles & Stremio account › Your TV) and the TV gets your Stremio account, or your addons if you don't use one, plus your debrid service. No email or password with the remote. The code works for 10 minutes and only opens a short-lived, end-to-end encrypted room on the relay, which never sees your sign-in.
 - **Play on TV**: once linked, a "Play on <your TV>" button sits under Play on the stream list (phone and Windows), and the player has a cast button that moves what you're watching to the TV from the same moment. The TV and phone don't need to be on the same Wi-Fi; Kinostash has to be open on the TV. A downloaded file is played from the TV's own best copy.
