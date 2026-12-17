@@ -13,7 +13,8 @@ import java.security.MessageDigest
  * copy. ExoPlayer has no subtitle-offset setting, so this is how "+/- subtitle delay" works for them.
  */
 object SubtitleShift {
-    private val time = Regex("""(\d{1,2}):(\d{2}):(\d{2})([,.])(\d{3})""")
+    /** SRT "00:01:51,822" and WebVTT "00:01:51.822" or, without hours, "01:51.822". */
+    private val time = Regex("""(?<![\d:])(?:(\d{1,2}):)?(\d{2}):(\d{2})([,.])(\d{3})""")
 
     /** Local file for [url] shifted by [delayMs], or null if it can't be fetched. Originals are cached. */
     suspend fun shifted(url: String, delayMs: Int): File? = withContext(Dispatchers.IO) {
@@ -40,7 +41,7 @@ object SubtitleShift {
 
     fun shift(text: String, delayMs: Int): String = time.replace(text) { m ->
         val (h, mi, s, sep, ms) = m.destructured
-        val total = ((h.toLong() * 60 + mi.toLong()) * 60 + s.toLong()) * 1000 + ms.toLong() + delayMs
+        val total = (((h.toLongOrNull() ?: 0) * 60 + mi.toLong()) * 60 + s.toLong()) * 1000 + ms.toLong() + delayMs
         val t = total.coerceAtLeast(0)
         "%02d:%02d:%02d%s%03d".format(t / 3_600_000, (t / 60_000) % 60, (t / 1000) % 60, sep, t % 1000)
     }

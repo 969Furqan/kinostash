@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.4
+- **Fixed: subtitle delay on phone and TV**: the delay buttons (and the default delay in Settings › Subtitles) now move addon subtitles straight away, with no reload of the video. Before, each change rewrote the subtitle file and reloaded the whole stream, which on a torrent could stall and didn't always come back on the same subtitle. WebVTT subtitles without hours in their times were never moved at all.
+  - Each press says how far the subtitles have moved ("Subtitles 0.50 s later").
+  - If the chosen subtitle is part of the video file, which can't be re-timed, the player says so instead of doing nothing.
+  - The TV player's Audio & subtitles panel now has Earlier / Later / Reset too.
+
 ## 1.7.3
 - **Tidier Library header**:
   - Windows: the Library / History tabs sit on the left with Find, Surprise me and Select on the right. Below, the filters (type, category, watched) sit on the left with Sort on the right. Every pill, menu and search box is the same height and style, and each side wraps by itself in a narrow window instead of mixing together.

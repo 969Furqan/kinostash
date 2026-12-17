@@ -415,6 +415,15 @@ private fun TracksPanel(a: PlayerActivity, onClose: () -> Unit) {
             items(audio, key = { "a" + it.label + it.index }) { t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_AUDIO, t) } }
         }
         item { PanelHeading("Subtitles") }
+        // Subtitles early or late: re-time them (addon subtitles; the file's own can't be).
+        item {
+            Text("Timing: " + if (a.subtitleDelayMs.intValue == 0) "on time" else "%+.2f s".format(a.subtitleDelayMs.intValue / 1000.0), color = Muted, fontSize = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                TvButton("Earlier") { a.changeSubtitleDelay(-250) }
+                TvButton("Later") { a.changeSubtitleDelay(250) }
+                if (a.subtitleDelayMs.intValue != 0) TvButton("Reset") { a.changeSubtitleDelay(-a.subtitleDelayMs.intValue) }
+            }
+        }
         item { PanelRow("Off", selected = text.none { it.selected }) { a.selectTrack(C.TRACK_TYPE_TEXT, null) } }
         items(text, key = { "t" + it.label + it.index }) { t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_TEXT, t) } }
         if (a.loadingSubs.value) item { Text("Loading subtitle…", color = Muted, fontSize = 14.sp) }

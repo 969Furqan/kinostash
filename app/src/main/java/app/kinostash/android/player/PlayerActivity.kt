@@ -107,6 +107,12 @@ open class PlayerActivity : ComponentActivity() {
     val tracksVersion = mutableIntStateOf(0)
     /** Current subtitle cues, drawn by our own overlay so the video's zoom/stretch doesn't resize them. */
     val cues = mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList())
+    /** Addon subtitles by their track name, parsed: the chosen one is drawn by us, at the delay. */
+    private val parsedSubs = java.util.concurrent.ConcurrentHashMap<String, List<app.kinostash.android.player.Cue>>()
+    /** The chosen subtitle's track name (null: off). */
+    @Volatile private var selectedSubLabel: String? = null
+    /** True while we draw the subtitles ourselves (an addon subtitle is chosen). */
+    private val ownCues get() = selectedSubLabel?.let { parsedSubs.containsKey(it) } == true
     /** Bumped whenever subtitle style settings change, so the overlay restyles live. */
     val subStyleVersion = mutableIntStateOf(0)
 
@@ -170,8 +176,12 @@ open class PlayerActivity : ComponentActivity() {
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
                     override fun onRenderedFirstFrame() { firstFrame.value = true }
-                    override fun onTracksChanged(tracks: Tracks) { tracksVersion.intValue++; applyPendingSubtitle() }
-                    override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues.value = cueGroup.cues }
+                    override fun onTracksChanged(tracks: Tracks) {
+                        tracksVersion.intValue++; applyPendingSubtitle()
+                        selectedSubLabel = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+                            .firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).label } }
+                    }
+                    override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (!ownCues) cues.value = cueGroup.cues }
                 })
             }
         req.party?.let { attachParty(it) }
@@ -191,6 +201,25 @@ open class PlayerActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { while (isActive) { delay(5_000); saveProgress() } }
+        // The chosen addon subtitle, drawn at the current moment minus the delay (ten times a second).
+        lifecycleScope.launch {
+            var shown: List<String> = emptyList()
+            while (isActive) {
+                delay(100)
+                val list = selectedSubLabel?.let { parsedSubs[it] }
+                if (list == null) {
+                    // Subtitles off, or the file's own chosen: take down what we drew.
+                    if (shown.isNotEmpty()) { shown = emptyList(); cues.value = emptyList() }
+                    continue
+                }
+                val p = player ?: continue
+                val now = SubtitleParser.at(list, p.currentPosition - subtitleDelayMs.intValue).map { it.text }
+                if (now != shown) {
+                    shown = now
+                    cues.value = now.map { androidx.media3.common.text.Cue.Builder().setText(it).build() }
+                }
+            }
+        }
     }
 
     /** The player's screen: touch controls on phones (the TV app shows remote-control ones). */
@@ -294,7 +323,7 @@ open class PlayerActivity : ComponentActivity() {
         if (new.isEmpty()) { select?.let { pendingSubLabel = subLabel(it, addonSubs); applyPendingSubtitle() }; return }
         loadingSubs.value = true
         val ok = kotlinx.coroutines.coroutineScope {
-            new.map { sub -> async { sub to withTimeoutOrNull(10_000) { SubtitleShift.shifted(sub.url, subtitleDelayMs.intValue) } } }
+            new.map { sub -> async { sub to withTimeoutOrNull(10_000) { SubtitleShift.shifted(sub.url, 0) } } }
                 .awaitAll().filter { it.second != null }.map { it.first }
         }
         loadingSubs.value = false
@@ -328,12 +357,15 @@ open class PlayerActivity : ComponentActivity() {
 
     /** (Re)load [uri] at [positionMs] with the addon subtitles shifted by the current delay. */
     private suspend fun load(uri: Uri, positionMs: Long, playWhenReady: Boolean = true) {
-        val delay = subtitleDelayMs.intValue
         val attached = addonSubs
+        // The player gets the files as they are (so they're listed and chosen like any track); we
+        // draw the chosen one ourselves, at the moment plus the delay (see [ownCues]): changing the
+        // delay is instant, with no reload.
         val subs = kotlinx.coroutines.coroutineScope {
-            attached.map { sub -> async { sub to SubtitleShift.shifted(sub.url, delay) } }.awaitAll()
+            attached.map { sub -> async { sub to SubtitleShift.shifted(sub.url, 0) } }.awaitAll()
         }.mapNotNull { (sub, shifted) ->
             shifted ?: return@mapNotNull null
+            runCatching { parsedSubs[subLabel(sub, attached)] = SubtitleParser.parse(shifted.readText(Charsets.UTF_8)) }
             MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(shifted))
                 .setMimeType(if (shifted.path.endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(sub.lang)
@@ -493,16 +525,22 @@ open class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** Change the subtitle delay; addon subtitles are re-timed and playback continues at the same moment. */
+    /**
+     * Change the subtitle delay. Addon subtitles follow it at once (we draw them, see [ownCues]);
+     * subtitles built into the video file can't be re-timed.
+     */
     fun changeSubtitleDelay(deltaMs: Int) {
         subtitleDelayMs.intValue += deltaMs
-        val uri = currentUri ?: return
-        val pos = player?.currentPosition ?: 0
-        val textOverride = player?.trackSelectionParameters
-        lifecycleScope.launch {
-            load(uri, pos)
-            textOverride?.let { player?.trackSelectionParameters = it }
+        val d = subtitleDelayMs.intValue
+        val selected = tracks(C.TRACK_TYPE_TEXT).firstOrNull { it.selected }?.label
+        val note = when {
+            selected != null && " · addon" !in selected ->
+                "This subtitle is part of the video file and can't be re-timed. Pick one marked \"addon\" (they're timed for this copy when available)."
+            d == 0 -> "Subtitles back on time"
+            else -> "Subtitles %.2f s %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
         }
+        android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show()
+        // Nothing to reload: the subtitle drawn on screen follows the new delay straight away.
     }
 
     /** Streams for this video, for switching the source while watching. */

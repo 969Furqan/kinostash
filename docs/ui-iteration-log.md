@@ -845,3 +845,6 @@ for a few).
 
 ## 1.7.3 — Library header layout
 - Desktop LibraryPage: row 1 tabs left / actions right (FlowRow end-aligned), row 2 filters left / "Sort: …" right; Pill gains an icon and, with Dropdown and FindField, a shared TOOLBAR_HEIGHT (38 dp). Phone LibraryScreen: Find, Surprise me and Select as icon buttons in the title row (published with SideEffect); the chip row is sort + filters. ScreenshotTest adds desktop-library-wide.
+
+## 1.7.4 — Subtitle delay that works
+- Phone/TV player: addon subtitles are attached unshifted and also parsed (SubtitleParser); while one is chosen (selectedSubLabel from onTracksChanged), its cues are drawn by us every 100 ms at position − delay and ExoPlayer's cues are ignored. changeSubtitleDelay no longer reloads; it toasts the new offset, or explains that a file's own subtitle can't be re-timed. SubtitleShift's timestamp pattern accepts VTT times without hours. TV TracksPanel: Earlier / Later / Reset. SubtitleShiftTest.
