@@ -275,7 +275,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
     Box(Modifier.fillMaxSize()) {
         // Title at the top.
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))).padding(start = 56.dp, top = 36.dp, end = 56.dp, bottom = 60.dp)) {
-            Text(a.req.metaName ?: a.title.value, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.req.metaName.ifBlank { a.title.value }, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             a.req.label?.let { Text(it, color = Color(0xFFCFD2D9), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Column(
@@ -287,8 +287,8 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleButton(if (a.isPlaying.value) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (a.isPlaying.value) "Pause" else "Play", Modifier.focusRequester(playFocus)) { a.togglePlay() }
-                CircleButton(Icons.Outlined.Replay10, "Back 10 seconds") { a.seekBy(-10_000) }
-                CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.seekBy(10_000) }
+                CircleButton(Icons.Outlined.Replay10, "Back 10 seconds") { a.skip.value?.appSeek(); a.seekBy(-10_000) }
+                CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.skip.value?.appSeek(); a.seekBy(10_000) }
                 Spacer(Modifier.width(10.dp))
                 TvButton("Audio & subtitles", icon = Icons.Outlined.ClosedCaption) { onPanel(TvPanel.TRACKS) }
                 if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
@@ -457,7 +457,7 @@ private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
         when {
             l == null -> item { Text("Asking your addons…", color = Muted) }
             l.isEmpty() -> item { Text("No other copies found.", color = Muted) }
-            else -> items(l.sortedWith(StreamPicker.LIST_ORDER), key = { it.infoHash ?: it.url ?: it.name }) { s ->
+            else -> items(l.sortedWith(StreamPicker.LIST_ORDER), key = { "${it.infoHash ?: it.url ?: it.name}#${it.fileIdx}" }) { s ->
                 val isCurrent = current != null && (s.infoHash ?: s.url) == (current.infoHash ?: current.url) && s.fileIdx == current.fileIdx
                 PanelRow(
                     listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },

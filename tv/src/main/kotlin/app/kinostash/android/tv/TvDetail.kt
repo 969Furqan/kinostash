@@ -171,7 +171,8 @@ private fun DetailBody(m: MetaDetail, nav: TvNav) {
                             TvButton(if (inList) "In My List" else "My List", icon = if (inList) Icons.Outlined.Check else Icons.Outlined.Add) {
                                 toggleMyList(m.type, m.id, m.name, m.poster)
                             }
-                            TvButton("Other copies", icon = Icons.Outlined.Tune) { sourcesFor = target; sourcesOpen = true }
+                            // A series with nothing out yet has no episode to find copies of.
+                            if (!(isSeries && target == null)) TvButton("Other copies", icon = Icons.Outlined.Tune) { sourcesFor = target; sourcesOpen = true }
                         }
                         if (m.cast.isNotEmpty()) {
                             Spacer(Modifier.height(16.dp))
@@ -220,7 +221,8 @@ private fun Episodes(
             }
             Spacer(Modifier.height(18.dp))
         } else RowTitle("Episodes", Modifier.padding(start = 56.dp))
-        val rowState = rememberLazyListState(initialFirstVisibleItemIndex = episodes.indexOfFirst { it.id == target?.id }.coerceAtLeast(0))
+        // A new season starts at its first episode (or the one to resume, when it's in that season).
+        val rowState = remember(season) { androidx.compose.foundation.lazy.LazyListState(episodes.indexOfFirst { it.id == target?.id }.coerceAtLeast(0)) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
             LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 56.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 itemsIndexed(episodes, key = { _, v -> v.id }) { _, v ->
@@ -290,7 +292,7 @@ fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
             list.isEmpty() -> item { Text("No copies found. Add a stream addon (e.g. Torrentio) in Settings › Addons.", color = Muted) }
             else -> {
                 if (more) item { Text("More are still coming in…", color = Muted, fontSize = 13.sp) }
-                items(list, key = { it.infoHash ?: it.url ?: it.name }) { s ->
+                items(list, key = { "${it.infoHash ?: it.url ?: it.name}#${it.fileIdx}" }) { s ->
                     PanelRow(
                         title = listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
                         subtitle = listOfNotNull(s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),

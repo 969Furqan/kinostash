@@ -612,6 +612,7 @@ class PlayerSession(initial: PlayRequest) {
         override fun positionMs() = mp?.status()?.time()?.coerceAtLeast(0) ?: 0
         override fun isPlaying() = wantsPlay
         override fun isBuffering() = isBuffering.value
+        override fun isLoaded() = mp != null && durationMs.longValue > 0
         override fun play() { wantsPlay = true; mp?.controls()?.setPause(false); KeepAwake.set(true) }
         override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true); KeepAwake.set(false) }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); this@PlayerSession.seekTo(ms) }

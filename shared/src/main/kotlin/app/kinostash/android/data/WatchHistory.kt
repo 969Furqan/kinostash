@@ -22,7 +22,8 @@ data class WatchEntry(
     val updatedAt: Long,
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val finished: Boolean get() = durationMs > 0 && (durationMs - positionMs < 3 * 60_000 || positionMs >= durationMs)
+    // The last 3 minutes (credits) count as done; for a short video (an extra, a short film), its last quarter.
+    val finished: Boolean get() = durationMs > 0 && (durationMs - positionMs < minOf(3 * 60_000L, durationMs / 4) || positionMs >= durationMs)
 }
 
 class WatchHistory(platform: Platform) {

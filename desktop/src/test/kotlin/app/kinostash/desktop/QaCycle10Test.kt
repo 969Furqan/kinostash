@@ -41,4 +41,14 @@ class QaCycle10Test {
         assertTrue(a.catalogs[0].supportsSearch)
         assertEquals(listOf("A"), a.catalogs[0].genres)
     }
+
+    @Test fun shortVideosArentFinishedAtTheStart() {
+        fun e(pos: Long, dur: Long) = app.kinostash.android.data.WatchEntry("v", "v", "movie", "V", null, null, pos, dur, 1)
+        assertFalse(e(0, 120_000).finished)
+        assertFalse(e(60_000, 120_000).finished)
+        assertTrue(e(100_000, 120_000).finished)
+        assertTrue(e(43 * 60_000, 45 * 60_000).finished)  // credits of an episode
+        assertFalse(e(40 * 60_000, 45 * 60_000).finished)
+        assertTrue(e(22 * 60_000 - 90_000, 22 * 60_000).finished) // anime ending song
+    }
 }

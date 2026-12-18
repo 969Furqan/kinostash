@@ -483,6 +483,7 @@ open class PlayerActivity : ComponentActivity() {
         override fun positionMs() = player?.currentPosition ?: 0
         override fun isPlaying() = player?.playWhenReady == true
         override fun isBuffering() = player?.playbackState == Player.STATE_BUFFERING
+        override fun isLoaded() = player?.playbackState.let { it == Player.STATE_READY || it == Player.STATE_ENDED }
         override fun play() { player?.play() }
         override fun pause() { player?.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }

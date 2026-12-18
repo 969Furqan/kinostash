@@ -864,3 +864,5 @@ for a few).
 QA cycle 8: groups, Play on TV handover and desktop player lifecycle reviewed; fixes on phone, desktop and TV.
 
 QA cycles 9-10: backup/upcoming/calendar/profiles/CSV and addon client/health/repository/stream aggregation reviewed; fixes shared by phone, desktop and TV.
+
+QA cycle 11: TV title/player pages, watch-party ready check and watch history reviewed; fixes on phone, desktop and TV.

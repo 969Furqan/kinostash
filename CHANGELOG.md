@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.11
+- **TV app, watch parties and progress (QA review)**:
+  - TV: "Other copies" could crash when one torrent held the episode more than once (season packs); fixed on the title page and in the player.
+  - TV: switching seasons now starts that season's episodes at episode 1, instead of keeping the old scroll position.
+  - TV: "Other copies" is hidden for a series with nothing out yet (it looked up the series instead of an episode).
+  - TV: the on-screen ±10 s buttons no longer teach Skip intro a wrong intro; the player title no longer shows blank for Play on TV.
+  - Movie nights: someone whose video is still being found no longer counts as ready, so the countdown waits for them (it still starts after 45 s at most).
+  - Short videos (extras, shorts under ~12 minutes) are no longer marked watched the moment they start; their last quarter counts as the end.
+
 ## 1.7.10
 - **Addons and streams (QA review)**:
   - Addons that compress their replies (most self-hosted ones): an empty "no streams yet" answer was kept for 10 minutes; now it's asked again, so streams show up as soon as the addon has them.

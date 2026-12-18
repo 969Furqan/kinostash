@@ -20,6 +20,8 @@ interface PartyPlayer {
     /** Wants to play (true while buffering too); false only when paused. */
     fun isPlaying(): Boolean
     fun isBuffering(): Boolean
+    /** The video is loaded and could play now (not still finding or opening the stream). */
+    fun isLoaded(): Boolean = true
     fun play()
     fun pause()
     fun seekTo(ms: Long)
@@ -204,7 +206,8 @@ class PartySession(
         if (p.lobby) {
             countdown.value = null
             if (lobbySince == 0L) lobbySince = now
-            val meReady = !buf
+            // Ready = loaded and not buffering; a stream still being found isn't ready.
+            val meReady = !buf && player.isLoaded()
             if (readySent != meReady) { readySent = meReady; groups.send(ref.groupId, "ready", JSONObject().put("on", meReady)) }
             val others = present.keys.filter { it != me }
             val othersReady = others.count { ready[it]?.second == true }

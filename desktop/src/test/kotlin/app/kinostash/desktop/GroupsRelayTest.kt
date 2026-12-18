@@ -194,7 +194,7 @@ class GroupsRelayTest {
         waitFor { (a.live.value[g.id]?.members?.size ?: 0) == 2 }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val host = FakePlayer(); val guest = FakePlayer().apply { buffering = true; play() } // the guest is still loading
+        val host = FakePlayer(); val guest = FakePlayer().apply { loaded = false; play() } // the guest is still finding its stream
         host.seekTo(120_000)
         val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234567", 0, null, emptyList(), "m.mkv")
         val req = app.kinostash.android.player.PlayRequest(stream, "Film", "movie", "tt9", "tt9", "Film", null, null)
@@ -209,6 +209,10 @@ class GroupsRelayTest {
         waitFor(8_000) { hostSession.lobby.value?.waitingFor == listOf("Ben") }
         Thread.sleep(1_000)
         assertTrue("nobody plays during the ready check", !host.playing && a.live.value[g.id]?.party?.lobby == true)
+        // Loaded but buffering: still not ready.
+        guest.loaded = true; guest.buffering = true
+        Thread.sleep(1_500)
+        assertTrue(hostSession.lobby.value?.waitingFor == listOf("Ben") && hostSession.countdown.value == null)
         // The guest is ready: a countdown, then both play from the same point.
         guest.buffering = false
         waitFor(6_000) { hostSession.countdown.value != null }
@@ -259,6 +263,8 @@ class FakePlayer : PartyPlayer {
     override fun isPlaying() = playing
     @Volatile var buffering = false
     override fun isBuffering() = buffering
+    @Volatile var loaded = true
+    override fun isLoaded() = loaded
     override fun play() { if (!playing) { since = System.currentTimeMillis(); playing = true } }
     override fun pause() { base = pos; playing = false }
     override fun seekTo(ms: Long) { base = ms; since = System.currentTimeMillis() }
