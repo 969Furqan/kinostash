@@ -3,6 +3,7 @@ package app.kinostash.android.downloads
 import app.kinostash.android.Core
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -41,13 +42,20 @@ object AutoClean {
     }
 
     /** Delete what's due; shows a short message when anything was removed. */
+    private val running = kotlinx.coroutines.sync.Mutex()
+
     fun run(excludeVideoId: String? = null) {
         Core.appScope.launch {
-            val list = due(excludeVideoId)
-            if (list.isEmpty()) return@launch
-            val freed = delete(list)
-            Core.platform.toast("Auto-deleted ${list.size} watched download${if (list.size == 1) "" else "s"} (${formatBytes(freed)} freed)", long = true)
+            // One at a time (app start and closing the player can ask together), so nothing's deleted twice.
+            running.withLock { runOnce(excludeVideoId) }
         }
+    }
+
+    private fun runOnce(excludeVideoId: String?) {
+        val list = due(excludeVideoId).filter { OfflineDownloads.store.get(it.id) != null }
+        if (list.isEmpty()) return
+        val freed = delete(list)
+        Core.platform.toast("Auto-deleted ${list.size} watched download${if (list.size == 1) "" else "s"} (${formatBytes(freed)} freed)", long = true)
     }
 
     /** Delete [list] now; returns bytes freed. */

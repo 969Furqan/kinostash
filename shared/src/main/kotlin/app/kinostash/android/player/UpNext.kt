@@ -60,6 +60,11 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
     private var dismissed = false
     private var prefetched = false
     private var job: Job? = null
+    /** Whether the video is playing (paused: the countdown waits). */
+    @Volatile private var playing = true
+    /** The next episode is being opened (by the countdown or "Play now"). */
+    @Volatile private var starting = false
+    @Volatile private var endedWhileStarting = false
 
     init {
         if (req.metaType == "series" && req.party == null) scope.launch {
@@ -68,8 +73,9 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         }
     }
 
-    /** Called with each position update from the player. */
-    fun onProgress(positionMs: Long, durationMs: Long) {
+    /** Called with each position update from the player; [isPlaying] false while paused. */
+    fun onProgress(positionMs: Long, durationMs: Long, isPlaying: Boolean = true) {
+        playing = isPlaying
         val (meta, video) = next.value ?: return
         if (durationMs < 5 * 60_000 || positionMs <= 0) return // not for trailers, clips, or before playback starts
         val left = durationMs - positionMs
@@ -80,7 +86,15 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         when {
             // Sleep timer set to stop after this episode: no countdown to the next one.
             left <= CARD_MS && !dismissed && job == null && !SleepTimer.stopsAfterEpisode -> job = scope.launch {
-                for (s in COUNTDOWN_S downTo 1) { countdown.value = s; delay(1_000) }
+                var s = COUNTDOWN_S
+                while (s > 0) {
+                    // "Stop after this episode" chosen while counting down: put the card away.
+                    if (SleepTimer.stopsAfterEpisode) { countdown.value = null; job = null; return@launch }
+                    countdown.value = s
+                    delay(1_000)
+                    if (playing) s-- // paused: the countdown waits too
+                }
+                if (SleepTimer.stopsAfterEpisode) { countdown.value = null; job = null; return@launch }
                 playNow()
             }
             // Seeked back out of the credits: put the card away (it comes back at the end).
@@ -91,6 +105,8 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
     /** The episode ended. Returns true if the next one is starting (so the player shouldn't just close). */
     fun onEnded(): Boolean {
         if (SleepTimer.consumeEndOfEpisode()) { Core.platform.toast("Sleep timer: stopped after this episode"); return false }
+        // Already opening the next one: don't close the player under it.
+        if (starting) { endedWhileStarting = true; return true }
         if (next.value == null || dismissed) return false
         playNow()
         return true
@@ -100,10 +116,15 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         val (meta, video) = next.value ?: return
         job?.cancel(); job = null; countdown.value = null
         dismissed = true
+        if (starting) return
+        starting = true
         Core.appScope.launch {
-            val problem = TitleActions.playBest(meta, video)
+            val problem = try { TitleActions.playBest(meta, video) } finally { starting = false }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                if (problem != null) Core.platform.toast(problem) else leave() // the next episode's player is open
+                if (problem != null) {
+                    Core.platform.toast(problem)
+                    if (endedWhileStarting) leave() // nothing more to show here
+                } else leave() // the next episode's player is open
             }
         }
     }

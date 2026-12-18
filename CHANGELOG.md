@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.12
+- **Up next, sleep timer and offline downloads (QA review)**:
+  - Up next: pausing during the countdown now holds it; the next episode no longer starts while you're paused.
+  - Up next: choosing "Stop after this episode" while the countdown shows puts the card away instead of playing on.
+  - Up next: if the episode ends while the next one is still opening, the player no longer closes under it.
+  - Sleep timer: a timer that ran out after you closed the player no longer pauses the next thing you play.
+  - Offline subtitles: UTF-16 subtitle files (common for older ones) are now saved too; better-timed ones found when a download finishes replace the earlier ones cleanly instead of being listed alongside them; a deleted download's folder no longer reappears.
+  - Auto-delete: two clean-ups at the same moment no longer delete the same downloads twice.
+  - Smart downloads: episodes with no release date yet are no longer tried.
+
 ## 1.7.11
 - **TV app, watch parties and progress (QA review)**:
   - TV: "Other copies" could crash when one torrent held the episode more than once (season packs); fixed on the title page and in the player.

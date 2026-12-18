@@ -24,7 +24,8 @@ object SmartDownloads {
         val ordered = meta.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
         val i = ordered.indexOfFirst { it.id == videoId }
         if (i < 0) return emptyList()
-        return ordered.drop(i + 1).filter { (it.releasedAt ?: 0) <= now }.take(count)
+        // Only episodes known to be out: one with no date yet is announced, not aired.
+        return ordered.drop(i + 1).filter { v -> v.releasedAt?.let { it <= now } == true }.take(count)
     }
 
     /** Called when an episode is watched to the end. */

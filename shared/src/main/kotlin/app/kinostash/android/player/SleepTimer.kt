@@ -14,6 +14,7 @@ object SleepTimer {
     }
 
     val CHOICES_MIN = listOf(15, 30, 45, 60, 90)
+    private const val STALE_MS = 60_000L
 
     val mode = mutableStateOf<Mode?>(null)
 
@@ -28,7 +29,9 @@ object SleepTimer {
         val m = mode.value as? Mode.At ?: return false
         if (now < m.endsAtMs) return false
         mode.value = null
-        return true
+        // Players check several times a second; long overdue means it ran out while nothing was
+        // playing (the player was closed), so it's dropped instead of pausing the next video.
+        return now - m.endsAtMs < STALE_MS
     }
 
     /** The episode ended: true if the timer says stop here (the timer is then off). */

@@ -9,6 +9,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Request
 import java.io.File
 
@@ -44,7 +45,20 @@ object OfflineSubtitles {
      * Save subtitles in your language for [item]. Once the file is downloaded its hash goes along,
      * so subtitles timed for this exact copy are saved; [replace] swaps ones saved earlier for those.
      */
-    suspend fun fetch(item: DownloadItem, replace: Boolean = false): Int = withContext(Dispatchers.IO) {
+    /** One fetch per download at a time (its start and its finish can both ask). */
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+
+    /** Subtitle bytes as text: UTF-16 when they start with its byte-order mark, else UTF-8. */
+    fun decode(b: ByteArray): String = when {
+        b.size >= 2 && b[0] == 0xFF.toByte() && b[1] == 0xFE.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16LE)
+        b.size >= 2 && b[0] == 0xFE.toByte() && b[1] == 0xFF.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16BE)
+        else -> String(b, Charsets.UTF_8)
+    }.trimStart('\uFEFF')
+
+    suspend fun fetch(item: DownloadItem, replace: Boolean = false): Int =
+        locks.getOrPut(item.id) { kotlinx.coroutines.sync.Mutex() }.withLock { fetchLocked(item, replace) }
+
+    private suspend fun fetchLocked(item: DownloadItem, replace: Boolean): Int = withContext(Dispatchers.IO) {
         val lang = Core.settings.subtitleLanguage
         val type = item.metaType ?: return@withContext 0
         val videoId = item.videoId ?: return@withContext 0
@@ -55,23 +69,36 @@ object OfflineSubtitles {
         val list = withTimeoutOrNull(15_000) { runCatching { Core.addons.subtitles(type, videoId, extra) }.getOrNull() }.orEmpty()
         val picks = list.filter { sameLanguage(it.lang, lang) }.distinctBy { it.url }.take(PER_DOWNLOAD)
         if (picks.isEmpty()) return@withContext 0
-        val out = dir(item.id).apply { mkdirs() }
-        coroutineScope {
+        // Written to a fresh folder, then swapped in whole: nothing old is left mixed in.
+        val fresh = File(OfflineDownloads.itemDir(item.id), "subs.new").apply { deleteRecursively() }
+        // The download was deleted while we were asking: don't bring its folder back.
+        if (OfflineDownloads.store.get(item.id) == null) return@withContext 0
+        val out = fresh.apply { mkdirs() }
+        val saved = coroutineScope {
             picks.mapIndexed { i, sub ->
                 async {
                     runCatching {
                         AddonClient.http.newCall(Request.Builder().url(sub.url).header("User-Agent", "Kinostash").build()).execute().use { r ->
                             if (!r.isSuccessful) return@runCatching false
                             val bytes = r.body?.bytes() ?: return@runCatching false
-                            val text = String(bytes, Charsets.UTF_8)
+                            val text = decode(bytes)
                             if (!text.contains("-->")) return@runCatching false // not a usable SRT/VTT
-                            val ext = if (text.trimStart('﻿').startsWith("WEBVTT")) "vtt" else "srt"
-                            File(out, "$lang.${i + 1}.$ext").writeBytes(bytes)
+                            val ext = if (text.startsWith("WEBVTT")) "vtt" else "srt"
+                            // Saved as UTF-8, which every player reads.
+                            File(out, "$lang.${i + 1}.$ext").writeText(text)
                             true
                         }
                     }.getOrDefault(false)
                 }
             }.awaitAll().count { it }
         }
+        val target = dir(item.id)
+        when {
+            // Deleted meanwhile: take everything back out.
+            OfflineDownloads.store.get(item.id) == null -> { fresh.deleteRecursively(); OfflineDownloads.itemDir(item.id).let { if (it.list().isNullOrEmpty()) it.delete() } }
+            saved == 0 -> fresh.deleteRecursively() // keep what was saved before
+            else -> { target.deleteRecursively(); if (!fresh.renameTo(target)) { fresh.copyRecursively(target, overwrite = true); fresh.deleteRecursively() } }
+        }
+        if (OfflineDownloads.store.get(item.id) == null) 0 else saved
     }
 }

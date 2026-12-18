@@ -369,7 +369,7 @@ class PlayerSession(initial: PlayRequest) {
                 mp?.let { p ->
                     val t = p.status().time()
                     if (t >= 0) positionMs.longValue = t
-                    upNext.onProgress(t, durationMs.longValue)
+                    upNext.onProgress(t, durationMs.longValue, wantsPlay)
                     if (t >= 0) skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
                         withContext(Dispatchers.Main) { wantsPlay = false; p.controls().setPause(true); KeepAwake.set(false) }
