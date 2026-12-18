@@ -202,7 +202,7 @@ class Groups(
             else -> return Access.Error("Couldn't reach the relay. Check your connection.")
         }
         val g = Group(id, key, displayName.trim().ifBlank { handle }, handle = handle, token = token)
-        save(_groups.value.filterNot { it.id == id } + g)
+        changeGroups { list -> list.filterNot { it.id == id } + g }
         connect(g)
         put(g.id, "meta", JSONObject().put("name", g.name).put("host", myId).put("handle", handle))
         return Access.Ok(g)
@@ -214,7 +214,7 @@ class Groups(
         val (id, key, token) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Group.derive(handle, password) }
         _groups.value.firstOrNull { it.id == id }?.let { return Access.Ok(it) }
         return when (probe(id, token)) {
-            200 -> { val g = Group(id, key, handle, handle = handle, token = token); save(_groups.value + g); connect(g); Access.Ok(g) }
+            200 -> { val g = Group(id, key, handle, handle = handle, token = token); changeGroups { list -> list + g }; connect(g); Access.Ok(g) }
             401 -> Access.Error("Wrong password for “$handle”.")
             404 -> Access.Error("There's no group called “$handle”.")
             else -> Access.Error("Couldn't reach the relay. Check your connection.")
@@ -226,7 +226,7 @@ class Groups(
         val (id, key) = Group.parseInvite(code) ?: return null
         _groups.value.firstOrNull { it.id == id }?.let { return it }
         val g = Group(id, key, "Group")
-        save(_groups.value + g)
+        changeGroups { list -> list + g }
         connect(g)
         return g
     }
@@ -236,14 +236,14 @@ class Groups(
         Core.appScope.launch {
             delay(500)
             conns.remove(groupId)?.close()
-            save(_groups.value.filterNot { it.id == groupId })
+            changeGroups { list -> list.filterNot { it.id == groupId } }
             _live.value = _live.value - groupId
         }
     }
 
-    fun setAutoDownload(groupId: String, on: Boolean) = save(_groups.value.map { if (it.id == groupId) it.copy(autoDownload = on) else it })
+    fun setAutoDownload(groupId: String, on: Boolean) = changeGroups { list -> list.map { if (it.id == groupId) it.copy(autoDownload = on) else it } }
     fun setAutoJoin(groupId: String, on: Boolean) {
-        save(_groups.value.map { if (it.id == groupId) it.copy(autoJoin = on) else it })
+        changeGroups { list -> list.map { if (it.id == groupId) it.copy(autoJoin = on) else it } }
         if (on) maybeAutoJoin(groupId)
     }
 
@@ -526,7 +526,7 @@ class Groups(
                     members = members.sortedByDescending { m -> m.seen }, downloads = downloads, party = snap["party"]?.let(::partyFrom), nights = nights, watchlist = watchlist, together = together,
                 )
             }
-            meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> save(_groups.value.map { x -> if (x.id == g.id) x.copy(name = n) else x }) }
+            meta?.optString("name")?.takeIf { it.isNotBlank() && it != g.name }?.let { n -> changeGroups { list -> list.map { x -> if (x.id == g.id) x.copy(name = n) else x } } }
             Core.appScope.launch { syncDownloads(g.id) }
             maybeAutoJoin(g.id)
         }
@@ -553,17 +553,27 @@ class Groups(
 
     // --- storage ---------------------------------------------------------------------------------
 
-    private fun load(): List<Group> = runCatching {
-        val a = JSONArray(file.readText())
-        (0 until a.length()).map { i ->
-            a.getJSONObject(i).let {
-                val key = it.getString("key")
-                Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
-                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
-                    it.optBoolean("autojoin", false))
-            }
+    /** One damaged entry skips that group, not all of them; an unreadable file is kept aside, not overwritten. */
+    private fun load(): List<Group> {
+        if (!file.exists()) return emptyList()
+        val a = runCatching { JSONArray(file.readText()) }.getOrElse {
+            runCatching { file.copyTo(File(file.parentFile, file.name + ".unreadable"), overwrite = true) }
+            return emptyList()
         }
-    }.getOrDefault(emptyList())
+        return (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                a.getJSONObject(i).let {
+                    val key = it.getString("key")
+                    Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
+                        it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
+                        it.optBoolean("autojoin", false))
+                }
+            }.getOrNull()
+        }
+    }
+
+    /** Change the group list from what it is now (under the lock), so changes made at the same time don't undo each other. */
+    @Synchronized private fun changeGroups(f: (List<Group>) -> List<Group>) = save(f(_groups.value))
 
     @Synchronized private fun save(list: List<Group>) {
         _groups.value = list

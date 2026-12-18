@@ -31,14 +31,29 @@ class ReviewFixesTest {
 
     @Test fun resumeIsThePersonsOwnThenHandedOver() {
         runCatching { Core.init(TestPlatform("resume")) }
-        // Handed over (Play on TV): used once, for that video only.
+        // Handed over (Play on TV): used once, by that video if it's the next to start.
+        ResumePoint.startNextAt("tt7", 1_500_000)
+        assertEquals(1_500_000L, ResumePoint.of("tt7", null, autoResume = true))
+        assertEquals(0L, ResumePoint.of("tt7", null, autoResume = true))
+        // Something else started first: the handover is dropped, not kept for later.
         ResumePoint.startNextAt("tt7", 1_500_000)
         assertEquals(0L, ResumePoint.of("tt8", null, autoResume = true))
-        assertEquals(1_500_000L, ResumePoint.of("tt7", null, autoResume = true))
         assertEquals(0L, ResumePoint.of("tt7", null, autoResume = true))
         // Their own history wins over anything else.
         Core.history.update(WatchEntry("tt7", "tt7", "movie", "A", null, null, 300_000, 6_000_000, 1), force = true)
         assertEquals(300_000L, ResumePoint.of("tt7", "dl1", autoResume = true))
         assertEquals(0L, ResumePoint.of("tt7", "dl1", autoResume = false))
+    }
+
+    @Test fun noSkipOfferWhileResuming() {
+        val sk = app.kinostash.android.player.SkipSession("tt1", "tt1:1:2", kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        sk.segments.value = listOf(app.kinostash.android.player.SkipSegment(app.kinostash.android.player.SkipSegment.Kind.INTRO, 0, 90_000))
+        sk.resumingAt(12 * 60_000L)
+        // Loaded (length known) but still reading 0:00 on the way to 12:00: nothing offered.
+        sk.onProgress(0, 24 * 60_000L)
+        assertEquals(null, sk.offer(0, 24 * 60_000L))
+        // Arrived; later seeking back into the intro offers it again.
+        sk.onProgress(12 * 60_000L, 24 * 60_000L)
+        assertEquals(app.kinostash.android.player.SkipSegment.Kind.INTRO, sk.offer(30_000, 24 * 60_000L)?.kind)
     }
 }

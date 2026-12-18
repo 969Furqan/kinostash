@@ -5,10 +5,11 @@ import app.kinostash.android.downloads.OfflineDownloads
 
 /** Where a video starts, for the phone, TV and desktop players alike. */
 object ResumePoint {
-    @Volatile private var next: Pair<String, Long>? = null
+    /** (video, position, when handed over). */
+    @Volatile private var next: Triple<String, Long, Long>? = null
 
-    /** The next time [videoId] starts, start at [ms] (Play on TV: where the phone was). */
-    fun startNextAt(videoId: String, ms: Long) { next = videoId to ms }
+    /** The next time [videoId] starts (within a couple of minutes), start at [ms] (Play on TV: where the phone was). */
+    fun startNextAt(videoId: String, ms: Long) { next = Triple(videoId, ms, System.currentTimeMillis()) }
 
     /**
      * Where [videoId] should start: a position handed over for it, else (with resume on) where the
@@ -16,7 +17,10 @@ object ResumePoint {
      * history for it: it's shared by everyone on the device, the history is theirs (profiles).
      */
     fun of(videoId: String, downloadId: String?, autoResume: Boolean): Long {
-        next?.let { (id, ms) -> if (id == videoId) { next = null; return ms } }
+        next?.let { (id, ms, at) ->
+            next = null // used once, or dropped: a stale handover mustn't apply to some later play
+            if (id == videoId && System.currentTimeMillis() - at < 2 * 60_000L) return ms
+        }
         if (!autoResume) return 0L
         if (Core.history.entries.value.any { it.videoId == videoId }) return Core.history.positionFor(videoId)
         return downloadId?.let { id -> runCatching { OfflineDownloads.store.get(id)?.positionMs }.getOrNull() }?.takeIf { it > 0 } ?: 0L

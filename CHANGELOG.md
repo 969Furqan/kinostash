@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.9
+- **Player and groups robustness (QA review)**:
+  - Desktop: Skip intro is no longer offered while a resumed episode is still seeking to where you left off.
+  - Desktop: closing the player while VLC was still starting could crash or leave the engine running; it is now released exactly once.
+  - Desktop: closing the player while a torrent was still being found no longer starts playback in the background.
+  - Desktop: the external player (mpv/VLC) now starts where you left off, same as the built-in one.
+  - A "Play on TV" handover only applies to the next video started within two minutes, so an old one can't make a later video jump.
+  - Retrying a stream no longer lists the same saved subtitles twice.
+  - Groups: one damaged entry in the groups file no longer loses every group (a copy is kept), and two changes at the same moment can't overwrite each other.
+
 ## 1.7.8
 - **Stremio sync can't damage your account (QA review of sync)**:
   - A network blip while sending a watched mark could replace a title in your Stremio library with an empty "removed" entry, losing it there. Now nothing is written unless Stremio actually answered.

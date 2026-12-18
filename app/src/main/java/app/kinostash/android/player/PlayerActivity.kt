@@ -270,6 +270,7 @@ open class PlayerActivity : ComponentActivity() {
         startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(s, online = local == null)
+        if (resume > 0) skip.value?.resumingAt(resume)
         load(uri, resume)
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (s?.infoHash == null || local != null) status.value = null

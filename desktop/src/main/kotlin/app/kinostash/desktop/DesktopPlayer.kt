@@ -75,7 +75,7 @@ object DesktopPlayer : PlayerLauncher {
     override fun play(req: PlayRequest) {
         Core.lastStreams.record(req.videoId, req.stream)
         if (Core.settings.player != PlayerChoice.BUILT_IN) {
-            Core.appScope.launch { openExternally(req) }
+            Core.appScope.launch { openExternally(req, app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)) }
             return
         }
         // Peers are found while the player window and video engine load, not after.
@@ -350,8 +350,9 @@ class PlayerSession(initial: PlayRequest) {
             try {
                 withContext(Dispatchers.IO) { runCatching { setupEngine() } }
             } finally {
-                // Closed while the engine was loading: let it go again.
-                if (!isActive) Thread { runCatching { mp?.release(); factory?.release() } }.start()
+                // Closed while the engine was loading: let it go (close() left it, as it was still in use).
+                engineReady = true
+                if (!isActive) releaseEngine()
             }
             if (mp == null) {
                 // No video engine: say so here instead of quietly opening another app.
@@ -389,18 +390,22 @@ class PlayerSession(initial: PlayRequest) {
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: req.stream?.let { OfflineDownloads.completedFileFor(it) }
         if (local == null && req.stream?.infoHash != null) status.value = "Starting streaming server…"
         val url = DesktopPlayer.resolveUrl(req) ?: run { error.value = "Nothing to play"; return }
+        // Closed while the streaming server was starting: don't hold downloads back for a closed player.
+        if (closed) return
         currentUrl = url
         online = local == null
         if (online) OfflineDownloads.setStreaming(true) // downloads step aside while you watch
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
-        if (local != null && resumeAt == null && downloadId != null) attached += OfflineSubtitles.saved(downloadId)
+        if (local != null && resumeAt == null && downloadId != null) OfflineSubtitles.saved(downloadId).forEach { if (it !in attached) attached += it }
         status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
         sourceStarted = false
         startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(req.stream, online = online)
+        // Until playback reaches where it resumes, the player reads 0:00: no intro to offer (or skip) there.
+        if (resume > 0) skip.value?.resumingAt(resume)
         p.media().play(url, ":start-time=${resume / 1000.0}")
         p.audio().setVolume(volume.intValue)
         // A new video starts at the speed you use for this show (normal speed otherwise).
@@ -699,12 +704,22 @@ class PlayerSession(initial: PlayRequest) {
         // may save the downloads list before the app closes).
         runCatching { OfflineDownloads.store.flush(force = true) }
         recoveryWatch?.cancel()
+        closed = true
         scope.cancel()
         if (online) OfflineDownloads.setStreaming(false)
-        Thread {
-            runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() }
-        }.start()
+        // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
+        if (engineReady) releaseEngine()
         app.kinostash.android.downloads.AutoClean.run()
+    }
+
+    @Volatile private var engineReady = false
+    @Volatile private var closed = false
+    private val released = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Free VLC once, off the UI thread. */
+    private fun releaseEngine() {
+        if (!released.compareAndSet(false, true)) return
+        Thread { runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() } }.start()
     }
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */

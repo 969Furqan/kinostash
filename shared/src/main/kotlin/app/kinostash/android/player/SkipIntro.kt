@@ -243,8 +243,14 @@ class SkipSession(val metaId: String, val videoId: String, private val scope: Co
 
     init { SkipLearner.learned(metaId)?.let { segments.value = listOf(it) } }
 
+    /** Where playback is resuming to: nothing is offered until it gets there (it reads 0:00 meanwhile). */
+    @Volatile private var resumeTo = 0L
+
+    fun resumingAt(ms: Long) { resumeTo = ms; appSeek() }
+
     /** Call with each position update. Looks the episode up once its length is known. */
     fun onProgress(posMs: Long, durationMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        if (resumeTo > 0 && posMs >= resumeTo - 3_000) resumeTo = 0
         detector.sample(posMs, nowMs)
         if (durationMs > 0 && fetchedFor < 0) {
             fetchedFor = durationMs
@@ -263,7 +269,7 @@ class SkipSession(val metaId: String, val videoId: String, private val scope: Co
     fun appSeek() = detector.ignoreNext(System.currentTimeMillis())
 
     /** What to offer at [posMs]: inside a segment, or (learned intros drift a little) just before one. */
-    fun offer(posMs: Long, durationMs: Long): SkipSegment? = segments.value.firstOrNull { s ->
+    fun offer(posMs: Long, durationMs: Long): SkipSegment? = if (resumeTo > 0) null else segments.value.firstOrNull { s ->
         // Nothing until the video has loaded: before that the player says 0:00, even when you're about
         // to carry on from the middle of the episode (resuming), and an offer there would show (or
         // auto-skip) an intro you're nowhere near.
