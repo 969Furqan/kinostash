@@ -38,6 +38,7 @@ class StremioAccount(platform: Platform) {
         val res = call("login", JSONObject().put("type", "Login").put("email", email).put("password", password).put("facebook", false))
             .optJSONObject("result") ?: throw IOException("Unexpected response")
         val key = res.optString("authKey").takeIf { it.isNotBlank() } ?: throw IOException("Login failed")
+        onAccountChanged?.invoke()
         prefs.edit().putString("authKey", key).putString("email", email).apply()
         _email.value = email
     }
@@ -47,11 +48,16 @@ class StremioAccount(platform: Platform) {
 
     /** Signed in by another of your devices: use its sign-in here. */
     fun useSignIn(authKey: String, email: String) {
+        onAccountChanged?.invoke()
         prefs.edit().putString("authKey", authKey).putString("email", email).apply()
         _email.value = email
     }
 
+    /** Signing in or out changes whose account this is: sync state from before must go (set by Core). */
+    var onAccountChanged: (() -> Unit)? = null
+
     fun logout() {
+        onAccountChanged?.invoke()
         prefs.edit().clear().apply()
         _email.value = null
     }
@@ -193,7 +199,8 @@ class StremioAccount(platform: Platform) {
     suspend fun libraryItems(ids: Collection<String>): List<JSONObject> =
         ids.chunked(200).flatMap { fetchLibraryItems(it) }
 
-    suspend fun libraryItem(id: String): JSONObject? = runCatching { fetchLibraryItems(listOf(id)) }.getOrDefault(emptyList()).firstOrNull()
+    /** The item, or null when the account has none. Throws when Stremio can't be reached: "couldn't ask" isn't "not there". */
+    suspend fun libraryItem(id: String): JSONObject? = fetchLibraryItems(listOf(id)).firstOrNull()
 
     suspend fun putLibraryItem(obj: JSONObject) {
         val key = authKey ?: return
@@ -226,7 +233,8 @@ class StremioAccount(platform: Platform) {
     suspend fun pushLibrary(item: LibraryItem, removed: Boolean) {
         val key = authKey ?: return
         val now: String = java.time.Instant.now().toString()
-        val existing: JSONObject? = runCatching { fetchLibraryItems(listOf(item.id)) }.getOrDefault(emptyList()).firstOrNull()
+        // (A failed fetch throws: the change stays queued, rather than overwriting the account's entry.)
+        val existing: JSONObject? = fetchLibraryItems(listOf(item.id)).firstOrNull()
         if (existing == null && removed) return
         val obj: JSONObject = existing ?: newLibraryItem(item, now)
         obj.put("removed", removed)
@@ -272,6 +280,7 @@ class StremioAccount(platform: Platform) {
     }
 
     companion object {
-        private const val API = "https://api.strem.io/api"
+        /** Stremio's API (tests point it at a stand-in). */
+        @Volatile var API = "https://api.strem.io/api"
     }
 }

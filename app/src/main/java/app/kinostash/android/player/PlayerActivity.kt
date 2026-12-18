@@ -544,8 +544,9 @@ open class PlayerActivity : ComponentActivity() {
         val d = subtitleDelayMs.intValue
         val selected = tracks(C.TRACK_TYPE_TEXT).firstOrNull { it.selected }?.label
         val note = when {
-            selected != null && " · addon" !in selected ->
-                "This subtitle is part of the video file and can't be re-timed. Pick one marked \"addon\" (they're timed for this copy when available)."
+            selected != null && !parsedSubs.containsKey(selected) ->
+                if (" · addon" in selected) "This subtitle's format can't be re-timed. Try another one from the list."
+                else "This subtitle is part of the video file and can't be re-timed. Pick one marked \"addon\" (they're timed for this copy when available)."
             d == 0 -> "Subtitles back on time"
             else -> "Subtitles %.2f s %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
         }

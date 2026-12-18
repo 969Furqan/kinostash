@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.8
+- **Stremio sync can't damage your account (QA review of sync)**:
+  - A network blip while sending a watched mark could replace a title in your Stremio library with an empty "removed" entry, losing it there. Now nothing is written unless Stremio actually answered.
+  - Library removals made on a shaky connection no longer get dropped (the title used to come back on the next sync).
+  - One change Stremio won't take no longer stops all syncing: it waits, and everything else still syncs both ways.
+  - Unmarking a movie in Stremio now reaches Kinostash; movies you'd watched only here are sent on the first sync instead of possibly being unmarked later.
+  - Watched episodes that couldn't be brought in (the meta addon was down) are tried again next sync instead of being skipped for good.
+  - Adding or removing a title during a sync can no longer be undone by that sync.
+  - Signing in to another Stremio account (or signing out on the TV) starts fresh: nothing pending from the old account is sent to the new one.
+- The subtitle delay says so when the chosen addon subtitle's format can't be re-timed, instead of claiming it moved.
+
 ## 1.7.7
 - **Downloads hold on to their progress (QA review of the download engine)**:
   - A large download fetched over several connections no longer starts over from zero after one brief server error (busy, rate-limited), or after a resume whose first check timed out. It retries and keeps what it has; only a host that keeps refusing parts on two separate tries is switched to a single connection.

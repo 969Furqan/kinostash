@@ -106,6 +106,8 @@ object Core {
         stremioSync = app.kinostash.android.data.StremioSync(platform, account, library, watchSync)
         // Library changes go through the sync outbox, so they reach Stremio even after being offline.
         library.onChange = { item, added -> stremioSync.libraryChanged(item, added) }
+        // Another account (or none): sync state from the previous one must not carry over.
+        account.onAccountChanged = { stremioSync.reset(); watchSync.reset() }
         stremioSync.start()
         // Linked TVs (or, on a TV, linked phones): keep their private rooms open for Play on TV.
         runCatching { app.kinostash.android.data.TvLink.listen() }

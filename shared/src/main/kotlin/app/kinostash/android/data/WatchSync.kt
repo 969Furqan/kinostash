@@ -58,19 +58,30 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
     }
 
     /** Bring in the watched state of these Stremio library items. Returns how many titles changed here. */
-    suspend fun pullFrom(all: List<JSONObject>): Int {
+    suspend fun pullFrom(all: List<JSONObject>): Int = pullDetailed(all).first
+
+    /** As [pullFrom], plus the titles that couldn't be applied (to look at again next time). */
+    suspend fun pullDetailed(all: List<JSONObject>): Pair<Int, Set<String>> {
+        val localTitles = history.entries.value.mapTo(HashSet()) { it.metaId }
         val items = all.filter { o ->
             val type = o.optString("type")
             val st = o.optJSONObject("state") ?: return@filter false
             (type == "series" && st.optString("watched").let { it.isNotBlank() && it != "null" }) ||
                 (type == "movie" && (st.optInt("timesWatched") > 0 || st.optInt("flaggedWatched") > 0)) ||
-                st.optLong("timeOffset") > 0
+                st.optLong("timeOffset") > 0 ||
+                // Nothing watched there now, but there was before or is here: it may have been unmarked.
+                synced(o.optString("_id")) || o.optString("_id") in localTitles
         }
         val limit = Semaphore(4)
-        return coroutineScope {
-            items.map { o -> async { limit.withPermit { runCatching { applyRemote(o) }.getOrDefault(false) } } }.awaitAll().count { it }
+        val failed = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+        val changed = coroutineScope {
+            items.map { o -> async { limit.withPermit { runCatching { applyRemote(o) }.getOrElse { failed += o.optString("_id"); false } } } }.awaitAll().count { it }
         }
+        return changed to failed.toSet()
     }
+
+    /** Signed in or out: forget what was synced with the previous account. */
+    fun reset() = prefs.edit().clear().apply()
 
     private suspend fun applyRemote(o: JSONObject): Boolean {
         val id = o.optString("_id"); val type = o.optString("type")
@@ -89,8 +100,10 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
             val remoteWatched = st.optInt("timesWatched") > 0 || st.optInt("flaggedWatched") > 0
             if (remoteWatched && id !in localWatched) { history.setWatched(listOf(entry(id, null)), true, notify = false); changed = true }
             if (!remoteWatched && id in localWatched && !firstSync) { history.setWatched(listOf(entry(id, null)), false, notify = false); changed = true }
+            if (firstSync && !remoteWatched && id in localWatched) onLocalChange(id) // send a mark only we have
         } else {
-            val videos = videosOf(type, id) ?: return false
+            // (No episode list now, e.g. the addon is down: fail, so it's looked at again next sync.)
+            val videos = videosOf(type, id) ?: throw java.io.IOException("Couldn't load the episodes of $id")
             val ids = WatchedBitfield.stremioOrder(videos)
             val remote = st.optString("watched").takeIf { it.isNotBlank() && it != "null" }?.let { WatchedBitfield.decode(it, ids) } ?: emptySet()
             val byId = videos.associateBy { it.id }
@@ -125,8 +138,9 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
         val mine = history.entries.value.filter { it.metaId == metaId }
         val ref = mine.maxByOrNull { it.updatedAt }
         val libItem = Core.library.items.value.firstOrNull { it.id == metaId }
-        val type = ref?.type ?: libItem?.type ?: return
         val existing = account.libraryItem(metaId)
+        // Nothing left here (e.g. a movie unmarked) still has to reach an item the account has.
+        val type = ref?.type ?: libItem?.type ?: existing?.optString("type")?.takeIf { it.isNotBlank() } ?: return
         val nowIso = Instant.now().toString()
         val obj = existing ?: account.newLibraryItemJson(
             LibraryItem(metaId, type, ref?.name ?: libItem?.name ?: "", ref?.poster ?: libItem?.poster, System.currentTimeMillis()), nowIso,
@@ -140,7 +154,8 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
             st.put("timesWatched", if (w) maxOf(1, st.optInt("timesWatched")) else 0)
             st.put("flaggedWatched", if (w) 1 else 0)
         } else {
-            val videos = videosOf(type, metaId) ?: return
+            // No episode list (the addon is down): fail, so it stays queued instead of being dropped.
+            val videos = videosOf(type, metaId) ?: throw java.io.IOException("Couldn't load the episodes of $metaId")
             st.put("watched", WatchedBitfield.encode(watched, WatchedBitfield.stremioOrder(videos)))
         }
         if (ref != null) {

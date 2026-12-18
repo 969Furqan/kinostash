@@ -68,7 +68,8 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
         if (!account.isSignedIn) return
         synchronized(libOut) { libOut[item.id] = item to added }
         saveOutbox()
-        Core.appScope.launch { runCatching { flush() } }
+        // Under the sync's lock: a sync running now can't apply an older copy over this change.
+        Core.appScope.launch { mutex.withLock { runCatching { flush() } } }
     }
 
     /** Watched state of [metaId] couldn't be sent: keep it for the next sync. */
@@ -78,21 +79,27 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
         saveOutbox()
     }
 
-    /** Send what's waiting. Returns how many are still waiting. */
-    private suspend fun flush(): Int {
+    /**
+     * Send what's waiting. One that fails stays queued and the rest still go (one bad title mustn't
+     * stop the whole sync). Returns the first error, if any.
+     */
+    private suspend fun flush(): Throwable? {
+        var firstError: Throwable? = null
         val lib = synchronized(libOut) { libOut.toMap() }
         for ((id, v) in lib) {
-            account.pushLibrary(v.first, removed = !v.second)
-            synchronized(libOut) { if (libOut[id] == v) libOut.remove(id) } // unless it changed again meanwhile
+            runCatching { account.pushLibrary(v.first, removed = !v.second) }
+                .onSuccess { synchronized(libOut) { if (libOut[id] == v) libOut.remove(id) } } // unless it changed again meanwhile
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; firstError = firstError ?: it }
             saveOutbox()
         }
         val w = synchronized(watchOut) { watchOut.toList() }
         for (id in w) {
-            watch.push(id)
-            synchronized(watchOut) { watchOut.remove(id) }
+            runCatching { watch.push(id) }
+                .onSuccess { synchronized(watchOut) { watchOut.remove(id) } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; firstError = firstError ?: it }
             saveOutbox()
         }
-        return pendingCount()
+        return firstError
     }
 
     // --- Sync --------------------------------------------------------------------------------
@@ -111,7 +118,7 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
         return mutex.withLock {
             _status.value = _status.value.copy(syncing = true, error = null)
             try {
-                flush()
+                val sendError = flush() // what couldn't be sent stays queued; still bring in what changed there
                 val known = if (full) mutableMapOf() else knownTimes()
                 val meta = runCatching { account.libraryMeta() }.getOrNull()
                 val objs = if (meta == null) account.allLibraryItems() // older API: everything
@@ -120,11 +127,13 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
                 val waiting = synchronized(libOut) { libOut.keys.toSet() }
                 val (items, removed) = account.snapshotOf(objs.filter { it.optString("_id") !in waiting })
                 var changed = library.applyRemote(items, removed)
-                changed += watch.pullFrom(objs)
-                if (meta != null) saveTimes(meta)
+                val (watchChanged, failed) = watch.pullDetailed(objs)
+                changed += watchChanged
+                // Titles that couldn't be applied keep their old time, so the next sync looks at them again.
+                if (meta != null) saveTimes(meta.filterKeys { it !in failed } + known.filterKeys { it in failed })
                 val now = System.currentTimeMillis()
                 prefs.edit().putLong("last_sync", now).apply()
-                _status.value = Status(lastSync = now, pending = pendingCount(), changed = changed)
+                _status.value = Status(lastSync = now, pending = pendingCount(), changed = changed, error = sendError?.let { "Some changes are waiting to be sent: ${it.message}" })
                 changed
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
