@@ -19,7 +19,14 @@ object AccountSync {
         val added = runCatching { account.addToAccount(toAccount) }.getOrDefault(0)
         // 2. Use the account's addons here.
         val accountAddons = account.addons()
-        app.addons.replaceAll(accountAddons)
+        // Addons belong to the device: with several people on it, one person's account adds its
+        // addons rather than replacing everyone's.
+        if (app.profiles.several) {
+            val have = app.addons.rawEntries().map { it.first }.toSet()
+            app.addons.replaceAll(app.addons.rawEntries() + accountAddons.filter { it.first !in have })
+        } else app.addons.replaceAll(accountAddons)
+        // A debrid service set up here stays set up (the account's Torrentio is the plain one).
+        runCatching { Debrid.reapply() }
         // 3. Library both ways: import the account's titles, then push titles only saved here.
         val (remote, removed) = account.librarySnapshot()
         val imported = app.library.applyRemote(remote, removed)

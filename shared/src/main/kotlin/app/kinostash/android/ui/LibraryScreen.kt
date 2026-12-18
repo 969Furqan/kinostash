@@ -185,6 +185,8 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
                     }
                 }
                 androidx.compose.runtime.SideEffect { actions.value = acts }
+                // Library emptied (or another tab): the header loses these actions with it.
+                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { actions.value = null } }
                 // Sort, then filters: All / Movies / Series / your categories (long-press a category to rename or delete it).
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item(key = "sort") {

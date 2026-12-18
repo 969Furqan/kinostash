@@ -851,3 +851,6 @@ for a few).
 
 ## 1.7.5 — QA: atomic saves, big-library speed
 - platform/Files: File.writeAtomic (unique temp file, fsync, atomic replace) used by Library, categories, WatchHistory, Ratings, SearchHistory, LastStreams, AddonRepository, Upcoming, Groups, AnimeIds, SubtitleShift and DownloadStore. LibraryWatch: series-with-watched-episodes as one prefix set instead of a scan per series. StressTest: 5000-title library, 30k-cue subtitles, damaged files for every store, concurrent writers, atomic saves under 8 threads.
+
+## 1.7.6 — QA: review fixes
+- TvLink: expiry and cleanup only touch their own pairing room; stopTvPairing waits out Applying; pairing room id from PBKDF2 (60k rounds, 640 bits); the phone deletes its payload when the TV never took it. player/ResumePoint: a handed-over position first, then the profile's history, then the device's download record (phone and desktop; TvReceiver hands over instead of writing history). AccountSync merges addons when there are several profiles and Debrid.reapply() restores the debrid Torrentio. LibraryWatch counts every colon prefix. PlayerActivity keeps only subtitles it could parse (UTF-16 BOM read). LibraryScreen clears its header actions on dispose. Tests: NetworkStressTest (400 concurrent requests, hanging addon, impatient callers), TvLinkTest.survivesTheRelayRestarting, ReviewFixesTest.

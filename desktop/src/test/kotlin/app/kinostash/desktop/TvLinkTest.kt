@@ -24,15 +24,20 @@ class TvLinkTest {
     companion object {
         private var relay: Process? = null
         private const val PORT = 18801
+        private val dataDir by lazy { Files.createTempDirectory("relay").toString() }
+
+        fun runRelay() {
+            relay = ProcessBuilder("node", "server.mjs").directory(File("../relay").canonicalFile)
+                .apply { environment()["PORT"] = "$PORT"; environment()["DATA_DIR"] = dataDir }
+                .redirectErrorStream(true).start()
+            Thread.sleep(800)
+        }
 
         @BeforeClass @JvmStatic fun startRelay() {
             val dir = File("../relay").canonicalFile
             val node = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
             assumeTrue("needs Node and relay/node_modules", node && File(dir, "node_modules/ws").exists())
-            relay = ProcessBuilder("node", "server.mjs").directory(dir)
-                .apply { environment()["PORT"] = "$PORT"; environment()["DATA_DIR"] = Files.createTempDirectory("relay").toString() }
-                .redirectErrorStream(true).start()
-            Thread.sleep(800)
+            runRelay()
             runCatching { Core.init(TestPlatform("tvlink")) } // (another test may have set Core up already)
             Core.settings.relayUrl = "http://127.0.0.1:$PORT"
             runCatching { OfflineDownloads.init() }
@@ -99,5 +104,32 @@ class TvLinkTest {
         TvLink.forget(tv)
         assertTrue(TvLink.links.value.isEmpty())
         Unit
+    }
+
+    @Test fun survivesTheRelayRestarting() = runBlocking {
+        TvLink.startTvPairing()
+        waitFor { TvLink.tvPairing.value is TvLink.TvPairing.Waiting }
+        Thread.sleep(500)
+        TvLink.signInTv((TvLink.tvPairing.value as TvLink.TvPairing.Waiting).code)
+        val tv = TvLink.links.value.last()
+        val got = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+        var fakeTv: RelayRoom? = null
+        fakeTv = RelayRoom(tv.id, Base64.getUrlDecoder().decode(tv.key), tv.token, onMessage = { m ->
+            got += m
+            if (m.optString("type") == "play") fakeTv!!.message(JSONObject().put("type", "ack").put("ref", m.optString("ref")))
+        })
+        fakeTv.open()
+        Thread.sleep(800)
+        // The relay goes away (a deploy, a crash) and comes back: both ends reconnect by themselves.
+        relay!!.destroy(); relay!!.waitFor()
+        Thread.sleep(1_500)
+        runRelay()
+        val req = PlayRequest(null, "Film", "movie", "tt9", "tt9", "Film", null, null)
+        var ok = false
+        val end = System.currentTimeMillis() + 40_000
+        while (!ok && System.currentTimeMillis() < end) ok = TvLink.playOnTv(tv, req)
+        assertTrue("Play on TV works again after the relay restarted", ok)
+        fakeTv.close()
+        TvLink.forget(tv)
     }
 }

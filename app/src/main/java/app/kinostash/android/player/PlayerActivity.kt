@@ -248,8 +248,7 @@ open class PlayerActivity : ComponentActivity() {
             else -> { error.value = "Nothing to play"; return }
         }
         currentUri = uri
-        val resume = resumeAt ?: req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.positionMs }?.takeIf { it > 0 }
-            ?: if (settings.autoResume) Core.history.positionFor(req.videoId) else 0L
+        val resume = resumeAt ?: ResumePoint.of(req.videoId, req.downloadId, settings.autoResume)
 
         // Hand off to another player app if that's the choice.
         if (settings.player != PlayerChoice.BUILT_IN) {
@@ -365,7 +364,8 @@ open class PlayerActivity : ComponentActivity() {
             attached.map { sub -> async { sub to SubtitleShift.shifted(sub.url, 0) } }.awaitAll()
         }.mapNotNull { (sub, shifted) ->
             shifted ?: return@mapNotNull null
-            runCatching { parsedSubs[subLabel(sub, attached)] = SubtitleParser.parse(shifted.readText(Charsets.UTF_8)) }
+            // Only a subtitle we could read is drawn by us; anything else is left to the player.
+            runCatching { SubtitleParser.parse(readSubtitleText(shifted)).takeIf { it.isNotEmpty() }?.let { parsedSubs[subLabel(sub, attached)] = it } }
             MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(shifted))
                 .setMimeType(if (shifted.path.endsWith(".vtt")) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
                 .setLanguage(sub.lang)
@@ -376,6 +376,16 @@ open class PlayerActivity : ComponentActivity() {
         p.setMediaItem(MediaItem.Builder().setUri(uri).setSubtitleConfigurations(subs).build(), positionMs)
         p.prepare()
         p.playWhenReady = playWhenReady
+    }
+
+    /** A subtitle file's text: UTF-8 normally, UTF-16 when it starts with that byte-order mark. */
+    private fun readSubtitleText(f: File): String {
+        val b = f.readBytes()
+        return when {
+            b.size >= 2 && b[0] == 0xFF.toByte() && b[1] == 0xFE.toByte() -> String(b, Charsets.UTF_16LE)
+            b.size >= 2 && b[0] == 0xFE.toByte() && b[1] == 0xFF.toByte() -> String(b, Charsets.UTF_16BE)
+            else -> String(b, Charsets.UTF_8)
+        }
     }
 
     /** A better-seeded copy offered while this stream stays stuck (see [app.kinostash.android.player.PlaybackRecovery]). */

@@ -27,7 +27,10 @@ object LibraryWatch {
         val aired = releases.asSequence().filter { it.releasedAt <= now }.groupBy { it.metaId }
         // Series with any episode watched ("tt0944947:1:1" -> "tt0944947"), worked out once rather than
         // scanning every watched id for each series (thousands of each in a big library).
-        val seriesTouched = watchedIds.mapNotNullTo(HashSet()) { id -> id.indexOf(':').takeIf { it > 0 }?.let { id.substring(0, it) } }
+        // (Series ids can have a colon of their own, "kitsu:1234", so every prefix ending at a colon counts.)
+        val seriesTouched = HashSet<String>().also { set ->
+            for (id in watchedIds) { var i = id.indexOf(':'); while (i > 0) { set += id.substring(0, i); i = id.indexOf(':', i + 1) } }
+        }
         return items.associate { item ->
             item.id to if (item.type == "series") {
                 val eps = aired[item.id].orEmpty().distinctBy { it.videoId }

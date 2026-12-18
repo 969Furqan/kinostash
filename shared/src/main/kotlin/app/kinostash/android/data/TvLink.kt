@@ -190,10 +190,11 @@ object TvLink {
 
     /** The pairing room a code opens: (room id, key, token). The code never goes to the relay. */
     fun pairingRoom(code: String): Triple<String, ByteArray, String> {
-        val id = RelayRoom.b64(MessageDigest.getInstance("SHA-256").digest("kinostash-pair:$code".toByteArray())).take(24)
-        val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), "kinostash-pair".toByteArray(), 20_000, 512)
+        // Everything, the room's id included, comes out of the slow derivation: the id the relay sees
+        // (and might log) is as costly to trace back to the code as the key itself.
+        val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), "kinostash-pair".toByteArray(), 60_000, 640)
         val out = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        return Triple(id, out.copyOfRange(0, 32), RelayRoom.b64(out.copyOfRange(32, 64)))
+        return Triple(RelayRoom.b64(out.copyOfRange(64, 80)) + "pr", out.copyOfRange(0, 32), RelayRoom.b64(out.copyOfRange(32, 64)))
     }
 
     // --- On the TV: wait for a phone ------------------------------------------------------------
@@ -225,11 +226,17 @@ object TvLink {
             room.open()
             room.put("tv", JSONObject().put("name", link.name))
             delay(10 * 60_000L)
-            if (_tvPairing.value is TvPairing.Waiting) { _tvPairing.value = TvPairing.Failed("The code ran out. Get a new one."); stopTvPairing(keepState = true) }
+            // Still this code, still waiting: it has run out.
+            if (pairRoom === room && (_tvPairing.value as? TvPairing.Waiting)?.code == code) {
+                _tvPairing.value = TvPairing.Failed("The code ran out. Get a new one.")
+                stopTvPairing(keepState = true)
+            }
         }
     }
 
     fun stopTvPairing(keepState: Boolean = false) {
+        // Mid sign-in: let it finish (it tells the phone it's done, then closes its own room).
+        if (_tvPairing.value is TvPairing.Applying) return
         pairRoom?.close(); pairRoom = null
         if (!keepState) _tvPairing.value = null
     }
@@ -267,7 +274,9 @@ object TvLink {
         delay(3_000)
         room.del("tv"); room.del("phone"); room.del("done")
         delay(1_000)
-        stopTvPairing(keepState = true)
+        // Close this pairing's room only: a new code may already be showing (its own room).
+        room.close()
+        if (pairRoom === room) pairRoom = null
     }
 
     // --- On the phone: type the TV's code ---------------------------------------------------------
@@ -302,6 +311,8 @@ object TvLink {
             listen()
             return "${link.name} is signed in and linked: use Play on TV"
         } finally {
+            // Don't leave the sealed sign-in on the relay when the TV never took it.
+            if (!done.isCompleted) { room.del("phone"); delay(500) }
             room.close()
         }
     }

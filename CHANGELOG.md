@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.6
+- **QA fixes from an in-depth review**:
+  - TV sign-in: a new code shown soon after an earlier one could be expired or cut off by the earlier one's timers ("No TV is showing that code"). Fixed.
+  - TV sign-in: pressing Back on the TV while it said "Signing in from…" left the phone reporting a failure though the TV was signed in. Fixed.
+  - TV sign-in: the code can no longer be worked out from what the relay sees.
+  - TV sign-in: an abandoned attempt no longer leaves the sealed sign-in on the relay.
+  - Profiles: a downloaded episode now resumes from your own progress, not from wherever the last person on the device stopped.
+  - Profiles: one person signing in to Stremio now adds their addons instead of replacing everyone's, and a debrid service stays connected after any Stremio sign-in.
+  - Play on TV for what the TV is already playing now starts from the phone's moment, not the TV's old one.
+  - Anime with Kitsu or MyAnimeList ids shows as started in the library once you've watched an episode.
+  - Addon subtitles in UTF-16, or in a form the new delay can't read, show again; the player handles them itself.
+  - The Library header no longer keeps Surprise me after the library empties.
+  - Play on TV reconnects by itself after the relay restarts (tested).
+
 ## 1.7.5
 - **Fixed: your library or history could be wiped if the app was killed while saving**: saves wrote straight over the file, so if Android closed Kinostash mid-save (low memory, swiping it away), the file was left cut short, read back as empty, and the next save made the loss permanent. Every store (library, categories, watch history, ratings, searches, addons, groups, the release calendar, downloaded subtitles) now writes a complete new copy and swaps it in, so a save either happens completely or not at all (phone, Windows and TV).
 - Big libraries (thousands of titles and episodes) work out watched states several times faster.

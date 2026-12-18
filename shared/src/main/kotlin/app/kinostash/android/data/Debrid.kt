@@ -130,6 +130,15 @@ object Debrid {
         return account
     }
 
+    /** After the addons were replaced (e.g. from a Stremio account): set Torrentio up with the saved key again. */
+    suspend fun reapply() {
+        val s = service ?: return
+        val k = key ?: return
+        val current = Core.addons.addons.value.firstOrNull { it.id == TORRENTIO_ID }?.transportUrl
+        val wanted = torrentioUrl(current, s, k)
+        if (current != wanted) Core.addons.install(wanted)
+    }
+
     /** Forget the account and put Torrentio back to plain torrents. */
     suspend fun disconnect() {
         val current = Core.addons.addons.value.firstOrNull { it.id == TORRENTIO_ID }?.transportUrl

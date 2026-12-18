@@ -392,8 +392,7 @@ class PlayerSession(initial: PlayRequest) {
         currentUrl = url
         online = local == null
         if (online) OfflineDownloads.setStreaming(true) // downloads step aside while you watch
-        val resume = resumeAt ?: req.downloadId?.let { OfflineDownloads.store.get(it)?.positionMs }?.takeIf { it > 0 }
-            ?: if (Core.settings.autoResume) Core.history.positionFor(req.videoId) else 0L
+        val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         if (local != null && resumeAt == null && downloadId != null) attached += OfflineSubtitles.saved(downloadId)

@@ -60,12 +60,10 @@ object Foreground : android.app.Application.ActivityLifecycleCallbacks {
 object TvReceiver : app.kinostash.android.data.TvLink.Receiver {
     override fun play(req: app.kinostash.android.player.PlayRequest, resumeMs: Long?): Boolean {
         if (Foreground.started == 0) return false // Android won't let a background app open the player
-        // Carry on from where the phone was: the player resumes from the watch history.
-        if (resumeMs != null && resumeMs > 0) Core.history.update(
-            app.kinostash.android.data.WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, resumeMs, 0, System.currentTimeMillis()),
-            force = true, notify = false,
-        )
+        // Carry on from where the phone was (handed straight to the player: the one closing here saves
+        // its own position on the way out, which mustn't win).
         TvPlayerActivity.current?.get()?.takeIf { !it.isFinishing }?.finish()
+        if (resumeMs != null && resumeMs > 0) app.kinostash.android.player.ResumePoint.startNextAt(req.videoId, resumeMs)
         if (req.stream != null) Core.player.play(req)
         else Core.appScope.launch { // a downloaded file on the phone: the TV picks its own copy
             val meta = runCatching { app.kinostash.android.ui.MetaCache.load(req.metaType, req.metaId) }.getOrNull() ?: return@launch
