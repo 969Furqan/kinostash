@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -110,7 +112,7 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
                 o.put(id, JSONObject().put("fetchedAt", c.fetchedAt).put("status", c.status).put("releases", arr))
             }
         }
-        file.writeText(o.toString())
+        file.writeAtomic(o.toString())
     }
 
     companion object {

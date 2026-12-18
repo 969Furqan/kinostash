@@ -1,5 +1,7 @@
 package app.kinostash.android.downloads
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,9 +145,7 @@ class DownloadStore(platform: Platform) {
         runCatching {
             val arr = JSONArray()
             _items.value.forEach { arr.put(it.toJson()) }
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(arr.toString())
-            app.kinostash.android.platform.replaceFile(tmp, file)
+            file.writeAtomic(arr.toString())
         }
     }
 }

@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +46,7 @@ class Library(platform: Platform) {
         runCatching {
             val o = JSONObject()
             map.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
-            catFile.writeText(o.toString())
+            catFile.writeAtomic(o.toString())
         }
     }
 
@@ -113,7 +115,7 @@ class Library(platform: Platform) {
         runCatching {
             val arr = JSONArray()
             list.forEach { arr.put(JSONObject().put("id", it.id).put("type", it.type).put("name", it.name).put("poster", it.poster).put("addedAt", it.addedAt)) }
-            file.writeText(arr.toString())
+            file.writeAtomic(arr.toString())
         }
     }
 }

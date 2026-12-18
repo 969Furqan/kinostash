@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.5
+- **Fixed: your library or history could be wiped if the app was killed while saving**: saves wrote straight over the file, so if Android closed Kinostash mid-save (low memory, swiping it away), the file was left cut short, read back as empty, and the next save made the loss permanent. Every store (library, categories, watch history, ratings, searches, addons, groups, the release calendar, downloaded subtitles) now writes a complete new copy and swaps it in, so a save either happens completely or not at all (phone, Windows and TV).
+- Big libraries (thousands of titles and episodes) work out watched states several times faster.
+
 ## 1.7.4
 - **Fixed: subtitle delay on phone and TV**: the delay buttons (and the default delay in Settings › Subtitles) now move addon subtitles straight away, with no reload of the video. Before, each change rewrote the subtitle file and reloaded the whole stream, which on a torrent could stall and didn't always come back on the same subtitle. WebVTT subtitles without hours in their times were never moved at all.
   - Each press says how far the subtitles have moved ("Subtitles 0.50 s later").

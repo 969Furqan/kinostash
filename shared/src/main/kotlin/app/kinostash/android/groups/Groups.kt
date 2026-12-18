@@ -1,5 +1,7 @@
 package app.kinostash.android.groups
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.Core
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.downloads.DownloadMeta
@@ -567,7 +569,7 @@ class Groups(
         _groups.value = list
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token).put("autojoin", it.autoJoin)) }
-        runCatching { file.writeText(a.toString()) }
+        runCatching { file.writeAtomic(a.toString()) }
     }
 }
 

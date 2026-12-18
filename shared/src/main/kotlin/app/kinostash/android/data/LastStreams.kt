@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,7 @@ class LastStreams(platform: Platform) {
         val next = LinkedHashMap(_byVideo.value).apply { remove(videoId); put(videoId, key) }
         while (next.size > MAX) next.remove(next.keys.first())
         _byVideo.value = next
-        runCatching { file.writeText(JSONObject(next as Map<*, *>).toString()) }
+        runCatching { file.writeAtomic(JSONObject(next as Map<*, *>).toString()) }
     }
 
     companion object {

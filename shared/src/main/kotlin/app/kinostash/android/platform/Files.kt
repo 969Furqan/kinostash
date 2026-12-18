@@ -17,3 +17,21 @@ fun replaceFile(from: File, to: File): Boolean = runCatching {
     }
     true
 }.getOrDefault(false)
+
+/**
+ * Write [text] to this file all at once: into a temporary file next to it, then moved over it. If
+ * the app is killed mid-write (Android does that freely), the old file stays whole; writing in place
+ * would leave it cut short, read back as empty, and the next save would wipe the library or history.
+ */
+fun File.writeAtomic(text: String) = writeAtomic(text.toByteArray(Charsets.UTF_8))
+
+fun File.writeAtomic(bytes: ByteArray) {
+    parentFile?.mkdirs()
+    val tmp = File(parentFile, "$name.${java.util.UUID.randomUUID().toString().take(8)}.tmp")
+    try {
+        tmp.outputStream().use { it.write(bytes); it.fd.sync() }
+        if (!replaceFile(tmp, this)) throw java.io.IOException("Couldn't replace $name")
+    } finally {
+        tmp.delete()
+    }
+}

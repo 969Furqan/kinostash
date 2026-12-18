@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -36,7 +38,7 @@ class AddonRepository(platform: Platform) {
         runCatching {
             val arr = JSONArray()
             list.forEach { (url, m) -> arr.put(JSONObject().put("transportUrl", url).put("manifest", m)) }
-            file.writeText(arr.toString())
+            file.writeAtomic(arr.toString())
         }
     }
 

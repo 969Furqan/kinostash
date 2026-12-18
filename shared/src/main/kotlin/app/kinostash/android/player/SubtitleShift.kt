@@ -1,5 +1,7 @@
 package app.kinostash.android.player
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.Core
 import app.kinostash.android.data.AddonClient
 import kotlinx.coroutines.Dispatchers
@@ -28,13 +30,13 @@ object SubtitleShift {
             if (!original.exists()) {
                 AddonClient.http.newCall(Request.Builder().url(url).header("User-Agent", "Kinostash").build()).execute().use { r ->
                     if (!r.isSuccessful) return@runCatching null
-                    original.writeBytes(r.body?.bytes() ?: return@runCatching null)
+                    original.writeAtomic(r.body?.bytes() ?: return@runCatching null)
                 }
             }
             val text = original.readText(Charsets.UTF_8)
             val isVtt = text.trimStart('﻿').startsWith("WEBVTT")
             val out = File(dir, "$key.$delayMs." + if (isVtt) "vtt" else "srt")
-            if (!out.exists()) out.writeText(if (delayMs == 0) text else shift(text, delayMs))
+            if (!out.exists()) out.writeAtomic(if (delayMs == 0) text else shift(text, delayMs))
             out
         }.getOrNull()
     }

@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -132,6 +134,6 @@ class WatchHistory(platform: Platform) {
                 .put("poster", e.poster).put("label", e.label).put("positionMs", e.positionMs)
                 .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt))
         }
-        file.writeText(arr.toString())
+        file.writeAtomic(arr.toString())
     }
 }

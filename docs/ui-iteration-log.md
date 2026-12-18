@@ -848,3 +848,6 @@ for a few).
 
 ## 1.7.4 — Subtitle delay that works
 - Phone/TV player: addon subtitles are attached unshifted and also parsed (SubtitleParser); while one is chosen (selectedSubLabel from onTracksChanged), its cues are drawn by us every 100 ms at position − delay and ExoPlayer's cues are ignored. changeSubtitleDelay no longer reloads; it toasts the new offset, or explains that a file's own subtitle can't be re-timed. SubtitleShift's timestamp pattern accepts VTT times without hours. TV TracksPanel: Earlier / Later / Reset. SubtitleShiftTest.
+
+## 1.7.5 — QA: atomic saves, big-library speed
+- platform/Files: File.writeAtomic (unique temp file, fsync, atomic replace) used by Library, categories, WatchHistory, Ratings, SearchHistory, LastStreams, AddonRepository, Upcoming, Groups, AnimeIds, SubtitleShift and DownloadStore. LibraryWatch: series-with-watched-episodes as one prefix set instead of a scan per series. StressTest: 5000-title library, 30k-cue subtitles, damaged files for every store, concurrent writers, atomic saves under 8 threads.

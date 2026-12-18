@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +54,7 @@ object AnimeIds {
             val fresh = runCatching { download() }.getOrNull()
             if (fresh.isNullOrEmpty()) return
             ids = fresh
-            runCatching { f.writeText(fresh.joinToString("\n")) }
+            runCatching { f.writeAtomic(fresh.joinToString("\n")) }
             _version.value++
         }
     }

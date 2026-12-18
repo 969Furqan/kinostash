@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +41,7 @@ class Ratings(platform: Platform) {
 
     private fun commit(map: Map<String, Int>) {
         _all.value = map
-        runCatching { file.writeText(JSONObject(map as Map<*, *>).toString()) }
+        runCatching { file.writeAtomic(JSONObject(map as Map<*, *>).toString()) }
     }
 
     companion object {

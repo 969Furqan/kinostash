@@ -25,11 +25,14 @@ object LibraryWatch {
         now: Long = System.currentTimeMillis(),
     ): Map<String, WatchState> {
         val aired = releases.asSequence().filter { it.releasedAt <= now }.groupBy { it.metaId }
+        // Series with any episode watched ("tt0944947:1:1" -> "tt0944947"), worked out once rather than
+        // scanning every watched id for each series (thousands of each in a big library).
+        val seriesTouched = watchedIds.mapNotNullTo(HashSet()) { id -> id.indexOf(':').takeIf { it > 0 }?.let { id.substring(0, it) } }
         return items.associate { item ->
             item.id to if (item.type == "series") {
                 val eps = aired[item.id].orEmpty().distinctBy { it.videoId }
                 val seen = eps.count { it.videoId in watchedIds }
-                val anyWatched = seen > 0 || watchedIds.any { it.startsWith(item.id + ":") } || item.id in inProgress
+                val anyWatched = seen > 0 || item.id in seriesTouched || item.id in inProgress
                 when {
                     eps.isNotEmpty() && seen == eps.size -> WatchState(true, true, "Watched", null)
                     eps.isNotEmpty() && seen > 0 -> WatchState(false, true, "${eps.size - seen} unwatched", seen.toFloat() / eps.size)

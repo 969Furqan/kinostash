@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.platform.writeAtomic
+
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,6 @@ class SearchHistory(platform: Platform) {
 
     private fun commit(list: List<String>) {
         _items.value = list
-        runCatching { file.writeText(JSONArray(list).toString()) }
+        runCatching { file.writeAtomic(JSONArray(list).toString()) }
     }
 }
