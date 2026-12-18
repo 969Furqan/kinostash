@@ -1,5 +1,7 @@
 package app.kinostash.android.downloads
 
+import app.kinostash.android.platform.writeAtomic
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -45,11 +47,11 @@ class Segments(val total: Long, initial: List<Range>) {
     }
 
     fun save(file: File) = runCatching {
+        // A consistent picture: not halfway through a steal (which moves one range's end and adds another).
+        val snap = synchronized(this) { list.sortedBy { it.start }.map { r -> synchronized(r) { Triple(r.start, r.end, r.done) } } }
         val arr = JSONArray()
-        ranges.sortedBy { it.start }.forEach { arr.put(JSONArray().put(it.start).put(it.end).put(it.done)) }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(JSONObject().put("total", total).put("ranges", arr).toString())
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        snap.forEach { (a, b, d) -> arr.put(JSONArray().put(a).put(b).put(d)) }
+        file.writeAtomic(JSONObject().put("total", total).put("ranges", arr).toString())
     }
 
     companion object {

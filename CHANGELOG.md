@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.7
+- **Downloads hold on to their progress (QA review of the download engine)**:
+  - A large download fetched over several connections no longer starts over from zero after one brief server error (busy, rate-limited), or after a resume whose first check timed out. It retries and keeps what it has; only a host that keeps refusing parts on two separate tries is switched to a single connection.
+  - Saved progress of a split download can no longer come out inconsistent (which made a resume start over).
+  - Pausing and quickly resuming can no longer start two transfers writing the same file.
+  - A download that keeps failing now gives up and gets swapped for another copy, instead of retrying forever.
+  - A download waiting before its next retry no longer holds up the whole queue; the next one starts meanwhile.
+  - "Start now" works for downloads waiting for download hours or charging.
+  - Deleting a running download stops it first, so its partial file is really removed (on Windows it could stay behind).
+  - Windows: a download added just as the queue went idle no longer sits there unstarted; two download loops can no longer run at once; the streaming server's speed limits are restored properly after downloads; where you stopped in a downloaded video is saved when the player closes.
+  - One damaged entry in the downloads list no longer wipes the whole list; an unreadable list is kept aside.
+
 ## 1.7.6
 - **QA fixes from an in-depth review**:
   - TV sign-in: a new code shown soon after an earlier one could be expired or cut off by the earlier one's timers ("No TV is showing that code"). Fixed.

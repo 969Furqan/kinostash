@@ -695,6 +695,9 @@ class PlayerSession(initial: PlayRequest) {
         KeepAwake.set(false)
         party.value?.stop()
         runCatching { saveProgress(force = true) }
+        // A downloaded video's resume point is kept with the download: write it now (nothing else
+        // may save the downloads list before the app closes).
+        runCatching { OfflineDownloads.store.flush(force = true) }
         recoveryWatch?.cancel()
         scope.cancel()
         if (online) OfflineDownloads.setStreaming(false)

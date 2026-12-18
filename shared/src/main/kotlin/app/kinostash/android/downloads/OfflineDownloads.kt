@@ -135,8 +135,9 @@ object OfflineDownloads {
     /** Start this one now despite download hours or charging, ahead of the queue. */
     fun startNow(id: String) {
         startNowIds.value = startNowIds.value + id
-        if (canMoveToFront(store.get(id) ?: return, store.items.value)) moveToFront(id)
+        // (Clear the waiting note first: with it, it wouldn't count as movable to the front.)
         store.update(id) { it.copy(error = null) }
+        if (canMoveToFront(store.get(id) ?: return, store.items.value)) moveToFront(id)
         kick()
     }
 
@@ -164,7 +165,12 @@ object OfflineDownloads {
 
     fun delete(id: String) {
         store.remove(id)
-        thread(name = "delete-download") { itemDir(id).deleteRecursively() }
+        // Stop its transfer first: an open file can't be deleted on Windows, and a transfer winding
+        // down could write its files back into the folder after it's gone.
+        thread(name = "delete-download") {
+            runCatching { kotlinx.coroutines.runBlocking { DownloadEngine.current?.stopAndWait(id) } }
+            itemDir(id).deleteRecursively()
+        }
     }
 
     fun kick() {

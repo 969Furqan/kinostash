@@ -21,7 +21,7 @@ class SplitDownloadTest {
     private val bytes = Random(7).nextBytes(40 * 1024 * 1024)
 
     /** Serves [bytes] with Range support; [refuseParts]: answer explicit ranges (but the probe) with 503. */
-    private fun server(maxParallel: AtomicInteger, refuseParts: Boolean = false, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger()): HttpServer =
+    private fun server(maxParallel: AtomicInteger, refuseParts: Boolean = false, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger(), busyFor: AtomicInteger = AtomicInteger()): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = java.util.concurrent.Executors.newFixedThreadPool(8)
             val now = AtomicInteger()
@@ -32,6 +32,10 @@ class SplitDownloadTest {
                     val range = ex.requestHeaders.getFirst("Range")?.removePrefix("bytes=")
                     val from = range?.substringBefore('-')?.toInt() ?: 0
                     val to = range?.substringAfter('-')?.takeIf { it.isNotEmpty() }?.toInt() ?: (bytes.size - 1)
+                    // busyFor: the next few part requests get "busy" (503), then everything's served again.
+                    if (range != null && range != "0-0" && busyFor.getAndDecrement() > 0) {
+                        ex.sendResponseHeaders(503, -1); ex.close(); return@createContext
+                    }
                     if (refuseParts && range != null && range != "0-0" && range.substringAfter('-').isNotEmpty()) {
                         ex.sendResponseHeaders(503, -1); ex.close(); return@createContext
                     }
@@ -67,9 +71,9 @@ class SplitDownloadTest {
         override fun onFinished(title: String) {}
     }
 
-    private fun run(name: String, refuseParts: Boolean, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger()): Pair<DownloadItem, Int> {
+    private fun run(name: String, refuseParts: Boolean, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger(), busyFor: AtomicInteger = AtomicInteger()): Pair<DownloadItem, Int> {
         val parallel = AtomicInteger()
-        val srv = server(parallel, refuseParts, slowFirst, requests)
+        val srv = server(parallel, refuseParts, slowFirst, requests, busyFor)
         val engine = Engine()
         try {
             Core.init(TestPlatform(name))
@@ -124,6 +128,14 @@ class SplitDownloadTest {
         assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(bytes, File(done.filePath!!).readBytes())
         assertNull(done.error)
+    }
+
+    /** A host that's briefly busy (a few 503s) keeps several connections and the file comes out whole. */
+    @Test fun briefBusyHostKeepsTheSplitDownload() {
+        val (done, parallel) = run("split-busy", refuseParts = false, busyFor = AtomicInteger(3))
+        assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(bytes, File(done.filePath!!).readBytes())
+        assertTrue("still used several connections ($parallel)", parallel > 1)
     }
 
     @Test fun segmentsPlanCoversTheFileAndResumes() {

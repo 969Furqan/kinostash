@@ -111,10 +111,15 @@ class DownloadStore(platform: Platform) {
     val items: StateFlow<List<DownloadItem>> = _items
     private var dirty = false
 
-    private fun load(): List<DownloadItem> = runCatching {
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { DownloadItem.fromJson(arr.getJSONObject(it)) }
-    }.getOrDefault(emptyList())
+    /** One damaged entry skips that entry, not the whole list; an unreadable file is kept aside, not overwritten. */
+    private fun load(): List<DownloadItem> {
+        if (!file.exists()) return emptyList()
+        val arr = runCatching { JSONArray(file.readText()) }.getOrElse {
+            runCatching { file.copyTo(File(file.parentFile, file.name + ".unreadable"), overwrite = true) }
+            return emptyList()
+        }
+        return (0 until arr.length()).mapNotNull { i -> runCatching { DownloadItem.fromJson(arr.getJSONObject(i)) }.getOrNull() }
+    }
 
     fun get(id: String): DownloadItem? = _items.value.find { it.id == id }
 
