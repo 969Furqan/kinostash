@@ -68,7 +68,7 @@ class Profiles(private val device: Platform) {
      * first one (which holds the app's original files) can't be removed.
      */
     fun remove(id: String) {
-        if (id == MAIN || id == current.id) return
+        if (id == MAIN || id == current.id || all.none { it.id == id } || id.isBlank() || id.contains('/') || id.contains('\\') || id.contains("..")) return
         save(all.filterNot { it.id == id })
         File(device.filesDir, "profiles/$id").deleteRecursively()
         PERSONAL_PREFS.forEach { runCatching { device.prefs(prefsName(id, it)).edit().clear().commit() } }

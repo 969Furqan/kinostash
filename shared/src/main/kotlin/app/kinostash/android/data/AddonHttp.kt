@@ -141,6 +141,24 @@ object AddonHttp {
     fun isEmptyAnswer(body: String?): Boolean =
         body != null && body.length < EMPTY_PEEK && EMPTY_LIST.containsMatchIn(body)
 
+    /**
+     * The start of the reply as text. A network interceptor sees it as sent, so a gzipped reply
+     * (most addons behind Express or Cloudflare) is unpacked here, or it would never look empty.
+     */
+    private fun peekText(response: Response): String? = runCatching {
+        val bytes = response.peekBody(EMPTY_PEEK.toLong()).bytes()
+        if (response.header("Content-Encoding").equals("gzip", ignoreCase = true)) {
+            // Only a whole (small) reply is unpacked; a cut-off one isn't an empty answer anyway.
+            java.util.zip.GZIPInputStream(bytes.inputStream()).use { String(it.readNBytesCompat(EMPTY_PEEK), Charsets.UTF_8) }
+        } else String(bytes, Charsets.UTF_8)
+    }.getOrNull()
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(1024)
+        while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+        return out.toByteArray()
+    }
+
     object DefaultFreshness : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val response = chain.proceed(chain.request())
@@ -149,7 +167,7 @@ object AddonHttp {
             if (response.header("Cache-Control") != null || response.header("Expires") != null) return response
             // "Nothing (yet)" isn't kept: addons that look up streams in the background answer empty
             // first and have them a minute later, and an empty catalog page is usually a hiccup.
-            if (isEmptyAnswer(runCatching { response.peekBody(EMPTY_PEEK.toLong()).string() }.getOrNull())) return response
+            if (isEmptyAnswer(peekText(response))) return response
             return response.newBuilder()
                 .header("Cache-Control", "public, max-age=${kind.freshMs / 1000}")
                 .removeHeader("Pragma")

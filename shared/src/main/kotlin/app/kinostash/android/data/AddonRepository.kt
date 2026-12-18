@@ -20,16 +20,30 @@ class AddonRepository(platform: Platform) {
     private val file = File(platform.filesDir, "addons.json")
 
     /** Raw (transportUrl, manifest) entries: the persisted source of truth, in display order. */
-    private var entries: List<Pair<String, JSONObject>> = runCatching {
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { arr.getJSONObject(it).let { o -> o.getString("transportUrl") to o.getJSONObject("manifest") } }
-    }.getOrDefault(emptyList())
+    @Volatile
+    private var entries: List<Pair<String, JSONObject>> = load()
+
+    /** Entry by entry: one damaged addon doesn't lose the rest. An unreadable file is kept aside, not overwritten by the defaults. */
+    private fun load(): List<Pair<String, JSONObject>> {
+        if (!file.isFile) return emptyList()
+        val arr = runCatching { JSONArray(file.readText()) }.getOrElse {
+            runCatching { file.copyTo(File(file.path + ".unreadable"), overwrite = true) }
+            return emptyList()
+        }
+        return (0 until arr.length()).mapNotNull { i ->
+            runCatching { arr.getJSONObject(i).let { o -> o.getString("transportUrl") to o.getJSONObject("manifest") } }.getOrNull()
+        }
+    }
 
     private val _addons = MutableStateFlow(parse(entries))
     val addons: StateFlow<List<Addon>> = _addons
 
     private fun parse(list: List<Pair<String, JSONObject>>) =
         list.mapNotNull { (url, m) -> runCatching { AddonClient.parseManifest(url, m) }.getOrNull() }
+
+    /** Change the list from what it is at that moment, so two changes at once can't undo each other. */
+    @Synchronized
+    private fun change(f: (List<Pair<String, JSONObject>>) -> List<Pair<String, JSONObject>>) = commit(f(entries))
 
     @Synchronized
     private fun commit(list: List<Pair<String, JSONObject>>) {
@@ -49,9 +63,16 @@ class AddonRepository(platform: Platform) {
     private val prefs = platform.prefs("addon_repo")
 
     suspend fun ensureDefaults() {
-        if (_addons.value.isEmpty()) {
-            for (url in DEFAULT_ADDONS) runCatching { install(url) }
-            prefs.edit().putBoolean(BUNDLED_TORRENTSDB, true).apply()
+        if (_addons.value.isEmpty() || prefs.getBoolean(DEFAULTS_PENDING, false)) {
+            // First launch, or one whose installs didn't all go through (no network halfway):
+            // each default is installed until it has been once; one removed after that stays removed.
+            val done = prefs.getStringSet(DEFAULTS_DONE, emptySet()).orEmpty().toMutableSet()
+            for (url in DEFAULT_ADDONS) {
+                if (url in done) continue
+                if (runCatching { install(url) }.isSuccess) done += url
+            }
+            prefs.edit().putStringSet(DEFAULTS_DONE, done).putBoolean(DEFAULTS_PENDING, done.size < DEFAULT_ADDONS.size)
+                .putBoolean(BUNDLED_TORRENTSDB, true).apply()
             return
         }
         // Sources bundled after someone installed: added once (removing one later keeps it removed).
@@ -63,11 +84,12 @@ class AddonRepository(platform: Platform) {
 
     suspend fun install(rawUrl: String): Addon {
         val url = AddonClient.normalizeManifestUrl(rawUrl)
-        val json = AddonClient.getJson(url)
+        // Asked for now, past any cached copy or cool-down: a reinstall is for picking up changes.
+        val json = AddonClient.getJson(url, fresh = true)
         val addon = AddonClient.parseManifest(url, json)
         // Reinstalled (or newly configured): start its record afresh.
         AddonClient.health.reset(addon.baseUrl)
-        commit(entries.filterNot { (u, m) -> u == url || m.optString("id") == addon.id } + (url to json))
+        change { list -> list.filterNot { (u, m) -> u == url || m.optString("id") == addon.id } + (url to json) }
         return addon
     }
 
@@ -77,15 +99,14 @@ class AddonRepository(platform: Platform) {
         if (valid.isNotEmpty()) commit(valid)
     }
 
-    fun remove(addon: Addon) = commit(entries.filterNot { it.first == addon.transportUrl })
+    fun remove(addon: Addon) = change { list -> list.filterNot { it.first == addon.transportUrl } }
 
-    fun move(addon: Addon, up: Boolean) {
-        val list = entries.toMutableList()
+    fun move(addon: Addon, up: Boolean) = change { current ->
+        val list = current.toMutableList()
         val i = list.indexOfFirst { it.first == addon.transportUrl }
         val j = if (up) i - 1 else i + 1
-        if (i < 0 || j !in list.indices) return
-        list[i] = list[j].also { list[j] = list[i] }
-        commit(list)
+        if (i >= 0 && j in list.indices) list[i] = list[j].also { list[j] = list[i] }
+        list
     }
 
     // --- aggregate queries ------------------------------------------------------------------
@@ -216,6 +237,8 @@ class AddonRepository(platform: Platform) {
         const val TORRENTSDB = "https://torrentsdb.com/manifest.json"
         private const val TORRENTSDB_ID = "com.torrentsdb.addon"
         private const val BUNDLED_TORRENTSDB = "bundled_torrentsdb"
+        private const val DEFAULTS_DONE = "defaults_installed"
+        private const val DEFAULTS_PENDING = "defaults_pending"
         val DEFAULT_ADDONS = listOf(
             "https://v3-cinemeta.strem.io/manifest.json",
             "https://torrentio.strem.fun/manifest.json",

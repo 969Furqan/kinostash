@@ -80,7 +80,8 @@ object StreamPicker {
             val best = usable.filter { it.videoQuality == q }.maxWithOrNull(BY_PEERS) ?: continue
             val seeds = best.seeders ?: 0
             if (first == null) {
-                if (!best.isTorrent || seeds >= THIN_SEEDS) return best
+                // No seeder count shown (some addons don't): not known to be thin, so it's taken.
+                if (!best.isTorrent || best.seeders == null || seeds >= THIN_SEEDS) return best
                 first = best // barely shared: look on for a well-shared quality
             } else if (!best.isTorrent || seeds >= GOOD_SEEDS) return best
         }

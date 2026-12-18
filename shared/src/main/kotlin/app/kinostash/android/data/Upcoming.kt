@@ -8,7 +8,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,17 +53,18 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
         _releases.value.firstOrNull { it.metaId == metaId && it.releasedAt > now }
 
     /** Refresh schedules of library series (skips fresh cache entries and ended shows unless [force]). */
-    suspend fun refresh(force: Boolean = false) = coroutineScope {
+    suspend fun refresh(force: Boolean = false): Unit = refreshing.withLock { coroutineScope {
         val now = System.currentTimeMillis()
         val series = library.items.value.filter { it.type == "series" }
         val gate = Semaphore(4)
         series.map { item ->
             async {
-                val c = cache[item.id]
+                val c = synchronized(cache) { cache[item.id] }
                 val stale = c == null || now - c.fetchedAt > (if (c.status.equals("Ended", true)) 7 * DAY else MAX_AGE_MS)
                 if (!force && !stale) return@async
                 gate.withPermit {
-                    val meta = runCatching { addons.meta("series", item.id) }.getOrNull() ?: return@withPermit
+                    val meta = try { addons.meta("series", item.id) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+                        ?: return@withPermit
                     val rel = meta.videos.mapNotNull { v ->
                         val at = v.releasedAt ?: return@mapNotNull null
                         EpisodeRelease(item.id, meta.name.ifBlank { item.name }, meta.poster ?: item.poster, v.id, v.season, v.episode, v.title, at)
@@ -69,11 +73,15 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
                 }
             }
         }.awaitAll()
-        // Forget series no longer in the library.
-        synchronized(cache) { cache.keys.retainAll(series.map { it.id }.toSet()) }
+        // Forget series no longer in the library (as it is now: some may have gone while fetching).
+        val kept = library.items.value.filter { it.type == "series" }.map { it.id }.toSet()
+        synchronized(cache) { cache.keys.retainAll(kept) }
         save()
         _releases.value = all()
-    }
+    } }
+
+    /** One refresh at a time: Home, Library and Settings all ask for one. */
+    private val refreshing = Mutex()
 
     /** Recompute from cache (e.g. after the library changed). */
     fun reindex() {

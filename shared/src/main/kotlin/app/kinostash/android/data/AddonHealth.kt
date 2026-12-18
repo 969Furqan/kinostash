@@ -32,6 +32,7 @@ class AddonHealth(private val clock: () -> Long = System::currentTimeMillis) {
         var trips = 0
         var openUntil = 0L
         var probing = false
+        var probeStarted = 0L
         var lastError: String? = null
     }
 
@@ -46,9 +47,10 @@ class AddonHealth(private val clock: () -> Long = System::currentTimeMillis) {
         when {
             e.openUntil == 0L -> true
             now < e.openUntil -> false
-            // Cool-down over: let exactly one call through to test it.
-            e.probing -> false
-            else -> { e.probing = true; true }
+            // Cool-down over: let exactly one call through to test it (another, if that one
+            // somehow never came back).
+            e.probing && now - e.probeStarted < PROBE_LIMIT_MS -> false
+            else -> { e.probing = true; e.probeStarted = now; true }
         }
     }
 
@@ -94,6 +96,12 @@ class AddonHealth(private val clock: () -> Long = System::currentTimeMillis) {
         (typical * SLACK).toLong().coerceIn(baseMs, maxOf(baseMs, maxMs))
     }
 
+    /**
+     * A call to [key] ended without an answer either way (cancelled because its caller moved on,
+     * or refused): if it was the test call, the next call may test again.
+     */
+    fun ended(key: String) = synchronized(this) { entries[key]?.let { if (it.probing) { it.probing = false; publish() } } }
+
     /** Forget what's known about [key] (e.g. the addon was reinstalled). */
     fun reset(key: String) = synchronized(this) { entries.remove(key); publish() }
 
@@ -124,6 +132,7 @@ class AddonHealth(private val clock: () -> Long = System::currentTimeMillis) {
 
     companion object {
         const val TRIP_AFTER = 3
+        private const val PROBE_LIMIT_MS = 60_000L
         const val COOL_DOWN_MS = 30_000L
         const val MAX_COOL_DOWN_MS = 5 * 60_000L
         /** Usual answer time from which an addon counts as slow in Settings. */

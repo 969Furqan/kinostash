@@ -78,7 +78,11 @@ object AddonClient {
             flights.run(if (fresh) "fresh|$url" else url) { fetch(url, fresh) }
         } catch (e: CancellationException) {
             // Our caller moved on (a search's time limit): the addon took at least this long.
-            AddonHttp.addonKey(url)?.let { health.gaveUpAfter(it, System.currentTimeMillis() - started) }
+            AddonHttp.addonKey(url)?.let { health.gaveUpAfter(it, System.currentTimeMillis() - started); health.ended(it) }
+            throw e
+        } catch (e: Throwable) {
+            // Success and failure settle a test call themselves; anything else must not leave the addon skipped.
+            AddonHttp.addonKey(url)?.let { health.ended(it) }
             throw e
         }
     }
@@ -191,13 +195,14 @@ object AddonClient {
         val catalogs = mutableListOf<CatalogDef>()
         m.optJSONArray("catalogs")?.let { arr ->
             for (i in 0 until arr.length()) {
-                val c = arr.getJSONObject(i)
+                val c = arr.optJSONObject(i) ?: continue
                 val extras = c.optJSONArray("extra")
                 var search = false
                 var required = false
                 var genres = emptyList<String>()
                 if (extras != null) for (j in 0 until extras.length()) {
-                    val e = extras.getJSONObject(j)
+                    // Older manifests list extras as plain names ("search").
+                    val e = extras.optJSONObject(j) ?: JSONObject().put("name", extras.optString(j))
                     if (e.optString("name") == "search") search = true
                     if (e.optString("name") == "genre") genres = e.optJSONArray("options")?.strings().orEmpty()
                     if (e.optBoolean("isRequired")) required = true
@@ -246,7 +251,7 @@ object AddonClient {
     private fun parseCatalog(c: CatalogDef, json: JSONObject): List<MetaPreview> {
         val arr = json.optJSONArray("metas") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
-            val m = arr.getJSONObject(i)
+            val m = arr.optJSONObject(i) ?: return@mapNotNull null
             val raw = m.optStr("id") ?: return@mapNotNull null
             if (raw.endsWith(":no-content")) return@mapNotNull null // TMDB addon's "nothing here" placeholder
             // Prefer the IMDb id when an addon (e.g. TMDB) gives one: streams, watched marks and Stremio sync all use it.
@@ -265,7 +270,7 @@ object AddonClient {
         val videos = mutableListOf<Video>()
         m.optJSONArray("videos")?.let { arr ->
             for (i in 0 until arr.length()) {
-                val v = arr.getJSONObject(i)
+                val v = arr.optJSONObject(i) ?: continue
                 val season = if (v.has("season")) v.optInt("season") else null
                 val episode = if (v.has("episode")) v.optInt("episode") else if (v.has("number")) v.optInt("number") else null
                 videos += Video(
@@ -301,14 +306,14 @@ object AddonClient {
             director = m.optJSONArray("director").strings(),
             // Cinemeta: trailerStreams [{ytId}] or the older trailers [{source, type}].
             trailerYt = m.optJSONArray("trailerStreams")?.optJSONObject(0)?.optStr("ytId")
-                ?: m.optJSONArray("trailers")?.let { t -> (0 until t.length()).map { t.getJSONObject(it) }.firstOrNull { it.optString("type", "Trailer") == "Trailer" }?.optStr("source") },
+                ?: m.optJSONArray("trailers")?.let { t -> (0 until t.length()).mapNotNull { t.optJSONObject(it) }.firstOrNull { it.optString("type", "Trailer") == "Trailer" }?.optStr("source") },
         )
     }
 
     suspend fun streams(addon: Addon, type: String, id: String, fresh: Boolean = false): List<StreamItem> {
         val arr = getJson("${addon.baseUrl}/stream/$type/${enc(id)}.json", fresh).optJSONArray("streams") ?: return emptyList()
-        return (0 until arr.length()).map { i ->
-            val s = arr.getJSONObject(i)
+        return (0 until arr.length()).mapNotNull { i ->
+            val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val hints = s.optJSONObject("behaviorHints")
             StreamItem(
                 addonName = addon.name,
@@ -329,7 +334,7 @@ object AddonClient {
         val path = if (extra.isBlank()) "${enc(id)}.json" else "${enc(id)}/$extra.json"
         val arr = getJson("${addon.baseUrl}/subtitles/$type/$path").optJSONArray("subtitles") ?: return emptyList()
         // OpenSubtitles marks how each one matched ("m": "h" = by the file's hash, i.e. timed for this copy): those first.
-        return (0 until arr.length()).map { arr.getJSONObject(it) }.sortedBy { if (it.optString("m") == "h") 0 else 1 }.mapNotNull { s ->
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedBy { if (it.optString("m") == "h") 0 else 1 }.mapNotNull { s ->
             val url = s.optStr("url") ?: return@mapNotNull null
             SubtitleItem(s.optString("id", url), url, s.optString("lang", "und"))
         }

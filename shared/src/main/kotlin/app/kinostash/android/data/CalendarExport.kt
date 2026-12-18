@@ -49,12 +49,16 @@ object CalendarExport {
 
     /** Lines longer than 75 bytes continue on the next line after a space (RFC 5545). */
     internal fun fold(line: String): String {
-        if (line.toByteArray().size <= 75) return line
+        if (line.toByteArray(Charsets.UTF_8).size <= 75) return line
         val out = StringBuilder(); var bytes = 0
-        line.forEach { c ->
-            val n = c.toString().toByteArray().size
+        var i = 0
+        while (i < line.length) {
+            // Whole characters only: never split an emoji (surrogate pair) or a UTF-8 sequence.
+            val cp = line.codePointAt(i); val ch = String(Character.toChars(cp))
+            val n = ch.toByteArray(Charsets.UTF_8).size
             if (bytes + n > 75) { out.append("\r\n "); bytes = 1 }
-            out.append(c); bytes += n
+            out.append(ch); bytes += n
+            i += ch.length
         }
         return out.toString()
     }

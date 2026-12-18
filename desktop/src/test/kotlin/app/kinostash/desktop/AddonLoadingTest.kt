@@ -51,6 +51,17 @@ class AddonHealthTest {
         assertEquals(AddonHealth.State.OK, health.statusOf("a")!!.state)
     }
 
+    @Test fun aTestCallThatNeverSettlesDoesntSkipTheAddonForGood() {
+        repeat(3) { health.failure("a", "x") }
+        now += AddonHealth.COOL_DOWN_MS
+        assertTrue(health.allow("a"))  // the test call…
+        health.ended("a")              // …was cancelled (its screen closed)
+        assertTrue(health.allow("a"))  // so another may test it
+        assertFalse(health.allow("a"))
+        now += 61_000                  // and one that never came back at all doesn't block it either
+        assertTrue(health.allow("a"))
+    }
+
     @Test fun failedTestCallDoublesTheCoolDown() {
         repeat(3) { health.failure("a", "x") }
         now += AddonHealth.COOL_DOWN_MS
@@ -169,6 +180,15 @@ class AddonClientTest {
             server.createContext("/") { ex ->
                 val path = ex.requestURI.path
                 val n = hits.getOrPut(path) { AtomicInteger() }.getAndIncrement()
+                if (path.startsWith("/gz/")) {
+                    // Gzipped, like an addon behind Express compression: empty first, results later.
+                    val text = if (n == 0) """{"streams":[]}""" else """{"streams":[{"url":"http://x/$n"}]}"""
+                    val packed = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(text.toByteArray()) } }.toByteArray()
+                    ex.responseHeaders.add("Content-Encoding", "gzip")
+                    ex.sendResponseHeaders(200, packed.size.toLong())
+                    ex.responseBody.use { it.write(packed) }
+                    return@createContext
+                }
                 val answers = script[path] ?: listOf(200 to 0L)
                 val (code, wait) = answers[minOf(n, answers.lastIndex)]
                 if (wait > 0) Thread.sleep(wait)
@@ -236,6 +256,13 @@ class AddonClientTest {
         assertTrue(AddonHttp.isEmptyAnswer("""{ "metas" : [ ] , "cacheMaxAge": 0 }"""))
         assertFalse(AddonHttp.isEmptyAnswer("""{"streams":[{"url":"x"}]}"""))
         assertFalse(AddonHttp.isEmptyAnswer(null))
+    }
+
+    @Test fun gzippedEmptyAnswersArentKeptEither() = runBlocking {
+        val u = "$base/gz/stream/movie/tt1.json"
+        assertEquals(0, AddonClient.getJson(u).getJSONArray("streams").length())
+        assertEquals(1, AddonClient.getJson(u).getJSONArray("streams").length()) // asked again, not the kept empty one
+        assertEquals(2, hits["/gz/stream/movie/tt1.json"]?.get())
     }
 
     @Test fun askingAgainSkipsTheKeptAnswerAndTestsADownAddon() = runBlocking {

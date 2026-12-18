@@ -16,10 +16,16 @@ object StreamAggregator {
 
     /** A cam/telesync/screener release, or extras/samples, judged by its name and file name. */
     fun isJunk(s: StreamItem): Boolean {
-        val text = listOfNotNull(s.filename, s.description.lineSequence().firstOrNull(), s.name).joinToString(" ")
-        val words = text.replace('.', ' ').replace('_', ' ').replace('-', ' ')
-        return JUNK.containsMatchIn(words) || EXTRAS.containsMatchIn(words)
+        // Release names start with the film's own title, which can be a tag word ("Cam" (2018),
+        // "Sample"): only what follows the year counts, when there is one.
+        val text = listOfNotNull(s.filename, s.description.lineSequence().firstOrNull(), s.name).joinToString(" ") { part ->
+            val words = part.replace('.', ' ').replace('_', ' ').replace('-', ' ')
+            YEAR.find(words)?.let { words.substring(it.range.last + 1) } ?: words
+        }
+        return JUNK.containsMatchIn(text) || EXTRAS.containsMatchIn(text)
     }
+
+    private val YEAR = Regex("""(?<![0-9a-z])(19|20)\d\d(?![0-9a-z])""", RegexOption.IGNORE_CASE)
 
     fun aggregate(streams: List<StreamItem>, hideJunk: Boolean = true): List<StreamItem> {
         val merged = ArrayList<StreamItem>()

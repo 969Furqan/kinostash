@@ -7,6 +7,7 @@ package app.kinostash.android.data
  */
 object ListImport {
     private val IMDB_ID = Regex("""\btt\d{7,9}\b""")
+    private val FORMULA_START = setOf('=', '+', '-', '@', '\t', '\r')
     private val SERIES_TYPES = setOf("tv series", "tv mini series", "tvseries", "tvminiseries", "series", "show", "tv show")
     private val SKIP_TYPES = setOf("tv episode", "tvepisode", "episode", "video game", "videogame", "podcast episode", "podcastepisode", "music video", "musicvideo")
 
@@ -47,7 +48,11 @@ object ListImport {
      * your ratings go in a "Your Rating" column (empty when unrated).
      */
     fun export(items: List<LibraryItem>, ratings: Map<String, Int> = emptyMap()): String {
-        fun q(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+        fun q(raw: String): String {
+            // A title from an addon starting like a formula would run as one in a spreadsheet.
+            val s = if (raw.firstOrNull() in FORMULA_START) "'$raw" else raw
+            return if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+        }
         val rows = items.filter { IMDB_ID.matches(it.id) }.mapIndexed { i, it ->
             listOf((i + 1).toString(), it.id, q(it.name), if (it.type == "series") "TV Series" else "Movie", "https://www.imdb.com/title/${it.id}/", ratings[it.id]?.toString().orEmpty()).joinToString(",")
         }
@@ -55,7 +60,7 @@ object ListImport {
     }
 
     /** CSV rows (quoted fields with commas, doubled quotes and line breaks handled). */
-    internal fun csvRows(text: String): List<List<String>> {
+    fun csvRows(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
         val field = StringBuilder()

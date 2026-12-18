@@ -85,17 +85,38 @@ object Backup {
      * Put a backup in place. Restored settings stores are replaced as a whole; data files are
      * swapped in atomically. The app should restart afterwards so everything reloads from disk.
      */
-    fun restore(platform: Platform, text: String): Boolean {
+    fun restore(platform: Platform, text: String): Boolean = runCatching { restoreOrThrow(platform, text) }.getOrDefault(false)
+
+    private fun restoreOrThrow(platform: Platform, text: String): Boolean {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return false
         if (o.optInt("kinostash_backup", 0) !in 1..FORMAT) return false
         val files = o.optJSONObject("files") ?: JSONObject()
-        for (name in FILES) {
-            if (!files.has(name)) continue
-            val target = File(dirFor(platform, name), name)
-            val tmp = File(platform.filesDir, "$name.restore")
-            tmp.writeText(files.getString(name))
-            if (!replaceFile(tmp, target)) return false
+        // Check and stage everything first: a bad entry or a full disk changes nothing.
+        val staged = FILES.filter { files.has(it) }.map { name ->
+            if (files.opt(name) !is String) return false
+            Triple(name, File(platform.filesDir, "$name.restore"), File(dirFor(platform, name), name))
         }
+        val swapped = mutableListOf<Pair<File?, File>>() // (copy of the file it replaced, or none; the file)
+        try {
+            staged.forEach { (name, tmp, _) -> tmp.writeText(files.getString(name)) }
+            // Then swap; if one can't be swapped in, put back the ones that were, so it's all or nothing.
+            for ((name, tmp, target) in staged) {
+                target.parentFile?.mkdirs()
+                val before = target.takeIf { it.isFile }?.copyTo(File(platform.filesDir, "$name.before-restore"), overwrite = true)
+                if (!replaceFile(tmp, target)) {
+                    before?.delete()
+                    swapped.asReversed().forEach { (prev, t) -> if (prev != null) replaceFile(prev, t) else t.delete() }
+                    return false
+                }
+                swapped += before to target
+            }
+        } catch (e: Throwable) {
+            swapped.asReversed().forEach { (prev, t) -> if (prev != null) replaceFile(prev, t) else t.delete() }
+            throw e
+        } finally {
+            staged.forEach { it.second.delete() }
+        }
+        swapped.forEach { it.first?.delete() }
         val prefs = o.optJSONObject("prefs") ?: JSONObject()
         for (store in PREFS) {
             val values = prefs.optJSONObject(store) ?: continue
@@ -106,7 +127,7 @@ object Backup {
                     "b" -> e.putBoolean(k, typed.optBoolean("v"))
                     "i" -> e.putInt(k, typed.optInt("v"))
                     "l" -> e.putLong(k, typed.optLong("v"))
-                    "set" -> e.putStringSet(k, typed.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet())
+                    "set" -> e.putStringSet(k, typed.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet())
                     else -> e.putString(k, typed.optString("v"))
                 }
             }

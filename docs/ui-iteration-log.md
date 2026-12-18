@@ -862,3 +862,5 @@ for a few).
 - StremioAccount.libraryItem and pushLibrary propagate fetch errors (no overwrite on a blip); API overridable for tests; onAccountChanged (login, useSignIn, logout) resets StremioSync and WatchSync. WatchSync: push takes the type from the account's item when nothing is left here and fails (stays queued) when episodes can't be loaded; pullDetailed returns failed ids, keeps previously synced or locally known titles (so remote unmarks arrive), and sends local-only movie marks on first sync. StremioSync: flush per item (first error reported, rest continue), runs under the sync mutex from libraryChanged, failed titles keep their old mtime. PlayerActivity's delay note uses parsedSubs. StremioSyncLiveTest against a stand-in API.
 
 QA cycle 8: groups, Play on TV handover and desktop player lifecycle reviewed; fixes on phone, desktop and TV.
+
+QA cycles 9-10: backup/upcoming/calendar/profiles/CSV and addon client/health/repository/stream aggregation reviewed; fixes shared by phone, desktop and TV.

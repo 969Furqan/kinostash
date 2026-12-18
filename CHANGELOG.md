@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.10
+- **Addons and streams (QA review)**:
+  - Addons that compress their replies (most self-hosted ones): an empty "no streams yet" answer was kept for 10 minutes; now it's asked again, so streams show up as soon as the addon has them.
+  - Films whose title is a junk tag word ("Cam" (2018), "Sample") no longer have every stream hidden by the junk filter.
+  - Preferred quality: a torrent whose addon doesn't show a seeder count is no longer treated as barely shared and passed over.
+  - One malformed item in an addon's reply no longer loses all of that addon's streams, catalogs or the addon itself; older manifests listing extras as plain names work.
+  - An addon could stay skipped ("Not responding") for good after its test call was cancelled; it's now tested again.
+  - If the first launch's default addons didn't all install (network dropped), the missing ones are installed on the next launch.
+  - Reinstalling an addon fetches its manifest fresh, so new catalogs or settings show up; it also works while the addon is in a cool-down.
+  - Adding, removing and reordering addons at the same moment can no longer undo each other; one damaged entry in the addon list no longer resets it to the defaults.
+- **Backup, calendar and profiles (QA review)**:
+  - Restoring a backup is all or nothing: a damaged backup or a full disk changes nothing and says so, instead of crashing or leaving half the data restored.
+  - Release calendar: refreshes from Home, Library and Settings at once no longer clash; a series removed during a refresh disappears from it.
+  - Calendar export (.ics): show names with emoji no longer come out garbled.
+  - Library CSV export: titles that start like a spreadsheet formula are written so they can't run as one.
+  - Removing a profile can only ever delete that profile's own data.
+
 ## 1.7.9
 - **Player and groups robustness (QA review)**:
   - Desktop: Skip intro is no longer offered while a resumed episode is still seeking to where you left off.
