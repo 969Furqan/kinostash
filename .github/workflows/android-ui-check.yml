@@ -91,7 +91,8 @@ jobs:
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | sdkmanager --install emulator platform-tools "$image" > sdk.log 2>&1 || (tail -30 sdk.log; exit 1)
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          # (If it ever ends by itself, the log says how.)
+          nohup sh -c 'emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
           phone=$!
           for i in $(seq 1 200); do
             [ "$(timeout 20 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
@@ -105,6 +106,11 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: python3 .github/android-ui-check/drive.py apps/app.apk film.mkv apps/tv.apk
+      - name: If the emulator went away
+        if: failure()
+        run: |
+          grep -a "emulator ended" emulator.log || exit 0
+          (free -m; sudo dmesg | grep -i "oom\|killed\|segfault\|trap\|qemu" | tail -20) | tee -a emulator.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

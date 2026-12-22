@@ -55,6 +55,8 @@ jobs:
             public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
             public static List<string> Windows() { var l = new List<string>(); EnumWindows((h, p) => { if (IsWindowVisible(h)) { var t = Title(h); RECT r; GetWindowRect(h, out r); if (t.Length > 0) l.Add(t + " [" + r.L + "," + r.T + " " + (r.R-r.L) + "x" + (r.B-r.T) + "]"); } return true; }, IntPtr.Zero); return l; }
             public static IntPtr Find(string title) { IntPtr found = IntPtr.Zero; EnumWindows((h, p) => { if (IsWindowVisible(h) && Title(h) == title) { found = h; return false; } return true; }, IntPtr.Zero); return found; }
+            // The app's own window: its messages have the same title, but they're small.
+            public static IntPtr App() { IntPtr found = IntPtr.Zero; EnumWindows((h, p) => { RECT r; if (IsWindowVisible(h) && Title(h).StartsWith("Kinostash") && GetWindowRect(h, out r) && r.R - r.L >= 700) { found = h; return false; } return true; }, IntPtr.Zero); return found; }
             public static IntPtr FindLike(string part) { IntPtr found = IntPtr.Zero; EnumWindows((h, p) => { if (IsWindowVisible(h) && Title(h).Contains(part)) { found = h; return false; } return true; }, IntPtr.Zero); return found; }
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
             // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
@@ -76,9 +78,25 @@ jobs:
           function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 2500 }
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           "Screen: $($screen.Width)x$($screen.Height)" | Tee-Object shots\log.txt
+          $script:failed = @()
+          # Opened with a film, again and again: the window comes and stays, and the film plays. (1.10.0 could close
+          # its window right then and play on without one.) Every other time the computer is busy with other things.
+          foreach ($i in 1..8) {
+            $busy = @(); if ($i % 2 -eq 0) { 1..4 | ForEach-Object { $busy += Start-Process pwsh -ArgumentList '-NoProfile -Command "$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) {}"' -WindowStyle Hidden -PassThru } }
+            Start-Process $env:EXE -ArgumentList "`"$env:RUNNER_TEMP\uitest.mkv`""
+            foreach ($s in 1..60) { Start-Sleep 1; if ([W]::App() -ne [IntPtr]::Zero) { break } }
+            Start-Sleep 6
+            $there = [W]::App() -ne [IntPtr]::Zero
+            $plays = (powercfg /requests | Out-String) -match "Kinostash\.exe"
+            $ok = $there -and $plays
+            if (-not $ok) { $script:failed += "opened with a film, time $i"; Shot "opened-$i" }
+            "CHECK opened with a film, time $i`: " + $(if ($ok) { "ok" } else { "FAILED (window: $there, plays: $plays)" }) + " | window after $s s" | Tee-Object -Append shots\log.txt
+            $busy | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process Kinostash -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+          }
           Start-Process $env:EXE -ArgumentList "`"$env:RUNNER_TEMP\uitest.mkv`""
           Start-Sleep 40
-          $main = [W]::Find("Kinostash")
+          $main = [W]::App()
           [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; Start-Sleep 2
           [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
           $c = [W]::Client($main)
@@ -110,7 +128,6 @@ jobs:
           "--- powercfg /requests after pausing (Space, right after clicking Mute):" | Tee-Object -Append shots\log.txt
           (powercfg /requests | Out-String) | Tee-Object -Append shots\log.txt
 
-          $script:failed = @()
           function Check($what, $playing) {
             Start-Sleep -Milliseconds 1800
             $is = (powercfg /requests | Out-String) -match "Kinostash\.exe"
