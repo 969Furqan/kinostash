@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""Uses Kinostash on a real Android (an emulator) the way people do, and checks what happens.
+
+Serves a small addon with one film, opens it, and then does what a day does to a film: calls,
+headphone buttons, dark mode, leaving and coming back, Android closing the app, no internet, a
+download with the app gone. Writes shots/*.png and shots/log.txt; lines starting with CHECK are
+asserted. Usage: drive.py phone.apk film.mkv [tv.apk]
+"""
+import http.server, json, os, re, subprocess, sys, threading, time, traceback
+import xml.etree.ElementTree as ET
+
+PORT = 8765
+HOST = f"http://10.0.2.2:{PORT}"  # this machine, as the emulator sees it
+PHONE, TV = "app.kinostash.android", "app.kinostash.tv"
+FILM = os.path.abspath(sys.argv[2])
+os.makedirs("shots", exist_ok=True)
+LOG = open("shots/log.txt", "w", buffering=1)
+T0 = time.time()
+failed = []
+
+
+def log(*a):
+    line = f"{time.time() - T0:7.1f}  " + " ".join(str(x) for x in a)
+    print(line, flush=True)
+    LOG.write(line + "\n")
+
+
+# --- The addon and its film ------------------------------------------------------------------
+
+asked = []  # (time, path, first byte)
+speed = 0  # bytes a second for the film (0: as fast as it goes)
+
+MANIFEST = {"id": "check.addon", "name": "Check addon", "version": "1.0.0", "description": "One film, for testing.",
+            "resources": ["catalog", "meta", "stream"], "types": ["movie"], "idPrefixes": ["kscheck"],
+            "catalogs": [{"type": "movie", "id": "check", "name": "Check films"}]}
+TITLE = {"id": "kscheck1", "type": "movie", "name": "Check film", "description": "Ten minutes of colours and a clock.", "releaseInfo": "2026"}
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a): pass
+
+    def do_HEAD(self): self.answer(False)
+    def do_GET(self): self.answer(True)
+
+    def answer(self, body):
+        path = self.path.split("?")[0]
+        if path.endswith(".mkv"): return self.film(body)
+        asked.append((time.time(), path, 0))
+        data = {"/manifest.json": MANIFEST, "/catalog/movie/check.json": {"metas": [TITLE]}, "/meta/movie/kscheck1.json": {"meta": TITLE},
+                "/stream/movie/kscheck1.json": {"streams": [{"name": "Check 720p", "title": "Check film 720p", "url": HOST + "/film.mkv"}]}}.get(path)
+        out = json.dumps(data or {}).encode()
+        self.send_response(200 if data is not None else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        if body: self.wfile.write(out)
+
+    def film(self, body):
+        size = os.path.getsize(FILM)
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+        start = int(m[1]) if m else 0
+        end = int(m[2]) if m and m[2] else size - 1
+        asked.append((time.time(), self.path, start))
+        if start >= size:
+            self.send_response(416); self.send_header("Content-Length", "0"); self.end_headers(); return
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/x-matroska")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if m: self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if not body: return
+        try:
+            with open(FILM, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    part = f.read(min(65536, left))
+                    self.wfile.write(part)
+                    left -= len(part)
+                    if speed: time.sleep(len(part) / speed)
+        except OSError:
+            self.close_connection = True
+
+
+class Quiet(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def handle_error(self, *a): pass
+
+
+threading.Thread(target=Quiet(("0.0.0.0", PORT), Server).serve_forever, daemon=True).start()
+
+
+def from_the_start(since):
+    """How often the film was asked for from its first byte since then: each is the player loading it anew."""
+    return sum(1 for t, p, b in asked if t >= since and p.endswith(".mkv") and b == 0)
+
+
+# --- The device ------------------------------------------------------------------------------
+
+def adb(*a, timeout=60, raw=False):
+    try:
+        r = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
+        return r.stdout if raw else (r.stdout + r.stderr).decode(errors="replace").replace("\r", "")
+    except subprocess.TimeoutExpired:
+        return b"" if raw else ""
+
+
+def sh(cmd, timeout=60): return adb("shell", cmd, timeout=timeout)
+
+
+shots = 0
+
+
+def shot(name):
+    global shots
+    shots += 1
+    png = adb("exec-out", "screencap", "-p", raw=True)
+    with open(f"shots/{shots:02d}-{name}.png", "wb") as f: f.write(png)
+    log(f"[picture {shots:02d}-{name}]  in front: {front()}")
+
+
+def nodes():
+    """What's on screen: texts, and what the buttons are called."""
+    sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", timeout=30)
+    xml = adb("exec-out", "cat", "/sdcard/ui.xml")
+    out = []
+    try:
+        for n in ET.fromstring(xml[xml.index("<?xml"):]).iter("node"):
+            words = [n.get("text") or "", n.get("content-desc") or ""]
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
+            if any(words): out.append((" ".join(w for w in words if w), (x1 + x2) // 2, (y1 + y2) // 2, x2 - x1, y2 - y1))
+    except (ValueError, ET.ParseError):
+        pass
+    return out
+
+
+def texts(): return " | ".join(n[0] for n in nodes())
+
+
+def find(text, exact=False):
+    for n in nodes():
+        if n[0] == text if exact else text.lower() in n[0].lower(): return n
+    return None
+
+
+def wait(fn, secs=20, every=0.5):
+    end = time.time() + secs
+    while True:
+        got = fn()
+        if got or time.time() > end: return got
+        time.sleep(every)
+
+
+def tap(text, secs=25, exact=False, needed=True):
+    n = wait(lambda: find(text, exact), secs)
+    if n: sh(f"input tap {n[1]} {n[2]}")
+    elif needed:
+        log(f"!! no '{text}' on screen: {texts()[:600]}")
+        shot("missing-" + re.sub(r"\W+", "-", text)[:24])
+        raise RuntimeError(f"no '{text}' to press")
+    return n
+
+
+def key(code): sh(f"input keyevent {code}")
+
+
+def headset(what):
+    """A button on headphones: play, pause, play-pause, next, previous, stop."""
+    sh(f"cmd media_session dispatch {what}")
+
+
+def front():
+    out = sh("dumpsys activity activities")
+    m = re.search(r"(?:topResumedActivity|ResumedActivity|mResumedActivity)[=:]\s*ActivityRecord\{\S+ \S+ (\S+)", out)
+    return m[1] if m else "?"
+
+
+def film(pkg=PHONE):
+    """What the player tells Android: (playing?, where it is in ms), or None without a player."""
+    out = sh("dumpsys media_session")
+    for part in re.split(r"\n(?=\s{4}\S.*\(userId=)", out):
+        if f"package={pkg}" not in part: continue
+        m = re.search(r"state=PlaybackState \{state=(?:[A-Z_]+\()?(\d+)\)?, position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", part)
+        if not m: continue
+        playing, at, rate, then = m[1] == "3", int(m[2]), float(m[3]), int(m[4])
+        now = float(sh("cat /proc/uptime").split()[0]) * 1000
+        return playing, at + ((now - then) * rate if playing else 0)
+    return None
+
+
+def playing(pkg=PHONE): s = film(pkg); return bool(s and s[0])
+def paused(pkg=PHONE): s = film(pkg); return bool(s and not s[0])
+def where(pkg=PHONE): s = film(pkg); return s[1] / 1000 if s else -1.0
+
+
+def check(what, ok, note=""):
+    if not ok: failed.append(what)
+    log(f"CHECK {what}: {'ok' if ok else 'FAILED'} {note}")
+    return ok
+
+
+def part(fn, *a):
+    """One part of the day; a part that goes wrong doesn't stop the others."""
+    log(f"=== {fn.__name__}: {(fn.__doc__ or '').strip().splitlines()[0]}")
+    try:
+        fn(*a)
+    except Exception as e:
+        failed.append(f"{fn.__name__}: {e}")
+        log("!! " + traceback.format_exc())
+        shot("trouble-" + fn.__name__)
+
+
+def icon(pkg=PHONE, activity=".ui.MainActivity"):
+    """Tapping the app's icon, as a home screen does it."""
+    full = "app.kinostash.android" + activity
+    log(sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {pkg}/{full}").strip().replace("\n", " ")[:300])
+
+
+def share(text):
+    log(sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' -p {PHONE}").strip().replace("\n", " ")[:300])
+
+
+def pid(pkg=PHONE): return sh(f"pidof {pkg}").strip()
+
+
+def close_by_android(pkg=PHONE):
+    """Android closes an app in the background to free memory: its process ends, its place in the recent apps stays."""
+    old = pid(pkg)
+    sh(f"am kill {pkg}"); time.sleep(1)
+    if pid(pkg) == old and old: sh(f"kill -9 {old}"); time.sleep(1)
+    gone = pid(pkg) != old
+    log(f"process {old or 'none'} -> {pid(pkg) or 'none'}")
+    return gone
+
+
+# --- The day ---------------------------------------------------------------------------------
+
+def first_start():
+    """Installed, opened for the first time, the addon added through a shared link."""
+    log(adb("install", "-r", "-g", sys.argv[1], timeout=180).strip())
+    icon()
+    tap("Start watching", 90)
+    time.sleep(3)
+    shot("home")
+    share(HOST + "/manifest.json")
+    tap("Add", 40, exact=True)
+    check("the addon is asked for", wait(lambda: any(p == "/manifest.json" for _, p, _ in asked), 10))
+
+
+def open_film():
+    """The film's page, from a link, and Play."""
+    log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/movie/kscheck1' -p {PHONE}").strip().replace("\n", " ")[:300])
+    wait(lambda: find("Check film"), 40)
+    shot("the-films-page")
+    tap("Play", 20, exact=True)
+    check("the film plays", wait(lambda: playing() and where() > 2, 90), f"{film()}")
+    shot("playing")
+
+
+def play_again():
+    """(Back to a film that plays, whatever the last part left behind.)"""
+    if playing(): return
+    if "PlayerActivity" not in front(): icon(); time.sleep(3)
+    if "PlayerActivity" not in front(): open_film()
+    headset("play")
+    wait(playing, 20)
+
+
+def calls():
+    """The phone rings, and is answered."""
+    play_again()
+    at = where()
+    log(adb("emu", "gsm", "call", "5551234").strip())
+    check("a ringing phone holds the film", wait(paused, 15), f"{film()}")
+    time.sleep(1)
+    shot("ringing")
+    log("on screen: " + texts()[:500])
+    adb("emu", "gsm", "cancel", "5551234")
+    check("it goes on once the ringing stops", wait(playing, 20), f"{film()}, before the call at {at:.0f} s")
+    check("from the same moment", at - 2 < where() < at + 60, f"{at:.0f} -> {where():.0f}")
+    time.sleep(3)
+    adb("emu", "gsm", "call", "5551234"); wait(paused, 15)
+    adb("emu", "gsm", "accept", "5551234"); time.sleep(5)
+    shot("on-the-phone")
+    log("on screen: " + texts()[:500])
+    check("it waits during the call", paused(), f"{film()}")
+    if "PlayerActivity" not in front(): icon(); time.sleep(3)
+    headset("play")
+    check("play plays it anyway, on the phone", wait(playing, 15), f"{film()}, {front()}")
+    shot("playing-in-the-call")
+    log("on screen: " + texts()[:500])
+    adb("emu", "gsm", "cancel", "5551234"); time.sleep(4)
+    check("and it plays on after the call", playing(), f"{film()}, {front()}")
+
+
+def buttons():
+    """Buttons on headphones, a keyboard or a remote."""
+    play_again()
+    headset("pause"); check("pause", wait(paused, 8), f"{film()}")
+    headset("play"); check("play", wait(playing, 8), f"{film()}")
+    headset("play-pause"); check("one button pauses", wait(paused, 8), f"{film()}")
+    at = where()
+    headset("next"); time.sleep(2)
+    check("next jumps ahead", at + 5 < where() < at + 35, f"{at:.0f} -> {where():.0f}")
+    headset("previous"); time.sleep(2)
+    check("previous goes back", abs(where() - at) < 6, f"{at:.0f} -> {where():.0f}")
+    key("KEYCODE_MEDIA_PLAY_PAUSE"); check("a keyboard's play key", wait(playing, 8), f"{film()}")
+    key("KEYCODE_HEADSETHOOK"); check("the button on a cable", wait(paused, 8), f"{film()}")
+
+
+def changes():
+    """Dark mode, bigger text and a turned phone while the film plays."""
+    play_again()
+    since, at = time.time(), where()
+    sh("cmd uimode night yes"); time.sleep(3)
+    sh("settings put system font_scale 1.3"); time.sleep(3)
+    sh("cmd uimode night no"); time.sleep(3)
+    sh("settings put system font_scale 1.0"); time.sleep(3)
+    check("the film plays through dark mode and bigger text", playing() and where() > at + 5 and from_the_start(since) == 0, f"{at:.0f} -> {where():.0f}, loaded anew {from_the_start(since)} times")
+
+
+def leaving():
+    """HOME, then the app's icon."""
+    play_again()
+    time.sleep(2)
+    at = where()
+    key("KEYCODE_HOME"); time.sleep(4)
+    s = film()
+    check("it's quiet once you leave", not (s and s[0]), f"{s}")
+    icon(); time.sleep(4)
+    check("the app's icon brings the film back", "PlayerActivity" in front(), front())
+    check("paused, where you left it", paused() and abs(where() - at) < 8, f"{at:.0f} -> {where():.0f}, {film()}")
+    shot("back-through-the-icon")
+    key("KEYCODE_HOME"); time.sleep(3)
+    key("KEYCODE_APP_SWITCH"); time.sleep(3)
+    shot("recent-apps")
+    size = re.search(r"(\d+)x(\d+)\s*$", sh("wm size").strip())
+    w, h = (int(size[1]), int(size[2])) if size else (1080, 2400)
+    if w > h: w, h = h, w
+    sh(f"input tap {w // 2} {int(h * 0.42)}"); time.sleep(4)
+    check("and so do the recent apps", "PlayerActivity" in front(), front())
+
+
+def closed_by_android():
+    """Android closes the app in the background."""
+    play_again()
+    sh("input keyevent KEYCODE_MEDIA_PLAY"); time.sleep(3)
+    for _ in range(3): headset("next"); time.sleep(1)
+    time.sleep(3)
+    at = where()
+    key("KEYCODE_HOME"); time.sleep(5)
+    check("(the app is gone)", close_by_android())
+    icon(); time.sleep(8)
+    check("the film is still there", "PlayerActivity" in front(), front())
+    check("at the same moment", wait(lambda: film() and abs(where() - at) < 10, 30), f"{at:.0f} -> {where():.0f}, {film()}")
+    check("paused", paused(), f"{film()}")
+    shot("back-after-android-closed-it")
+    headset("play")
+    check("and it plays", wait(lambda: playing() and where() > at + 1, 40), f"{film()}")
+    key("KEYCODE_BACK"); time.sleep(3)
+    shot("back-from-the-film")
+    check("Back leads to the film's page", bool(find("Check film")), front())
+
+
+def links_with_a_film_open():
+    """A link from another app while a film is open."""
+    open_film()
+    key("KEYCODE_HOME"); time.sleep(3)
+    share("https://www.imdb.com/title/tt0111161/")
+    check("a shared link opens its title", bool(wait(lambda: find("Shawshank"), 45)), front())
+    shot("a-shared-link")
+    key("KEYCODE_BACK"); time.sleep(2)
+    log("after Back: " + front() + " " + texts()[:200])
+    log(sh(f"am start -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'Past Lives' -p {PHONE}").strip().replace("\n", " ")[:300])
+    check("selected words are searched for", bool(wait(lambda: find("Past Lives", exact=False) and find("2023"), 45)), front())
+    shot("selected-words")
+
+
+def no_internet():
+    """The internet drops out in the middle of the film."""
+    play_again()
+    at0 = where()
+    sh("cmd connectivity airplane-mode enable"); time.sleep(2)
+    for _ in range(8): headset("next"); time.sleep(0.4)  # past what's loaded already
+    said = wait(lambda: find("No internet"), 120, 2)
+    at = where()
+    check("it says there's no internet", bool(said), f"{film()} | {texts()[:300]}")
+    shot("no-internet")
+    time.sleep(20)
+    check("and keeps waiting", bool(find("No internet")), texts()[:300])
+    sh("cmd connectivity airplane-mode disable")
+    ok = wait(lambda: playing() and where() > at + 2, 90, 1)
+    check("it carries on by itself", ok, f"{film()}, was at {at:.0f} (from {at0:.0f})")
+    check("from the same moment", ok and where() < at + 60, f"{at:.0f} -> {where():.0f}")
+    shot("back-online")
+
+
+def sleeping():
+    """The screen may go off a while after pausing."""
+    play_again()
+    keeps = lambda: "KEEP_SCREEN_ON" in "".join(l for l in sh("dumpsys window windows").splitlines() if "PlayerActivity" in l or "fl=" in l)
+    log(f"screen kept on while playing: {keeps()}")
+
+
+def download():
+    """A download goes on with the app closed, and finishes."""
+    global speed
+    speed = 1_500_000
+    size = os.path.getsize(FILM)
+    log(f"the film has {size} bytes: about {size / speed:.0f} s")
+    log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/movie/kscheck1' -p {PHONE}").strip().replace("\n", " ")[:300])
+    since = time.time()
+    tap("Download best quality", 40)
+    check("the download starts", bool(wait(lambda: any(t > since and p.endswith(".mkv") for t, p, _ in asked), 40)))
+    time.sleep(8)
+    key("KEYCODE_HOME"); time.sleep(4)
+    note = sh("dumpsys notification --noredact")
+    check("a notification shows it", PHONE in note and "ownload" in note, "; ".join(re.findall(r"android\.(?:title|text)=\S+ \(([^)]*)\)", note)[:8]))
+    sh("cmd statusbar expand-notifications"); time.sleep(3); shot("the-downloads-notification"); sh("cmd statusbar collapse")
+    old = pid()
+    sh(f"kill -9 {old}"); time.sleep(3)
+    killed = time.time()
+    log(f"killed {old}; now {pid() or 'none'}")
+    log("jobs: " + " / ".join(l.strip() for l in sh(f"dumpsys jobscheduler {PHONE}").splitlines() if re.search(r"JOB #|Minimum latency|Ready:|Required constraints", l))[:1500])
+    again = wait(lambda: any(t > killed and p.endswith(".mkv") for t, p, _ in asked), 90, 2)
+    if not again:
+        # (Android starts jobs when it likes; this one is due.)
+        for job in set(re.findall(rf"JOB #u0a?\d+/(\d+): \S+ {re.escape(PHONE)}", sh(f"dumpsys jobscheduler {PHONE}"))):
+            log(f"job {job}: " + sh(f"cmd jobscheduler run -f {PHONE} {job}").strip())
+        again = wait(lambda: any(t > killed and p.endswith(".mkv") for t, p, _ in asked), 60, 2)
+    check("it goes on by itself after Android closed the app", bool(again), f"process now {pid() or 'none'}")
+    if again:
+        first = [(round(t - killed), b) for t, p, b in asked if t > killed and p.endswith(".mkv")][:4]
+        check("from where it was", any(b > 0 for _, b in first), f"{first}")
+    speed = 0
+    icon(); time.sleep(4)
+    tap("Downloads", 20, exact=True, needed=False)
+    done = wait(lambda: find("Check film") and not find("%"), 150, 3)
+    shot("the-downloads-page")
+    check("it's finished", bool(done), texts()[:400])
+
+
+def tv():
+    """The TV app: the same film, the remote's keys, HOME and the app's icon."""
+    log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
+    icon(TV, ".tv.TvActivity"); time.sleep(12)
+    shot("tv-first-start")
+    # The addon the phone has (typing it with a remote isn't what's checked here).
+    log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); mkdir -p /data/data/{TV}/shared_prefs
+cp /data/data/{PHONE}/shared_prefs/addon_repo.xml /data/data/{TV}/shared_prefs/ && chown -R $o /data/data/{TV}/shared_prefs && restorecon -R /data/data/{TV}/shared_prefs && echo copied""").strip())
+    icon(TV, ".tv.TvActivity"); time.sleep(8)
+    tap("Check film", 60); time.sleep(3)
+    shot("tv-the-films-page")
+    if not find("Play"): tap("Check film", 5, needed=False); time.sleep(3)
+    tap("Play", 30)
+    check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 2, 90), f"{film(TV)}")
+    shot("tv-playing")
+    key("KEYCODE_MEDIA_PAUSE"); check("the remote's pause", wait(lambda: paused(TV), 8), f"{film(TV)}")
+    shot("tv-paused")
+    key("KEYCODE_MEDIA_PLAY"); check("the remote's play", wait(lambda: playing(TV), 8), f"{film(TV)}")
+    time.sleep(3)
+    at = where(TV)
+    key("KEYCODE_HOME"); time.sleep(4)
+    icon(TV, ".tv.TvActivity"); time.sleep(4)
+    check("the TV's film is still there after HOME", "TvPlayerActivity" in front() and abs(where(TV) - at) < 8, f"{front()} {at:.0f} -> {where(TV):.0f}")
+    shot("tv-back-through-the-icon")
+
+
+def crashes():
+    """Nothing crashed."""
+    out = adb("logcat", "-b", "crash", "-d")
+    ours = [c for c in re.split(r"\n(?=.*FATAL EXCEPTION)", out) if PHONE in c or TV in c]
+    for c in ours[:5]: log(c[:3000])
+    check("nothing crashed", not ours, f"{len(ours)} crashes")
+    with open("shots/logcat.txt", "w") as f: f.write(adb("logcat", "-d", "-v", "time", timeout=120)[-3_000_000:])
+
+
+log(sh("getprop ro.build.version.release; getprop ro.product.cpu.abilist; wm size").replace("\n", " "))
+log(adb("root").strip()); time.sleep(4); adb("wait-for-device")
+for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} 0")
+sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+only = os.environ.get("ONLY", "").split()
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, sleeping, download, tv):
+    if step is tv and len(sys.argv) < 4: continue
+    if only and step.__name__ not in only and step is not first_start: continue
+    part(step)
+part(crashes)
+log(f"{len(failed)} failed" + "".join("\n  - " + f for f in failed))
+sys.exit(1 if failed else 0)

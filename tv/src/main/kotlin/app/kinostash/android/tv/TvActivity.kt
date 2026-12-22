@@ -64,6 +64,7 @@ import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.Bg
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.openedTwice
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
@@ -71,6 +72,7 @@ import kotlinx.coroutines.launch
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (openedTwice()) return finish()
         lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { runCatching { app.kinostash.android.update.AppUpdater.checkIfDue(this@TvActivity, Core.settings) } }
         setContent { KinostashTheme { TvRoot(onExit = { finish() }) } }

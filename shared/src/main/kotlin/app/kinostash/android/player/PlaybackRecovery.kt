@@ -16,7 +16,8 @@ import kotlinx.coroutines.sync.withLock
  *  - a torrent stuck mid-film with almost no data ([StallWatch]): reconnect it, then offer a better
  *    shared copy, then switch to it (or, with none better, to any other) if still stuck;
  *  - a direct link stuck buffering: reconnect it, then switch;
- *  - a copy that keeps buffering though data comes ([RebufferWatch]): switch to a lighter one.
+ *  - a copy that keeps buffering though data comes ([RebufferWatch]): switch to a lighter one;
+ *  - no internet: none of that helps, so nothing is tried or used up. The film waits for it.
  *
  * Switches resume at the same moment (the player keeps the position), never go back to a copy
  * already tried, and stop after [SourceFallback.MAX_SWITCHES] per video. Downloaded files are left
@@ -35,6 +36,8 @@ class PlaybackRecovery(
     private val pref: () -> QualityPref,
     /** Called once another copy has been found, just before switching to it, to say so. */
     private val looking: (Reason) -> Unit = {},
+    /** Whether the internet works at this moment (asked before giving up on a copy). */
+    private val reachable: suspend () -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
     ranker: CopyRanker = CopyRanker.Picker,
 ) {
@@ -58,6 +61,8 @@ class PlaybackRecovery(
         data class Switch(val stream: StreamItem, val reason: Reason) : Action
         /** Nothing left to switch to (or switching is off) for [reason]. */
         data class NoneLeft(val reason: Reason) : Action
+        /** There's no internet. Once it's back: [backOnline], then reconnect this copy from the same moment. */
+        data class Offline(val restartSwarm: Boolean) : Action
     }
 
     val fallback = SourceFallback(ranker, now)
@@ -72,6 +77,9 @@ class PlaybackRecovery(
     private var online = false
     private val torrent get() = current?.isTorrent == true
     private var switching = false
+    /** Waiting for the internet to come back. */
+    @Volatile var waiting = false
+        private set
     private var lastTick = 0L
     private var startElapsed = 0L
     private var stall = StallWatch(now)
@@ -91,22 +99,40 @@ class PlaybackRecovery(
         current = stream
         this.online = online && stream != null
         switching = false
+        fromHere()
+        rebuffer.reset()
+        lighterTried = false
+        gaveUp.clear()
+    }
+
+    /** The internet is back, and this copy is about to be reconnected. */
+    suspend fun backOnline() = lock.withLock { fromHere() }
+
+    /** Every wait starts counting from here. */
+    private fun fromHere() {
+        waiting = false
         lastTick = 0; startElapsed = 0
         stall = StallWatch(now)
-        rebuffer.reset()
         offer = null; suggestedAt = 0; stallSwitchTried = false
-        linkStuckSince = 0; lighterTried = false
-        gaveUp.clear()
+        linkStuckSince = 0
+    }
+
+    private fun offline(restartSwarm: Boolean): Action {
+        waiting = true
+        offer = null
+        return Action.Offline(restartSwarm)
     }
 
     /** The player reported an error. */
     suspend fun onError(started: Boolean, network: Boolean): Action = lock.withLock {
         val reason = if (started) Reason.FAILED_MIDWAY else Reason.FAILED_TO_START
         when {
-            switching -> Action.None
-            !online || current == null || !autoSwitch() -> Action.NoneLeft(reason)
+            switching || waiting -> Action.None
+            !online || current == null -> Action.NoneLeft(reason)
+            !reachable() -> offline(restartSwarm = false)
             // A dropped connection mid-film: reconnect the same copy once in a while before giving up on it.
             started && network && fallback.retrySame() -> Action.Reconnect(restartSwarm = false, message = "Connection dropped. Reconnecting…")
+            !autoSwitch() -> Action.NoneLeft(reason)
             else -> switchOrNone(reason)
         }
     }
@@ -118,13 +144,13 @@ class PlaybackRecovery(
         val t = now()
         val dt = if (lastTick == 0L) 0L else t - lastTick
         lastTick = t
-        if (!online || current == null || switching) return Action.None
+        if (!online || current == null || switching || waiting) return Action.None
 
         if (!s.started) {
             if (!s.wantsPlay) return Action.None // paused on purpose: the wait doesn't count
             startElapsed += dt
             if (Reason.NOT_STARTING !in gaveUp && autoSwitch() && SourceFallback.startTimedOut(startElapsed, torrent, s.swarm?.speed ?: 0)) {
-                return switchOrNone(Reason.NOT_STARTING)
+                return if (reachable()) switchOrNone(Reason.NOT_STARTING) else offline(restartSwarm = torrent)
             }
             return Action.None
         }
@@ -157,8 +183,10 @@ class PlaybackRecovery(
     private suspend fun stuckTorrent(t: Long, swarm: SwarmStats?): Action? {
         swarm ?: return null // no stats this second
         when (stall.sample(true, swarm.speed)) {
-            StallWatch.Action.RECONNECT -> return Action.Reconnect(restartSwarm = true, message = "Reconnecting to find more people sharing this…")
+            StallWatch.Action.RECONNECT -> return if (!reachable()) offline(restartSwarm = true)
+                else Action.Reconnect(restartSwarm = true, message = "Reconnecting to find more people sharing this…")
             StallWatch.Action.SUGGEST_SWITCH -> if (suggestedAt == 0L) {
+                if (!reachable()) return offline(restartSwarm = true)
                 suggestedAt = t
                 offer = fallback.candidate(load(Reason.STALLED), current, pref(), Reason.STALLED)?.takeIf { fallback.betterShared(it, current) }
             }
@@ -166,6 +194,7 @@ class PlaybackRecovery(
         }
         // Still stuck a while after the offer: take it, or with none better, any other copy.
         if (suggestedAt != 0L && !stallSwitchTried && autoSwitch() && t - suggestedAt >= SourceFallback.STALL_SWITCH_MS) {
+            if (!reachable()) return offline(restartSwarm = true)
             stallSwitchTried = true
             val o = offer
             if (o != null && !fallback.exhausted && !fallback.wasTried(o)) {
@@ -180,6 +209,7 @@ class PlaybackRecovery(
     private suspend fun stuckLink(t: Long): Action? {
         if (linkStuckSince == 0L) linkStuckSince = t
         if (t - linkStuckSince < LINK_STALL_MS) return null
+        if (!reachable()) return offline(restartSwarm = false)
         linkStuckSince = t
         if (fallback.retrySame()) return Action.Reconnect(restartSwarm = false, message = "Hardly any data is coming. Reconnecting…")
         if (!autoSwitch() || Reason.STALLED in gaveUp) return null
@@ -210,6 +240,10 @@ class PlaybackRecovery(
     companion object {
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L
+
+        /** What the player shows while there's no internet, and when it's back. */
+        const val OFFLINE_NOTE = "No internet. It carries on by itself once that's back."
+        const val BACK_NOTE = "Back online. Reconnecting…"
 
         /** What the player shows while a copy is being replaced: "That copy is stuck. Trying another copy…". */
         fun lookingNote(reason: Reason) = "${reason.label}. Trying another copy…"

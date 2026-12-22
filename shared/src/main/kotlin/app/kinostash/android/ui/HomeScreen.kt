@@ -165,7 +165,8 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         listFor = now
     }
     // The top result and your own titles come in above results already showing: keep them in view.
-    KeepTop(searchList, suggestions, top, mine, search.searching)
+    KeepTop(searchList, suggestions, top, mine, search.results.firstOrNull()?.key)
+    KeepPlace(searchList, above = listOf(suggestions.isNotEmpty(), top.title != null || top.pending, mine.isNotEmpty(), mine.isNotEmpty()).count { it })
 
     Column(Modifier.fillMaxSize()) {
     // Search and tabs stay pinned at the top, however far down the list is scrolled.
@@ -214,7 +215,12 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 )
             }
         }
-        if (listState.canScrollBackward) androidx.compose.material3.HorizontalDivider(color = Surface2)
+        // (Its height stays the same, so nothing below it moves when the line comes and goes.)
+        Box(Modifier.fillMaxWidth().height(2.dp), contentAlignment = Alignment.BottomCenter) {
+            if (query.isNotBlank() && search.searching && search.results.isNotEmpty()) {
+                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
+            } else if (listState.canScrollBackward) androidx.compose.material3.HorizontalDivider(color = Surface2)
+        }
     }
     var refreshing by remember { mutableStateOf(false) }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -322,9 +328,6 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                         }
                     }
                 }
-            }
-            if (searching && r.isNotEmpty()) item(key = "search-progress") {
-                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
             }
             when {
                 // A link is for one title: that's all there is, or a word about why there's none.

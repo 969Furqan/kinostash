@@ -96,7 +96,7 @@ fun TvSearch(nav: TvNav) {
     val mine = remember(words, library) { SearchTop.libraryMatches(words, library).take(12) }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(q) { list.scrollToItem(0) }
-    KeepTop(list, q, top, mine, search.searching)
+    KeepTop(list, q, top, mine, search.results.firstOrNull()?.key)
     LaunchedEffect(q, search.searching) {
         if (q.isEmpty() || search.searching) return@LaunchedEffect
         delay(2_500) // remember searches people actually looked at

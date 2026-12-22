@@ -19,10 +19,10 @@ import kotlinx.coroutines.delay
  */
 class Search(val results: List<AddonRepository.SearchSection>, val searching: Boolean, val failed: List<String>, val stale: Boolean, val again: () -> Unit)
 
-private class SearchRun(var key: String?, results: List<AddonRepository.SearchSection>) {
+private class SearchRun(var key: String?, results: List<AddonRepository.SearchSection>, searching: Boolean) {
     var results by mutableStateOf(results)
     var resultsOf by mutableStateOf(key)
-    var searching by mutableStateOf(false)
+    var searching by mutableStateOf(searching)
     var failed by mutableStateOf<List<String>>(emptyList())
     var attempt by mutableIntStateOf(0)
     var asked = 0 // the attempts already made
@@ -30,10 +30,11 @@ private class SearchRun(var key: String?, results: List<AddonRepository.SearchSe
 
 /**
  * Searches for [query] (only [type]'s catalogs, or every one) and again whenever it changes, [pauseMs]
- * after the last letter; blank searches for nothing. Results of a search done in the last few minutes
- * are there from the first frame, so coming back to one finds the list as it was. While typing, the
- * last results stay up until new ones come in. It searches again by itself when the internet comes
- * back after leaving something out, and when addons are added or removed.
+ * after the last letter; blank searches for nothing. A search done before is there from the first
+ * frame, so coming back to one finds the list as it was: also while an addon is still to answer, and
+ * hours later (then it's asked again behind what's shown). While typing, the last results stay up
+ * until new ones come in. It searches again by itself when the internet comes back after leaving
+ * something out, and when addons are added or removed.
  */
 @Composable
 fun rememberSearch(query: String, type: String? = null, pauseMs: Long = 0): Search {
@@ -41,8 +42,8 @@ fun rememberSearch(query: String, type: String? = null, pauseMs: Long = 0): Sear
     val key = if (q.isEmpty()) "" else "${type.orEmpty()}|$q"
     val addons by Core.addons.addons.collectAsState()
     val run = remember {
-        val kept = if (q.isEmpty()) emptyList() else Core.addons.cachedSearch(q, type)
-        SearchRun(if (kept != null) key else null, kept.orEmpty())
+        val last = if (q.isEmpty()) null else Core.addons.lastSearch(q, type)
+        SearchRun(if (q.isEmpty() || last != null) key else null, last?.items.orEmpty(), searching = last?.complete == false)
     }
     LaunchedEffect(key, run.attempt, addons) {
         run.failed = emptyList()
@@ -54,7 +55,12 @@ fun rememberSearch(query: String, type: String? = null, pauseMs: Long = 0): Sear
         if (kept != null) { run.results = kept; run.resultsOf = key; return@LaunchedEffect }
         if (!again) delay(pauseMs)
         Core.addons.searchFlow(q, type, fresh = again).collect { p ->
-            if (p.items.isNotEmpty() || p.complete) { run.results = p.items; run.resultsOf = key }
+            // Asked again, what's shown stays until it's all in once more (or for good, if nobody answers now):
+            // the list doesn't shrink under you.
+            val shown = if (run.resultsOf == key) run.results.map { it.key } else emptyList()
+            val take = if (p.items.isEmpty()) p.complete && (shown.isEmpty() || p.failed.isEmpty())
+                else p.complete || p.items.mapTo(HashSet()) { it.key }.containsAll(shown)
+            if (take) { run.results = p.items; run.resultsOf = key }
             run.failed = if (p.complete) p.failed else emptyList()
             run.searching = !p.complete
         }

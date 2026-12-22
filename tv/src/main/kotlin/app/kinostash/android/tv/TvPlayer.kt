@@ -155,6 +155,9 @@ fun TvPlayerUi(a: PlayerActivity) {
         if (controls) { delay(30); if (back == null || runCatching { back.requestFocus() }.isFailure) runCatching { playFocus.requestFocus() } }
         else runCatching { root.requestFocus() }
     }
+    // Paused by something else than OK here (the remote's own pause button, the assistant, a phone): show where things are.
+    val going = a.wantsPlay.value && !a.held.value
+    LaunchedEffect(going) { if (!going && a.firstFrame.value && panel == null) controls = true }
     BackHandler(enabled = panel == null && (controls || upNextShowing)) {
         if (upNextShowing) a.upNext.dismiss()
         controls = false
@@ -180,9 +183,12 @@ fun TvPlayerUi(a: PlayerActivity) {
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Media keys work everywhere.
                 when (e.nativeKeyEvent.keyCode) {
-                    AKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AKeyEvent.KEYCODE_MEDIA_PLAY, AKeyEvent.KEYCODE_MEDIA_PAUSE -> { a.togglePlay(); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { a.togglePlay(); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_PLAY -> { a.play(); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_PAUSE -> { a.pause(); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_STOP -> { a.finish(); return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seek(true); return@onPreviewKeyEvent true }
-                    AKeyEvent.KEYCODE_MEDIA_REWIND -> { seek(false); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_REWIND, AKeyEvent.KEYCODE_MEDIA_PREVIOUS -> { seek(false); return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_NEXT -> { if (a.upNext.next.value != null) { a.upNext.playNow(); return@onPreviewKeyEvent true } }
                 }
                 if (controls || panel != null || err != null) return@onPreviewKeyEvent false
@@ -245,6 +251,12 @@ fun TvPlayerUi(a: PlayerActivity) {
             Controls(a, playFocus, onPanel = { panelReturn = FocusMemory.last; panel = it }, onSeek = { fwd -> seek(fwd) })
         }
 
+        // Waiting for a call or another app to finish: why, and that you don't have to.
+        if (a.held.value && (a.wantsPlay.value || a.party.value != null) && err == null) Text(
+            a.heldNote.value + ". Press play to watch anyway.", color = Color.White, fontSize = 17.sp,
+            modifier = Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+
         // Skip intro / credits: bottom right, takes OK.
         if (skipOffer != null && !controls && err == null) {
             Text(
@@ -271,6 +283,7 @@ fun TvPlayerUi(a: PlayerActivity) {
 
 @Composable
 private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvPanel) -> Unit, onSeek: (Boolean) -> Unit) {
+    val going = a.wantsPlay.value && !a.held.value
     Box(Modifier.fillMaxSize()) {
         // Title at the top.
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))).padding(start = 56.dp, top = 36.dp, end = 56.dp, bottom = 60.dp)) {
@@ -285,7 +298,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
             SeekBar(a, onSeek)
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleButton(if (a.isPlaying.value) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (a.isPlaying.value) "Pause" else "Play", Modifier.focusRequester(playFocus)) { a.togglePlay() }
+                CircleButton(if (going) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (going) "Pause" else "Play", Modifier.focusRequester(playFocus)) { a.togglePlay() }
                 CircleButton(Icons.Outlined.Replay10, "Back 10 seconds") { a.skip.value?.appSeek(); a.seekBy(-10_000) }
                 CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.skip.value?.appSeek(); a.seekBy(10_000) }
                 Spacer(Modifier.width(10.dp))

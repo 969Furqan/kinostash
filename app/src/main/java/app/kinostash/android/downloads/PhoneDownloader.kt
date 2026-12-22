@@ -138,10 +138,7 @@ object PhoneDownloader {
         else -> DownloadStatusText.overall(active)?.line ?: "${active.size} downloading"
     }
 
-    private fun openDownloads(): PendingIntent = PendingIntent.getActivity(
-        app, 0, Intent(app, MainActivity::class.java).putExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, true),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun openDownloads(): PendingIntent = MainActivity.pending(app, DownloadService.EXTRA_OPEN_DOWNLOADS)
 
     fun progress(text: String, percent: Int? = null): NotificationCompat.Builder = NotificationCompat.Builder(app, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.stat_sys_download)

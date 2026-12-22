@@ -26,6 +26,7 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.ui.KinostashTheme
+import app.kinostash.android.Settled
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +44,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(ExperimentalTestApi::class)
 class TvSearchTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val addons = FakeAddons()
     private val played = ArrayList<PlayRequest>()

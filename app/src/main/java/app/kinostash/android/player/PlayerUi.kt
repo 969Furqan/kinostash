@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.FlowRow
 import app.kinostash.android.ui.PartyStartOverlay
 import app.kinostash.android.Core
 import android.graphics.Color as AColor
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -115,7 +116,16 @@ fun PlayerUi(a: PlayerActivity) {
     var sheet by remember { mutableStateOf(Sheet.NONE) }
     var pickParty by remember { mutableStateOf(false) }
     var partyChat by remember { mutableStateOf(false) }
-    var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    // How the picture fills the screen: as you left it for this show.
+    var resize by remember {
+        mutableIntStateOf(
+            when (TrackMemory.fit(a.req.metaId)) {
+                TrackMemory.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                TrackMemory.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            },
+        )
+    }
     // Locked: touches do nothing (for watching in bed or handing the phone over); a tap shows Unlock.
     var locked by remember { mutableStateOf(false) }
     var unlockHint by remember { mutableStateOf(false) }
@@ -141,6 +151,14 @@ fun PlayerUi(a: PlayerActivity) {
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(unlockHint) { if (unlockHint) { delay(2_500); unlockHint = false } }
     LaunchedEffect(a.resumedFrom.longValue) { if (a.resumedFrom.longValue > 0) { delay(8_000); a.resumedFrom.longValue = 0 } }
+    // Paused by something else than a tap here (a call, headphones unplugged or their button): show where things are.
+    val going = a.wantsPlay.value && !a.held.value
+    LaunchedEffect(going) { if (!going && a.firstFrame.value && a.party.value == null) { controls = true; touch() } }
+
+    // Back closes what's open first. With the screen locked it doesn't leave the film: it shows Unlock.
+    BackHandler(enabled = partyChat && a.party.value != null) { partyChat = false }
+    BackHandler(enabled = sheet == Sheet.STYLE) { sheet = Sheet.NONE }
+    BackHandler(enabled = locked) { unlockHint = true }
 
     fun doubleTapSeek(side: Int) {
         val step = settings.seekStepSec.coerceIn(1, 600)
@@ -207,13 +225,17 @@ fun PlayerUi(a: PlayerActivity) {
                 .pointerInput(Unit) {
                     var left = true
                     var value = 0f
+                    // A swipe from the very top or bottom is for the phone: its notifications, or going home.
+                    val edge = 48.dp.toPx()
+                    var fromEdge = false
                     detectVerticalDragGestures(
                         onDragStart = { o ->
                             left = o.x < size.width / 2
+                            fromEdge = o.y < edge || o.y > size.height - edge
                             value = if (left) a.brightness() else a.volume()
                         },
                         onVerticalDrag = { change, dy ->
-                            val enabled = !locked && (if (left) settings.swipeBrightness else settings.swipeVolume)
+                            val enabled = !locked && !fromEdge && (if (left) settings.swipeBrightness else settings.swipeVolume)
                             if (enabled) {
                                 change.consume()
                                 value = (value - dy / size.height * 1.3f).coerceIn(0f, 1f)
@@ -315,7 +337,7 @@ fun PlayerUi(a: PlayerActivity) {
             Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
                 IconButton(onClick = { a.togglePlay(); touch() }, modifier = Modifier.size(64.dp)) {
-                    Icon(if (a.player?.playWhenReady == true) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))
+                    Icon(if (going) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
             Column(Modifier.align(Alignment.Center).padding(top = 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -342,9 +364,14 @@ fun PlayerUi(a: PlayerActivity) {
         } else if (controls && !locked && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null) {
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.Outlined.Replay10, "Back") { a.seekBy(-settings.seekStepSec * 1000L); touch() }
-                RoundButton(if (a.isPlaying.value) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { a.togglePlay(); touch() }
+                RoundButton(if (going) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { a.togglePlay(); touch() }
                 RoundButton(Icons.Outlined.Forward10, "Forward") { a.seekBy(settings.seekStepSec * 1000L); touch() }
             }
+            // Waiting for a call to end: why, and that you don't have to.
+            if (a.held.value && (a.wantsPlay.value || a.party.value != null)) Text(
+                a.heldNote.value + ". Press play to watch anyway.", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(top = 130.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
 
         // Top and bottom bars
@@ -393,7 +420,16 @@ fun PlayerUi(a: PlayerActivity) {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                         else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }; touch()
+                    }
+                    TrackMemory.rememberFit(
+                        a.req.metaId,
+                        when (resize) {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> TrackMemory.CROP
+                            AspectRatioFrameLayout.RESIZE_MODE_FILL -> TrackMemory.STRETCH
+                            else -> null
+                        },
+                    )
+                    touch()
                 }
                 val sleepOn = SleepTimer.mode.value != null
                 // A linked TV: carry on there from this moment (this player closes once the TV starts).
@@ -401,7 +437,7 @@ fun PlayerUi(a: PlayerActivity) {
                 var sentToTv by remember { mutableStateOf(false) }
                 LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) a.finish() }
                 if (tvs.isNotEmpty()) IconButton(onClick = {
-                    a.player?.pause()
+                    a.pause()
                     sentToTv = true
                     app.kinostash.android.ui.TvRemote.send(a.req.copy(filePath = null, downloadId = null, party = null), a.positionMs.longValue)
                 }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }

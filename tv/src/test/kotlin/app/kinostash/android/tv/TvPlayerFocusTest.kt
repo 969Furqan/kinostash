@@ -17,10 +17,12 @@ import app.kinostash.android.FakeAddons
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerActivity
+import app.kinostash.android.Settled
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,10 +38,12 @@ import java.time.Duration
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(ExperimentalTestApi::class)
 class TvPlayerFocusTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule val rule = createEmptyComposeRule()
     private val addons = FakeAddons()
     private val server = MockWebServer()
     @Volatile private var broken = true
+    @Volatile private var internet = true
 
     @After fun tearDown() { addons.close(); server.shutdown() }
 
@@ -55,11 +59,11 @@ class TvPlayerFocusTest {
         }
     }
 
-    @Test fun aCopyThatFails() {
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    private fun serve() {
         val video = javaClass.getResourceAsStream("/player/own-subtitles.mkv")!!.readBytes()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (!internet) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
                 if (broken) return MockResponse().setResponseCode(404)
                 val from = Regex("bytes=(\\d+)-").find(request.getHeader("Range").orEmpty())?.groupValues?.get(1)?.toInt() ?: 0
                 return MockResponse().setResponseCode(if (from > 0) 206 else 200).setBody(okio.Buffer().write(video, from, video.size - from))
@@ -67,6 +71,47 @@ class TvPlayerFocusTest {
             }
         }
         server.start()
+    }
+
+    /** The remote's own play, pause and stop keys, a call or the assistant taking the sound, and the internet dropping out. */
+    @Test fun keysSoundAndInternet() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false
+        serve()
+        app.kinostash.android.data.Connectivity.ask = { internet }
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun copy(name: String) = StreamItem("Test", name, "", null, null, server.url("/$name").toString(), emptyList(), name)
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy("film.mkv"), "Film", "movie", "tt81", "tt81", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 500 }
+        a.firstFrame.value = true // (there's no screen here to show one)
+        press(Key.MediaPlay); assertTrue("Play doesn't pause", a.wantsPlay.value)
+        press(Key.MediaPause); assertTrue(!a.wantsPlay.value)
+        until("where it is") { there("Audio & subtitles") }
+        press(Key.MediaPause); assertTrue("Pause doesn't play", !a.wantsPlay.value)
+        press(Key.MediaPlayPause); assertTrue(a.wantsPlay.value)
+        until("playing again") { a.isPlaying.value }
+
+        val audio = shadowOf(ctx.applicationContext.getSystemService(android.media.AudioManager::class.java))
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        until("why it waits") { !a.isPlaying.value && there("On hold while another app uses the sound") }
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(android.media.AudioManager.AUDIOFOCUS_GAIN)
+        until("it goes on") { a.isPlaying.value && !there("On hold") }
+
+        internet = false
+        scenario.onActivity { a.switchSource(copy("other.mkv")) }
+        until("no internet, in words") { there("No internet. It carries on by itself") }
+        internet = true
+        until("it carries on") { a.isPlaying.value && !there("No internet") }
+        press(Key.MediaStop); assertTrue("Stop closes the player", a.isFinishing)
+        scenario.close()
+    }
+
+    @Test fun aCopyThatFails() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        serve()
         addons.streams("Quick").has("movie", "tt80", "Quick 480p" to 3, afterMs = 300)
         addons.streams("Down").down = true
         addons.install()

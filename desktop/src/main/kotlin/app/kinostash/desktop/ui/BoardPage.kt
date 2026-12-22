@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -341,7 +342,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
 /** Search results: one row per catalog that supports search, optionally only movies or series. */
 @Composable
 fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
-    var type by remember(query) { mutableStateOf(initialType) }
+    var type by rememberSaveable(query) { mutableStateOf(initialType) } // (still so when you come back from a title)
     // A link opens its title in place of this page, or becomes a search for the name it has.
     val here = Page(Page.Kind.SEARCH, type = initialType, query = query)
     val link = app.kinostash.android.ui.rememberLinkSearch(query) { name -> Core.searches.add(name); nav.replace(here, Page(Page.Kind.SEARCH, query = name)) }
@@ -369,7 +370,10 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
         app.kinostash.android.data.SearchTop.libraryMatches(query, library) { HomeTabs.accepts(type, it.type, it.id) }
     }
     val top = app.kinostash.android.ui.rememberTopResult(query, r, search.searching, type.ifEmpty { null })
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    val list = rememberLazyListState()
+    app.kinostash.android.ui.KeepPlace(list, above = 2 + listOf(top.title != null || top.pending, mine.isNotEmpty()).count { it })
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         // The title and the tabs keep their place, so what comes in under them is always in view.
         item(key = "title") { PageTitle("Results for “$query”") }
         item(key = "tabs") {
@@ -388,7 +392,6 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
                 }
             }
         }
-        if (search.searching && r.isNotEmpty()) item(key = "more") { androidx.compose.material3.LinearProgressIndicator(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent) }
         when {
             r.isEmpty() && search.searching -> item(key = "wait") { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
             r.isEmpty() -> item(key = "none") {
@@ -414,6 +417,9 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
                 }
             }
         }
+    }
+    // (Not a row of the list: it comes and goes, and your place in the list stays.)
+    if (search.searching && r.isNotEmpty()) androidx.compose.material3.LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
     }
 }
 

@@ -2,8 +2,11 @@ package app.kinostash.android.ui
 
 import app.kinostash.android.Core
 import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (openedTwice()) return finish()
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         lifecycleScope.launch { Core.addons.installFirst() }
@@ -89,21 +93,35 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false)) openDownloads.intValue++
         if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) openLibrary.intValue++
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings.intValue++
-        when (intent.action) {
-            // Shared from another app: a link or a message, and often the page's name with it.
-            Intent.ACTION_SEND -> Incoming.open(
-                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(),
-                intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString() ?: intent.getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString(),
-            )
-            // Words selected in another app.
-            Intent.ACTION_PROCESS_TEXT -> Incoming.open(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty())
-            // stremio:// links: a title, or an addon to add.
-            Intent.ACTION_VIEW -> intent.dataString?.let { Incoming.open(it) }
-        }
+        intent.getStringExtra(EXTRA_OPEN_TITLE)?.let { Incoming.openTitle(it.substringBefore('|'), it.substringAfter('|')) }
     }
 
     companion object {
         const val EXTRA_OPEN_LIBRARY = "app.kinostash.android.OPEN_LIBRARY"
         const val EXTRA_OPEN_SETTINGS = "app.kinostash.android.OPEN_SETTINGS"
+        /** A title's page: "series|tt0903747". */
+        const val EXTRA_OPEN_TITLE = "app.kinostash.android.OPEN_TITLE"
+        internal const val EXTRA_FROM_US = "app.kinostash.android.FROM_US"
+
+        /** To this page, closing what's open on top of it, like a film. */
+        fun intent(ctx: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClass(ctx, MainActivity::class.java).putExtra(EXTRA_FROM_US, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** What tapping a notification does: open the app at [extra], one of the names above. */
+        fun pending(ctx: Context, extra: String, value: String? = null): PendingIntent = PendingIntent.getActivity(
+            // (The number tells them apart: Android takes two that only differ in their extras for one and the same.)
+            ctx, (extra + value.orEmpty()).hashCode(),
+            intent(ctx).apply { if (value != null) putExtra(extra, value) else putExtra(extra, true) },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }
+
+/**
+ * The app's page was opened a second time on top of what's already open in it (Android does that when the
+ * app was first opened in another way than by its icon, e.g. with the installer's "Open"): it closes again,
+ * and you're back where you were, a film included.
+ */
+fun Activity.openedTwice(): Boolean = !isTaskRoot && !intent.getBooleanExtra(MainActivity.EXTRA_FROM_US, false) &&
+    @Suppress("DEPRECATION") runCatching { getSystemService(ActivityManager::class.java).appTasks.any { it.taskInfo.id == taskId } }.getOrDefault(false)

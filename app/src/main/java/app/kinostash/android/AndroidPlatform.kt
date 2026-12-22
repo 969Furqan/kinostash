@@ -49,7 +49,7 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
             ctx.startActivity(
                 Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)
                     // Kinostash takes shared links itself: not its own.
-                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, app.kinostash.android.ui.MainActivity::class.java)))
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, app.kinostash.android.ui.LinkActivity::class.java)))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

@@ -18,6 +18,7 @@ import org.junit.Test
 class PlaybackRecoveryTest {
     private var t = 1_000_000L
     private var auto = true
+    private var internet = true
     private var fetches = 0
     /** How long the last search for copies would wait for slow addons, by the copies already in. */
     private var patience: (List<StreamItem>) -> Long? = { 0 }
@@ -28,6 +29,7 @@ class PlaybackRecoveryTest {
         autoSwitch = { auto },
         pref = { QualityPref.of(VideoQuality.P1080) },
         looking = { looked += it },
+        reachable = { internet },
         now = { t },
     )
 
@@ -89,6 +91,58 @@ class PlaybackRecoveryTest {
         begin(a)
         assertEquals(Action.NoneLeft(Reason.FAILED_TO_START), r.onError(started = false, network = false))
         assertEquals(0, fetches)
+    }
+
+    @Test fun withSwitchingOffADroppedConnectionIsStillReconnected() = runBlocking {
+        auto = false
+        val a = link("a", "1080p"); copies = listOf(a, link("b", "1080p"))
+        begin(a)
+        assertTrue(r.onError(started = true, network = true) is Action.Reconnect)
+        begin(a)
+        t += 30_000
+        assertEquals("again: explained", Action.NoneLeft(Reason.FAILED_MIDWAY), r.onError(started = true, network = true))
+        assertEquals(0, fetches)
+    }
+
+    // --- No internet ---------------------------------------------------------------------------
+
+    @Test fun withoutInternetTheFilmWaitsAndNothingIsUsedUp() = runBlocking {
+        val a = link("a", "1080p"); val b = link("b", "1080p"); copies = listOf(a, b)
+        begin(a); play(60)
+        internet = false
+        assertEquals(Action.Offline(restartSwarm = false), r.onError(started = true, network = true))
+        assertTrue(r.waiting)
+        assertEquals("its next errors change nothing", Action.None, r.onError(started = true, network = true))
+        assertEquals(Action.None, run(600, buffering = true))
+        assertEquals("no other copies were looked for", 0, fetches)
+        // It's back: the same copy again, with all its chances left.
+        internet = true
+        r.backOnline(); begin(a)
+        assertTrue(!r.waiting)
+        assertEquals(Action.None, run(29, buffering = true, started = false))
+        assertTrue(r.onError(started = true, network = true) is Action.Reconnect)
+        begin(a); t += 30_000
+        assertEquals(Action.Switch(b, Reason.FAILED_MIDWAY), r.onError(started = true, network = true))
+        assertEquals(1, r.fallback.switches)
+    }
+
+    @Test fun aCopyThatGetsNothingWithoutInternetIsNotBlamed() {
+        internet = false
+        val a = link("a", "1080p"); copies = listOf(a, link("b", "1080p"))
+        begin(a); play(60)
+        assertEquals("a link stuck", Action.Offline(restartSwarm = false), run(60, buffering = true))
+        val s = torrent("s", "1080p", 50); copies = listOf(s, torrent("u", "1080p", 90))
+        begin(s); play(60)
+        assertEquals("a torrent stuck", Action.Offline(restartSwarm = true), run(60, buffering = true, speed = 0))
+        begin(s)
+        assertEquals("one that doesn't start", Action.Offline(restartSwarm = true), run(400, buffering = true, started = false, speed = 0))
+        assertEquals(0, fetches)
+    }
+
+    @Test fun aDownloadedFileDoesNotAskForTheInternet() = runBlocking {
+        internet = false
+        begin(link("a", "1080p"), online = false)
+        assertEquals(Action.NoneLeft(Reason.FAILED_MIDWAY), r.onError(started = true, network = false))
     }
 
     @Test fun aDownloadedFileIsNeverSwitched() = runBlocking {

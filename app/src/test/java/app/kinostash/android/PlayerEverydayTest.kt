@@ -1,0 +1,248 @@
+package app.kinostash.android
+
+import android.content.Intent
+import android.media.AudioManager
+import android.media.session.MediaSession
+import android.os.Bundle
+import android.os.Looper
+import android.view.WindowManager
+import androidx.media3.common.Player
+import app.kinostash.android.data.Connectivity
+import app.kinostash.android.player.MediaButtons
+import app.kinostash.android.player.PlaybackRecovery
+import app.kinostash.android.player.SleepTimer
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/**
+ * The phone's player in everyday life: calls, other apps' music, headphones and their buttons, leaving
+ * and coming back, the screen going off, and the internet dropping out.
+ */
+class PlayerEverydayTest : PlayerRig() {
+    private val audio get() = app.getSystemService(AudioManager::class.java)
+    private val film = "spanish-only.mkv"
+    @Volatile private var slow = false
+    @Volatile private var internet = true
+
+    override fun film(file: String, range: String?): MockResponse = when {
+        !internet -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
+        slow -> video(file, range).setHeadersDelay(1_500, TimeUnit.MILLISECONDS)
+        else -> video(file, range)
+    }
+
+    @Before fun setUp() { Core.settings.subtitleLanguage = ""; Connectivity.ask = { internet } }
+    @After fun tearDown() { audio.mode = AudioManager.MODE_NORMAL; SleepTimer.cancel() }
+
+    private val going get() = player.player!!.playWhenReady
+    private fun playing() = until("playing") { player.isPlaying.value && player.positionMs.longValue > 500 }
+    /** What Android tells the app about the sound. */
+    private fun sound(change: Int) { shadowOf(audio).lastAudioFocusRequest.listener.onAudioFocusChange(change); pass(300) }
+    private val screenOn get() = player.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+    private fun minutes(n: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(n))
+
+    // --- Sharing the sound -------------------------------------------------------------------
+
+    @Test fun aCallHoldsTheFilmAndItGoesOnAfterwards() {
+        play(film); playing()
+        assertNotNull("music elsewhere is asked to stop", shadowOf(audio).lastAudioFocusRequest)
+        audio.mode = AudioManager.MODE_RINGTONE
+        sound(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(going); assertTrue(player.held.value); assertTrue("still meant to play", player.wantsPlay.value)
+        assertEquals("On hold for your call", player.heldNote.value)
+        val at = player.player!!.currentPosition
+        pass(1_000)
+        assertEquals(at, player.player!!.currentPosition)
+        audio.mode = AudioManager.MODE_NORMAL
+        sound(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(going); assertFalse(player.held.value)
+        until("it goes on") { player.positionMs.longValue > at + 300 }
+    }
+
+    @Test fun pressingPlayDuringACallPlaysAlong() {
+        play(film); playing()
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        sound(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(going)
+        val asked = shadowOf(audio).lastAudioFocusRequest
+        player.togglePlay(); pass(300)
+        assertTrue(going); assertFalse(player.held.value)
+        assertTrue("the call keeps the sound", asked === shadowOf(audio).lastAudioFocusRequest)
+        player.togglePlay(); pass(300)
+        assertFalse("and pause pauses", going)
+    }
+
+    @Test fun aFilmStartedDuringACallPlays() {
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        play(film); playing()
+        assertNull("without taking the sound from the call", shadowOf(audio).lastAudioFocusRequest)
+    }
+
+    @Test fun playingSomethingElsewherePausesTheFilm() {
+        play(film); playing()
+        sound(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(going); assertFalse(player.wantsPlay.value); assertFalse(player.held.value)
+        pass(1_000)
+        assertFalse(going)
+        player.togglePlay(); pass(300)
+        assertTrue("until you play it again", going)
+    }
+
+    @Test fun directionsAreHeardOverTheFilm() {
+        play(film); playing()
+        sound(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(going); assertEquals(0.2f, player.player!!.volume, 0.01f)
+        sound(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(1f, player.player!!.volume, 0.01f)
+    }
+
+    @Test fun headphonesUnpluggedPausesTheFilm() {
+        play(film); playing()
+        app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        until("paused") { !going }
+        assertFalse("it's a pause like your own", player.wantsPlay.value)
+        pass(500)
+        assertFalse(going)
+        player.togglePlay(); pass(300)
+        assertTrue(going)
+    }
+
+    @Test fun buttonsOnHeadphones() {
+        Core.settings.seekStepSec = 10
+        play(film); playing()
+        val buttons = ReflectionHelpers.getField<MediaSession.Callback>(ReflectionHelpers.getField<MediaButtons>(player, "buttons"), "buttons")
+        buttons.onPause(); pass(300)
+        assertFalse(going); assertFalse(player.wantsPlay.value)
+        val at = player.player!!.currentPosition
+        buttons.onSkipToNext(); pass(300)
+        assertEquals(at + 10_000, player.player!!.currentPosition)
+        buttons.onSkipToPrevious(); pass(300)
+        assertEquals(at, player.player!!.currentPosition)
+        buttons.onSeekTo(60_000); pass(300)
+        assertEquals(60_000L, player.player!!.currentPosition)
+        buttons.onPlay(); pass(300)
+        assertTrue(going)
+        buttons.onStop(); pass(300)
+        assertFalse(going)
+    }
+
+    // --- Leaving and coming back -------------------------------------------------------------
+
+    @Test fun leavingWhileItLoadsKeepsItSilent() {
+        slow = true
+        play(film); pass(200)
+        controller!!.pause().stop()
+        until("loaded meanwhile") { player.player!!.playbackState == Player.STATE_READY }
+        pass(1_000)
+        assertFalse("nothing plays while you're elsewhere", going)
+        assertEquals(0L, player.player!!.currentPosition)
+        controller!!.restart().start().resume()
+        playing()
+    }
+
+    @Test fun aFilmYouLeftWaitsForYou() {
+        play(film); playing()
+        controller!!.pause().stop(); pass(300)
+        assertFalse(going)
+        assertNotNull("others can have the sound", shadowOf(audio).lastAbandonedAudioFocusRequest)
+        controller!!.restart().start().resume(); pass(500)
+        assertFalse("paused, as before", going)
+        player.togglePlay()
+        playing()
+    }
+
+    @Test fun afterAndroidClosedTheAppTheFilmIsStillThere() {
+        play(film); playing()
+        player.seekTo(90_000); pass(500)
+        val saved = Bundle()
+        controller!!.pause().stop().saveInstanceState(saved).destroy()
+        hand(request("own-subtitles.mkv", id = "tt0")) // (whatever the app opened last)
+        open(saved)
+        until("loaded") { player.player!!.playbackState == Player.STATE_READY }
+        assertEquals(title, player.req.metaId); assertEquals(film, player.req.stream?.name)
+        assertTrue("at ${player.player!!.currentPosition}", player.player!!.currentPosition in 89_000..93_000)
+        assertFalse("paused", going)
+        player.togglePlay()
+        until("it plays") { player.positionMs.longValue > 91_000 }
+    }
+
+    @Test fun theScreenMayGoOffAWhileAfterPausing() {
+        play(film); playing()
+        assertTrue(screenOn)
+        player.pause(); minutes(4)
+        assertTrue("a short break", screenOn)
+        minutes(2)
+        assertFalse("a long one", screenOn)
+        player.play(); pass(500)
+        assertTrue(screenOn)
+        SleepTimer.setMinutes(1, now = System.currentTimeMillis() - 60_000) // it runs out now
+        pass(500)
+        assertFalse("the sleep timer paused it", player.wantsPlay.value)
+        assertFalse("you're asleep", screenOn)
+    }
+
+    // --- Another copy, and trouble -----------------------------------------------------------
+
+    @Test fun pausedStaysPausedUnlessYouPickTheCopy() {
+        play(film); playing()
+        player.pause()
+        player.switchSource(copy("own-subtitles.mkv"), byHand = false) // as when a copy is replaced by itself
+        until("the other copy") { reloads == 1 && player.player!!.playbackState == Player.STATE_READY }
+        pass(500)
+        assertFalse(going)
+        player.switchSource(copy(film))
+        until("one you picked plays") { reloads == 2 && player.isPlaying.value }
+    }
+
+    @Test fun pausingWhileItLoads() {
+        slow = true
+        play(film); pass(200)
+        player.togglePlay()
+        assertFalse("pause, though nothing plays yet", player.wantsPlay.value)
+        until("loaded") { player.player!!.playbackState == Player.STATE_READY }
+        pass(500)
+        assertFalse(going)
+        player.togglePlay()
+        playing()
+    }
+
+    @Test fun withoutInternetItWaitsAndCarriesOnByItself() {
+        play(film); playing()
+        player.seekTo(60_000); pass(300)
+        internet = false
+        player.switchSource(copy("own-subtitles.mkv"))
+        until("it says so") { player.status.value == PlaybackRecovery.OFFLINE_NOTE }
+        pass(20_000)
+        assertNull("no error, no other copy", player.error.value)
+        assertEquals("own-subtitles.mkv", player.req.stream?.name)
+        assertEquals(PlaybackRecovery.OFFLINE_NOTE, player.status.value)
+        assertTrue("the bar shows where you are", player.positionMs.longValue in 59_000..62_000 && player.durationMs.longValue in 179_000..181_000)
+        internet = true
+        until("it carries on") { player.isPlaying.value && player.positionMs.longValue > 60_500 }
+        assertTrue(player.positionMs.longValue < 70_000)
+        assertNull(player.status.value)
+    }
+
+    @Test fun pausedWhileItWaitsForTheInternet() {
+        play(film); playing()
+        internet = false
+        player.switchSource(copy("own-subtitles.mkv"))
+        until("it says so") { player.status.value == PlaybackRecovery.OFFLINE_NOTE }
+        player.pause()
+        internet = true
+        until("loaded") { player.player!!.playbackState == Player.STATE_READY }
+        pass(500)
+        assertFalse(going)
+    }
+}

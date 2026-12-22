@@ -41,6 +41,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class SearchScreenTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule(order = 0) val screen = EmptyScreen()
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -122,7 +123,7 @@ class SearchScreenTest {
         install()
         showApp()
         type("star")
-        until("the results") { there("Film number 1") }
+        until("all the results") { there("Film number 1") && Core.addons.cachedSearch("star") != null }
         list().performScrollToNode(hasText("Film number 9"))
         first("Film number 9").performClick()
         until("the title's page") { there("Add to library") }
@@ -136,6 +137,33 @@ class SearchScreenTest {
         type("starry")
         until("the new results") { there("Starry Night") }
         first("Starry Night").assertIsDisplayed()
+    }
+
+    @Test fun yourPlaceIsKeptWhileAnAddonIsStillToAnswer() {
+        val names = (1..9).map { "movie/late$it" }.toTypedArray()
+        val a = addons.catalogs("Cine", *names)
+        for (i in 1..9) a.finds("movie/late$i", "moon", film("tt21$i", "Moon number $i", "200$i"))
+        a.details("movie", "tt217", "Moon number 7", 1)
+        addons.catalogs("Sleepy", "movie/zzz").finds("movie/zzz", "moon", film("tt220", "Moon at last", "1990"), afterMs = 60_000)
+        install()
+        showApp()
+        type("moon")
+        until("the results") { there("late1 · Movies") }
+        until("the last of them") { runCatching { list().performScrollToNode(hasText("late9 · Movies", substring = true)) }.isSuccess }
+        list().performScrollToNode(hasText("late6 · Movies", substring = true)) // (not at the very end: the bar at the bottom isn't there at first)
+        fun at() = first("late7 · Movies").fetchSemanticsNode().positionInRoot.y
+        val before = at()
+        first("Moon number 7").performClick()
+        until("the title's page") { there("Add to library") }
+        rule.onNodeWithText("Add to library").performClick()
+        until("it's in the library") { Core.library.items.value.any { it.id == "tt217" } }
+        back()
+        // Its name is a search to go back to now, and there's an "In your library" on top: the results are where they were.
+        until("the results again") { there("late7 · Movies") }
+        assertEquals(before, at(), 1f)
+        assertEquals("the slow addon answered: this proves nothing", null, Core.addons.cachedSearch("moon"))
+        list().performScrollToNode(hasText("In your library"))
+        assertTrue(Core.searches.items.value.contains("Moon number 7"))
     }
 
     @Test fun backClearsTheSearchBeforeLeaving() {

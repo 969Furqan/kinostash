@@ -165,6 +165,8 @@ class AppSettings(platform: Platform) {
     }
     /** Default subtitle delay in milliseconds (positive = later, negative = earlier). */
     var subtitleDelayMs: Int get() = int("sub_delay", 0); set(v) = setInt("sub_delay", v)
+    /** The Windows player's own volume (100 = as loud as the file, up to 200). */
+    var playerVolume: Int get() = int("player_volume", 100).coerceIn(1, 200); set(v) = setInt("player_volume", v)
 
     var episodeNotifications: Boolean
         get() = prefs.getBoolean("episode_notifications", true)

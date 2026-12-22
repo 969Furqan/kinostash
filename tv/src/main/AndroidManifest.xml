@@ -22,10 +22,12 @@
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- (Not singleTask: opening the app again after the HOME button would then close the film you left open.) -->
         <activity
             android:name=".tv.TvActivity"
+            android:alwaysRetainTaskState="true"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
@@ -35,9 +37,10 @@
             </intent-filter>
         </activity>
 
+        <!-- The film plays on when dark mode or the text size changes, or a keyboard or gamepad connects. -->
         <activity
             android:name=".tv.TvPlayerActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|colorMode|keyboard|keyboardHidden|navigation|touchscreen|fontScale|fontWeightAdjustment|locale|layoutDirection|mcc|mnc"
             android:exported="false"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.Kinostash.Player" />

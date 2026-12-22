@@ -1,101 +1,35 @@
 package app.kinostash.android
 
-import android.os.Looper
 import androidx.media3.common.C
-import androidx.media3.common.Player
-import androidx.test.core.app.ApplicationProvider
-import app.kinostash.android.data.StreamItem
-import app.kinostash.android.player.PlayRequest
-import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.player.TrackMemory
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
-import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
-import java.time.Duration
 
 /**
  * The phone's player with real files: which subtitles come on, that choosing an addon's never
  * reloads the video, and what carries over to another copy. The two test videos have Spanish
  * subtitles on by default; one has English ones too.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
-class PlayerSubtitlesTest {
-    private val server = MockWebServer()
-    private var controller: ActivityController<PlayerActivity>? = null
-    private val player get() = controller!!.get()
-    private val base get() = server.url("").toString().trimEnd('/')
-    /** Times the video was loaded again after it started (each load starts a new timeline). */
-    private var reloads = 0
-    /** Each test plays its own title: what you pick is remembered per title. */
-    private val title = "tt${System.nanoTime()}"
+class PlayerSubtitlesTest : PlayerRig() {
+    override fun answer(path: String): MockResponse? = when {
+        path == "/manifest.json" -> reply("""{"id":"test.subs","name":"Subs","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""")
+        path.startsWith("/subtitles/") -> reply("""{"subtitles":[{"id":"1","url":"$base/broken.srt","lang":"eng"},{"id":"2","url":"$base/en.srt","lang":"eng"},{"id":"3","url":"$base/fr.srt","lang":"fre"}]}""")
+        path == "/broken.srt" -> reply("<html>Busy</html>")
+        path == "/en.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON ENGLISH\n")
+        path == "/fr.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON FRENCH\n")
+        else -> null
+    }
 
     @Before fun setUp() {
-        // Frames come with the clock; otherwise a spinning loader draws them forever.
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty()
-                return when {
-                    path == "/manifest.json" -> reply("""{"id":"test.subs","name":"Subs","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""")
-                    path.startsWith("/subtitles/") -> reply("""{"subtitles":[{"id":"1","url":"$base/broken.srt","lang":"eng"},{"id":"2","url":"$base/en.srt","lang":"eng"},{"id":"3","url":"$base/fr.srt","lang":"fre"}]}""")
-                    path == "/broken.srt" -> reply("<html>Busy</html>")
-                    path == "/en.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON ENGLISH\n")
-                    path == "/fr.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON FRENCH\n")
-                    path.startsWith("/video/") -> video(path.substringAfterLast('/'), request.getHeader("Range"))
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-        }
-        server.start()
         runBlocking { Core.addons.install("$base/manifest.json") }
         Core.settings.subtitleLanguage = "en"
     }
 
-    @After fun tearDown() {
-        controller?.pause()?.stop()?.destroy()
-        // What Compose still had planned happens now: it's dropped between tests, and the next test's screen would wait for it forever.
-        pass(300)
-        server.shutdown()
-    }
-
-    private fun copy(file: String) = StreamItem("Test", file, "", null, null, "$base/video/$file", emptyList(), file)
-
-    private fun play(file: String) {
-        runCatching { PlayerActivity.start(ApplicationProvider.getApplicationContext(), PlayRequest(copy(file), "Film", "movie", title, title, "Film", null, null)) }
-        controller = Robolectric.buildActivity(PlayerActivity::class.java).setup()
-        player.player!!.addListener(object : Player.Listener {
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !timeline.isEmpty) reloads++
-            }
-        })
-    }
-
-    /** Let [ms] of the app's time pass (the network and the player's own thread run for real). */
-    private fun pass(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(10) }
-
-    private fun until(what: String, ok: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15_000
-        while (!ok()) { assertTrue("Never: $what (showing ${shown()}, ${player.error.value})", System.currentTimeMillis() < end); pass(50) }
-    }
-
-    private fun shown() = player.cues.value.map { it.text.toString() }
     private fun texts() = player.tracks(C.TRACK_TYPE_TEXT)
 
     @Test fun addonSubtitlesTakeTheFilesPlaceWhenItLacksYourLanguage() {
@@ -169,14 +103,5 @@ class PlayerSubtitlesTest {
         until("the addons' list") { player.availableSubs.value.size == 3 }
         player.switchSource(copy("spanish-only.mkv"))
         until("the addon's English lines") { shown() == listOf("ADDON ENGLISH") }
-    }
-
-    private fun reply(text: String) = MockResponse().setBody(text)
-
-    private fun video(name: String, range: String?): MockResponse {
-        val b = javaClass.getResourceAsStream("/player/$name")!!.use { it.readBytes() }
-        val from = range?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull()
-            ?: return MockResponse().setBody(okio.Buffer().write(b)).addHeader("Accept-Ranges", "bytes")
-        return MockResponse().setResponseCode(206).setBody(okio.Buffer().write(b, from, b.size - from)).addHeader("Content-Range", "bytes $from-${b.size - 1}/${b.size}")
     }
 }

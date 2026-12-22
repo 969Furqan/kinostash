@@ -1,10 +1,15 @@
 package app.kinostash.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import app.kinostash.android.Core
@@ -80,8 +85,10 @@ object DesktopPlayer : PlayerLauncher {
         }
         // Peers are found while the player window and video engine load, not after.
         if (req.filePath == null) Core.warmUp(req.stream)
-        session.value?.close()
-        session.value = PlayerSession(req)
+        // The next episode goes on with the volume, the mute and the dimming of this one.
+        val before = session.value
+        before?.close()
+        session.value = PlayerSession(req, before)
     }
 
     override fun playDownload(d: DownloadItem) {
@@ -206,9 +213,19 @@ object DesktopPlayer : PlayerLauncher {
 
 /** Playing, but the picture hasn't moved for this long: treated as buffering (see watchPlayback). */
 private const val FROZEN_MS = 3_000L
+/** The screen stays on this long while a film loads, or waits for its data or the internet. */
+private const val LOADING_AWAKE_MS = 15 * 60_000L
+/** After pausing with a media key, that key is kept this long to play on with, also from another window. */
+private const val KEY_PAUSE_MS = 10 * 60_000L
 
-/** One playing video: libVLC decodes into a frame buffer that the Compose UI draws. */
-class PlayerSession(initial: PlayRequest) {
+/** How the picture fills the window, kept per show (see [app.kinostash.android.player.TrackMemory]). */
+enum class Fit(val label: String, val kept: String?) {
+    FIT("Fit", null), ZOOM("Crop", app.kinostash.android.player.TrackMemory.CROP), STRETCH("Stretch", app.kinostash.android.player.TrackMemory.STRETCH);
+    val next get() = entries[(ordinal + 1) % entries.size]
+}
+
+/** One playing video: libVLC decodes into a frame buffer that the Compose UI draws. [before]: the one it follows. */
+class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     var req = initial
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -229,7 +246,11 @@ class PlayerSession(initial: PlayRequest) {
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
     val skip = mutableStateOf<app.kinostash.android.player.SkipSession?>(null)
-    val volume = mutableIntStateOf(100)
+    val volume: MutableIntState = mutableIntStateOf(before?.volume?.intValue ?: Core.settings.playerVolume)
+    val muted: MutableState<Boolean> = mutableStateOf(before?.muted?.value == true)
+    /** A dark layer over the picture, 0 (none) to 0.85. */
+    val dim: MutableFloatState = mutableFloatStateOf(before?.dim?.floatValue ?: 0f)
+    val fit = mutableStateOf(Fit.entries.firstOrNull { it.kept == app.kinostash.android.player.TrackMemory.fit(initial.metaId) } ?: Fit.FIT)
     val speed = mutableFloatStateOf(1f)
     val resumedFrom = mutableLongStateOf(0)
     val subtitleDelayMs = mutableIntStateOf(0)
@@ -248,10 +269,18 @@ class PlayerSession(initial: PlayRequest) {
         autoSwitch = { Core.settings.autoSwitchSource },
         pref = { Core.settings.quality },
         looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
+        reachable = app.kinostash.android.data.Connectivity::reachable,
     )
-    /** This copy has started playing (reset for each source). */
-    @Volatile private var sourceStarted = false
-    private var startResume = 0L
+    /** VLC has opened this copy and knows what's in it. The first data from where it starts can still take a while. */
+    @Volatile private var opened = false
+    /** This copy plays: VLC is somewhere in it. Until then it says 0:00, also when it starts in the middle. */
+    @Volatile private var arrived = false
+    /** Where this copy was told to start. */
+    @Volatile private var startAt = 0L
+    /** How often something was started here: tells whether what was going on is still about the same copy. */
+    @Volatile private var starts = 0
+    /** Where a copy ended long before its end, and was reconnected. */
+    @Volatile private var endedEarlyAt = -1L
     /** Watches this copy each second and rescues it when it stalls. */
     private var recoveryWatch: Job? = null
     /** The addon subtitles loaded for this video, and their lines (we draw those ourselves). */
@@ -329,9 +358,14 @@ class PlayerSession(initial: PlayRequest) {
             ),
         )
         mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun playing(mediaPlayer: MediaPlayer) { sourceStarted = true; isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; problem.value = null; KeepAwake.set(true) }
-            override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
-            override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false; KeepAwake.set(false) }
+            override fun playing(mediaPlayer: MediaPlayer) {
+                opened = true; isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; problem.value = null
+                applySound()
+                // Paused while it was loading: it stays paused. (Never from VLC's own thread.)
+                if (!wantsPlay) scope.launch { if (!wantsPlay) mp?.controls()?.setPause(true) }
+            }
+            override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false }
+            override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false }
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { isBuffering.value = newCache < 100f }
             override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = newLength }
             override fun elementaryStreamAdded(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) { tracksVersion.intValue++ }
@@ -345,57 +379,29 @@ class PlayerSession(initial: PlayRequest) {
                 scope.launch {
                     // A dropped connection mid-film is reconnected once in a while; otherwise try another copy.
                     // (VLC doesn't say what went wrong, so any error mid-film may be the connection.)
-                    act(recovery.onError(started = sourceStarted, network = true)) { showProblem("VLC_PLAYBACK_ERROR") }
+                    act(recovery.onError(started = arrived, network = true)) { showProblem("VLC_PLAYBACK_ERROR") }
                 }
             }
             override fun finished(mediaPlayer: MediaPlayer) {
+                val at = where(); val length = durationMs.longValue
                 saveProgress(force = true)
+                // VLC also says this when the connection breaks off for good: that's not the end of the film.
+                if (online && length - at > maxOf(60_000, length / 30)) {
+                    // At the same place again: then the file itself stops there, and another copy is needed.
+                    val again = kotlin.math.abs(at - endedEarlyAt) < 5_000
+                    endedEarlyAt = at
+                    isPlaying.value = false; isBuffering.value = true
+                    scope.launch { act(recovery.onError(started = true, network = !again)) { showProblem(if (again) "VLC_READ_POSITION_OUT_OF_RANGE" else "VLC_IO_ENDED_EARLY") } }
+                    return
+                }
                 // A series goes on to the next episode (which replaces this window's video).
                 scope.launch(Dispatchers.Main) { if (!upNext.onEnded()) DesktopPlayer.closeAll() }
             }
         })
     }
 
-    init {
-        scope.launch {
-            status.value = "Preparing player…"
-            try {
-                withContext(Dispatchers.IO) { runCatching { setupEngine() } }
-            } finally {
-                // Closed while the engine was loading: let it go (close() left it, as it was still in use).
-                engineReady = true
-                if (!isActive) releaseEngine()
-            }
-            if (mp == null) {
-                // No video engine: say so here instead of quietly opening another app.
-                engineMissing.value = true
-                error.value = "Kinostash's video engine didn't load. Reinstall Kinostash to fix it, or open this video in VLC for now."
-                return@launch
-            }
-            start(resumeAt = null)
-        }
-        // After construction: the party fields below aren't initialised yet at this point.
-        initial.party?.let { ref -> scope.launch { attachParty(ref) } }
-        scope.launch {
-            while (isActive) {
-                mp?.let { p ->
-                    val t = p.status().time()
-                    if (t >= 0) positionMs.longValue = t
-                    upNext.onProgress(t, durationMs.longValue, wantsPlay)
-                    if (t >= 0) skip.value?.onProgress(t, durationMs.longValue)
-                    if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
-                        withContext(Dispatchers.Main) { wantsPlay = false; p.controls().setPause(true); KeepAwake.set(false) }
-                        Core.platform.toast("Sleep timer: paused")
-                    }
-                    if (activeCues.isNotEmpty()) cues.value = SubtitleParser.at(activeCues, t - subtitleDelayMs.intValue)
-                }
-                delay(200)
-            }
-        }
-        scope.launch { while (isActive) { delay(5_000); saveProgress() } }
-    }
-
     private suspend fun start(resumeAt: Long?) {
+        starts++
         error.value = null; problem.value = null
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, scope)
         val p = mp ?: return
@@ -412,14 +418,11 @@ class PlayerSession(initial: PlayRequest) {
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         if (local != null && resumeAt == null && downloadId != null) OfflineSubtitles.saved(downloadId).forEach { if (it !in attached) attached += it }
         status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
-        sourceStarted = false
-        startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(req.stream, online = online)
         // Until playback reaches where it resumes, the player reads 0:00: no intro to offer (or skip) there.
         if (resume > 0) skip.value?.resumingAt(resume)
-        p.media().play(url, ":start-time=${resume / 1000.0}")
-        p.audio().setVolume(volume.intValue)
+        open(url, resume)
         // A new video starts at the speed you use for this show (normal speed otherwise).
         if (resumeAt == null) speed.floatValue = app.kinostash.android.player.TrackMemory.speed(req.metaId) ?: 1f
         if (speed.floatValue != 1f) p.controls().setRate(speed.floatValue)
@@ -430,6 +433,46 @@ class PlayerSession(initial: PlayRequest) {
         // on carries on with another copy.
         if (activeAddon == null) attachedIn(preferredSubtitleLanguage())?.let { selectAddon(it) }
         scope.launch { if (resumeAt == null) fetchAddonSubtitles(); pickSubtitles() }
+    }
+
+    /** Open [url] at [at]: paused, if that's what you want. */
+    private fun open(url: String, at: Long) {
+        opened = false; arrived = false; startAt = at
+        positionMs.longValue = at
+        mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray())
+    }
+
+    /**
+     * Where the film is. While VLC is still waiting for the first data there, or has opened it paused,
+     * it says 0:00 (that must not become the place you were); after the end or an error it says nothing.
+     */
+    private fun where(): Long {
+        val t = mp?.status()?.time() ?: -1
+        if (t > 0) arrived = true
+        return if (!arrived) startAt else if (t >= 0) t else positionMs.longValue
+    }
+
+    private var soundJob: Job? = null
+
+    /**
+     * Give VLC the volume and the mute, as soon as it takes them: it forgets what it's told before its
+     * sound is there, which is a moment after playback starts. (And Windows remembers an app's last
+     * ones, so a film could be silent because the one before it was muted.)
+     */
+    private fun applySound() {
+        soundJob?.cancel()
+        soundJob = scope.launch {
+            var waited = 0; var told = 0
+            while (isActive && told < 25) {
+                val a = mp?.audio() ?: return@launch
+                if (a.volume() >= 0) {
+                    if (a.volume() == volume.intValue && a.isMute == muted.value) return@launch
+                    a.setVolume(volume.intValue); a.setMute(muted.value)
+                    told++
+                }
+                delay(if (waited++ < 100) 20 else 500) // (a film without sound never gets there)
+            }
+        }
     }
 
     /** A better-seeded copy offered while this stream stays stuck (see [app.kinostash.android.player.PlaybackRecovery]). */
@@ -448,20 +491,20 @@ class PlayerSession(initial: PlayRequest) {
             while (isActive) {
                 delay(1_000)
                 val p = mp ?: continue
-                if (error.value != null) continue
-                val pos = p.status().time().coerceAtLeast(0)
+                if (error.value != null || recovery.waiting) continue
+                val pos = where()
                 // VLC can sit "playing" on a link that sends nothing, without saying it's buffering:
                 // a picture that hasn't moved for a few seconds while playing counts as buffering too.
                 val now = System.currentTimeMillis()
-                frozenSince = if (wantsPlay && sourceStarted && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
+                frozenSince = if (wantsPlay && opened && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
                 lastPos = pos
                 val buffering = isBuffering.value || (frozenSince != 0L && now - frozenSince >= FROZEN_MS)
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
                 if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
-                else if (hash != null && !buffering && sourceStarted) status.value = null
+                else if (hash != null && !buffering && arrived) status.value = null
                 val action = recovery.tick(
                     app.kinostash.android.player.PlaybackRecovery.Sample(
-                        wantsPlay = wantsPlay, buffering = buffering, started = sourceStarted,
+                        wantsPlay = wantsPlay, buffering = buffering, started = arrived,
                         positionMs = pos, swarm = swarm,
                     ),
                 )
@@ -481,14 +524,23 @@ class PlayerSession(initial: PlayRequest) {
                 val hash = req.stream?.infoHash
                 val url = currentUrl
                 if (action.restartSwarm && hash != null && url != null) {
-                    val pos = mp?.status()?.time() ?: 0
+                    val pos = where()
                     if (app.kinostash.android.player.TorrentSwarm.reconnect(hash, req.stream?.trackers.orEmpty())) {
-                        withContext(Dispatchers.Main) { mp?.media()?.play(url, ":start-time=${pos / 1000.0}") }
+                        withContext(Dispatchers.Main) { open(url, pos) }
                     }
-                } else retry()
+                } else retry(byHand = false)
+            }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Offline -> {
+                isBuffering.value = true
+                status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
+                val here = starts
+                while (!app.kinostash.android.data.Connectivity.reachable()) delay(2_000)
+                if (starts != here) return // you've gone on to something else meanwhile
+                recovery.backOnline()
+                act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.Switch -> {
-                switchSource(action.stream)
+                switchSource(action.stream, byHand = false)
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
@@ -531,7 +583,7 @@ class PlayerSession(initial: PlayRequest) {
      */
     private suspend fun tracksKnown(): Boolean {
         val url = currentUrl
-        while (!sourceStarted) { delay(200); if (currentUrl != url) return false }
+        while (!opened) { delay(200); if (currentUrl != url) return false }
         delay(500) // they come in one by one
         return currentUrl == url
     }
@@ -645,10 +697,32 @@ class PlayerSession(initial: PlayRequest) {
 
     // --- Playback ----------------------------------------------------------------------------
 
-    /** What the user wants: playing or paused (true while buffering too). */
-    @Volatile var wantsPlay = true
+    /** What you want: playing (also while it loads or buffers), or paused. */
+    var wantsPlay by mutableStateOf(true)
         private set
-    fun togglePlay() { wantsPlay = !wantsPlay; mp?.controls()?.setPause(!wantsPlay); KeepAwake.set(wantsPlay) }
+
+    fun play() {
+        if (error.value != null && !engineMissing.value) return retry()
+        wantsPlay = true
+        mp?.controls()?.setPause(false)
+    }
+    fun pause() { wantsPlay = false; mp?.controls()?.setPause(true) }
+    fun togglePlay() { if (wantsPlay && error.value == null) pause() else play() }
+
+    /** The player's window is the one in front. */
+    @Volatile var inFront = false
+    @Volatile private var keyPausedAt = 0L
+
+    /** A media key of the keyboard or headset (see [MediaKeys]). */
+    fun pressed(key: MediaKeys.Key) {
+        val step = Core.settings.seekStepSec * 1000L
+        when (key) {
+            MediaKeys.Key.PLAY_PAUSE -> { togglePlay(); if (!wantsPlay) keyPausedAt = System.currentTimeMillis() }
+            MediaKeys.Key.STOP -> { pause(); keyPausedAt = System.currentTimeMillis() }
+            MediaKeys.Key.NEXT -> app.kinostash.android.player.pressedNext(upNext, skip.value, where(), durationMs.longValue, ::seekTo) { seekBy(step) }
+            MediaKeys.Key.PREVIOUS -> seekBy(-step)
+        }
+    }
 
     // --- Watch party -------------------------------------------------------------------------
 
@@ -657,12 +731,12 @@ class PlayerSession(initial: PlayRequest) {
     val upNext by lazy { app.kinostash.android.player.UpNext(req, scope) }
 
     private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
-        override fun positionMs() = mp?.status()?.time()?.coerceAtLeast(0) ?: 0
+        override fun positionMs() = where()
         override fun isPlaying() = wantsPlay
         override fun isBuffering() = isBuffering.value
         override fun isLoaded() = mp != null && durationMs.longValue > 0
-        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false); KeepAwake.set(true) }
-        override fun pause() { wantsPlay = false; mp?.controls()?.setPause(true); KeepAwake.set(false) }
+        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
+        override fun pause() { this@PlayerSession.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); this@PlayerSession.seekTo(ms) }
         override fun setRate(rate: Float) { mp?.controls()?.setRate(rate) }
     }
@@ -674,11 +748,11 @@ class PlayerSession(initial: PlayRequest) {
 
     /** Turn what's playing into a watch party in [groupId] (you host it). */
     fun startParty(groupId: String) {
-        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, mp?.status()?.time() ?: 0, wantsPlay, lobby = true)
+        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, where(), wantsPlay, lobby = true)
         req = req.copy(party = ref)
         attachParty(ref)
     }
-    fun seekBy(deltaMs: Long) { mp?.let { seekTo(it.status().time() + deltaMs) } }
+    fun seekBy(deltaMs: Long) { if (mp != null) seekTo(where() + deltaMs) }
     /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
     private fun showProblem(code: String) {
         val torrent = req.stream?.infoHash != null && online
@@ -691,31 +765,49 @@ class PlayerSession(initial: PlayRequest) {
         )
     }
 
-    /** Try the same source again from where it stopped. */
-    fun retry() {
-        val pos = positionMs.longValue
+    /** Try the same source again from where it stopped. Yours ([byHand]) plays; by itself, a paused film stays paused. */
+    fun retry(byHand: Boolean = true) {
+        val pos = where()
         error.value = null; problem.value = null
+        if (byHand && party.value == null) wantsPlay = true
         scope.launch { start(resumeAt = pos.takeIf { it > 0 }) }
     }
 
     fun seekTo(ms: Long) {
         val d = durationMs.longValue
-        mp?.controls()?.setTime(if (d > 0) ms.coerceIn(0, d - 1000) else ms.coerceAtLeast(0))
-        positionMs.longValue = ms
+        val to = if (d > 1_000) ms.coerceIn(0, d - 1_000) else ms.coerceAtLeast(0)
+        if (!arrived) startAt = to
+        mp?.controls()?.setTime(to)
+        positionMs.longValue = to
     }
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
     fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v) }
-    fun setVolume(v: Int) { volume.intValue = v.coerceIn(0, 200); mp?.audio()?.setVolume(volume.intValue) }
-    val muted = mutableStateOf(false)
-    fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
+    private var volumeJob: Job? = null
 
-    /** Switch to another stream and continue from the same moment. */
-    fun switchSource(stream: StreamItem) {
+    fun setVolume(v: Int) {
+        volume.intValue = v.coerceIn(0, 200)
+        mp?.audio()?.setVolume(volume.intValue)
+        if (muted.value && volume.intValue > 0) toggleMute() // louder or softer: you want to hear it
+        volumeJob?.cancel()
+        volumeJob = scope.launch { delay(800); keepVolume() }
+    }
+    /** For the next film. (Not silence: that would look like a film without sound.) */
+    private fun keepVolume() { volume.intValue.takeIf { it > 0 && it != Core.settings.playerVolume }?.let { Core.settings.playerVolume = it } }
+    fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
+    fun nextFit() { fit.value = fit.value.next; app.kinostash.android.player.TrackMemory.rememberFit(req.metaId, fit.value.kept) }
+
+    /**
+     * Switch to another stream and continue from the same moment. One you pick yourself plays, also when
+     * the film was paused (in a watch party, everyone's play or pause stands).
+     */
+    fun switchSource(stream: StreamItem, byHand: Boolean = true) {
         recoveryWatch?.cancel()
-        val pos = if (sourceStarted) mp?.status()?.time() ?: 0 else startResume
+        val pos = where()
         saveProgress(force = true)
+        if (byHand && party.value == null) wantsPlay = true
         mp?.controls()?.stop()
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
+        endedEarlyAt = -1
         req = req.copy(stream = stream, filePath = null, downloadId = null)
         isBuffering.value = true
         status.value = "Switching source…"
@@ -724,7 +816,7 @@ class PlayerSession(initial: PlayRequest) {
 
     fun openExternally() {
         val url = currentUrl ?: return
-        mp?.controls()?.setPause(true)
+        pause()
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         val vlc = if (isWindows) listOf("${System.getenv("ProgramFiles")}\\VideoLAN\\VLC\\vlc.exe").firstOrNull { File(it).exists() }
         else listOf("/usr/bin/vlc", "/snap/bin/vlc").firstOrNull { File(it).exists() }
@@ -732,9 +824,9 @@ class PlayerSession(initial: PlayRequest) {
     }
 
     private fun saveProgress(force: Boolean = false) {
-        val p = mp ?: return
-        val dur = p.status().length().takeIf { it > 0 } ?: return
-        val pos = p.status().time().coerceAtLeast(0)
+        if (!opened) return
+        val dur = mp?.status()?.length()?.takeIf { it > 0 } ?: durationMs.longValue.takeIf { it > 0 } ?: return
+        val pos = where()
         Core.history.update(
             WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, pos, dur, System.currentTimeMillis()),
             force = force,
@@ -742,15 +834,22 @@ class PlayerSession(initial: PlayRequest) {
         req.downloadId?.let { OfflineDownloads.savePosition(it, if (dur - pos < 60_000) 0 else pos) }
     }
 
+    /** What this film needs from the computer: the screen kept on, the media keys. Nothing more once it's closed. */
+    @Synchronized
+    private fun claim(screen: Boolean, keys: Boolean) {
+        KeepAwake.set(screen && !closed)
+        MediaKeys.hold(keys && !closed)
+    }
+
     fun close() {
-        KeepAwake.set(false)
+        closed = true
+        claim(screen = false, keys = false)
         party.value?.stop()
-        runCatching { saveProgress(force = true) }
+        runCatching { saveProgress(force = true); keepVolume() }
         // A downloaded video's resume point is kept with the download: write it now (nothing else
         // may save the downloads list before the app closes).
         runCatching { OfflineDownloads.store.flush(force = true) }
         recoveryWatch?.cancel()
-        closed = true
         scope.cancel()
         if (online) OfflineDownloads.setStreaming(false)
         // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
@@ -770,4 +869,52 @@ class PlayerSession(initial: PlayRequest) {
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */
     fun styleChanged() { subStyleVersion.intValue++ }
+
+    // Last, so that everything above is there before any of this runs.
+    init {
+        scope.launch {
+            status.value = "Preparing player…"
+            try {
+                withContext(Dispatchers.IO) { runCatching { setupEngine() } }
+            } finally {
+                // Closed while the engine was loading: let it go (close() left it, as it was still in use).
+                engineReady = true
+                if (!isActive) releaseEngine()
+            }
+            if (mp == null) {
+                // No video engine: say so here instead of quietly opening another app.
+                engineMissing.value = true
+                error.value = "Kinostash's video engine didn't load. Reinstall Kinostash to fix it, or open this video in VLC for now."
+                return@launch
+            }
+            start(resumeAt = null)
+        }
+        initial.party?.let { ref -> scope.launch { attachParty(ref) } }
+        scope.launch {
+            var waitingSince = 0L
+            while (isActive) {
+                if (mp != null) {
+                    val t = where()
+                    positionMs.longValue = t
+                    upNext.onProgress(t, durationMs.longValue, wantsPlay)
+                    skip.value?.onProgress(t, durationMs.longValue)
+                    if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
+                        withContext(Dispatchers.Main) { pause() }
+                        Core.platform.toast("Sleep timer: paused")
+                    }
+                    if (activeCues.isNotEmpty()) cues.value = if (arrived) SubtitleParser.at(activeCues, t - subtitleDelayMs.intValue) else emptyList()
+                }
+                val now = System.currentTimeMillis()
+                // The screen stays on while it plays, and for a while as it loads or waits.
+                val on = wantsPlay && error.value == null
+                waitingSince = if (!on || (isPlaying.value && !isBuffering.value)) 0L else if (waitingSince == 0L) now else waitingSince
+                claim(
+                    screen = on && (waitingSince == 0L || now - waitingSince < LOADING_AWAKE_MS),
+                    keys = on || inFront || now - keyPausedAt < KEY_PAUSE_MS,
+                )
+                delay(200)
+            }
+        }
+        scope.launch { while (isActive) { delay(5_000); saveProgress() } }
+    }
 }

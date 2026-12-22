@@ -11,11 +11,17 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerActivity
+import app.kinostash.android.player.TrackMemory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +32,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PlayerUiTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule val rule = createEmptyComposeRule()
 
     private fun settle(ms: Long) {
@@ -75,6 +82,42 @@ class PlayerUiTest {
             rule.onAllNodesWithText("Done").onFirst().performClick(); settle(300)
             // Sideways swipe to seek doesn't crash.
             rule.onRoot().performTouchInput { swipeRight(startX = left + width * 0.2f, endX = left + width * 0.7f) }; settle(500)
+        }
+    }
+
+    /** Locked, Back shows Unlock instead of leaving; swipes from the screen's edge are the phone's own; the picture's shape is kept. */
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun lockEdgesAndTheShapeOfThePicture() {
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val stream = StreamItem("Test", "Direct", "test", null, null, "http://127.0.0.1:9/none.mp4", emptyList(), null)
+        runCatching { PlayerActivity.start(ctx.applicationContext, PlayRequest(stream, "Test video", "movie", "tt0000002", "tt0000002", "Test", null, null)) }
+        ActivityScenario.launch(PlayerActivity::class.java).use { scenario ->
+            lateinit var a: PlayerActivity
+            scenario.onActivity { a = it }
+            fun swipe(fromY: Float) { rule.onRoot().performTouchInput { swipe(Offset(width * 0.25f, fromY), Offset(width * 0.25f, height * 0.5f), 300) }; settle(300) }
+            settle(1_000)
+            a.setBrightness(0.5f)
+            var height = 0f
+            rule.onRoot().performTouchInput { height = this.height.toFloat() }
+            swipe(height - 4); swipe(4f)
+            assertEquals("from the edges", 0.5f, a.brightness(), 0.001f)
+            swipe(height * 0.85f)
+            assertTrue("from inside", a.brightness() > 0.6f)
+
+            if (rule.onAllNodesWithContentDescription("Fit").fetchSemanticsNodes().isEmpty()) { rule.onRoot().performTouchInput { click(center) }; settle(400) }
+            rule.onAllNodesWithContentDescription("Fit").onFirst().performClick(); settle(200)
+            assertEquals(TrackMemory.CROP, TrackMemory.fit("tt0000002"))
+            rule.onAllNodesWithContentDescription("Fit").onFirst().performClick(); settle(200)
+            assertEquals(TrackMemory.STRETCH, TrackMemory.fit("tt0000002"))
+
+            rule.onAllNodesWithContentDescription("Lock screen").onFirst().performClick(); settle(3_500)
+            rule.onAllNodesWithText("Tap to unlock", substring = true).fetchSemanticsNodes().let { assertTrue("the hint goes", it.isEmpty()) }
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle(300)
+            assertFalse("still here", a.isFinishing)
+            rule.onAllNodesWithText("Tap to unlock", substring = true).onFirst().performClick(); settle(500)
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle(300)
+            assertTrue("unlocked, Back leaves", a.isFinishing)
         }
     }
 }

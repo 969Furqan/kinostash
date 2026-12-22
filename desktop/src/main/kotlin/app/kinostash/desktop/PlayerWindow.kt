@@ -69,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -125,7 +126,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class Sheet { NONE, SUBTITLES, STYLE, AUDIO, SOURCES, SPEED }
-private enum class Fit(val label: String) { FIT("Fit"), ZOOM("Crop"), STRETCH("Stretch") }
 
 /** The player fills the main window. In fullscreen it moves to a borderless window covering the screen. */
 @Composable
@@ -169,8 +169,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     var sheet by remember { mutableStateOf(Sheet.NONE) }
     var pickParty by remember { mutableStateOf(false) }
     var partyChat by remember { mutableStateOf(false) }
-    var fit by remember { mutableStateOf(Fit.FIT) }
-    var dim by remember { mutableFloatStateOf(0f) } // "brightness": a dark overlay
+    var dim by s.dim // "brightness": a dark overlay
     var hud by remember { mutableStateOf<Pair<ImageVector, Float>?>(null) }
     var seekBubble by remember { mutableStateOf<String?>(null) }
     var showKeys by remember { mutableStateOf(false) }
@@ -186,7 +185,10 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Take keyboard focus back whenever the window is active again (e.g. after Alt-Tab).
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused) { if (windowFocused) runCatching { focus.requestFocus() } }
+    LaunchedEffect(windowFocused) { s.inFront = windowFocused; if (windowFocused) runCatching { focus.requestFocus() } }
+    DisposableEffect(s) { onDispose { s.inFront = false } }
+    // Paused by a media key or the sleep timer: show where it is. (In a watch party that's all the time.)
+    LaunchedEffect(s.wantsPlay) { if (!s.wantsPlay && s.party.value == null) touch() }
 
     val step = settings.seekStepSec * 1000L
     // The chat panel takes the right-hand side; the video area shrinks to make room (no overlap).
@@ -251,7 +253,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             @Suppress("UNUSED_VARIABLE") val v = s.frameVersion.intValue
             val img = s.frame.value ?: return@Canvas
             val iw = img.width.toFloat(); val ih = img.height.toFloat()
-            val (dw, dh) = when (fit) {
+            val (dw, dh) = when (s.fit.value) {
                 Fit.FIT -> { val k = minOf(size.width / iw, size.height / ih); iw * k to ih * k }
                 Fit.ZOOM -> { val k = maxOf(size.width / iw, size.height / ih); iw * k to ih * k }
                 Fit.STRETCH -> size.width to size.height
@@ -277,11 +279,12 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { if (sheet == Sheet.STYLE) sheet = Sheet.NONE else { s.togglePlay(); touch() } },
+                        // (A double click doesn't count as a click too: it leaves playing or paused as it is.)
                         onDoubleTap = { o ->
                             when {
-                                o.x < size.width / 3 -> { s.togglePlay(); s.seekBy(-step); seekBubble = "−${step / 1000}s" }
-                                o.x > size.width * 2 / 3 -> { s.togglePlay(); s.seekBy(step); seekBubble = "+${step / 1000}s" }
-                                else -> { s.togglePlay(); onToggleFullscreen() }
+                                o.x < size.width / 3 -> { s.seekBy(-step); seekBubble = "−${step / 1000}s" }
+                                o.x > size.width * 2 / 3 -> { s.seekBy(step); seekBubble = "+${step / 1000}s" }
+                                else -> onToggleFullscreen()
                             }
                         },
                     )
@@ -350,6 +353,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             !hasFrame -> Unit // the loading screen shows the progress
             s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
+                IconButton(onClick = { s.togglePlay(); touch() }, modifier = Modifier.size(64.dp)) {
+                    Icon(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
                 Column(Modifier.padding(top = 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     s.status.value?.let {
                         Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp))
@@ -366,7 +372,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
             controls && sheet != Sheet.STYLE -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 Round(Icons.Outlined.Replay10, "Back") { s.seekBy(-step) }
-                Round(if (s.isPlaying.value) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { s.togglePlay() }
+                Round(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { s.togglePlay() }
                 Round(Icons.Outlined.Forward10, "Forward") { s.seekBy(step) }
             }
         }
@@ -389,15 +395,15 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         if (n > 0 && !partyChat) androidx.compose.material3.Badge { Text("$n") }
                     }) { Icon(Icons.Outlined.Celebration, "Watch party (chat)", tint = if (s.party.value != null) Accent else Color.White) }
                 }
-                TextButton(modifier = Modifier.capWidth(), onClick = { fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size] }) {
-                    Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(fit.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(modifier = Modifier.capWidth(), onClick = { s.nextFit() }) {
+                    Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(s.fit.value.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // A linked TV: carry on there from this moment (the player here closes once the TV starts).
                 val tvs by app.kinostash.android.data.TvLink.links.collectAsState()
                 var sentToTv by remember { mutableStateOf(false) }
                 LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) DesktopPlayer.closeAll() }
                 if (tvs.isNotEmpty()) IconButton(onClick = {
-                    if (s.wantsPlay) s.togglePlay()
+                    s.pause()
                     sentToTv = true
                     app.kinostash.android.ui.TvRemote.send(s.req.copy(filePath = null, downloadId = null, party = null), s.positionMs.longValue)
                 }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
@@ -461,8 +467,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             Sheet.AUDIO -> ListDialog("Audio", s.audioTracks().map { it.label to it.selected }, onPick = { i -> s.selectAudio(s.audioTracks()[i]) }) { sheet = Sheet.NONE }
             Sheet.SOURCES -> SourcesDialog(s) { sheet = Sheet.NONE }
             Sheet.SPEED -> {
-                val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-                ListDialog("Speed", speeds.map { "${it}×" to (it == s.speed.floatValue) }, onPick = { s.setSpeed(speeds[it]) }) { sheet = Sheet.NONE }
+                ListDialog("Speed", SPEEDS.map { "${it}×" to (it == s.speed.floatValue) }, onPick = { s.setSpeed(SPEEDS[it]) }) { sheet = Sheet.NONE }
             }
             Sheet.NONE -> Unit
         }
@@ -640,7 +645,8 @@ private fun BoxScope.LoadingBackdrop(s: PlayerSession, onCancel: () -> Unit) {
     val meta = remember(s.req.metaId) { app.kinostash.android.ui.MetaCache.get(s.req.metaType, s.req.metaId) }
     val steps = remember(s.req) { app.kinostash.android.ui.LoadStage.steps(torrent = s.req.stream?.infoHash != null, local = s.req.filePath != null) }
     val facts = remember(s.req.videoId, meta) { app.kinostash.android.ui.LoadStage.facts(meta, Core.history.positionFor(s.req.videoId)) }
-    val status = s.status.value
+    // (VLC has no picture yet to show for a film that's paused while it loads.)
+    val status = if (s.wantsPlay || s.party.value != null) s.status.value else "Paused. Press Space to play."
     app.kinostash.android.ui.CinemaLoader(
         art = meta?.background ?: s.req.poster, logo = meta?.logo, name = s.req.metaName.ifBlank { s.title.value }, label = s.req.label,
         steps = steps, stage = app.kinostash.android.ui.LoadStage.of(status, steps), status = status, facts = facts, onCancel = onCancel,
@@ -650,7 +656,7 @@ private fun BoxScope.LoadingBackdrop(s: PlayerSession, onCancel: () -> Unit) {
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private val SHORTCUTS = listOf(
-    "Space / K" to "Play or pause",
+    "Space / K" to "Play or pause (or the keyboard's own play key, from any window)",
     "← → / J L" to "Back / forward (Ctrl: one minute)",
     "↑ ↓ or scroll" to "Volume",
     "M" to "Mute",

@@ -1,8 +1,6 @@
 package app.kinostash.android.data
 
 import app.kinostash.android.Core
-import app.kinostash.android.groups.streamFrom
-import app.kinostash.android.groups.streamJson
 import app.kinostash.android.player.PlayRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -392,12 +390,8 @@ object TvLink {
         rooms.values.forEach { it.message(m) }
     }
 
-    private fun requestJson(r: PlayRequest): JSONObject = JSONObject().put("stream", r.stream?.let(::streamJson)).put("title", r.title).put("type", r.metaType)
-        .put("metaId", r.metaId).put("videoId", r.videoId).put("metaName", r.metaName).put("poster", r.poster).put("label", r.label)
+    // (A file on this device means nothing on the other one.)
+    private fun requestJson(r: PlayRequest): JSONObject = r.copy(filePath = null, downloadId = null).toJson()
 
-    private fun requestFrom(o: JSONObject) = PlayRequest(
-        stream = o.optJSONObject("stream")?.let(::streamFrom), title = o.getString("title"), metaType = o.getString("type"),
-        metaId = o.getString("metaId"), videoId = o.getString("videoId"), metaName = o.optString("metaName"),
-        poster = o.optString("poster").takeIf { it.isNotBlank() && it != "null" }, label = o.optString("label").takeIf { it.isNotBlank() && it != "null" },
-    )
+    private fun requestFrom(o: JSONObject) = PlayRequest.fromJson(o).copy(filePath = null, downloadId = null)
 }

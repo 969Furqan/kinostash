@@ -2,7 +2,6 @@ package app.kinostash.android.downloads
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -24,17 +23,12 @@ class BootReceiver : BroadcastReceiver() {
         if (android.os.Build.VERSION.SDK_INT < 28 || !am.isBackgroundRestricted) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).putExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(if (waiting == 1) "1 download to finish" else "$waiting downloads to finish")
             .setContentText("Tap to carry on downloading")
             .setAutoCancel(true)
-            .setContentIntent(open)
+            .setContentIntent(MainActivity.pending(context, DownloadService.EXTRA_OPEN_DOWNLOADS))
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
     }

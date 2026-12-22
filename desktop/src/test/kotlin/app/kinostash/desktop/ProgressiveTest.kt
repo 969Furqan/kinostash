@@ -12,9 +12,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -77,6 +79,23 @@ class ProgressiveTest {
         assertEquals(listOf("r"), cache.peek("k"))
         cache.get("k") { start() }.last()
         assertEquals(1, calls.get())
+    }
+
+    @Test fun whatThereIsCanBeShownWhileMoreComesInOrLongAfter() = runBlocking {
+        val cache = ProgressiveCache<String>(CoroutineScope(SupervisorJob() + Dispatchers.Default), max = 4, ttlMs = 250)
+        assertNull(cache.latest("k"))
+        val all = cache.get("k") { fanOut(listOf(10L, 600L), 2_000, fetch = { ms -> delay(ms); "after $ms" }, merge = { it }) }
+        val asking = launch { all.collect {} }
+        while (cache.latest("k") == null) delay(5)
+        assertEquals(listOf("after 10"), cache.latest("k")!!.items)
+        assertFalse(cache.latest("k")!!.complete)
+        assertNull(cache.peek("k"))
+        asking.join()
+        // Too old to be reused by now, but still something to show.
+        assertNull(cache.peek("k"))
+        assertEquals(listOf("after 10", "after 600"), cache.latest("k")!!.items)
+        cache.clear()
+        assertNull(cache.latest("k"))
     }
 
     @Test fun emptyResultsAreNotReused() = runBlocking {

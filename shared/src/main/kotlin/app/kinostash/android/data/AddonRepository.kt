@@ -168,6 +168,9 @@ class AddonRepository(platform: Platform) {
     /** Finished results for a search done in the last few minutes (shown instantly, no waiting). */
     fun cachedSearch(query: String, type: String? = null): List<SearchSection>? = searches.peek(searchKey(query, type))
 
+    /** The last results of a search, also while some are still coming in, or when they're too old to be [cachedSearch]. */
+    fun lastSearch(query: String, type: String? = null): Partial<SearchSection>? = searches.latest(searchKey(query, type))
+
     /**
      * Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given.
      * "anime" searches anime catalogs plus the anime among movie and series results.

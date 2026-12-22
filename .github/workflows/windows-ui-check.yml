@@ -1,7 +1,9 @@
 name: Windows UI check
 
 # Installs a released Windows build on a real Windows machine, plays a test video and drives the
-# player like a user (fullscreen button / F, Alt-Tab, Esc, mute), taking screenshots at each step.
+# player like a user (fullscreen button / F, Alt-Tab, Esc, mute, media keys), taking screenshots at
+# each step. The lines "CHECK …" are asserted: Windows' own list of what keeps the screen on tells
+# whether the film plays.
 on:
   workflow_dispatch:
     inputs:
@@ -53,6 +55,10 @@ jobs:
             public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
             public static List<string> Windows() { var l = new List<string>(); EnumWindows((h, p) => { if (IsWindowVisible(h)) { var t = Title(h); RECT r; GetWindowRect(h, out r); if (t.Length > 0) l.Add(t + " [" + r.L + "," + r.T + " " + (r.R-r.L) + "x" + (r.B-r.T) + "]"); } return true; }, IntPtr.Zero); return l; }
             public static IntPtr Find(string title) { IntPtr found = IntPtr.Zero; EnumWindows((h, p) => { if (IsWindowVisible(h) && Title(h) == title) { found = h; return false; } return true; }, IntPtr.Zero); return found; }
+            public static IntPtr FindLike(string part) { IntPtr found = IntPtr.Zero; EnumWindows((h, p) => { if (IsWindowVisible(h) && Title(h).Contains(part)) { found = h; return false; } return true; }, IntPtr.Zero); return found; }
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+            // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
+            public static void Media(byte vk) { keybd_event(vk, 0, 1, IntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(vk, 0, 3, IntPtr.Zero); }
             public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }
           }
           "@
@@ -103,6 +109,41 @@ jobs:
           Key " "; Start-Sleep 2; Hover; Shot "after-pause-space"
           "--- powercfg /requests after pausing (Space, right after clicking Mute):" | Tee-Object -Append shots\log.txt
           (powercfg /requests | Out-String) | Tee-Object -Append shots\log.txt
+
+          $script:failed = @()
+          function Check($what, $playing) {
+            Start-Sleep -Milliseconds 1800
+            $is = (powercfg /requests | Out-String) -match "Kinostash\.exe"
+            $ok = $is -eq $playing
+            if (-not $ok) { $script:failed += $what }
+            "CHECK $what`: " + $(if ($ok) { "ok" } else { "FAILED (playing: $is)" }) + " | foreground: " + [W]::Title([W]::GetForegroundWindow()) | Tee-Object -Append shots\log.txt
+          }
+          Check "paused with Space" $false
+          [W]::Media(0xB3); Check "the play key plays it, with the player in front" $true
+          # The keys count with another window in front too, as long as the film is on (or was paused by the key itself).
+          Start-Process cmd.exe -ArgumentList "/k title OtherWindow"; Start-Sleep 4
+          [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 1
+          Shot "another-window"
+          [W]::Media(0xB3); Check "the play key pauses it from another window" $false
+          [W]::Media(0xB3); Check "and plays it again" $true
+          [W]::Media(0xB2); Check "the stop key pauses it" $false
+          [W]::Media(0xB3); Check "the play key after that" $true
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+          Hover; Shot "after-media-keys"
+          [W]::Media(0xB0); [W]::Media(0xB0); Start-Sleep 1; Hover; Shot "two-jumps-forward-with-next"
+          # A double click in the middle: full screen, and the film plays on.
+          $x = [int](($c.L + $c.R) / 2); $y = [int]($c.T + ($c.B - $c.T) / 4)
+          [W]::Click($x, $y); [W]::Click($x, $y); Start-Sleep 3
+          Shot "after-double-click"
+          Check "a double click doesn't pause it" $true
+          Key "{ESC}"
+          # Paused by hand, then another window: the keys belong to other apps again.
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+          Key " "; Check "paused with Space again" $false
+          [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 2
+          [W]::Media(0xB3); Check "the play key is left to other apps" $false
+          Shot "end"
+          if ($script:failed.Count) { throw "Failed: " + ($script:failed -join "; ") }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

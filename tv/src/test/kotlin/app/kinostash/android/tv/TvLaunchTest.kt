@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import app.kinostash.android.Settled
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,7 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class TvLaunchTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule(order = 0) val pictures = app.kinostash.android.PicturesReady()
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<TvActivity>()

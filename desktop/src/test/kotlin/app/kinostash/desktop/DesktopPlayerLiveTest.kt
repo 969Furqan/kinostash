@@ -1,33 +1,51 @@
 package app.kinostash.desktop
 
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.Density
 import app.kinostash.android.Core
+import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
+import app.kinostash.android.player.PlaybackRecovery
 import app.kinostash.android.player.TrackMemory
+import app.kinostash.android.ui.KinostashTheme
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.player.base.State
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
 
 /**
- * The Windows player with the real VLC engine and real files: which subtitles and audio come on, and
- * what carries over to another copy. Skipped where VLC or ffmpeg isn't installed.
+ * The Windows player with the real VLC engine and real files: which subtitles and audio come on, what
+ * carries over to another copy, and what happens when a copy hangs, the connection breaks or the
+ * internet is away. Skipped where VLC or ffmpeg isn't installed.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 class DesktopPlayerLiveTest {
     private lateinit var server: HttpServer
     private var session: PlayerSession? = null
     /** Like a torrent that needs a few seconds for its first piece. */
     private val slowStart = java.util.concurrent.atomic.AtomicBoolean(true)
+    /** The middle of /hangs/long.mkv never comes, that of /breaks/long.mkv breaks the connection off. */
+    private val troubled = java.util.concurrent.atomic.AtomicBoolean(true)
+    private val internet = java.util.concurrent.atomic.AtomicBoolean(true)
     private val base get() = "http://127.0.0.1:${server.address.port}"
 
     @Before fun setUp() {
@@ -41,6 +59,15 @@ class DesktopPlayerLiveTest {
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
             createContext("/video/") { it.file(File(videos, it.requestURI.path.substringAfterLast('/'))) }
+            createContext("/hangs/") {
+                it.film(answersFirst = true) { from, at ->
+                    // Asked for the middle: nothing. Read on into it from the start: a trickle.
+                    if (troubled.get() && from !in MIDDLE && at in MIDDLE) Thread.sleep(200)
+                    while (troubled.get() && from in MIDDLE) Thread.sleep(50)
+                    true
+                }
+            }
+            createContext("/breaks/") { it.film { _, at -> !(troubled.get() && at in MIDDLE) } }
             createContext("/slow/") { if (slowStart.getAndSet(false)) Thread.sleep(3_500); it.file(File(videos, it.requestURI.path.substringAfterLast('/'))) }
             start()
         }
@@ -48,18 +75,25 @@ class DesktopPlayerLiveTest {
         OfflineDownloads.init()
         runBlocking { Core.addons.install("$base/manifest.json") }
         Core.settings.subtitleLanguage = "en"
+        Connectivity.ask = { internet.get() }
     }
 
     @After fun tearDown() {
+        troubled.set(false)
         session?.close()
+        DesktopPlayer.session.value = null
         if (::server.isInitialized) server.stop(0)
     }
 
-    private fun play(path: String): PlayerSession {
-        val s = PlayerSession(PlayRequest(copy(path), "Film", "movie", "tt1", "tt1", "Film", null, null))
+    private fun play(path: String, before: PlayerSession? = null, id: String = "tt1"): PlayerSession {
+        val s = PlayerSession(PlayRequest(copy(path), "Film", "movie", id, id, "Film", null, null), before)
         session = s
+        DesktopPlayer.session.value = s
         return s
     }
+    private fun leftOffAt(seconds: Int) = Core.history.update(WatchEntry("tt1", "tt1", "movie", "Film", null, null, seconds * 1_000L, 300_000, 1_000), force = true)
+    private val PlayerSession.at get() = positionMs.longValue / 1000.0
+    private fun PlayerSession.state() = mp?.status()?.state()
     private fun copy(path: String) = StreamItem("Test", path, "", null, null, "$base/$path", emptyList(), path.substringAfterLast('/'))
 
     private fun until(what: String, seconds: Int = 15, ok: () -> Boolean) {
@@ -113,6 +147,134 @@ class DesktopPlayerLiveTest {
         until("Japanese audio") { "Japanese" in s.audio() }
     }
 
+    // --- Trouble on the way ------------------------------------------------------------------
+
+    @Test fun aCopyThatHangsKeepsYourPlace() {
+        leftOffAt(150)
+        val s = play("hangs/long.mkv")
+        until("it's open") { s.durationMs.longValue > 290_000 }
+        Thread.sleep(700) // VLC says 0:00 as long as nothing comes
+        assertEquals(150.0, s.at, 0.0)
+        s.close()
+        assertEquals("closed while it hung", 150_000, Core.history.positionFor("tt1"))
+
+        val t = play("hangs/long.mkv")
+        until("it's open again") { t.durationMs.longValue > 290_000 }
+        t.switchSource(copy("video/long.mkv"))
+        var lowest = Double.MAX_VALUE
+        until("the other copy goes on from there") { lowest = minOf(lowest, t.at); t.at > 151 }
+        assertTrue("never from the start ($lowest)", lowest >= 149)
+        assertTrue(t.at < 160)
+    }
+
+    @Test fun aBrokenConnectionIsNotTheEndAndTheFilmWaitsForTheInternet() {
+        leftOffAt(100)
+        internet.set(false)
+        val s = play("breaks/long.mkv")
+        until("it says there's no internet", 25) { s.status.value == PlaybackRecovery.OFFLINE_NOTE }
+        val brokeAt = s.at
+        assertTrue("$brokeAt", brokeAt in 100.0..125.0)
+        assertSame("still open", s, DesktopPlayer.session.value)
+        assertTrue(s.isBuffering.value)
+        troubled.set(false); internet.set(true)
+        until("it goes on by itself") { s.at > brokeAt + 1 }
+        assertTrue("from where it was (${s.at})", s.at < brokeAt + 10)
+        assertEquals("breaks/long.mkv", s.req.stream?.name)
+        assertNull(s.error.value)
+    }
+
+    @Test fun aFileThatStopsHalfwaySaysSo() {
+        leftOffAt(100)
+        val s = play("breaks/long.mkv")
+        until("it's explained", 40) { s.error.value != null }
+        assertSame("not closed as if it was over", s, DesktopPlayer.session.value)
+        assertTrue("${s.at}", s.at in 100.0..125.0)
+        assertTrue(Core.history.positionFor("tt1") >= 100_000)
+    }
+
+    @Test fun pausedStaysPausedUnlessYouPickTheCopy() {
+        leftOffAt(100)
+        val s = play("slow/long.mkv")
+        s.pause() // while it's still loading
+        until("open, and paused") { s.state() == State.PAUSED }
+        assertEquals(100.0, s.at, 0.0)
+        assertTrue(s.durationMs.longValue > 290_000)
+        s.switchSource(copy("video/long.mkv"), byHand = false) // as when a copy is replaced by itself
+        until("the other copy, paused too") { s.req.stream?.name == "video/long.mkv" && s.state() == State.PAUSED }
+        repeat(10) { assertEquals(100.0, s.at, 0.0); assertTrue(!s.isPlaying.value); Thread.sleep(50) }
+        s.play()
+        until("it plays from there") { s.at > 101 }
+        assertTrue(s.at < 110)
+        s.pause()
+        until("paused") { s.state() == State.PAUSED }
+        val at = s.at
+        s.switchSource(copy("slow/long.mkv"))
+        until("one you picked plays") { s.req.stream?.name == "slow/long.mkv" && s.at > at + 1 }
+        assertTrue(s.wantsPlay)
+    }
+
+    @Test fun yourVolumeCountsFromTheStartAndIsKept() {
+        fun PlayerSession.real() = mp?.audio()?.volume()
+        fun PlayerSession.silent() = mp?.audio()?.isMute
+        val s = play("video/long.mkv")
+        until("sound") { s.real() == 100 && s.silent() == false }
+        s.setVolume(55); s.toggleMute()
+        val next = play("video/long.mkv", before = s).also { s.close() } // the next episode
+        until("as loud, and as silent") { next.real() == 55 && next.silent() == true }
+        assertTrue(next.muted.value)
+        next.close()
+        val later = play("video/long.mkv") // another film
+        until("as loud, but not silent") { later.real() == 55 && later.silent() == false }
+        later.setVolume(0)
+        assertEquals("silence isn't kept", 55, Core.settings.playerVolume)
+    }
+
+    @Test fun keysOnTheKeyboardOrAHeadset() {
+        Core.settings.seekStepSec = 10
+        leftOffAt(100)
+        val s = play("video/long.mkv")
+        until("playing") { s.at > 100.5 }
+        s.pressed(MediaKeys.Key.PLAY_PAUSE)
+        until("paused") { s.state() == State.PAUSED }
+        val at = s.at
+        s.pressed(MediaKeys.Key.NEXT)
+        until("ten seconds on") { s.at in at + 8..at + 12 }
+        s.pressed(MediaKeys.Key.PREVIOUS); s.pressed(MediaKeys.Key.PREVIOUS)
+        until("twenty back") { s.at in at - 12..at - 8 }
+        s.pressed(MediaKeys.Key.PLAY_PAUSE)
+        until("playing again") { s.state() == State.PLAYING }
+        s.pressed(MediaKeys.Key.STOP)
+        until("paused by Stop") { s.state() == State.PAUSED }
+        assertTrue(!s.wantsPlay)
+    }
+
+    @Test fun clicksAndTheShapeOfThePicture() {
+        val s = play("video/long.mkv")
+        until("a picture") { s.frame.value != null }
+        val scene = ImageComposeScene(900, 500, Density(1f)) { KinostashTheme { PlayerOverlay(s) {} } }
+        val began = System.nanoTime()
+        fun frames(ms: Int) = repeat(ms / 20) { scene.render(System.nanoTime() - began); Thread.sleep(20) }
+        fun click(x: Float, y: Float) {
+            scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true)); frames(40)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(x, y), button = PointerButton.Primary); frames(40)
+        }
+        try {
+            frames(200)
+            click(450f, 120f); frames(500)
+            assertTrue("a click pauses", !s.wantsPlay)
+            click(450f, 120f); frames(500)
+            assertTrue("another plays", s.wantsPlay)
+            click(450f, 120f); click(450f, 120f); frames(500)
+            assertTrue("a double click goes full screen", DesktopPlayer.fullscreen.value)
+            assertTrue("and the film plays on", s.wantsPlay)
+        } finally { DesktopPlayer.fullscreen.value = false; scene.close() }
+        assertEquals(Fit.FIT, s.fit.value)
+        s.nextFit()
+        s.close()
+        assertEquals("the same show again", Fit.ZOOM, play("video/long.mkv").also { it.close() }.fit.value)
+        assertEquals("another one", Fit.FIT, play("video/long.mkv", id = "tt2").fit.value)
+    }
+
     private fun HttpExchange.reply(text: String) {
         val b = text.toByteArray(); responseHeaders.add("Content-Type", "application/json")
         sendResponseHeaders(200, b.size.toLong()); responseBody.use { it.write(b) }
@@ -127,12 +289,29 @@ class DesktopPlayerLiveTest {
         responseBody.use { o -> f.inputStream().use { i -> i.skipNBytes(from); i.copyTo(o) } }
     }
 
+    /** A film in pieces: [goesOn] is asked before each, by where the request started and where the piece is (0 to 1); false breaks the connection off. */
+    private fun HttpExchange.film(answersFirst: Boolean = false, goesOn: (Double, Double) -> Boolean) = runCatching {
+        val f = File(videos, requestURI.path.substringAfterLast('/')); val size = f.length()
+        val from = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0
+        fun ok(at: Long) = goesOn(from.toDouble() / size, at.toDouble() / size)
+        if (!answersFirst && !ok(from)) return@runCatching
+        responseHeaders.add("Accept-Ranges", "bytes"); responseHeaders.add("Content-Range", "bytes $from-${size - 1}/$size")
+        sendResponseHeaders(206, size - from)
+        f.inputStream().use { i ->
+            i.skipNBytes(from); var at = from; val b = ByteArray(8_192)
+            while (ok(at)) { val n = i.read(b); if (n < 0) break; responseBody.write(b, 0, n); at += n }
+        }
+    }.also { runCatching { close() } }
+
     private companion object {
+        /** Of the five-minute film: what doesn't come through while it's troubled (its index at the end does). */
+        val MIDDLE = 0.36..0.98
+
         val videos: File by lazy { java.nio.file.Files.createTempDirectory("ks-videos").toFile() }
 
         /** A minute of test picture with English and Japanese audio, and Spanish (on by default) and English subtitles. */
         fun makeVideos() {
-            if (File(videos, "nosubs.mkv").exists()) return
+            if (File(videos, "long.mkv").exists()) return
             File(videos, "es.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nPROPIO\n"); File(videos, "en.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nOWN\n")
             fun ffmpeg(args: String) = check(ProcessBuilder(listOf("ffmpeg", "-v", "error", "-y") + args.split(' ')).directory(videos).inheritIO().start().waitFor() == 0)
             ffmpeg("-f lavfi -i testsrc=s=320x180:r=10:d=60 -f lavfi -i sine=440:d=60 -f lavfi -i sine=880:d=60 -i es.srt -i en.srt -map 0:v -map 1:a -map 2:a -map 3 -map 4 " +
@@ -140,6 +319,7 @@ class DesktopPlayerLiveTest {
                 "-metadata:s:s:0 language=spa -metadata:s:s:1 language=eng -disposition:s:0 default -disposition:s:1 0 both.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -map 0:s:0 -c copy -disposition:s:0 default spanish.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -c copy nosubs.mkv")
+            ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
         }
     }
 }

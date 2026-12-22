@@ -33,6 +33,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class FirstLaunchTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val addons = FakeAddons()
@@ -95,7 +96,7 @@ class FirstLaunchTest {
     @Test fun aLinkOpenedFirstWaitsForThem() {
         cine.film("tt0116292", "Fargo", "1996"); cine.answer("/meta/series/tt0116292.json", "{}")
         cine.manifestAfterMs = 5_000 // (the page itself takes a while to come up in a test)
-        start(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://www.imdb.com/title/tt0116292/"))
+        start(sentOn(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://www.imdb.com/title/tt0116292/")))
         until("that it's looked up") { there("Finding the title…") }
         until("its page") { there("Add to library") && there("Fargo") }
         assertEquals("Cine", names().first())

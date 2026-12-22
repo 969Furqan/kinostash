@@ -110,6 +110,10 @@ object Lobby {
 class PartySession(
     val ref: PartyRef, private val player: PartyPlayer, private val scope: CoroutineScope,
     private val groups: Groups = Core.groups,
+    /** The longest everyone waits for one person's trouble. */
+    private val holdMs: Long = 30_000,
+    /** How often the host says where the party is, for people who join later. */
+    private val refreshMs: Long = 20_000,
 ) {
     private val me = groups.myId
 
@@ -139,6 +143,7 @@ class PartySession(
     private var nudging = false
     private val buffering = mutableMapOf<String, Pair<String, Long>>() // member -> (name, since)
     private var iBuffer = false
+    private var iBufferSince = 0L
     private val present = mutableMapOf<String, Long>()
     // Our player's state at the previous tick, to recognise the user's own play/pause/seek.
     private var prevPlaying: Boolean? = null
@@ -200,7 +205,7 @@ class PartySession(
 
         // Tell others when we're stuck buffering, so the host can wait for us.
         val buf = player.isBuffering()
-        if (buf != iBuffer) { iBuffer = buf; groups.send(ref.groupId, "buffer", JSONObject().put("on", buf)) }
+        if (buf != iBuffer) { iBuffer = buf; iBufferSince = now; groups.send(ref.groupId, "buffer", JSONObject().put("on", buf)) }
 
         // Ready check: load, then wait paused at the start point until everyone's ready.
         if (p.lobby) {
@@ -241,10 +246,12 @@ class PartySession(
         }
         countdown.value = null
 
-        // Host: hold everyone while a member buffers (at most 30 s each), then resume.
+        // Host: hold everyone while a member buffers (at most [holdMs] each), then resume. The same for the
+        // host's own trouble (or a phone call), unless it's over in a moment, as after a jump.
         if (p.hostId == me) {
-            buffering.entries.removeAll { now - it.value.second > 30_000 }
-            val waitingFor = buffering.values.firstOrNull()?.first
+            buffering.entries.removeAll { now - it.value.second > holdMs }
+            val myself = groups.myName.takeIf { buf && present.isNotEmpty() && now - iBufferSince in 1_500..holdMs }
+            val waitingFor = buffering.values.firstOrNull()?.first ?: myself
             if (waitingFor != null && p.playing && p.holdFor == null) {
                 publish(p.copy(playing = false, positionMs = player.positionMs(), at = relayNow, holdFor = waitingFor)); player.pause()
                 lastApplied = now; prevPlaying = false; prevPos = player.positionMs(); prevAt = now
@@ -255,7 +262,7 @@ class PartySession(
                 return
             }
         }
-        _status.value = p.holdFor?.let { "Waiting for $it…" }
+        _status.value = waitingNote(p)
 
         val expected = p.expectedAt(relayNow)
         val local = player.positionMs()
@@ -272,11 +279,12 @@ class PartySession(
             if (controller(p)) { publish(p.copy(playing = localPlaying, positionMs = local, at = relayNow)); return }
             // Not allowed to control: snap back to the party.
         }
-        // Host keeps the stored position fresh for people who join later.
-        if (p.hostId == me && p.playing && relayNow - p.at > 20_000) publish(p.copy(positionMs = local, at = relayNow))
+        // Host keeps the stored position fresh for people who join later (not one that's standing still:
+        // everyone would be taken back to it, again and again).
+        if (p.hostId == me && p.playing && !buf && relayNow - p.at > refreshMs) publish(p.copy(positionMs = local, at = relayNow))
 
         // Follow the party.
-        if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing; _status.value = p.holdFor?.let { "Waiting for $it…" } }
+        if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing; _status.value = waitingNote(p) }
         if (buf) return
         val diff = expected - local
         when {
@@ -285,6 +293,9 @@ class PartySession(
             nudging && abs(diff) < 120 -> { player.setRate(p.rate); nudging = false }
         }
     }
+
+    /** "Waiting for Sam…" (nothing when it's this player: it says for itself what it's waiting for). */
+    private fun waitingNote(p: Party) = p.holdFor?.takeIf { !(p.hostId == me && iBuffer && it == groups.myName) }?.let { "Waiting for $it…" }
 
     private fun publish(p: Party) {
         if (p == lastSent) return

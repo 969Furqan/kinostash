@@ -66,7 +66,7 @@ object LoadStage {
         val s = status?.lowercase() ?: return steps.lastIndex
         val peersStep = steps.indexOf("Finding peers").coerceAtLeast(0)
         return when {
-            "buffer" in s -> steps.lastIndex
+            "buffer" in s || "paused" in s -> steps.lastIndex
             // Data is arriving ("22 connected · 32 KB/s"): that's filling the buffer, not connecting.
             Regex("""\d+ connected ·""").containsMatchIn(s) -> steps.lastIndex
             "peers" in s || "sharing" in s || "people" in s || "waiting for data" in s || "reconnecting" in s -> peersStep

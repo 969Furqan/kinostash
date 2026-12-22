@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import app.kinostash.android.ui.KinostashTheme
+import app.kinostash.android.Settled
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +21,7 @@ import androidx.compose.foundation.background
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvPairTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule(order = 0) val pictures = app.kinostash.android.PicturesReady()
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()

@@ -6,9 +6,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
 import app.kinostash.android.data.EpisodeNotifier
 import app.kinostash.android.data.LibraryItem
+import app.kinostash.android.downloads.DownloadService
+import app.kinostash.android.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +41,11 @@ class EpisodeNotifierTest {
         Core.library.add(LibraryItem("tt960", "series", "Show", null, now - 900 * hour))
         run()
         assertEquals(listOf("New episode: Show: S1E2 Episode 2"), shown())
+        // A tap opens the show, whatever other notifications came since.
+        MainActivity.pending(app, DownloadService.EXTRA_OPEN_DOWNLOADS); MainActivity.pending(app, MainActivity.EXTRA_OPEN_TITLE, "series|tt961")
+        val tap = shadowOf(shadowOf(nm).allNotifications.single().contentIntent).savedIntent
+        assertEquals("series|tt960", tap.getStringExtra(MainActivity.EXTRA_OPEN_TITLE))
+        assertFalse(tap.hasExtra(DownloadService.EXTRA_OPEN_DOWNLOADS))
         nm.cancelAll(); run()
         assertEquals("told once", emptyList<String>(), shown())
     }

@@ -3,9 +3,7 @@ package app.kinostash.android.update
 import app.kinostash.android.Core
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -31,18 +29,13 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
         val ready = AppUpdater.state.value is UpdateState.ReadyToInstall
-        val open = PendingIntent.getActivity(
-            applicationContext, 1,
-            Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Kinostash ${rel.version} is available")
             .setContentText(if (ready) "Downloaded. Tap to install." else "Tap to update.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(rel.notes.ifBlank { "A new version of Kinostash is ready." }.take(500)))
             .setAutoCancel(true)
-            .setContentIntent(open)
+            .setContentIntent(MainActivity.pending(applicationContext, MainActivity.EXTRA_OPEN_SETTINGS))
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
         return Result.success()

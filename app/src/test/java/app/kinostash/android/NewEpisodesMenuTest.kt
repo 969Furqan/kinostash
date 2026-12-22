@@ -29,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NewEpisodesMenuTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule(order = 0) val screen = EmptyScreen()
     @get:Rule(order = 1) val pictures = PicturesReady()
     @get:Rule(order = 2) val rule = createAndroidComposeRule<ComponentActivity>()

@@ -1,11 +1,20 @@
 package app.kinostash.android.data
 
 import app.kinostash.android.Core
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Whether the internet works right now, watched while the app runs. When it comes back after
@@ -47,6 +56,34 @@ object Connectivity {
             }
         }
     }
+
+    /**
+     * Asks the internet itself, now: at once when it's there, a few seconds at most when it isn't.
+     * ([online] can be half a minute behind, and a network being up doesn't mean it leads anywhere.)
+     */
+    suspend fun reachable(): Boolean = ask()
+
+    /** (Replaced in tests.) */
+    internal var ask: suspend () -> Boolean = ::anyAnswers
+
+    /** Any answer will do, from any place the app talks to anyway (one can be down, or blocked where you are). */
+    private suspend fun anyAnswers(): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        val places = (PLACES + Core.addons.addons.value.map { it.transportUrl }.filter { it.startsWith("http") }.take(4)).distinct()
+        val left = AtomicInteger(places.size)
+        val calls = places.map { url ->
+            quick.newCall(Request.Builder().url(url).head().build()).apply {
+                enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) { if (left.decrementAndGet() == 0) answer.complete(false) }
+                    override fun onResponse(call: Call, response: Response) { response.close(); answer.complete(true) }
+                })
+            }
+        }
+        return try { answer.await() } finally { calls.forEach { it.cancel() } }
+    }
+
+    private val PLACES = listOf("https://v3-cinemeta.strem.io/manifest.json", "https://github.com/")
+    private val quick by lazy { OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).followRedirects(false).build() }
 
     private fun catchUp() {
         // Opened for the first time without internet: the first addons can come now.

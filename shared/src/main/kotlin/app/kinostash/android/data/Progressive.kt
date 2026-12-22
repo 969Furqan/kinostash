@@ -174,6 +174,9 @@ class ProgressiveCache<T>(
         runs[key]?.takeIf { usable(it, System.currentTimeMillis()) && it.flow.value.complete }?.flow?.value?.items
     }
 
+    /** What there is for [key] at this moment, however old or unfinished, if anything: to show until [get] has more. */
+    fun latest(key: String): Partial<T>? = synchronized(runs) { runs[key] }?.flow?.value?.takeIf { it.items.isNotEmpty() }
+
     /** Forget every result, those still coming in too: the next request asks again. */
     fun clear() = synchronized(runs) { runs.clear() }
 

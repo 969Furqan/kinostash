@@ -253,7 +253,7 @@ private fun ClearDataSection() {
             Column(Modifier.weight(1f)) {
                 Text("Per-show player choices", fontSize = 14.sp)
                 Text(
-                    (if (shows > 0) "$shows ${if (shows == 1) "show" else "shows"} · " else "") + "audio language, subtitles and speed",
+                    (if (shows > 0) "$shows ${if (shows == 1) "show" else "shows"} · " else "") + "audio language, subtitles, speed and picture fit",
                     color = Muted, fontSize = 12.sp,
                 )
             }

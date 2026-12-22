@@ -49,6 +49,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
+ * "Next" on headphones (often two quick presses) or a keyboard: the next episode when it's offered,
+ * past the intro or credits when there's one to skip, else a jump [forward].
+ */
+fun pressedNext(upNext: UpNext, skip: SkipSession?, positionMs: Long, durationMs: Long, seekTo: (Long) -> Unit, forward: () -> Unit) {
+    val offer = skip?.offer(positionMs, durationMs)
+    when {
+        upNext.countdown.value != null -> upNext.playNow()
+        offer != null -> { skip.appSeek(); seekTo(skip.target(offer, durationMs)) }
+        else -> forward()
+    }
+}
+
+/**
  * "Up next" for series, shared by both players: near the end of an episode a card counts down
  * and then plays the next one (your download, or the best stream), unless you cancel. The next
  * episode's streams are fetched a couple of minutes early so it starts straight away.

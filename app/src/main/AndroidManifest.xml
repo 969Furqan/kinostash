@@ -23,15 +23,26 @@
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- (Not singleTask: tapping the app's icon would then close the film you left open.) -->
         <activity
             android:name=".ui.MainActivity"
+            android:alwaysRetainTaskState="true"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- What other apps send. It goes on to the main page. -->
+        <activity
+            android:name=".ui.LinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <!-- stremio:// links: titles, and …/manifest.json to add an addon -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -64,9 +75,10 @@
             android:excludeFromRecents="true"
             android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The film plays on when dark mode or the text size changes, or a keyboard or gamepad connects. -->
         <activity
             android:name=".player.PlayerActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|colorMode|keyboard|keyboardHidden|navigation|touchscreen|fontScale|fontWeightAdjustment|locale|layoutDirection|mcc|mnc"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Kinostash.Player" />

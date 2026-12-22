@@ -3,9 +3,7 @@ package app.kinostash.android.data
 import app.kinostash.android.Core
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -30,10 +28,6 @@ class EpisodeNotifier(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "New episodes", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(
-            applicationContext, 0, Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIBRARY, true),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         fresh.groupBy { it.metaId }.forEach { (metaId, eps) ->
             val first = eps.first()
             val text = eps.joinToString(", ") { listOf(it.code, it.title).filter { s -> s.isNotBlank() }.joinToString(" ") }
@@ -43,7 +37,7 @@ class EpisodeNotifier(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
-                .setContentIntent(open)
+                .setContentIntent(MainActivity.pending(applicationContext, MainActivity.EXTRA_OPEN_TITLE, "series|$metaId"))
                 .build()
             runCatching { nm.notify(metaId.hashCode(), n) }
         }

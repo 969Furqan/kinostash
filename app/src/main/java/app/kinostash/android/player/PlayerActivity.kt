@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -87,13 +90,41 @@ open class PlayerActivity : ComponentActivity() {
             autoSwitch = { settings.autoSwitchSource },
             pref = { settings.quality },
             looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
+            reachable = app.kinostash.android.data.Connectivity::reachable,
         )
     }
     /** This copy has started playing (reset for each source). */
     private var sourceStarted = false
     /** Where this copy was asked to start, for a switch before it started. */
     private var startResume = 0L
+    /** How often something was started here: tells whether what was going on is still about the same copy. */
+    private var starts = 0
     private val settings get() = Core.settings
+
+    /** What you want: playing (also while it loads, buffers or waits for a call to end), or paused. */
+    val wantsPlay = mutableStateOf(true)
+    /** Another app needs the sound for a moment (a call, an alarm, the assistant): waiting to carry on. */
+    val held = mutableStateOf(false)
+    /** Why it's waiting, in plain words, while [held]. */
+    val heldNote = mutableStateOf("")
+    /** The player is on screen. */
+    private var visible = false
+    private var leftAt = 0L
+    /** The screen stays on until then: while it plays, and for a while after. */
+    private var awakeUntil = 0L
+    private val sound: SoundFocus by lazy {
+        SoundFocus(
+            applicationContext,
+            onHeld = { on ->
+                if (on) heldNote.value = if (sound.callOrRinging) "On hold for your call" else "On hold while another app uses the sound"
+                held.value = on
+                applyPlay()
+            },
+            onTaken = { pause() },
+            onQuieter = { on -> player?.volume = if (on) 0.2f else 1f },
+        )
+    }
+    private var buttons: MediaButtons? = null
 
     // UI state (read by PlayerUi)
     val status = mutableStateOf<String?>("Loading…")
@@ -120,10 +151,15 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        req = pending ?: return finish()
+        // Back again after Android closed the app meanwhile: the same film, where it was.
+        val back = savedInstanceState?.getString(SAVED_REQUEST)?.let { runCatching { PlayRequest.fromJson(org.json.JSONObject(it)) }.getOrNull() }
+        req = back ?: pending ?: return finish()
+        if (back != null) wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true
         title.value = req.title
         subtitleDelayMs.intValue = settings.subtitleDelayMs
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys mean the film's sound, also before it starts
+        // The next episode keeps the brightness you set for this one.
+        if (SystemClock.elapsedRealtime() - lastOpenAt < 60_000) lastBrightness?.let { setBrightness(it) } else lastBrightness = null
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -143,6 +179,10 @@ open class PlayerActivity : ComponentActivity() {
         player = ExoPlayer.Builder(this, KinostashRenderers(this))
             .setLoadControl(load)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
+            // (Sharing the sound with calls and other apps is up to [sound].)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
+            // Headphones unplugged, or their battery empty: pause instead of going on out loud.
+            .setHandleAudioBecomingNoisy(true)
             .build().also { p ->
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
                     // What you picked for this show last time wins over the general default.
@@ -175,7 +215,11 @@ open class PlayerActivity : ComponentActivity() {
                         if (state == Player.STATE_READY) { sourceStarted = true; status.value = null; error.value = null; problem.value = null }
                         if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
-                    override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing }
+                    override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing; tellButtons() }
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        // The player paused by itself: the headphones are gone.
+                        if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pause()
+                    }
                     override fun onRenderedFirstFrame() { firstFrame.value = true }
                     override fun onTracksChanged(tracks: Tracks) {
                         tracksVersion.intValue++
@@ -185,19 +229,31 @@ open class PlayerActivity : ComponentActivity() {
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (shownAddon == null) cues.value = cueGroup.cues }
                 })
             }
+        buttons = MediaButtons(this)
         req.party?.let { attachParty(it) }
         setContent { content() }
-        lifecycleScope.launch { start(resumeAt = null) }
+        stayAwake(LOADING_AWAKE_MS)
+        val at = savedInstanceState?.takeIf { back != null }?.getLong(SAVED_POSITION)?.takeIf { it > 0 }
+        lifecycleScope.launch { start(resumeAt = at, opened = true) }
         lifecycleScope.launch {
             while (isActive) {
+                lastOpenAt = SystemClock.elapsedRealtime()
                 player?.let { p ->
                     positionMs.longValue = p.currentPosition
                     upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0), p.playWhenReady)
                     skip.value?.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
-                    if (SleepTimer.consumeIfDue() && p.isPlaying) { p.pause(); Core.platform.toast("Sleep timer: paused") }
-                    durationMs.longValue = p.duration.takeIf { it != C.TIME_UNSET } ?: 0
+                    if (p.isPlaying) stayAwake()
+                    if (SleepTimer.consumeIfDue() && wantsPlay.value) {
+                        pause()
+                        awakeUntil = 0 // you're asleep: the screen can go off
+                        Core.platform.toast("Sleep timer: paused")
+                    }
+                    // (Not known while another copy loads: then it's still as long as the one before.)
+                    p.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { durationMs.longValue = it }
                     bufferedMs.longValue = p.bufferedPosition
+                    tellButtons()
                 }
+                keepScreenOn()
                 delay(250)
             }
         }
@@ -224,8 +280,12 @@ open class PlayerActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     protected open fun content() { KinostashTheme { PlayerUi(this); app.kinostash.android.ui.TvRemoteHost() } }
 
-    /** Resolve what to play and start it. [resumeAt] overrides the saved position (source switches). */
-    private suspend fun start(resumeAt: Long?) {
+    /**
+     * Resolve what to play and start it. [resumeAt] overrides the saved position (source switches).
+     * [opened]: the film was just opened, instead of carrying on with it from another copy.
+     */
+    private suspend fun start(resumeAt: Long?, opened: Boolean = resumeAt == null) {
+        starts++
         error.value = null; problem.value = null
         // Skip intro / credits for this episode (kept across source switches of the same episode).
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, lifecycleScope)
@@ -250,7 +310,8 @@ open class PlayerActivity : ComponentActivity() {
 
         // Hand off to another player app if that's the choice.
         if (settings.player != PlayerChoice.BUILT_IN) {
-            ExternalPlayer.open(this, uri, req.title, resume, settings.player)
+            // (Not while you're in another app: Android wouldn't let it open from there.)
+            lifecycle.withStarted { ExternalPlayer.open(this, uri, req.title, resume, settings.player) }
             finish()
             return
         }
@@ -259,7 +320,7 @@ open class PlayerActivity : ComponentActivity() {
         val downloadId = req.downloadId ?: local?.let { f ->
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
-        if (local != null && resumeAt == null) downloadId?.let { id ->
+        if (local != null && opened) downloadId?.let { id ->
             val saved = app.kinostash.android.downloads.OfflineSubtitles.saved(id)
             if (saved.isNotEmpty()) lifecycleScope.launch { addSubtitles(saved); autoPickSubtitle() }
         }
@@ -274,7 +335,7 @@ open class PlayerActivity : ComponentActivity() {
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (s?.infoHash == null || local != null) status.value = null
         watchPlayback(s?.infoHash?.takeIf { local == null })
-        if (resumeAt == null) lifecycleScope.launch { fetchAddonSubtitles() }
+        if (opened) lifecycleScope.launch { fetchAddonSubtitles() }
     }
 
     /** The subtitle language for this video: what you picked for this show, else the default ("" = off). */
@@ -379,12 +440,13 @@ open class PlayerActivity : ComponentActivity() {
 
     fun attachedAddonCount(lang: String) = addonTracks.count { it.sub.lang == lang }
 
-    /** (Re)load [uri] at [positionMs]. */
-    private fun load(uri: Uri, positionMs: Long, playWhenReady: Boolean = true) {
+    /** (Re)load [uri] at [positionMs]. Plays only if that's what you want: a paused film stays paused. */
+    private fun load(uri: Uri, positionMs: Long) {
         val p = player ?: return
         p.setMediaItem(MediaItem.fromUri(uri), positionMs)
         p.prepare()
-        p.playWhenReady = playWhenReady
+        if (wantsPlay.value && visible) sound.take(asked = false)
+        applyPlay()
     }
 
     /** A better-seeded copy offered while this stream stays stuck (see [app.kinostash.android.player.PlaybackRecovery]). */
@@ -401,7 +463,7 @@ open class PlayerActivity : ComponentActivity() {
             while (isActive) {
                 delay(1_000)
                 val p = player ?: continue
-                if (error.value != null) continue
+                if (error.value != null || recovery.waiting) continue
                 val buffering = isBuffering.value
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
                 if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
@@ -429,10 +491,22 @@ open class PlayerActivity : ComponentActivity() {
                 if (action.restartSwarm && hash != null && uri != null) {
                     val pos = player?.currentPosition ?: 0
                     if (app.kinostash.android.player.TorrentSwarm.reconnect(hash, req.stream?.trackers.orEmpty())) load(uri, pos)
-                } else retry()
+                } else retry(byHand = false)
+            }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Offline -> {
+                val here = starts
+                // (Nobody's waiting for it while you're in another app.)
+                while (!visible || !app.kinostash.android.data.Connectivity.reachable()) {
+                    status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
+                    isBuffering.value = true
+                    delay(2_000)
+                }
+                if (starts != here) return // you've gone on to something else meanwhile
+                recovery.backOnline()
+                act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.Switch -> {
-                switchSource(action.stream)
+                switchSource(action.stream, byHand = false)
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
@@ -462,7 +536,57 @@ open class PlayerActivity : ComponentActivity() {
 
     // --- Actions used by the UI ------------------------------------------------------------
 
-    fun togglePlay() { player?.let { if (it.isPlaying) it.pause() else it.play() } }
+    /** Play now. While another app has the sound for a moment, this carries on without waiting for it. */
+    fun play() {
+        if (error.value != null) return retry()
+        wantsPlay.value = true
+        stayAwake(LOADING_AWAKE_MS)
+        if (visible) sound.take(asked = true)
+        applyPlay()
+    }
+
+    fun pause() {
+        wantsPlay.value = false
+        stayAwake()
+        applyPlay()
+    }
+
+    fun togglePlay() { if (wantsPlay.value && !held.value && error.value == null) pause() else play() }
+
+    /** Play when you want it to, no other app needs the sound, and you're here to watch. */
+    private fun applyPlay() {
+        val go = wantsPlay.value && !held.value && visible && !isFinishing
+        player?.let { if (it.playWhenReady != go) it.playWhenReady = go }
+        tellButtons()
+    }
+
+    private fun tellButtons() {
+        val p = player ?: return
+        buttons?.update(wantsPlay.value && !held.value, p.isPlaying, p.currentPosition, durationMs.longValue, p.playbackParameters.speed)
+    }
+
+    /** Silence at once when you leave, not when the next screen has covered this one. */
+    override fun finish() {
+        super.finish()
+        applyPlay()
+    }
+
+    /** The screen stays on this long from now: while a film plays or loads, and for a while after; then the device's own timeout applies. */
+    private fun stayAwake(ms: Long = if (party.value != null) PARTY_AWAKE_MS else PAUSED_AWAKE_MS) { awakeUntil = SystemClock.elapsedRealtime() + ms }
+
+    private fun keepScreenOn() {
+        val on = SystemClock.elapsedRealtime() < awakeUntil
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on == (window.attributes.flags and flag != 0)) return
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    /** "Next" on headphones (often two quick presses): the next episode when it's offered, past the intro or credits, else a jump forward. */
+    fun pressedNext() {
+        app.kinostash.android.player.pressedNext(upNext, skip.value, positionMs.longValue, durationMs.longValue, ::seekTo, ::pressedForward)
+    }
+    fun pressedForward() = seekBy(settings.seekStepSec * 1000L)
+    fun pressedBack() = seekBy(-settings.seekStepSec * 1000L)
 
     fun seekBy(deltaMs: Long) {
         val p = player ?: return
@@ -482,11 +606,12 @@ open class PlayerActivity : ComponentActivity() {
 
     private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
         override fun positionMs() = player?.currentPosition ?: 0
-        override fun isPlaying() = player?.playWhenReady == true
-        override fun isBuffering() = player?.playbackState == Player.STATE_BUFFERING
+        override fun isPlaying() = wantsPlay.value
+        // (A call counts as buffering: the others wait a moment, and this player catches up afterwards.)
+        override fun isBuffering() = held.value || player?.playbackState == Player.STATE_BUFFERING
         override fun isLoaded() = player?.playbackState.let { it == Player.STATE_READY || it == Player.STATE_ENDED }
-        override fun play() { player?.play() }
-        override fun pause() { player?.pause() }
+        override fun play() { wantsPlay.value = true; if (visible) sound.take(asked = false); applyPlay() }
+        override fun pause() { this@PlayerActivity.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }
         override fun setRate(rate: Float) { player?.setPlaybackSpeed(rate) }
     }
@@ -499,7 +624,7 @@ open class PlayerActivity : ComponentActivity() {
     /** Turn what's playing into a watch party in [groupId] (you host it). */
     fun startParty(groupId: String) {
         val p = player ?: return
-        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, p.currentPosition, p.playWhenReady, lobby = true)
+        val ref = app.kinostash.android.groups.WatchParties.start(groupId, req, p.currentPosition, wantsPlay.value, lobby = true)
         req = req.copy(party = ref)
         attachParty(ref)
     }
@@ -566,11 +691,18 @@ open class PlayerActivity : ComponentActivity() {
         // Nothing to reload: the subtitle drawn on screen follows the new delay straight away.
     }
 
-    /** Switch to another stream and continue from the same moment. */
-    fun switchSource(stream: StreamItem) {
+    /** Where the film is, also while a copy is still loading. */
+    private fun where(): Long = if (sourceStarted) player?.currentPosition ?: 0 else startResume
+
+    /**
+     * Switch to another stream and continue from the same moment. One you pick yourself plays, also when
+     * the film was paused (in a watch party, everyone's play or pause stands).
+     */
+    fun switchSource(stream: StreamItem, byHand: Boolean = true) {
         recoveryWatch?.cancel()
-        val pos = if (sourceStarted) player?.currentPosition ?: 0 else startResume
+        val pos = where()
         saveProgress(force = true)
+        if (byHand && party.value == null) { wantsPlay.value = true; stayAwake(LOADING_AWAKE_MS) }
         player?.stop()
         // The other copy has its own subtitles: pick from those afresh. An addon's carries on as it is.
         ownSubtitleChosen = false
@@ -602,16 +734,17 @@ open class PlayerActivity : ComponentActivity() {
     }
 
     /** Try the same source again from where it stopped. */
-    fun retry() {
+    fun retry(byHand: Boolean = true) {
         val pos = player?.currentPosition ?: 0
         error.value = null; problem.value = null
+        if (byHand && party.value == null) { wantsPlay.value = true; stayAwake(LOADING_AWAKE_MS) }
         lifecycleScope.launch { start(resumeAt = pos.takeIf { it > 0 }) }
     }
 
     fun openExternally() {
         val uri = currentUri ?: return
         val choice = settings.player.takeIf { it != PlayerChoice.BUILT_IN } ?: PlayerChoice.ASK
-        player?.pause()
+        pause()
         ExternalPlayer.open(this, uri, req.title, player?.currentPosition ?: 0, choice)
     }
 
@@ -627,7 +760,9 @@ open class PlayerActivity : ComponentActivity() {
     }
 
     fun setBrightness(v: Float) {
-        window.attributes = window.attributes.apply { screenBrightness = v.coerceIn(0.01f, 1f) }
+        val b = v.coerceIn(0.01f, 1f)
+        window.attributes = window.attributes.apply { screenBrightness = b }
+        lastBrightness = b
     }
 
     fun volume(): Float {
@@ -653,14 +788,44 @@ open class PlayerActivity : ComponentActivity() {
         req.downloadId?.let { OfflineDownloads.savePosition(it, if (dur - pos < 60_000) 0 else pos) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        buttons?.on(true)
+        if (!::req.isInitialized) return
+        // It was still loading, or a call covered it: it plays now, unless you left it a long time ago.
+        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 10 * 60_000L) wantsPlay.value = false
+        if (wantsPlay.value) stayAwake(LOADING_AWAKE_MS) else stayAwake()
+        if (wantsPlay.value && player?.playbackState != Player.STATE_IDLE) sound.take(asked = false)
+        applyPlay()
+    }
+
     override fun onStop() {
         super.onStop()
         saveProgress(force = true)
         OfflineDownloads.store.flush(force = true)
-        player?.pause()
+        visible = false
+        leftAt = SystemClock.elapsedRealtime()
+        // Paused when you come back; one that was still loading, or on hold for the call that's
+        // covering it now, starts then.
+        if (sourceStarted && !held.value && !isChangingConfigurations) wantsPlay.value = false
+        applyPlay()
+        if (!held.value) sound.letGo()
+        buttons?.on(false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::req.isInitialized) return
+        outState.putString(SAVED_REQUEST, req.toJson().toString())
+        outState.putLong(SAVED_POSITION, where())
+        outState.putBoolean(SAVED_PLAYING, wantsPlay.value)
     }
 
     override fun onDestroy() {
+        lastOpenAt = SystemClock.elapsedRealtime()
+        sound.letGo()
+        buttons?.release()
         party.value?.stop()
         // Clean up watched downloads (this one included, if you just finished it).
         saveProgress(force = true)
@@ -674,6 +839,19 @@ open class PlayerActivity : ComponentActivity() {
     companion object {
         /** Where addon subtitles' numbers start in the track list (the file's own have theirs below). */
         private const val ADDON_INDEX = 1_000
+
+        private const val SAVED_REQUEST = "request"
+        private const val SAVED_POSITION = "position"
+        private const val SAVED_PLAYING = "playing"
+
+        /** How long the screen stays on: after pausing, in a watch party (someone will play it again), and while a film loads. */
+        private const val PAUSED_AWAKE_MS = 5 * 60_000L
+        private const val PARTY_AWAKE_MS = 30 * 60_000L
+        private const val LOADING_AWAKE_MS = 15 * 60_000L
+
+        /** The brightness last set in the player, and when a player was last open: the next episode keeps it. */
+        private var lastBrightness: Float? = null
+        private var lastOpenAt = -60_000L
 
         // The request is handed over in memory (it holds a whole stream description).
         @Volatile private var pending: PlayRequest? = null

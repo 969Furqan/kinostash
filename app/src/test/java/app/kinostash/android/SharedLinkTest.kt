@@ -1,8 +1,10 @@
 package app.kinostash.android
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -24,6 +26,7 @@ import app.kinostash.android.downloads.DownloadService
 import app.kinostash.android.ui.FirstRun
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.ui.Incoming
+import app.kinostash.android.ui.LinkActivity
 import app.kinostash.android.ui.MainActivity
 import app.kinostash.android.ui.ProfileGate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,15 +38,18 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** What other apps send: links and messages shared with Kinostash, selected words, Stremio links. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class SharedLinkTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val addons = FakeAddons()
@@ -72,9 +78,10 @@ class SharedLinkTest {
     }
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun onTab(name: String) = rule.onAllNodes(hasText(name) and isSelected()).fetchSemanticsNodes().isNotEmpty()
-    private fun start(intent: Intent) { scenario = ActivityScenario.launch(intent.setClass(app, MainActivity::class.java)) }
+    private fun start(intent: Intent) { scenario = ActivityScenario.launch(through(intent)) }
     /** To the app as it is, already open. */
-    private fun send(intent: Intent) = scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
+    private fun send(intent: Intent) = through(intent).let { i -> scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, i) } }
+    private fun through(intent: Intent) = if (intent.component == null) sentOn(intent) else intent
     private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun share(text: String, subject: String? = null) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject)
     private fun settle(ms: Long) { val end = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < end) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(30) } }
@@ -160,6 +167,40 @@ class SharedLinkTest {
         until("the new one") { names() == listOf("Cine II", "Other") }
     }
 
+    /** "New episode": the show opens, without a look-up that an addon could keep waiting. */
+    @Test fun aNotificationOpensItsShow() {
+        cine.down = true
+        start(shadowOf(MainActivity.pending(app, MainActivity.EXTRA_OPEN_TITLE, "series|tt2802899")).savedIntent)
+        until("a title's page") { there("Try again") && !there("Couldn't look that up") }
+        cine.down = false
+        cine.details("series", "tt2802899", "Fargo again", videos = listOf(FakeAddons.episode("tt2802899", 1, 1)))
+        AddonClient.health.reset(cine.url.removeSuffix("/manifest.json"))
+        rule.onNodeWithText("Try again").performClick()
+        until("the show") { there("Add to library") && there("Fargo again") }
+    }
+
+    /**
+     * Tapping the app's icon goes back to where you were, a film included. (Which Android decides by this:
+     * "singleTask" would close the film. The app is only ever opened a second time in its own window to go away again.)
+     */
+    @Test fun theIconBringsYouBack() {
+        val main = app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TOP, main.launchMode)
+        val icon = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(app, MainActivity::class.java)
+        assertTrue("the same to Android, however the app was opened first", icon.filterEquals(MainActivity.intent(app)))
+        fun opened(i: Intent, inOurs: Boolean): Boolean = Robolectric.buildActivity(MainActivity::class.java, i).use { page ->
+            shadowOf(page.get()).setIsTaskRoot(false)
+            val task = Shadow.newInstanceOf(ActivityManager.AppTask::class.java)
+            shadowOf(task).setTaskInfo(ActivityManager.RecentTaskInfo().apply { @Suppress("DEPRECATION") id = if (inOurs) page.get().taskId else 77_777 })
+            shadowOf(app.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(task))
+            page.create()
+            !page.get().isFinishing
+        }
+        assertTrue("on top of the film: closes again", !opened(Intent(icon), inOurs = true))
+        assertTrue("sent there by a link or notification: stays", opened(MainActivity.intent(app), inOurs = true))
+        assertTrue("in another app's window: stays", opened(Intent(icon), inOurs = false))
+    }
+
     @Test fun nothingToOpenIsSaidSo() {
         start(share("Dinner at eight? I could bring something, or we go out, whatever you two would like best. Let me know by five please."))
         until("the message") { there("No title found in that") }
@@ -195,7 +236,7 @@ class SharedLinkTest {
     }
 
     @Test fun turningThePhoneKeepsThePageYouWentTo() {
-        start(Intent(Intent.ACTION_MAIN).putExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, true)) // the notification of a download
+        start(MainActivity.intent(app).putExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, true)) // the notification of a download
         until("Downloads") { onTab("Downloads") }
         rule.onAllNodesWithText("Library").onLast().performClick()
         until("the library") { onTab("Library") }
@@ -206,7 +247,7 @@ class SharedLinkTest {
 
     @Test fun otherAppsFindIt() {
         fun offered(i: Intent) = app.packageManager.queryIntentActivities(i, 0).filter { it.activityInfo.packageName == app.packageName }
-        assertEquals(MainActivity::class.java.name, offered(Intent(Intent.ACTION_SEND).setType("text/plain")).single().activityInfo.name)
+        assertEquals(LinkActivity::class.java.name, offered(Intent(Intent.ACTION_SEND).setType("text/plain")).single().activityInfo.name)
         assertEquals(1, offered(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")).size)
         assertEquals(1, offered(Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/movie/tt0116282")).addCategory(Intent.CATEGORY_BROWSABLE)).size)
         assertEquals(0, offered(Intent(Intent.ACTION_SEND).setType("image/jpeg")).size)
@@ -214,6 +255,6 @@ class SharedLinkTest {
         Core.platform.shareText("Share", "Fargo (1996)")
         val chooser = shadowOf(app).nextStartedActivity
         @Suppress("DEPRECATION")
-        assertEquals(listOf(ComponentName(app, MainActivity::class.java)), chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList())
+        assertEquals(listOf(ComponentName(app, LinkActivity::class.java)), chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList())
     }
 }

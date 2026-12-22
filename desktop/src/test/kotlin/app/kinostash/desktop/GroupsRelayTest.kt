@@ -229,6 +229,56 @@ class GroupsRelayTest {
         scope.cancel()
     }
 
+    /** The host's film stops for a while (it buffers, or a call comes in): the others wait a moment, then go on, and aren't pulled back. */
+    @Test fun theHostsOwnTrouble() {
+        val a = Groups(TestPlatform("ha")); val b = Groups(TestPlatform("hb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("host-trouble", "correct horse battery", "Trouble") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("host-trouble", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { (a.live.value[g.id]?.members?.size ?: 0) == 2 }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        /** A player whose picture stands still while it's stuck, though it's meant to play. */
+        class Stuck : PartyPlayer by FakePlayer() {
+            val p = FakePlayer(); @Volatile var stuck = false; private var at = 0L
+            fun stick(on: Boolean) { at = p.pos; if (!on) p.seekTo(at); stuck = on }
+            override fun positionMs() = if (stuck) at else p.pos
+            override fun isPlaying() = p.playing
+            override fun isBuffering() = stuck
+            override fun isLoaded() = true
+            override fun play() = p.play()
+            override fun pause() = p.pause()
+            override fun seekTo(ms: Long) { at = ms; p.seekTo(ms) }
+            override fun setRate(rate: Float) = p.setRate(rate)
+        }
+        val host = Stuck(); val guest = FakePlayer()
+        host.seekTo(60_000); host.play()
+        val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234568", 0, null, emptyList(), "m.mkv")
+        val party = app.kinostash.android.groups.Party("p2", a.myId, a.myName, "Film", "movie", "tt9", "tt9", "Film", null, null, stream, true, 60_000, a.relayNow(), 1f, true, lobby = false)
+        a.putParty(g.id, party)
+        val session = PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 3_000, refreshMs = 2_500).apply { start() }
+        waitFor { b.live.value[g.id]?.party?.id == party.id }
+        val guestSession = PartySession(PartyRef(g.id, party.id, host = false), guest, scope, b).apply { start() }
+        waitFor(8_000) { guest.playing && abs(guest.pos - host.positionMs()) < 1_000 }
+
+        host.stick(true)
+        waitFor(6_000) { !guest.playing && b.live.value[g.id]?.party?.holdFor == "Ann" }
+        waitFor { guestSession.status.value == "Waiting for Ann…" }
+        assertNull("the host sees their own player's word for it", session.status.value)
+        // It takes long: the others go on, and nothing takes them back to where the host is stuck.
+        waitFor(8_000) { guest.playing }
+        val from = guest.pos
+        var last = from; var back = 0L
+        repeat(45) { Thread.sleep(100); back = maxOf(back, last - guest.pos); last = guest.pos }
+        assertTrue("moved from $from to $last", last - from > 3_500)
+        assertTrue("went back by $back ms", back < 500)
+        // It's over: the host catches up.
+        host.stick(false)
+        waitFor(8_000) { host.p.playing && abs(guest.pos - host.positionMs()) < 1_500 }
+        assertTrue(guest.pos >= last)
+        scope.cancel()
+    }
+
     /** Your own devices (same Stremio account) keep separate downloads; other people still get shares. */
     @Test fun sameAccountDevicesDontShareDownloads() {
         val phone = Groups(TestPlatform("phone")) { "Me@Example.com" }

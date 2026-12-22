@@ -5,17 +5,22 @@ import app.kinostash.android.Core
 /**
  * The audio and subtitle language you picked for a show (or movie), so its next episodes start
  * with the same ones, e.g. Japanese audio with English subtitles for one anime, the dub for another.
+ * Also its speed, and how its picture fills the screen.
  */
 object TrackMemory {
     /** Subtitles switched off for this show. */
     const val OFF = "off"
+    /** The picture fills the screen, its edges cut off. */
+    const val CROP = "crop"
+    /** The picture is pulled to the screen's shape. */
+    const val STRETCH = "stretch"
 
     private val prefs by lazy { Core.platform.prefs("track_memory") }
 
     /** Shows with a remembered choice (tracked since this list was added). */
     fun shows(): Set<String> = prefs.getStringSet("shows", null).orEmpty()
 
-    /** Forget every show's audio, subtitle and speed choice. */
+    /** Forget every show's audio, subtitle, speed and picture choice. */
     fun forgetAll() { prefs.edit().clear().apply() }
 
     private fun put(metaId: String, key: String, value: String) {
@@ -41,6 +46,13 @@ object TrackMemory {
 
     /** A speed worth restoring: in range and not 1×. */
     fun validSpeed(v: Float): Float? = v.takeIf { it in 0.25f..4f && kotlin.math.abs(it - 1f) > 0.01f }
+
+    /** How the picture fills the screen for this show: [CROP], [STRETCH], or null for all of it with bars. */
+    fun fit(metaId: String): String? = prefs.getString("fit:$metaId", null)?.takeIf { it == CROP || it == STRETCH }
+
+    fun rememberFit(metaId: String, fit: String?) {
+        if (fit == null) prefs.edit().remove("fit:$metaId").apply() else put(metaId, "fit:$metaId", fit)
+    }
 
     /** [language] null means subtitles were turned off. */
     fun rememberSubtitles(metaId: String, language: String?) {

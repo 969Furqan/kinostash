@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerActivity
+import app.kinostash.android.Settled
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +32,7 @@ import kotlin.concurrent.thread
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(ExperimentalTestApi::class)
 class TvPlayerTest {
+    @get:Rule(order = -2) val settled = Settled()
     @get:Rule
     val rule = createEmptyComposeRule()
 
