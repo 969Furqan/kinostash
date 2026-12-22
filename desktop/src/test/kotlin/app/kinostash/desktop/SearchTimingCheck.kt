@@ -13,7 +13,7 @@ class SearchTimingCheck {
         assumeTrue(System.getenv("KS_LIVE") != null)
         Core.init(TestPlatform("timing"))
         runBlocking {
-            Core.addons.ensureDefaults()
+            Core.addons.installFirst()
             suspend fun firstSection(q: String): Long {
                 val t = System.nanoTime()
                 Core.addons.searchFlow(q).first { it.items.isNotEmpty() }

@@ -24,6 +24,7 @@ class FakeAddons : AutoCloseable {
             }
         }
         server.start()
+        app.kinostash.android.data.TitleFinder.animeAddon = null // the real one isn't asked
     }
 
     operator fun get(name: String) = addons.getValue(name)
@@ -46,9 +47,23 @@ class FakeAddons : AutoCloseable {
     fun streams(name: String) = addon(name, """{"resources":["stream"],"catalogs":[]}""")
 
     /** These addons and no others are installed. */
-    fun install() = Core.addons.replaceAll(addons.values.map { it.url to it.manifest })
+    fun install() {
+        // (Someone who has addons but not TorrentsDB gets that once, when the app opens: a real one, over the network.)
+        Core.device.prefs("addon_repo").edit().putBoolean("bundled_torrentsdb", true).commit()
+        Core.addons.replaceAll(addons.values.map { it.url to it.manifest })
+    }
 
-    override fun close() { runCatching { server.shutdown() } } // an answer still being held back is no problem
+    /** As on a first launch: no addon is installed yet, and [these] are the ones to begin with. */
+    fun firstLaunch(vararg these: FakeAddon) {
+        Core.addons.addons.value.forEach(Core.addons::remove)
+        app.kinostash.android.data.AddonRepository.firstAddons = these.map { it.url }
+        Core.device.prefs("addon_repo").edit().clear().commit()
+    }
+
+    override fun close() {
+        app.kinostash.android.data.AddonRepository.firstAddons = app.kinostash.android.data.AddonRepository.DEFAULT_ADDONS
+        runCatching { server.shutdown() } // an answer still being held back is no problem
+    }
 
     class FakeAddon(val name: String, val url: String, val manifest: JSONObject) {
         /** Path (after the addon's address) to how long the answer takes, and the answer. */
@@ -56,6 +71,8 @@ class FakeAddons : AutoCloseable {
         /** What it was asked, in order. */
         val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
         @Volatile var down = false
+        /** How long it takes to introduce itself. */
+        @Volatile var manifestAfterMs = 0L
 
         fun answer(path: String, body: String, afterMs: Long = 0) { answers[path] = afterMs to body }
 
@@ -92,7 +109,7 @@ class FakeAddons : AutoCloseable {
         internal fun reply(path: String): MockResponse {
             asked += path
             if (down) return MockResponse().setResponseCode(500)
-            val (wait, body) = if (path == "/manifest.json") 0L to manifest.toString() else answers[path] ?: return MockResponse().setResponseCode(404)
+            val (wait, body) = if (path == "/manifest.json") manifestAfterMs to manifest.toString() else answers[path] ?: return MockResponse().setResponseCode(404)
             return MockResponse().setBody(body).addHeader("Content-Type", "application/json").addHeader("Cache-Control", "no-store")
                 .setBodyDelay(wait, TimeUnit.MILLISECONDS)
         }

@@ -126,11 +126,38 @@ class SharedLinkTest {
         until("Home") { onTab("Home") }
     }
 
-    @Test fun anAddonsLinkAddsIt() {
+    private fun names() = Core.addons.addons.value.map { it.name }
+
+    @Test fun anAddonsLinkAsksFirst() {
+        // Any web page can open one of these.
         val other = addons.catalogs("Other", "movie/more")
-        start(share(other.url))
-        until("the addon") { Core.addons.addons.value.any { it.name == "Other" } }
+        start(Intent(Intent.ACTION_VIEW, Uri.parse(other.url.replace("http://", "stremio://"))))
+        settle(1_500)
+        assertEquals("nothing is added by itself", listOf("Cine"), names())
+        // (That one couldn't be reached: it's asked for over https, which the test's server doesn't do.)
+        until("that it can't be had") { there("Couldn't load that addon") && there("Try again") }
+        rule.onNodeWithText("Close").performClick()
+        send(share(other.url))
+        until("the question") { there("Add Other?") && there("From localhost") && there("Catalogs · Info") }
+        rule.onNodeWithText("Cancel").performClick()
+        until("that it's gone") { Incoming.item == null && !there("Add Other?") }
+        assertEquals(listOf("Cine"), names())
+        send(share("This one's good: ${other.url}"))
+        until("the question") { there("Add Other?") }
+        rule.onNodeWithText("Add").performClick()
+        until("the addon") { names() == listOf("Cine", "Other") && !there("Add Other?") }
         assertNull(Incoming.item)
+        // There already: nothing to ask.
+        send(share(other.url))
+        until("that it's done") { Incoming.item == null }
+        settle(500)
+        assertTrue(!there("Add Other?") && !there("Replace Other?"))
+        // The same addon with other settings goes where the old one was.
+        val again = addons.catalogs("Cine II", "movie/films").apply { manifest.put("id", "test.Cine") }
+        send(share(again.url))
+        until("the question") { there("Replace Cine II?") && there("You have this addon") }
+        rule.onNodeWithText("Replace").performClick()
+        until("the new one") { names() == listOf("Cine II", "Other") }
     }
 
     @Test fun nothingToOpenIsSaidSo() {

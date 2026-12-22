@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lifecycleScope.launch { Core.addons.ensureDefaults() }
+        lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { runCatching { app.kinostash.android.update.AppUpdater.checkIfDue(this@TvActivity, Core.settings) } }
         setContent { KinostashTheme { TvRoot(onExit = { finish() }) } }
     }

@@ -1,6 +1,8 @@
 package app.kinostash.android
 
 import android.app.Application
+import android.app.Notification
+import android.app.Service
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -28,20 +30,35 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowService
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
 /** The downloads' foreground service: there while there's something to download, not longer. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [DownloadServiceTest.StrictAndroid::class])
 class DownloadServiceTest {
+    /** Android can refuse the service, and doesn't stop one that was started again meanwhile. */
+    @Implements(Service::class)
+    class StrictAndroid : ShadowService() {
+        @Implementation public override fun startForeground(id: Int, notification: Notification?, type: Int) {
+            if (refuses) throw IllegalStateException("Time limit already exhausted for foreground service type dataSync")
+            super.startForeground(id, notification, type)
+        }
+        @Implementation public override fun stopSelfResult(startId: Int): Boolean = startId >= lastStart && super.stopSelfResult(startId)
+        companion object { @Volatile var refuses = false; @Volatile var lastStart = 0 }
+    }
+
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val service = Robolectric.buildService(DownloadService::class.java)
 
     @Before fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor(SynchronousExecutor()).setTaskExecutor(SynchronousExecutor()).build())
         PhoneDownloader.appOpened()
+        StrictAndroid.refuses = false; StrictAndroid.lastStart = 0
         // On mobile data, with "Wi-Fi only" on.
         val cm = app.getSystemService(ConnectivityManager::class.java)
         val caps = ShadowNetworkCapabilities.newInstance()
@@ -55,6 +72,8 @@ class DownloadServiceTest {
     private fun add() = OfflineDownloads.store.add(DownloadItem("s1", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:1/x.mkv", null, null, "x.mkv"))
     private val item get() = OfflineDownloads.store.get("s1")!!
     private fun planned(): WorkInfo? = WorkManager.getInstance(app).getWorkInfosForUniqueWork("downloads").get().firstOrNull { !it.state.isFinished }
+    /** It's waiting, and has had a moment to notice since when. */
+    private fun waitsForWifi() { until("waiting for Wi-Fi") { item.status == DownloadStatus.WAITING_FOR_WIFI }; Thread.sleep(1_500) }
     private val stopped get() = shadowOf(service.get()).isStoppedBySelf
     private fun until(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 15_000
@@ -64,7 +83,7 @@ class DownloadServiceTest {
     @Test fun withNothingItCanDownloadItLetsGoAfterAWhile() {
         add()
         service.create().startCommand(0, 1)
-        until("waiting for Wi-Fi") { item.status == DownloadStatus.WAITING_FOR_WIFI }
+        waitsForWifi()
         assertTrue(PhoneDownloader.running); assertFalse(stopped)
         assertEquals("if Android stops the app: picked up in the background", 20.0, planned()!!.initialDelayMillis / 60_000.0, 0.1)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(9)); Thread.sleep(2_500)
@@ -75,10 +94,36 @@ class DownloadServiceTest {
         planned()!!.let { assertEquals("goes on once there's Wi-Fi", NetworkType.UNMETERED, it.constraints.requiredNetworkType); assertEquals(0, it.initialDelayMillis) }
     }
 
+    @Test fun startedAgainJustAsItLetsGoItStays() {
+        add()
+        service.create().startCommand(0, 1)
+        waitsForWifi()
+        StrictAndroid.lastStart = 2 // you added another one: that start is on its way
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(11)); Thread.sleep(2_500)
+        assertFalse("stopped now, Android would close the app", stopped)
+        service.startCommand(0, 2)
+        Thread.sleep(1_500)
+        assertTrue(PhoneDownloader.running); assertFalse("waits another ten minutes", stopped)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(11))
+        until("let go") { stopped }
+        assertEquals(0, planned()!!.initialDelayMillis)
+    }
+
+    @Test fun refusedByAndroidAJobGoesOnRightAway() {
+        add()
+        StrictAndroid.refuses = true // its hours are used up, or the phone has only just started
+        service.create()
+        assertFalse("not before it's known what it was started for", stopped)
+        service.startCommand(0, 1)
+        assertTrue(stopped); assertFalse(PhoneDownloader.running)
+        assertEquals("now, not in 20 minutes", 0, planned()!!.initialDelayMillis)
+        assertFalse("the job does it itself for now", PhoneDownloader.startService(app))
+    }
+
     @Test fun nothingLeftToDoAndItsGone() {
         add()
         service.create().startCommand(0, 1)
-        until("waiting for Wi-Fi") { item.status == DownloadStatus.WAITING_FOR_WIFI }
+        waitsForWifi()
         OfflineDownloads.store.remove("s1")
         until("gone") { stopped && !PhoneDownloader.running }
         assertNull("no job left either", planned())

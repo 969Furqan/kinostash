@@ -3,12 +3,18 @@ package app.kinostash.android.data
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -50,27 +56,59 @@ class AddonRepository(platform: Platform) {
     /** Installed addons as (manifest URL, raw manifest), e.g. to add them to a Stremio account. */
     fun rawEntries(): List<Pair<String, JSONObject>> = entries
 
-    /** First launch: install the defaults (Cinemeta for catalogs/metadata, Torrentio, OpenSubtitles). */
     private val prefs = platform.prefs("addon_repo")
+    private val settingUp = Mutex()
+    private val _installingFirst = MutableStateFlow(false)
+    /** The first addons are being installed at this moment. */
+    val installingFirst: StateFlow<Boolean> = _installingFirst
+    /** Some of the first addons are still to come: being installed, or waiting for the internet. */
+    val awaitsFirst: Boolean get() = prefs.getBoolean(DEFAULTS_PENDING, false)
 
-    suspend fun ensureDefaults() {
-        if (_addons.value.isEmpty() || prefs.getBoolean(DEFAULTS_PENDING, false)) {
-            // First launch, or one whose installs didn't all go through (no network halfway):
+    /**
+     * First launch: install the defaults (Cinemeta for catalogs/metadata, Torrentio, OpenSubtitles).
+     * [again]: asked for by someone who removed them all.
+     */
+    suspend fun installFirst(again: Boolean = false) = settingUp.withLock {
+        if (_addons.value.isEmpty() || awaitsFirst) {
+            // First launch, or one whose installs didn't all go through (no network, or closed halfway):
             // each default is installed until it has been once; one removed after that stays removed.
-            val done = prefs.getStringSet(DEFAULTS_DONE, emptySet()).orEmpty().toMutableSet()
-            for (url in DEFAULT_ADDONS) {
-                if (url in done) continue
-                if (runCatching { install(url) }.isSuccess) done += url
-            }
-            prefs.edit().putStringSet(DEFAULTS_DONE, done).putBoolean(DEFAULTS_PENDING, done.size < DEFAULT_ADDONS.size)
-                .putBoolean(BUNDLED_TORRENTSDB, true).apply()
-            return
+            val done = if (again) mutableSetOf() else prefs.getStringSet(DEFAULTS_DONE, emptySet()).orEmpty().toMutableSet()
+            fun missing() = firstAddons.filter { it !in done }
+            prefs.edit().putBoolean(DEFAULTS_PENDING, missing().isNotEmpty()).putBoolean(BUNDLED_TORRENTSDB, true).apply()
+            if (missing().isEmpty()) return@withLock
+            _installingFirst.value = true
+            try {
+                for (url in missing()) {
+                    if (runCatching { install(url) }.isFailure) continue
+                    done += url
+                    prefs.edit().putStringSet(DEFAULTS_DONE, done.toSet()).putBoolean(DEFAULTS_PENDING, missing().isNotEmpty()).apply()
+                }
+            } finally { _installingFirst.value = false }
+            return@withLock
         }
         // Sources bundled after someone installed: added once (removing one later keeps it removed).
         if (!prefs.getBoolean(BUNDLED_TORRENTSDB, false)) {
             runCatching { if (_addons.value.none { it.id == TORRENTSDB_ID }) install(TORRENTSDB) }
                 .onSuccess { prefs.edit().putBoolean(BUNDLED_TORRENTSDB, true).apply() }
         }
+    }
+
+    /**
+     * Right after installing, the first addons may still be on their way: waits for one, up to
+     * [maxMs]. False when they couldn't be had. (Without any because they were all removed, there's
+     * nothing to wait for.)
+     */
+    suspend fun firstOnes(maxMs: Long): Boolean {
+        if (_addons.value.isNotEmpty() || !awaitsFirst) return true
+        val installing = background.launch { runCatching { installFirst() } } // (once more, if that failed before)
+        withTimeoutOrNull(maxMs) {
+            coroutineScope {
+                val one = launch { _addons.first { it.isNotEmpty() } }
+                select { one.onJoin {}; installing.onJoin {} }
+                one.cancel()
+            }
+        }
+        return _addons.value.isNotEmpty()
     }
 
     suspend fun install(rawUrl: String): Addon {
@@ -80,7 +118,11 @@ class AddonRepository(platform: Platform) {
         val addon = AddonClient.parseManifest(url, json)
         // Reinstalled (or newly configured): start its record afresh.
         AddonClient.health.reset(addon.baseUrl)
-        change { list -> list.filterNot { (u, m) -> u == url || m.optString("id") == addon.id } + (url to json) }
+        change { list ->
+            // The same one with other settings takes the old one's place in the order.
+            val old = list.withIndex().filter { (_, e) -> e.first == url || e.second.optString("id") == addon.id }.map { it.index }
+            list.filterIndexed { i, _ -> i !in old }.toMutableList().apply { add(old.firstOrNull() ?: size, url to json) }
+        }
         return addon
     }
 
@@ -192,19 +234,32 @@ class AddonRepository(platform: Platform) {
      * or broken addon doesn't hold up the title page; an earlier addon's answer still wins when it
      * comes in time. Addons currently being skipped (not responding) go last.
      */
-    suspend fun meta(type: String, id: String): MetaDetail? = look(type, id).meta
+    suspend fun meta(type: String, id: String): MetaDetail? = look(id, type).meta
 
-    /** A title's details, or none. [answered]: false when that's only because no addon answered. */
-    class Looked(val meta: MetaDetail?, val answered: Boolean)
+    /** A title's details and what it was asked for as, or none. [answered]: false when that may only be because an addon didn't answer. */
+    class Looked(val meta: MetaDetail?, val type: String?, val answered: Boolean)
 
-    /** [meta], for when it matters whether there's no such title or just nobody to ask. */
-    suspend fun look(type: String, id: String): Looked {
-        val candidates = _addons.value.filter { it.supports("meta", type, id) }
+    /**
+     * [meta], for when it matters whether there's no such title or just no answer, or when only the id
+     * is known. An addon asked for several [types] says what the title is: the first of them it has
+     * (and that [fits]). One that leaves any of those questions open says nothing: the same id can
+     * bring up something else altogether as another type.
+     */
+    suspend fun look(id: String, vararg types: String, fits: (type: String, meta: MetaDetail) -> Boolean = { _, _ -> true }): Looked {
+        val candidates = _addons.value.filter { a -> types.any { a.supports("meta", it, id) } }
             .sortedBy { if (AddonClient.health.statusOf(it.baseUrl)?.state == AddonHealth.State.DOWN) 1 else 0 }
         val answers = java.util.concurrent.atomic.AtomicInteger()
-        val found = firstInOrder(candidates, META_HEDGE_MS) { a -> AddonClient.meta(a, type, id).also { answers.incrementAndGet() } }
-        return Looked(found, candidates.isEmpty() || answers.get() > 0)
+        val found = firstInOrder(candidates, META_HEDGE_MS) { a ->
+            coroutineScope {
+                val asked = types.filter { a.supports("meta", it, id) }.map { t -> t to async { runCatching { AddonClient.meta(a, t, id) } } }
+                asked.firstNotNullOfOrNull { (t, m) -> m.await().getOrThrow()?.takeIf { fits(t, it) }?.let { it to t } }.also { coroutineContext.cancelChildren() }
+            }.also { answers.incrementAndGet() }
+        }
+        return Looked(found?.first, found?.second, found != null || answers.get() == candidates.size)
     }
+
+    /** The addon at [rawUrl], as it introduces itself, without installing it. */
+    suspend fun preview(rawUrl: String): Addon = AddonClient.normalizeManifestUrl(rawUrl).let { AddonClient.parseManifest(it, AddonClient.getJson(it, fresh = true)) }
 
     /** Every addon's streams for one video, arriving as each addon answers (and kept a few minutes). */
     fun streamsFlow(type: String, id: String, fresh: Boolean = false): Flow<Partial<StreamItem>> =
@@ -265,5 +320,7 @@ class AddonRepository(platform: Platform) {
             "https://torrentsdb.com/manifest.json",
             "https://opensubtitles-v3.strem.io/manifest.json",
         )
+        /** What [installFirst] installs. (Replaced in tests.) */
+        internal var firstAddons = DEFAULT_ADDONS
     }
 }

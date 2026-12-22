@@ -59,6 +59,8 @@ data class Video(
     val thumbnail: String?,
     /** A sentence or two about the episode, if the addon gives one. */
     val overview: String? = null,
+    /** Which episode it is on IMDb ("tt2560140:2:1"), where [id] is another site's (Kitsu). */
+    val imdbId: String? = null,
 ) {
     val releasedAt: Long? get() = released?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
     val releasedDate: String? get() = released?.take(10)

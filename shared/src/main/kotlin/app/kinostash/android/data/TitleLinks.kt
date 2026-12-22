@@ -15,7 +15,7 @@ object TitleLinks {
 
     /**
      * [id]: exactly this title (tt0903747, kitsu:7442), at the episode [videoId] if the link is for one.
-     * [type]: "movie" or "series", when the link is certain of it.
+     * [type]: "movie" or "series", when the link says so.
      * [named]: what it's called; [guess]: what it may be called, if nothing better turns up.
      * [page]: where to look it up. [pageFirst]: that page knows exactly which title it is.
      * [addon]: not a title but an addon to install.
@@ -37,25 +37,33 @@ object TitleLinks {
         "youtube.com", "youtu.be", "strem.io", "stremio.com",
     )
     private val LINK = Regex(
-        """(?:(?:https?|stremio)://|(?<![\w@./-])(?:[a-z0-9-]+\.)*(?:${SITES.joinToString("|") { it.replace(".", "\\.") }})/)[^\s<>"“”«»]+""",
+        """(?:(?:https?|stremio)://|(?<![\w@./-])(?:[a-z0-9-]+\.){0,5}(?:${SITES.joinToString("|") { it.replace(".", "\\.") }})/)[^\s<>"“”«»]+""",
         RegexOption.IGNORE_CASE,
     )
     private val IMDB = Regex("""(?<![A-Za-z0-9])tt\d{7,10}(?![A-Za-z0-9])""")
     private val ID = Regex("""(?<![A-Za-z0-9])(?:tt\d{7,10}|(?:kitsu|mal|anilist|anidb):\d{1,7})(?![A-Za-z0-9])""")
     private const val LONGEST = 4_000
+    private const val LONGEST_NAME = 500
+    /** The start of a very long text, but not half a link: an addon's can have all its settings in it. */
+    private fun start(text: String) = if (text.length <= LONGEST) text else text.take(LONGEST) + text.substring(LONGEST).take(60_000).takeWhile { !it.isWhitespace() }
 
     /** [read] for what's in a search box: null when that's just words to search for. */
     fun inSearch(text: String): Clue? =
         if (LINK.containsMatchIn(text.take(LONGEST)) || ID.containsMatchIn(text.take(LONGEST))) read(text) else null
 
+    /** Whether [text] is a link (or an id) and nothing else. */
+    fun isLink(text: String): Boolean = start(text.trim()).let { t -> t.length == text.trim().length && (LINK.matches(t) || ID.matches(t)) }
+
     /**
      * What [text] (shared, selected or pasted) says about a title, and [subject], the line apps send
      * along with it (a browser: the page's name). Null when it says nothing at all.
      */
-    fun read(text: String, subject: String? = null): Clue? {
-        val t = text.take(LONGEST)
+    fun read(text: String, subject: String? = null): Clue? = runCatching { parse(text, subject) }.getOrNull() // (whatever others send can't bring the app down)
+
+    internal fun parse(text: String, subject: String?): Clue? {
+        val t = start(text)
         val links = LINK.findAll(t).map { fromLink(trimmed(it.value)) }.toList()
-        val words = LINK.replace(t, " ")
+        val words = LINK.replace(t, " ").take(LONGEST)
         val link = links.firstOrNull { it.id != null } ?: links.firstOrNull { it.addon != null }
             ?: links.firstOrNull { it.named != null || it.page != null } ?: links.firstOrNull()
         val said = message(ID.replace(words, " "))
@@ -71,13 +79,15 @@ object TitleLinks {
 
     /** Without the punctuation of the sentence the link stood in. (A bracket that opens in the link belongs to it: "…/Dune_(2021_film)".) */
     private fun trimmed(link: String): String {
-        var l = link
-        while (true) {
-            val last = l.lastOrNull() ?: return l
-            val loose = last in ".,;:!?'’…*" || (last == ')' && l.count { it == ')' } > l.count { it == '(' }) || (last == ']' && '[' !in l)
-            if (!loose) return l
-            l = l.dropLast(1)
+        var end = link.length
+        var unopened = link.count { it == ')' } - link.count { it == '(' }
+        while (end > 0) {
+            val last = link[end - 1]
+            if (last == ')' && unopened > 0) unopened--
+            else if (last !in ".,;:!?'’…*" && !(last == ']' && '[' !in link)) break
+            end--
         }
+        return link.substring(0, end)
     }
 
     // --- Links ---------------------------------------------------------------------------------
@@ -117,7 +127,7 @@ object TitleLinks {
                 Clue(page = video?.let { "https://www.youtube.com/oembed?format=json&url=" + encoded("https://www.youtube.com/watch?v=$it") })
             }
             at("netflix.com") -> Clue(page = path.lastOrNull { it.all(Char::isDigit) }?.let { "https://www.netflix.com/title/$it" })
-            at("wikipedia.org") -> Clue(named = path.drop(1).takeIf { path.first() == "wiki" && it.isNotEmpty() }?.let { pageTitle(it.joinToString("/").replace('_', ' '))?.first }, page = link, pageFirst = true)
+            at("wikipedia.org") -> Clue(named = path.drop(1).takeIf { path.firstOrNull() == "wiki" && it.isNotEmpty() }?.let { pageTitle(it.joinToString("/").replace('_', ' '))?.first }, page = link, pageFirst = true)
             // (Google asks some visitors a question first, and has the search they were after in "continue".)
             Regex("""(?:.*\.)?google(?:\.[a-z]{2,3}){1,2}""").matches(host) && (path.firstOrNull() == "search" || param(link, "continue") != null) ->
                 param(link, "continue")?.takeIf { "://" in it && it.length < link.length }?.let(::fromLink) ?: Clue(named = param(link, "q")?.let { pageTitle(it)?.first })
@@ -130,8 +140,8 @@ object TitleLinks {
                     // "1917" is a name where links have no numbers of their own.
                     ?: after.firstOrNull()?.takeIf { it.length == 4 && at("letterboxd.com", "rottentomatoes.com", "metacritic.com", "justwatch.com") }
                 val tmdb = at("themoviedb.org")
-                val named = slug?.let { slug(if (tmdb) it.replace(Regex("^\\d+-?"), "") else it) }
-                    ?.copy(type = if (at("letterboxd.com")) null else if (kind in SHOWS) "series" else "movie") // (Letterboxd lists some series as films)
+                val type = if (i < 0 || at("letterboxd.com", "csfd.cz")) null else if (kind in SHOWS) "series" else "movie" // (these list series among films)
+                val named = slug?.let { slug(if (tmdb) it.replace(Regex("^\\d+-?"), "") else it) }?.copy(type = type)
                 val page = when {
                     at("imdb.com", "trakt.tv", "crunchyroll.com") -> null // these turn apps away
                     tmdb && i >= 0 && after.isNotEmpty() -> "https://www.themoviedb.org/$kind/${after.first()}"
@@ -139,7 +149,7 @@ object TitleLinks {
                     at("tvmaze.com") && kind == "shows" && after.isNotEmpty() -> "https://api.tvmaze.com/shows/${after.first()}" // (it has the IMDb id)
                     else -> link
                 }
-                if (at(*TITLE_SITES)) Clue(named = named, page = page, pageFirst = !at(*NAMES_ONLY))
+                if (at(*TITLE_SITES)) Clue(type = type, named = named, page = page, pageFirst = !at(*NAMES_ONLY))
                 // An article: its headline tells better than its address.
                 else Clue(guess = path.lastOrNull()?.takeIf { '-' in it || '_' in it }?.let { slug(it.substringBeforeLast('.')) }?.let { n -> reviewed(n.name)?.let { Named(it) } ?: n.takeIf { i >= 0 } }, page = link, pageFirst = true)
             }
@@ -261,7 +271,7 @@ object TitleLinks {
      * about it shows that it is a title's page. [site]: what the page's site calls itself.
      */
     fun pageTitle(raw: String, site: String? = null): Pair<Named, Boolean>? {
-        var s = tidy(raw.replace('\n', ' '))
+        var s = tidy(raw.take(LONGEST_NAME).replace('\n', ' '))
         ON_YOUTUBE.find(s)?.let { s = it.groupValues[1] }
         if (s.isEmpty() || NOTHING.matches(s)) return null
         EPISODE.find(s)?.let { return Named(it.groupValues[1].trim(), type = "series") to true }
@@ -276,7 +286,7 @@ object TitleLinks {
         val parts = s.split(STRONG).filter { it.isNotBlank() }
         val kept = parts.filterNot(::aside)
         // (Some titles are called like a site: "Max | Netflix".)
-        var name = (kept.firstOrNull() ?: parts.first().takeIf { parts.size > 1 } ?: return null).split(WEAK)
+        var name = (kept.firstOrNull() ?: parts.takeIf { it.size > 1 }?.first() ?: return null).split(WEAK)
         var listed = kept.size < parts.size
         // " - " may be part of the name: only what surely isn't goes.
         while (name.size > 1 && aside(name.last())) { name = name.dropLast(1); listed = true }
@@ -290,8 +300,10 @@ object TitleLinks {
         val lines = tidy(raw).split('\n').map { it.trim() }.filter { l -> l.any { it.isLetterOrDigit() } }
         for (l in lines) {
             EPISODE.find(l)?.let { return Named(it.groupValues[1].trim(), type = "series") to true }
-            QUOTED.find(l)?.let { m -> if (m.groupValues[1].any { it.isLetterOrDigit() }) return Named(m.groupValues[1].trim(), year(m.groupValues[2])) to true }
-            dated(l)?.let { return it to true }
+            val quote = QUOTED.find(l)?.takeIf { m -> m.groupValues[1].any { it.isLetterOrDigit() } }
+            // "Dune (2021) is “amazing”": a name with its year is the title, unless something was quoted before it.
+            dated(if (quote == null) l else l.substring(0, quote.range.first))?.let { return it to true }
+            quote?.let { m -> return Named(m.groupValues[1].trim(), year(m.groupValues[2])) to true }
             quoted(l)?.let { return Named(it) to true }
         }
         for (l in lines) {

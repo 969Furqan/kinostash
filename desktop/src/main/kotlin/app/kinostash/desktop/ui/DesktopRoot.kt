@@ -122,13 +122,14 @@ object DesktopShortcuts {
     fun focusSearch() { runCatching { search.requestFocus() } }
     fun goTo(index: Int) { sections.getOrNull(index)?.let { nav?.go(it) } }
     /** Ctrl+V outside a text box: the title of the copied link. (Only links: nothing else you copied is anyone's business.) */
-    fun openCopied(): Boolean {
+    fun openCopied(copied: String? = copiedText()): Boolean {
         val nav = nav ?: return false
-        val copied = runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String }.getOrNull() ?: return false
-        if (app.kinostash.android.data.TitleLinks.inSearch(copied) == null) return false
+        if (copied == null || !app.kinostash.android.data.TitleLinks.isLink(copied)) return false
         nav.search(copied)
         return true
     }
+    private fun copiedText(): String? =
+        runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String }.getOrNull()
     /** The app-wide shortcut list (F1 or Ctrl+/). */
     val helpOpen = androidx.compose.runtime.mutableStateOf(false)
 

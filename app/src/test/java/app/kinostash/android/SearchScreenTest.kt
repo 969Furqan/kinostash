@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.ui.HomeTabs
@@ -299,5 +301,30 @@ class SearchScreenTest {
         until("the slow addon's") { there("★ Best pick") && there("Slow 1080p") }
         first("Slow 1080p").assertIsDisplayed()
         first("★ Best pick").assertIsDisplayed()
+    }
+
+    @Test fun aLinkTypedByHandIsLeftAloneUntilItsAllThere() {
+        val a = addons.catalogs("Cine", "movie/films")
+        a.finds("movie/films", "the spartan", film("tt67", "The Spartan", "2004"))
+        a.finds("movie/films", "ronin", film("tt68", "Ronin", "1998"))
+        install()
+        showApp()
+        val box = rule.onNode(hasSetTextAction())
+        val half = "justwatch.com/us/movie/the"
+        for (c in half) box.performTextInput("$c")
+        until("what it may be for") { there("“the”") }
+        rule.onNode(hasSetTextAction() and hasText(half)).assertExists()
+        for (c in "-spartan") box.performTextInput("$c")
+        until("its name") { there("“the spartan”") }
+        rule.onNode(hasSetTextAction() and hasText("$half-spartan")).assertExists()
+        rule.onNodeWithText("Search for it").performClick()
+        until("the results") { there("2004 · Movie") }
+        rule.onNode(hasSetTextAction() and hasText("the spartan")).assertExists()
+        // The keyboard's Search key does the same, even before it has been looked up.
+        type("")
+        for (c in "justwatch.com/us/movie/ronin") box.performTextInput("$c")
+        box.performImeAction()
+        until("the results") { there("1998 · Movie") }
+        rule.onNode(hasSetTextAction() and hasText("ronin")).assertExists()
     }
 }

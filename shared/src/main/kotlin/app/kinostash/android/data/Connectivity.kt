@@ -49,6 +49,8 @@ object Connectivity {
     }
 
     private fun catchUp() {
+        // Opened for the first time without internet: the first addons can come now.
+        if (Core.addons.awaitsFirst) Core.appScope.launch { runCatching { Core.addons.installFirst() } }
         runCatching { app.kinostash.android.ui.HomeRows.refresh() }
         Core.appScope.launch { runCatching { Core.upcoming.refresh() } }
         runCatching { Core.stremioSync.request() }

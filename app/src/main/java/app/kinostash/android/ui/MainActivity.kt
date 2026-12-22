@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        lifecycleScope.launch { Core.addons.ensureDefaults() }
+        lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }
         OfflineDownloads.kick() // continue unfinished downloads
         // Once: not again when the screen turns, nor when the app is opened from the recent apps later.

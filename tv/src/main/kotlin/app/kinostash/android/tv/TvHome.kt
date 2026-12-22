@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -45,9 +48,11 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.WatchEntry
+import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.HomeRows
 import app.kinostash.android.ui.MetaCache
 import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.rememberNoAddons
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,6 +91,9 @@ fun TvHome(nav: TvNav) {
         meta = runCatching { MetaCache.load(s.type, s.id) }.getOrNull() ?: meta
     }
     val shown = meta?.takeIf { it.id == spot?.id }
+    // Nothing to browse without an addon that has catalogs: the header says so instead.
+    val nothing = addons.none { it.catalogs.isNotEmpty() }
+    val none = if (nothing) rememberNoAddons() else null
     val playFocus = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize()) {
@@ -106,6 +114,14 @@ fun TvHome(nav: TvNav) {
                     // the featured one, or the card you were on (press Up from the rows to get here).
                     Spacer(Modifier.height(18.dp))
                     FeaturedButtons(spot, shown, nav, playFocus)
+                } else if (nothing) {
+                    if (none == null) Row(Modifier.padding(top = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(22.dp), color = Accent); Spacer(Modifier.width(12.dp)); Text("Setting up…", color = Muted, fontSize = 16.sp)
+                    } else {
+                        EmptyNote(none.head, none.body, Modifier.width(620.dp))
+                        Spacer(Modifier.height(18.dp))
+                        if (none.button != null) TvButton(none.button, Modifier.focusRequester(playFocus), primary = true, onClick = none.act)
+                    }
                 }
             }
             // The rows.
@@ -133,6 +149,10 @@ fun TvHome(nav: TvNav) {
                 }
             }
         }
+    }
+    // Until there's something to play, focus is on the button that helps.
+    LaunchedEffect(none?.button, app.kinostash.android.ui.ProfileGate.show) {
+        if (none?.button != null && spot == null && !nav.startFocusDone && !app.kinostash.android.ui.ProfileGate.show) { delay(100); runCatching { playFocus.requestFocus() } }
     }
     // When the app opens, focus starts on Play.
     LaunchedEffect(featured != null, app.kinostash.android.ui.ProfileGate.show) {

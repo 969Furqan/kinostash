@@ -4,9 +4,6 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.AddonHttp.await
 import app.kinostash.android.data.TitleLinks.Clue
 import app.kinostash.android.data.TitleLinks.Named
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import org.json.JSONObject
@@ -41,7 +38,7 @@ object TitleFinder {
         ADDON,
     }
 
-    /** What links led to, for coming back to one. (A lookup that found nothing is done again.) */
+    /** What links led to, for coming back to one: only what's certain. */
     private val found = object : LinkedHashMap<Clue, Found>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Clue, Found>?) = size > 32
     }
@@ -51,77 +48,104 @@ object TitleFinder {
     /** Look [clue] up. Takes as long as the addons and the page do, up to about half a minute when they don't answer. */
     suspend fun find(clue: Clue): Found {
         known(clue)?.let { return it }
-        val f = look(clue)
-        if (f !is None) synchronized(found) { found[clue] = f }
+        val lookup = Lookup(clue)
+        val f = lookup.run()
+        // Something didn't answer, and all there is is a name: the next try may find the title itself.
+        if (f is Title || (f is Words && lookup.sure)) synchronized(found) { found[clue] = f }
         return f
     }
 
-    private suspend fun look(clue: Clue): Found {
-        if (clue.addon != null) return None(Why.ADDON)
-        // Opened by a link right after installing: the first addons are still on their way.
-        if (Core.addons.addons.value.isEmpty()) withTimeoutOrNull(FIRST_ADDONS_MS) { Core.addons.addons.first { it.isNotEmpty() } }
-        var why = None(Why.NO_TITLE)
-        suspend fun byId(id: String, type: String?): Title? = when (val r = withTimeoutOrNull(ID_MS) { byIdNow(id, type) } ?: None(Why.NO_ANSWER)) {
-            is Title -> r.copy(videoId = clue.videoId)
-            is None -> { if (why.why == Why.NO_TITLE) why = r; null }
-            is Words -> null
-        }
-        clue.id?.let { id -> byId(id, clue.type)?.let { return it } }
-        var named = clue.named
-        if (clue.page != null && (clue.pageFirst || named == null)) {
-            val page = try { readPage(clue.page) } catch (e: IOException) { why = None(Why.NO_ANSWER); null }
-            page?.id?.let { id -> byId(id, null)?.let { return it } }
-            // The page's own words, if there were none, or if they add the year.
-            val called = page?.named
-            val said = named
-            if (called != null && (said == null || (called.year != null && (SearchTop.sameName(called.name, said.name) || SearchTop.sameName(called.name, said.text))))) named = called
-        }
-        named = named ?: clue.guess ?: return why
-        named.year?.let { y -> byYear(named.name, y, named.type)?.let { return Title(it) } }
-        return Words(named.text)
-    }
+    private class Lookup(private val clue: Clue) {
+        /** Whatever was asked has answered. */
+        var sure = true
+            private set
+        /** Why there's no title, as far as that's known. */
+        private var why = None(Why.NO_TITLE)
+        /** What the title with the link's id is called, when no addon here has it. */
+        private var called: Named? = null
 
-    /**
-     * The title with this id. Links to IMDb don't say whether it's a film or a series, and asking for a
-     * series as a film can bring up some other film altogether: so only what isn't a series is a film.
-     */
-    private suspend fun byIdNow(id: String, type: String?): Found = coroutineScope {
-        val imdb = id.startsWith("tt")
-        val film = async { if (type == "series") null else Core.addons.look("movie", id) }
-        val series = if (type == "movie") null else Core.addons.look("series", id)
-        val show = series?.meta?.takeIf { it.name.isNotBlank() && (!imdb || it.videos.isNotEmpty() || it.type == "series") }
-        if (show != null) {
-            film.cancel()
-            // Anime sites count each season as a series; the rest of Kinostash goes by the IMDb one, like the catalogs do.
-            val whole = show.imdbId?.takeIf { !imdb }?.let { tt -> Core.addons.look(show.type, tt).meta?.takeIf { it.name.isNotBlank() } }
-            // (Without one, by the id the addon goes by itself, whichever site's number it was asked for.)
-            return@coroutineScope title(whole ?: show, if (whole != null) show.imdbId!! else if (imdb) id else show.id.ifBlank { id }, whole?.type ?: show.type)
+        suspend fun run(): Found {
+            if (clue.addon != null) return None(Why.ADDON)
+            // Opened by a link right after installing: the first addons are still on their way.
+            if (!Core.addons.firstOnes(FIRST_ADDONS_MS)) return None(Why.NO_ANSWER)
+            clue.id?.let { id -> byId(id, clue.type, clue.videoId)?.let { return it } }
+            var named = called ?: clue.named
+            if (clue.page != null && (clue.pageFirst || named == null)) {
+                val page = try { readPage(clue.page) } catch (e: IOException) { noAnswer(); null }
+                page?.id?.let { id -> byId(id)?.let { return it } }
+                // The page's own words, if there were none, or if they add the year. (Without what kind of title it is, that's as the link has it.)
+                val there = page?.named
+                val said = named
+                if (there != null && (said == null || (there.year != null && (SearchTop.sameName(there.name, said.name) || SearchTop.sameName(there.name, said.text)))))
+                    named = there.copy(type = there.type ?: said?.type ?: clue.type)
+            }
+            named = named ?: clue.guess ?: return why
+            named.year?.let { y -> byYear(named.name, y, named.type)?.let { return Title(it) } }
+            return Words(named.text)
         }
-        if (series != null && !series.answered) { film.cancel(); return@coroutineScope None(Why.NO_ANSWER) }
-        val f = film.await()
-        val m = f?.meta?.takeIf { it.name.isNotBlank() }
-        when {
-            m == null -> None(if (f == null || f.answered) Why.UNKNOWN else Why.NO_ANSWER)
+
+        private fun noAnswer() { sure = false; why = None(Why.NO_ANSWER) }
+
+        private suspend fun byId(id: String, type: String? = null, videoId: String? = null): Title? =
+            when (val r = withTimeoutOrNull(ID_MS) { byIdNow(id, type, videoId) } ?: None(Why.NO_ANSWER)) {
+                is Title -> r
+                is None -> { if (r.why == Why.NO_ANSWER) sure = false; if (why.why == Why.NO_TITLE) why = r; null }
+                is Words -> null
+            }
+
+        /**
+         * The title with this id. Links to IMDb don't say whether it's a film or a series, and asking for a
+         * series as a film can bring up some other film altogether: so only what isn't a series is a film.
+         */
+        private suspend fun byIdNow(id: String, type: String?, videoId: String?): Found {
+            val imdb = id.startsWith("tt")
+            val types = if (type == "movie" || type == "series") arrayOf(type) else arrayOf("series", "movie")
+            val here = Core.addons.look(id, *types) { t, m -> m.name.isNotBlank() && (t == "movie" || !imdb || m.videos.isNotEmpty() || m.type == "series") }
+            // An anime site's number, and no addon here goes by those: the one that does is asked, as most have an IMDb title too.
+            val there = animeAddon?.takeIf { here.meta == null && !imdb && it.supports("meta", "series", id) }?.let { a -> runCatching { AddonClient.meta(a, "series", id) } }
+            val m = here.meta ?: there?.getOrNull()?.takeIf { it.name.isNotBlank() }
+                ?: return None(if (here.answered && there?.isFailure != true) Why.UNKNOWN else Why.NO_ANSWER)
+            val kind = if (imdb) here.type!! else m.type
             // An episode's id gets an answer too, with next to nothing in it.
-            imdb && type == null && m.poster == null && m.cast.isEmpty() && m.genres.isEmpty() -> None(Why.ONE_EPISODE, m.name)
-            else -> title(m, id, "movie")
+            if (imdb && type == null && kind == "movie" && m.poster == null && m.cast.isEmpty() && m.genres.isEmpty()) return None(Why.ONE_EPISODE, m.name)
+            // Anime sites count each season as a series; the rest of Kinostash goes by the IMDb one, like the catalogs do.
+            m.imdbId?.takeIf { !imdb }?.let { tt ->
+                val whole = Core.addons.look(tt, kind).meta?.takeIf { it.name.isNotBlank() } ?: return@let
+                val episode = m.videos.firstOrNull { it.id == videoId }?.imdbId
+                return title(whole, tt, whole.type, episode?.takeIf { e -> whole.videos.any { it.id == e } })
+            }
+            if (here.meta == null) { // known elsewhere, but not here: its name may bring it up
+                called = Named(m.name, m.releaseInfo?.trim()?.take(4)?.toIntOrNull(), if (kind == "movie") "movie" else "series")
+                return None(Why.UNKNOWN)
+            }
+            // (By the id the addon goes by itself, whichever site's number it was asked for.)
+            return title(m, if (imdb) id else m.id.ifBlank { id }, kind, videoId)
+        }
+
+        private fun title(m: MetaDetail, id: String, type: String, videoId: String?): Title {
+            app.kinostash.android.ui.MetaCache.put(m) // its page opens at once
+            val rating = m.imdbRating?.takeIf { (it.toDoubleOrNull() ?: 1.0) > 0.0 }
+            return Title(MetaPreview(id, if (type == "movie") "movie" else "series", m.name, m.poster, m.releaseInfo, rating, anime = AnimeIds.isAnime(id)), videoId)
+        }
+
+        /** The one title of this name from that year, if a search finds exactly one. (Sites differ by a year now and then: a festival, or the cinemas.) */
+        private suspend fun byYear(name: String, year: Int, type: String?): MetaPreview? {
+            fun hits(l: List<AddonRepository.SearchSection>, years: IntRange) = l.flatMap { it.items }.filter { m ->
+                SearchTop.sameName(m.name, name) && (type == null || m.type == type) && m.releaseInfo?.trim()?.take(4)?.toIntOrNull()?.let { it in years } == true
+            }.distinctBy { it.id }
+            // Knowing the kind, the first one is it. Otherwise a film and a series of that name may both turn up, but an addon that hangs isn't waited for.
+            val p = Core.addons.searchFlow(name).settle(System.currentTimeMillis()) { l -> if (hits(l, year..year).isEmpty()) SEARCH_MS else if (type != null) 0 else OTHERS_MS }
+            val one = hits(p.items, year..year).ifEmpty { hits(p.items, year - 1..year + 1) }.singleOrNull()
+            if (one == null && (!p.complete || p.failed.isNotEmpty())) sure = false
+            return one
         }
     }
 
-    private fun title(m: MetaDetail, id: String, type: String): Title {
-        app.kinostash.android.ui.MetaCache.put(m) // its page opens at once
-        return Title(MetaPreview(id, if (type == "movie") "movie" else "series", m.name, m.poster, m.releaseInfo, m.imdbRating?.takeIf { (it.toDoubleOrNull() ?: 1.0) > 0.0 }, anime = AnimeIds.isAnime(id)))
-    }
-
-    /** The one title of this name from that year, if a search finds exactly one. (Sites differ by a year now and then: a festival, or the cinemas.) */
-    private suspend fun byYear(name: String, year: Int, type: String?): MetaPreview? {
-        fun hits(p: Partial<AddonRepository.SearchSection>, years: IntRange) = p.items.flatMap { it.items }.filter { m ->
-            SearchTop.sameName(m.name, name) && (type == null || m.type == type) && m.releaseInfo?.trim()?.take(4)?.toIntOrNull()?.let { it in years } == true
-        }.distinctBy { it.id }
-        // Knowing the kind, the first one is it; otherwise a film and a series of that name may both turn up.
-        val p = withTimeoutOrNull(SEARCH_MS) { Core.addons.searchFlow(name).first { it.complete || (type != null && hits(it, year..year).isNotEmpty()) } } ?: return null
-        return hits(p, year..year).ifEmpty { hits(p, year - 1..year + 1) }.singleOrNull()
-    }
+    /** Goes by the numbers of Kitsu, MyAnimeList, AniList and AniDB, and knows the IMDb title and episode they stand for. (Replaced in tests.) */
+    internal var animeAddon: Addon? = AddonClient.parseManifest(
+        "https://anime-kitsu.strem.fun/manifest.json",
+        JSONObject("""{"id":"community.anime.kitsu","name":"Anime Kitsu","resources":["meta"],"types":["anime","movie","series"],"idPrefixes":["kitsu","mal","anilist","anidb"]}"""),
+    )
 
     // --- Pages ---------------------------------------------------------------------------------
 
@@ -137,12 +161,16 @@ object TitleFinder {
             // A short link (imdb.to/…, g.co/…): where it leads may say it all, even if that page turns apps away.
             val led = r.request.url.takeIf { it != request.url }?.let { TitleLinks.read(it.toString()) }
             if (led?.id != null) return@await Page(led.id, null)
+            val said = (led?.named ?: led?.guess)?.let { Page(null, it) }
+            // Too busy just now, which says nothing about the page.
+            if (said == null && (r.code == 429 || r.code >= 500)) throw IOException("HTTP ${r.code}")
             val body = r.body?.takeIf { r.isSuccessful && it.contentType()?.let { t -> t.type == "text" || t.subtype.contains("json") || t.subtype.contains("html") } != false }
             val page = body?.source()?.let { source ->
                 source.request(LONGEST_PAGE)
-                parsePage(source.buffer.readString(minOf(source.buffer.size, LONGEST_PAGE), body.contentType()?.charset() ?: Charsets.UTF_8))
+                val text = source.buffer.readString(minOf(source.buffer.size, LONGEST_PAGE), body.contentType()?.charset() ?: Charsets.UTF_8)
+                runCatching { parsePage(text) }.getOrNull() // (whatever is on it can't bring the app down)
             }
-            page?.takeIf { it.id != null || it.named != null } ?: (led?.named ?: led?.guess)?.let { Page(null, it) } ?: page
+            page?.takeIf { it.id != null || it.named != null } ?: said ?: page
         }
     }
 
@@ -189,6 +217,8 @@ object TitleFinder {
     private const val ID_MS = 12_000L
     private const val PAGE_MS = 10_000L
     private const val SEARCH_MS = 6_000L
+    /** With one title found, how long after the start of the search others may still turn up. */
+    private const val OTHERS_MS = 2_000L
     /** Most of a page is read (its IMDb link can be near the end), but not something endless. */
     private const val LONGEST_PAGE = 3_000_000L
     private const val HEAD = 300_000

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.9.1
+- **Links and messages**:
+  - Two kinds of links could close the app: Wikipedia's front page, and pages whose name is nothing but a dash. An endlessly long shared text could freeze it. All three are fixed.
+  - A title that's found is opened even when another addon is slow, hangs or fails. Only an answer that's certain is remembered, so a bad moment doesn't stick.
+  - Anime links (MyAnimeList, AniList, Kitsu, AniDB) open the right title without an anime addon too, and a link to an anime's episode opens that episode.
+  - A link that says "series" no longer ends up at a film with the same name, or the other way round.
+  - A page that's too busy right now says so, with "Try again", instead of "no title found".
+  - Phone and TV: a link typed by hand is left alone while you type. What it's for is shown below, and "Search for it" or the keyboard's Search key takes you there.
+  - Windows: Ctrl+V only opens something when all you copied is a link. Copied text that merely contains one stays where it is.
+- **Addons**:
+  - Phone: a link that adds an addon asks first, and shows what the addon is, where it's from and what it does. Any web page could add one before.
+  - Without a connection on the first start, Home showed a loading circle forever (on the TV, nothing at all). It now says what's missing, and the first addons come by themselves once you're online. "Try again" is there too.
+  - Closing the app during its first start no longer leaves out the addons that weren't in yet.
+  - "Install default addons" in Settings does what it says after you've removed them all. It did nothing.
+  - An addon that's added again with other settings keeps its place in the order. That includes Torrentio when you switch a debrid account on or off.
+- **Downloads (phone)**: a download that started just as the app was letting go of its notification could make Kinostash close, and one could stand still for up to 20 minutes after Android's daily download time was used up. Both are fixed.
+
 ## 1.9.0
 - **Open a movie or series from a link**:
   - Phone: share a link or message with Kinostash and its title opens. It knows IMDb, Letterboxd, TMDB, Trakt, JustWatch, Rotten Tomatoes, Netflix, Prime Video, Disney+, Apple TV, YouTube trailers, Wikipedia, MyAnimeList, AniList and many more, reviews in the news, and what friends share from Kinostash.

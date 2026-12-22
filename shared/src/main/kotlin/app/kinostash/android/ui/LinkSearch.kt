@@ -3,6 +3,7 @@ package app.kinostash.android.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,36 +22,53 @@ import app.kinostash.android.data.TitleFinder
 import app.kinostash.android.data.TitleLinks
 import kotlinx.coroutines.delay
 
-/** A link in a search box: the [title] it's for, or why there's [none]; neither while it's looked up. [addon]: it's for an addon instead. */
-class LinkSearch(val title: MetaPreview?, val none: TitleFinder.None?, val addon: String?, val again: () -> Unit) {
-    val looking: Boolean get() = title == null && none == null
+/**
+ * A link in a search box: the [title] it's for, only its [name] (search for that with [go]), or why
+ * there's [none]; nothing yet while it's looked up. [addon]: it's for an addon instead.
+ */
+class LinkSearch(val title: MetaPreview?, val name: String?, val none: TitleFinder.None?, val addon: String?, val again: () -> Unit, val go: () -> Unit) {
+    val looking: Boolean get() = title == null && name == null && none == null
     /** It goes where the best match of a search goes. */
     val top: TopResult get() = TopResult(title, pending = looking)
 }
 
 /**
  * What a link (or an IMDb id) in the search box is for; null when [query] is just words to search
- * for. It's looked up [pauseMs] after the last letter. When all the link tells is a name, [onWords]
- * gets that, to put in the box instead.
+ * for. It's looked up [pauseMs] after the last letter (0: it's asked for as it is). When all the
+ * link tells is a name, [onWords] gets that, to put in the box instead: at once if the link was
+ * pasted. One typed letter by letter may not be all there yet, so there it waits for
+ * [LinkSearch.go] (the Search key).
  */
 @Composable
 fun rememberLinkSearch(query: String, pauseMs: Long = 0, onWords: (String) -> Unit): LinkSearch? {
+    val before = remember { arrayOf("") }
+    val typed = remember(query) { (pauseMs > 0 && isTyping(before[0], query)).also { before[0] = query } }
     val clue = remember(query) { TitleLinks.inSearch(query) } ?: return null
     var found by remember(clue) { mutableStateOf(TitleFinder.known(clue)) }
     var attempt by remember(clue) { mutableIntStateOf(0) }
+    var all by remember(clue) { mutableStateOf(!typed) }
     val words by rememberUpdatedState(onWords)
-    LaunchedEffect(clue, attempt) {
-        if (found == null) { delay(pauseMs); found = TitleFinder.find(clue) }
-        (found as? TitleFinder.Words)?.let { words(it.text) }
-    }
+    LaunchedEffect(clue, attempt) { if (found == null) { delay(pauseMs); found = TitleFinder.find(clue) } }
+    val name = (found as? TitleFinder.Words)?.text
+    LaunchedEffect(clue, name, all) { if (name != null && all) words(name) }
     val again: () -> Unit = { found = null; attempt++ }
     OnReconnect { if ((found as? TitleFinder.None)?.why == TitleFinder.Why.NO_ANSWER) again() }
-    return LinkSearch((found as? TitleFinder.Title)?.item, found as? TitleFinder.None, clue.addon, again)
+    return LinkSearch((found as? TitleFinder.Title)?.item, name.takeIf { !all }, found as? TitleFinder.None, clue.addon, again, go = { all = true })
 }
 
-/** Under the search box, when a link led to no title: why, and what to do. [onDone]: it's been dealt with (an addon added). */
+/** Whether [now] is [before] with a letter or two typed or deleted, rather than pasted. */
+internal fun isTyping(before: String, now: String): Boolean {
+    val start = before.commonPrefixWith(now).length
+    val end = before.drop(start).commonSuffixWith(now.drop(start)).length
+    return maxOf(before.length, now.length) - start - end <= 2
+}
+
+/** Under the search box, when a link didn't lead to its title: why, and what to do. [onDone]: it's been dealt with (an addon added). */
 @Composable
 fun LinkNotice(link: LinkSearch, onDone: () -> Unit) {
+    if (link.name != null) EmptyState(Icons.Outlined.Search, "“${link.name}”", "That's what this link says the title is called.", action = {
+        OutlinedButton(onClick = link.go) { Text("Search for it", color = Accent) }
+    })
     val none = link.none ?: return
     val online by Connectivity.online.collectAsState()
     val (head, body) = StreamsNotice.noTitle(none, online)

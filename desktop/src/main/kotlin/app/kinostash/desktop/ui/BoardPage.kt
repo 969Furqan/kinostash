@@ -131,12 +131,15 @@ fun BoardPage(nav: DesktopNav) {
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
     LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
 
+    // Without an addon that has catalogs there's nothing to feature either.
+    val nothing = tab != HomeTabs.UPCOMING && addons.none { it.catalogs.isNotEmpty() }
+
     val boardList = listStates.getValue(tab)
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = boardList, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "offline") { app.kinostash.android.ui.OfflineBanner(onOpenDownloads = { nav.go(Page.Kind.DOWNLOADS) }, modifier = Modifier.padding(horizontal = 16.dp)) }
         // Always present (a placeholder until it loads) so the list doesn't start scrolled past it.
-        item(key = "hero-$tab") {
+        if (!nothing) item(key = "hero-$tab") {
             androidx.compose.runtime.key(tab) { if (featured.isNotEmpty()) Hero(featured, nav) else Box(Modifier.fillMaxWidth().height(440.dp)) }
         }
         genreSource?.let { (a, c) ->
@@ -171,8 +174,9 @@ fun BoardPage(nav: DesktopNav) {
         if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
             AnimeCatalogPrompt(Modifier.padding(32.dp, 8.dp).widthIn(max = 760.dp))
         }
+        if (nothing) item(key = "no-addons") { app.kinostash.android.ui.NoAddonsNotice(Modifier.padding(top = 60.dp)) }
         when {
-            allCatalogs.isEmpty() -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
+            addons.isEmpty() && nothing -> {}
             tab == HomeTabs.UPCOMING -> {
                 if (upcomingEpisodes.isNotEmpty()) item(key = "up-lib") {
                     ScrollRow("Coming up in your library") {

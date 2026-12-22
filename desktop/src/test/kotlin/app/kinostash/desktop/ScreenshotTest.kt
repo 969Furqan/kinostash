@@ -90,7 +90,7 @@ class ScreenshotTest {
             add("s1", "Severance", "S3E4", now + 3 * day); add("s2", "The Last of Us", "S3E1", now - 3 * 3600_000L)
             add("s3", "Slow Horses", null, 0); add("s4", "The Bear", "S5E2", now + day, off = true)
         }
-        kotlinx.coroutines.runBlocking { runCatching { Core.addons.ensureDefaults() } }
+        kotlinx.coroutines.runBlocking { runCatching { Core.addons.installFirst() } }
 
         shot("home", 12) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
         shot("search", 8) { app.kinostash.android.ui.PendingSearch.query = "batman"; app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }

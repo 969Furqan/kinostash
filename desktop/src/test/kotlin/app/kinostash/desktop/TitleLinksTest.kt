@@ -202,4 +202,77 @@ class TitleLinksTest {
         TitleLinks.inSearch("(“a ".repeat(200_000)); TitleLinks.read("a(b(“c\n".repeat(100_000), "Watch ".repeat(50_000))
         assertTrue("took ${(System.nanoTime() - t) / 1_000_000} ms", System.nanoTime() - t < 2_000_000_000L)
     }
+
+    @Test fun aNameWithItsYearGoesBeforeTalkInQuotes() {
+        assertEquals(Named("Dune", 2021), said("Dune (2021) is “amazing”"))
+        assertEquals(Named("Heat", 1995), said("Heat (1995): \"the best of them all\" https://example.org/x"))
+        assertEquals(Named("Past Lives", 2023), said("🎬 “Past Lives” (2023), better than Dune (2021)"))
+        assertEquals(Named("Breaking Bad", type = "series"), said("\"Breaking Bad\" Ozymandias (TV Episode 2013) - IMDb"))
+    }
+
+    @Test fun anAddonsLinkIsReadToItsEnd() {
+        // All its settings are in its address, which gets long.
+        val link = "https://aio.example.org/" + "eyJzZXR0aW5ncyI6".repeat(1_000) + "/manifest.json"
+        assertEquals(link, read(link).addon)
+        assertEquals(link, read("Try this one: $link and tell me").addon)
+        assertEquals(link, TitleLinks.inSearch(link)?.addon)
+        assertTrue(TitleLinks.isLink(link))
+    }
+
+    @Test fun whatIsNothingButALink() {
+        for (t in listOf("https://www.imdb.com/title/tt0903747/", " tt0903747\n", "kitsu:7442", "imdb.com/title/tt0903747", "stremio:///detail/movie/tt1375666", "https://boxd.it/29qU")) assertTrue(t, TitleLinks.isLink(t))
+        for (t in listOf(
+            "", "  ", "heat", "Breaking Bad (2008)\nhttps://www.imdb.com/title/tt0903747/", "https://boxd.it/29qU and this", "see https://boxd.it/29qU", "tt0903747 tt1375666",
+            "https://boxd.it/29qU\nhttps://boxd.it/abc", "fun main() { println(\"https://example.org\") }", "word ".repeat(2_000) + "https://boxd.it/29qU",
+        )) assertTrue(t.take(80), !TitleLinks.isLink(t))
+    }
+
+    @Test fun theKindIsKnownFromTheLink() {
+        for ((link, type) in listOf(
+            "https://www.themoviedb.org/movie/27205" to "movie", "https://www.themoviedb.org/tv/95396" to "series", "https://www.tvmaze.com/shows/44933/severance" to "series",
+            "https://letterboxd.com/film/dune-2021/" to null, "https://boxd.it/29qU" to null, "https://www.imdb.com/title/tt0903747/" to null, "https://some.blog/film/2024/heat-review" to null,
+        )) assertEquals(link, type, read(link).type)
+    }
+
+    @Test fun nothingCanBringItDown() {
+        // Front pages, and addresses that stop halfway.
+        for (host in listOf(
+            "en.wikipedia.org", "www.wikipedia.org", "www.themoviedb.org", "letterboxd.com", "boxd.it", "trakt.tv", "www.justwatch.com", "www.rottentomatoes.com", "www.metacritic.com", "tv.apple.com", "www.crunchyroll.com",
+            "www.disneyplus.com", "www.hulu.com", "www.tvmaze.com", "thetvdb.com", "mubi.com", "watch.plex.tv", "www.google.com", "consent.google.co.uk", "youtu.be", "www.youtube.com", "www.netflix.com", "www.imdb.com", "m.imdb.com",
+            "kitsu.app", "myanimelist.net", "anilist.co", "anidb.net", "www.strem.io", "web.stremio.com", "www.csfd.cz", "example.org", "1.2.3.4", "localhost",
+        )) for (end in listOf(
+            "", "/", "//", "///", "/?", "?", "?q", "?q=", "?q=%", "#", "#/", "#/detail", "#/detail/", "#/detail/series", "/wiki", "/wiki/", "/wiki/_", "/wiki/|", "/film", "/film/", "/film/-", "/movie/", "/movie/-", "/movie/27205-", "/tv/", "/tv/-/",
+            "/shows/", "/anime", "/anime/", "/anime/x", "/anime/99999999999", "/title/", "/title/tt", "/s/", "/s/movie/", "/s/movie/-", "/s/series/x-", "/search", "/search?q=", "/search?q=%zz", "/sorry?continue=", "/sorry?continue=https://", "/watch", "/watch?v=", "/%", "/%%%", "/..", "/.", "/|",
+        )) for (scheme in listOf("https://", "stremio://", "")) TitleLinks.parse("$scheme$host$end", null)
+        // Anything at all, from pieces that mean something to it.
+        val pieces = listOf(
+            "https://", "http://", "stremio://", "stremio:///", "www.", "imdb.com/title/", "en.wikipedia.org", "/wiki/", "letterboxd.com/film/", "themoviedb.org/movie/", "google.com/search?", "strem.io/s/movie/", "youtu.be/", "kitsu.app/anime/",
+            "/detail/series/", "/manifest.json", "tt0903747", "tt", "kitsu:1", " ", "  ", "\n", "\t", "\u00A0", "|", " | ", "•", "·", " - ", " — ", "–", ":", ": ", "“", "”", "„", "\"", "'", "’", "‘", "«", "»", "(", ")", "(2010)", "(TV Series 2008–2013)", "(film)", "2010", "[", "]", "{", "}",
+            "%", "%2", "%zz", "%20", "%E2%80", "&", "?", "=", "q=", "continue=", "#", "/", "//", "\\", "$", "$1", "*", "+", "^", "<", ">", "Watch ", "Season 2", " Netflix", "Official Trailer", " review", "IMDb", " on ", "Seen ", "S01E02",
+            "\u200E", "\uD83D", "\uDE00", "🎬", "İ", "ß", "\u0000", "\uFFFF", "a", "The ", "1917", "-", "_", ".", "..", "…", "@", "u:p@", ":80", ":99999", "[::1]", ",", ";", "!",
+        )
+        val html = listOf("<title>", "</title>", "<title", "<meta property=\"og:title\" content=\"", "<meta name='og:type' content='video.movie'>", "\">", "'>", "<", ">", "&amp;", "&#", "&#39;", "&#x110000;", "&#9999999;", "&eacute;", "&zacute;", "&x;", "{", "{\"title\":\"", "\"}", "imdb.com/title/tt0903747", "og:site_name") + pieces
+        val random = java.util.Random(20261222)
+        fun some(of: List<String>) = buildString { repeat(random.nextInt(14)) { append(of[random.nextInt(of.size)]) } }
+        val until = System.nanoTime() + 6_000_000_000L
+        var tried = 0
+        while (tried < 150_000 && System.nanoTime() < until) {
+            val text = some(pieces); val subject = if (random.nextInt(3) == 0) null else some(pieces); val page = some(html)
+            try {
+                TitleLinks.parse(text, subject); TitleLinks.pageTitle(text, subject); TitleLinks.isLink(text)
+                app.kinostash.android.data.TitleFinder.parsePage(page)
+            } catch (e: Throwable) { throw AssertionError("After $tried: " + listOf(text, subject, page).joinToString(" ¦ ") { t -> t.orEmpty().map { if (it in ' '..'~') "$it" else "\\u%04X".format(it.code) }.joinToString("") }, e) }
+            tried++
+        }
+        assertTrue("only $tried tried", tried > 5_000)
+    }
+
+    @Test fun longOnesAreNoProblemEither() {
+        val t = System.nanoTime()
+        for (s in listOf("a", "a-", "-", "/", "%2", "%20", "(", "“a", "a.", "tt", "|", " | ", "a (2010) ", "https://", "https://a/", "=&", "q=", "\u0301", "🎬")) for (n in listOf(5_000, 60_000)) {
+            val long = s.repeat(n / s.length)
+            TitleLinks.parse("https://example.org/$long", long); TitleLinks.parse(long, "https://$long"); TitleLinks.isLink("https://x.org/$long")
+        }
+        assertTrue("took ${(System.nanoTime() - t) / 1_000_000} ms", System.nanoTime() - t < 10_000_000_000L)
+    }
 }

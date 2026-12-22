@@ -42,6 +42,17 @@ object StreamsNotice {
         TitleFinder.Why.NO_TITLE -> "No title found in that" to "It doesn't say which movie or series it's about. Search for the name instead."
     }
 
+    /**
+     * Heading and text for Home without an addon to get anything from. [waiting]: the first ones
+     * couldn't be had yet (rather than all removed). [some]: there are addons, but none has catalogs.
+     */
+    fun noAddons(waiting: Boolean, online: Boolean, some: Boolean = false): Pair<String, String> = when {
+        some -> "Nothing to browse yet" to "None of your addons has catalogs. Add one that does (e.g. Cinemeta) in Settings → Addons."
+        !waiting -> "No addons" to "Catalogs, streams and subtitles all come from addons. Install the default ones, or add your own in Settings → Addons."
+        online -> "Couldn't get the first addons" to "Catalogs, streams and subtitles all come from them. Check your connection and try again."
+        else -> "You're offline" to "Catalogs and streams come from addons. The first ones are installed by themselves once you're online."
+    }
+
     /** A line under search results that may be missing some addons' titles, or null when every addon answered. */
     fun someMissing(failed: List<String>): String? =
         if (failed.isEmpty()) null else "${names(failed)} didn't answer, so some titles may be missing."

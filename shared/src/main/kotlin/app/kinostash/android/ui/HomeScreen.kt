@@ -191,7 +191,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             keyboardActions = KeyboardActions(onSearch = {
                 focus.clearFocus()
                 val linked = link?.title
-                if (linked != null) open(linked.type, linked.id, linked.name) else Core.searches.add(query)
+                if (linked != null) open(linked.type, linked.id, linked.name) else { link?.go?.invoke(); Core.searches.add(query) }
             }),
         )
         // Narrow phones can't fit every tab: the row scrolls, towards whichever end the selected tab is at.
@@ -287,8 +287,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
                 AnimeCatalogPrompt(Modifier.padding(16.dp, 8.dp))
             }
+            if (tab != HomeTabs.UPCOMING && addons.none { it.catalogs.isNotEmpty() }) item(key = "no-addons") { NoAddonsNotice() }
             when {
-                addons.isEmpty() -> item(key = "loading") { Box(Modifier.fillMaxWidth().height(300.dp)) { Loading() } }
+                addons.isEmpty() && tab != HomeTabs.UPCOMING -> {}
                 tab == HomeTabs.UPCOMING -> upcomingItems(upcoming, upcomingEpisodes, poster) { onOpen(it.type, it.id) }
                 rows.isEmpty() -> item(key = "empty") {
                     Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
@@ -327,7 +328,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
             when {
                 // A link is for one title: that's all there is, or a word about why there's none.
-                link != null -> if (link.none != null) item(key = "link-none") { LinkNotice(link, onDone = { query = "" }) }
+                link != null -> if (link.none != null || link.name != null) item(key = "link-none") { LinkNotice(link, onDone = { query = "" }) }
                 // Searching: rows shaped like the results, so they land in place.
                 r.isEmpty() && searching -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
                     Box(Modifier.padding(16.dp, 12.dp).width(160.dp).height(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Surface2))

@@ -114,7 +114,7 @@ fun TvSearch(nav: TvNav) {
             leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted) },
             trailingIcon = if (search.searching && search.results.isNotEmpty()) ({ CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp) }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); if (q.isNotEmpty()) { Core.searches.add(q); keeper.hold() } }),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); if (q.isNotEmpty()) { link?.go?.invoke(); Core.searches.add(q); keeper.hold() } }),
             shape = RoundedCornerShape(50),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.White, unfocusedBorderColor = Color(0x44FFFFFF), focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Accent),
         )
@@ -149,6 +149,13 @@ fun TvSearch(nav: TvNav) {
                             if (best == null && !top.pending) "In My List" else if (firstRow.size > 1) "Top results" else "Top result",
                             firstRow, nav, pending = top.pending, onOpen = open,
                         )
+                    }
+                }
+                val name = link?.name
+                if (name != null) item(key = "link-name") {
+                    Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        EmptyNote("“$name”", "That's what this link says the title is called.")
+                        TvButton("Search for it", primary = true) { keeper.hold(); link.go() }
                     }
                 }
                 val none = link?.none

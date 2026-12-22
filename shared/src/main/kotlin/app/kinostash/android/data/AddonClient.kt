@@ -283,6 +283,7 @@ object AddonClient {
                     released = v.optStr("released"),
                     thumbnail = v.optStr("thumbnail"),
                     overview = (v.optStr("overview") ?: v.optStr("description"))?.trim()?.takeIf { it.isNotEmpty() },
+                    imdbId = v.optStr("imdb_id")?.takeIf { it.startsWith("tt") && v.has("imdbSeason") && v.has("imdbEpisode") }?.let { "$it:${v.optInt("imdbSeason")}:${v.optInt("imdbEpisode")}" },
                 )
             }
         }

@@ -48,7 +48,7 @@ fun main(args: Array<String>) {
     OfflineDownloads.init()
     Core.groups.start()
     AutoClean.run()
-    Core.appScope.launch { runCatching { Core.addons.ensureDefaults() } }
+    Core.appScope.launch { runCatching { Core.addons.installFirst() } }
     // Updates: checked at start and every 6 hours, downloaded quietly, installed silently on close.
     Core.appScope.launch {
         while (true) {

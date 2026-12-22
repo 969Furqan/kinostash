@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -16,8 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
+import app.kinostash.android.data.Addon
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.TitleFinder
 import app.kinostash.android.data.TitleLinks
@@ -70,12 +75,13 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
         when (val found = TitleFinder.find(clue)) {
             is TitleFinder.Title -> { Incoming.done(); onTitle(found) }
             is TitleFinder.Words -> { Incoming.done(); onWords(found.text) }
-            is TitleFinder.None -> if (found.why == TitleFinder.Why.ADDON && clue.addon != null) { Incoming.done(); installFromLink(clue.addon) } else none = found
+            is TitleFinder.None -> none = found
         }
     }
     val again: () -> Unit = { none = null; attempt++ }
     OnReconnect { if (none?.why == TitleFinder.Why.NO_ANSWER) again() }
     if (ProfileGate.show) return
+    if (clue?.addon != null) { AddonLinkDialog(clue.addon, onDone = Incoming::done); return }
     val n = none
     if (n != null) {
         val online by Connectivity.online.collectAsState()
@@ -97,7 +103,56 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
     )
 }
 
-/** An addon's link was opened or shared: add it, and say how that went. */
+/** An addon's link from outside, which any web page can open: says which addon it is, and adds it if you want it. */
+@Composable
+private fun AddonLinkDialog(url: String, onDone: () -> Unit) {
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    var slow by remember(url, attempt) { mutableStateOf(false) }
+    var loaded by remember(url, attempt) { mutableStateOf<Result<Addon>?>(null) }
+    LaunchedEffect(url, attempt) {
+        val patience = launch { delay(400); slow = true }
+        val r = runCatching { Core.addons.preview(url) }
+        patience.cancel()
+        val same = r.getOrNull()?.takeIf { a -> Core.addons.addons.value.any { it.transportUrl == a.transportUrl } }
+        if (same != null) { Core.platform.toast("You already have ${same.name}"); onDone() } else loaded = r
+    }
+    val host = remember(url) { url.substringAfter("://").trimStart('/').takeWhile { it !in "/?#" }.substringAfterLast('@') }
+    val r = loaded
+    val addon = r?.getOrNull()
+    when {
+        addon != null -> {
+            // The same one from a link with other settings takes the old one's place.
+            val had = remember(addon) { Core.addons.addons.value.any { it.id == addon.id } }
+            AlertDialog(
+                onDismissRequest = onDone, containerColor = Surface1,
+                title = { Text((if (had) "Replace " else "Add ") + addon.name.take(60) + "?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (addon.description.isNotBlank()) Text(addon.description.trim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull("From $host", addon.offers().ifEmpty { null }).joinToString(" · "), color = Muted, fontSize = 13.sp)
+                        if (had) Text("You have this addon. This link takes its place, with the settings chosen there.", color = Muted, fontSize = 13.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { onDone(); installFromLink(url) }) { Text(if (had) "Replace" else "Add", color = Accent, maxLines = 1) } },
+                dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = Muted, maxLines = 1) } },
+            )
+        }
+        r != null -> AlertDialog(
+            onDismissRequest = onDone, containerColor = Surface1,
+            title = { Text("Couldn't load that addon") }, text = { Text("$host didn't answer with an addon. Check your connection and the link.", color = Muted) },
+            confirmButton = { TextButton(onClick = { attempt++ }) { Text("Try again", color = Accent, maxLines = 1) } },
+            dismissButton = { TextButton(onClick = onDone) { Text("Close", color = Muted, maxLines = 1) } },
+        )
+        slow -> AlertDialog(
+            onDismissRequest = onDone, containerColor = Surface1,
+            title = { Text("Looking at the addon…") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Accent, trackColor = Surface2) },
+            confirmButton = { TextButton(onClick = onDone) { Text("Cancel", color = Muted, maxLines = 1) } },
+        )
+    }
+}
+
+/** An addon's link: add it, and say how that went. */
 fun installFromLink(url: String) {
     Core.appScope.launch {
         val addon = runCatching { Core.addons.install(url) }.getOrNull()

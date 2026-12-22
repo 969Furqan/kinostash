@@ -109,6 +109,8 @@ enum class SettingsPage(val title: String, val subtitle: String, val icon: andro
 
 /** What an addon provides, in words (internal ones like the addon catalog are left out). */
 private val RESOURCE_LABELS = mapOf("catalog" to "Catalogs", "meta" to "Info", "stream" to "Streams", "subtitles" to "Subtitles")
+/** What it gives: "Catalogs · Info · Streams". */
+internal fun app.kinostash.android.data.Addon.offers(): String = resources.keys.mapNotNull { RESOURCE_LABELS[it] }.distinct().joinToString(" · ")
 
 private val SETTINGS_GROUPS = listOf(
     "WATCHING" to listOf(SettingsPage.GENERAL, SettingsPage.HOME, SettingsPage.PLAYER, SettingsPage.SUBTITLES),
@@ -394,7 +396,7 @@ private fun AddonsCard() {
                 Column(Modifier.weight(1f)) {
                     Text(a.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (a.resources.keys.mapNotNull { RESOURCE_LABELS[it] }.distinct() + listOfNotNull(a.version?.toString()?.takeIf { it.isNotBlank() }?.let { "v$it" })).joinToString(" · "),
+                        listOf(a.offers(), if (a.version.isBlank()) "" else "v${a.version}").filter { it.isNotEmpty() }.joinToString(" · "),
                         color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     )
                     health[a.baseUrl]?.let { st -> AddonHealthLine(st) { repo.checkNow(a) } }
@@ -415,7 +417,13 @@ private fun AddonsCard() {
             )
         }
         if (addons.isEmpty()) {
-            OutlinedButton(onClick = { scope.launch { repo.ensureDefaults() } }) { Text("Install default addons", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val installing by repo.installingFirst.collectAsState()
+            OutlinedButton(enabled = !installing, onClick = {
+                Core.appScope.launch {
+                    runCatching { repo.installFirst(again = true) }
+                    if (repo.addons.value.isEmpty()) Core.platform.toast("Couldn't install them. Check your connection.")
+                }
+            }) { Text(if (installing) "Installing…" else "Install default addons", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         StreamSources()
     }

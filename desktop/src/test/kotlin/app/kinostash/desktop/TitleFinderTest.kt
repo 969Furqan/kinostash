@@ -11,6 +11,7 @@ import app.kinostash.android.data.TitleFinder.Words
 import app.kinostash.android.data.TitleLinks
 import app.kinostash.android.data.TitleLinks.Clue
 import app.kinostash.android.data.TitleLinks.Named
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -201,14 +202,160 @@ class TitleFinderTest {
         assertEquals(Words("Heat"), find("Heat, tt9999998"))
     }
 
+    /** From here on every failure is remembered as nothing: addons marked as down would answer at once. */
+    private fun up(vararg a: FakeAddons.FakeAddon) = a.forEach { it.down = false; AddonClient.health.reset(it.url.removeSuffix("/manifest.json")) }
+    private fun <T> within(ms: Long, block: () -> T): T {
+        val t = System.nanoTime()
+        return block().also { val took = (System.nanoTime() - t) / 1_000_000; assertTrue("took $took ms", took < ms) }
+    }
+
     @Test fun rightAfterInstallingItWaitsForTheFirstAddon() {
         series("tt0903747", "Breaking Bad")
-        val addon = Core.addons.addons.value.first()
-        Core.addons.remove(addon)
-        assertTrue(Core.addons.addons.value.isEmpty())
-        val late = Thread { Thread.sleep(400); addons.install() }.apply { start() }
+        val more = addons.streams("More")
+        addons.firstLaunch(cine, more)
+        cine.manifestAfterMs = 500
+        val start = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { Core.addons.installFirst() }
+        while (!Core.addons.awaitsFirst) Thread.sleep(5)
         assertEquals("Breaking Bad", (find("stremio:///detail/series/tt0903747/tt0903747:1:1") as Title).item.name)
-        late.join()
-        assertNull(app.kinostash.android.data.TitleFinder.known(Clue(id = "tt5")))
+        runBlocking { start.join() }
+        assertEquals(listOf("Cine", "More"), Core.addons.addons.value.map { it.name })
+        assertTrue(!Core.addons.awaitsFirst)
+    }
+
+    @Test fun withoutTheFirstAddonsItsTriedAgain() {
+        series("tt0903747", "Breaking Bad")
+        val more = addons.streams("More")
+        addons.firstLaunch(cine, more)
+        cine.down = true; more.down = true
+        runBlocking { Core.addons.installFirst() }
+        assertTrue(Core.addons.awaitsFirst)
+        val link = "stremio:///detail/series/tt0903747/tt0903747:1:1"
+        assertEquals("not that it isn't known", None(Why.NO_ANSWER), find(link))
+        // One of them can be had now: that's enough to look, and the other one is still wanted.
+        up(cine)
+        assertEquals("Breaking Bad", (find(link) as Title).item.name)
+        runBlocking { Core.addons.installFirst() }
+        assertEquals(listOf("Cine"), Core.addons.addons.value.map { it.name })
+        assertTrue(Core.addons.awaitsFirst)
+        up(more)
+        runBlocking { Core.addons.installFirst() }
+        assertEquals(listOf("Cine", "More"), Core.addons.addons.value.map { it.name })
+        // Removed on purpose, they stay away, and a link has nobody to ask: no waiting for that.
+        Core.addons.addons.value.forEach(Core.addons::remove)
+        runBlocking { Core.addons.installFirst() }
+        assertEquals(None(Why.UNKNOWN), within(1_000) { find("tt0903799") })
+        assertTrue(Core.addons.addons.value.isEmpty())
+        // Unless they're asked for.
+        runBlocking { Core.addons.installFirst(again = true) }
+        assertEquals(listOf("Cine", "More"), Core.addons.addons.value.map { it.name })
+    }
+
+    @Test fun anAddonThatLeavesAQuestionOpenSaysNothing() {
+        // Cinemeta's series request fails, its film request brings up some other film, and the other addon doesn't know the title.
+        film("tt0903750", "Mirror", "1975"); cine.answer("/meta/series/tt0903750.json", "not json")
+        val other = addons.catalogs("Other", "movie/more", "series/more")
+        addons.install()
+        assertEquals(None(Why.NO_ANSWER), find("https://www.imdb.com/title/tt0903750/"))
+        // It does know it: that's the title, whatever Cinemeta makes of it.
+        other.details("series", "tt0903750", "Better Call Saul", videos = listOf(FakeAddons.episode("tt0903750", 1, 1)))
+        assertEquals("Better Call Saul", (find("https://www.imdb.com/title/tt0903750/") as Title).item.name)
+        // A film that both have is asked for as a series too, which neither is.
+        film("tt0116283", "Fargo", "1996"); other.film("tt0116283", "Fargo!", "1996")
+        assertEquals("Fargo", (find("https://www.imdb.com/title/tt0116283/") as Title).item.name)
+        // The film's own request failing doesn't matter for a series.
+        series("tt0903751", "The Wire"); cine.answer("/meta/movie/tt0903751.json", "not json")
+        assertEquals("The Wire", (find("https://www.imdb.com/title/tt0903751/") as Title).item.name)
+    }
+
+    @Test fun whatCouldntBeAskedIsAskedNextTime() {
+        nothing("series", "tt0113277"); film("tt0113277", "Heat", "1995")
+        val url = web.url("/film/heat/").toString()
+        val clue = Clue(named = Named("heat"), page = url, pageFirst = true)
+        pages["/film/heat/"] = MockResponse().setResponseCode(503)
+        assertEquals("its name is better than nothing", Words("heat"), find(clue))
+        assertNull(TitleFinder.known(clue))
+        page("/film/heat/", """<title>Heat</title><a href="https://www.imdb.com/title/tt0113277/">IMDb</a>""")
+        assertEquals("tt0113277", (find(clue) as Title).item.id)
+        // The same for a search: one addon with nothing, one that failed.
+        val shop = addons.catalogs("Shop", "movie/more"); shop.down = true
+        cine.finds("movie/top", "ronin"); addons.install()
+        assertEquals(Words("ronin 1998"), find("https://trakt.tv/movies/ronin-1998"))
+        up(shop); shop.finds("movie/more", "ronin", Triple("tt0122690", "Ronin", "1998"))
+        assertEquals("tt0122690", (find("https://trakt.tv/movies/ronin-1998") as Title).item.id)
+        // Everything answered, and there is none: that's kept.
+        shop.finds("movie/more", "spartan"); cine.finds("movie/top", "spartan"); cine.finds("series/top", "spartan")
+        assertEquals(Words("spartan 2004"), find("https://trakt.tv/movies/spartan-2004"))
+        val before = cine.asked.size
+        assertEquals(Words("spartan 2004"), find("https://trakt.tv/movies/spartan-2004"))
+        assertEquals(before, cine.asked.size)
+    }
+
+    @Test fun anAddonThatHangsDoesntHoldUpWhatOthersFound() {
+        val slow = addons.catalogs("Slow", "movie/more")
+        cine.finds("movie/top", "solaris", Triple("tt0069293", "Solaris", "1972")); cine.finds("series/top", "solaris")
+        slow.finds("movie/more", "solaris", Triple("tt99", "Solaris", "1972"), afterMs = 12_000)
+        addons.install()
+        assertEquals("a film for certain", "tt0069293", (within(2_000) { find("https://trakt.tv/movies/solaris-1972") } as Title).item.id)
+        cine.finds("movie/top", "Stalker", Triple("tt0079944", "Stalker", "1979")); cine.finds("series/top", "Stalker")
+        slow.finds("movie/more", "Stalker", Triple("tt98", "Stalker", "1979"), afterMs = 12_000)
+        assertEquals("a film, as far as anyone can say", "tt0079944", (within(4_000) { find("Stalker (1979)") } as Title).item.id)
+        // Nothing from the ones that answered: the slow one isn't waited for for ever, and it's asked again next time.
+        cine.finds("movie/top", "Mirror"); cine.finds("series/top", "Mirror")
+        slow.finds("movie/more", "Mirror", Triple("tt97", "Mirror", "1975"), afterMs = 12_000)
+        assertEquals(Words("Mirror"), within(8_000) { find("Mirror (1975)") })
+        assertNull(TitleFinder.known(TitleLinks.read("Mirror (1975)")!!))
+    }
+
+    @Test fun aBusyPageIsntAnAnswer() {
+        for (code in listOf(429, 500, 503)) {
+            pages["/busy$code"] = MockResponse().setResponseCode(code)
+            assertEquals("$code", None(Why.NO_ANSWER), find(web.url("/busy$code").toString()))
+        }
+        // Where a short link led to may say what it's called all the same.
+        pages["/s9"] = MockResponse().setResponseCode(302).setHeader("Location", "/us/movie/the-spartan")
+        pages["/us/movie/the-spartan"] = MockResponse().setResponseCode(503)
+        assertEquals(Words("the spartan"), find(web.url("/s9").toString()))
+    }
+
+    @Test fun theKindInTheLinkStaysKnown() {
+        cine.finds("movie/top", "Twins", Triple("tt11", "Twins", "1988")); cine.finds("series/top", "Twins", Triple("tt12", "Twins", "1988–1989"))
+        val url = page("/tv/1-twins", "<title>Twins (1988)</title>")
+        assertEquals("tt12", (find(Clue(type = "series", named = Named("twins", type = "series"), page = url, pageFirst = true)) as Title).item.id)
+        assertEquals("tt11", (find(Clue(type = "movie", page = url)) as Title).item.id)
+        // What the page itself says goes first.
+        val film = page("/tv/2", "<title>Twins (1988 film)</title>")
+        assertEquals("tt11", (find(Clue(type = "series", page = film)) as Title).item.id)
+    }
+
+    @Test fun animeWithoutAnAnimeAddon() {
+        // Nobody here goes by an anime site's numbers. The addon that does is asked, without installing it.
+        val kitsu = addons.addon("Kitsu", """{"resources":[{"name":"meta","types":["series","movie"],"idPrefixes":["kitsu","mal","anilist","anidb"]}],"catalogs":[]}""")
+        TitleFinder.animeAddon = AddonClient.parseManifest(kitsu.url, kitsu.manifest)
+        Core.addons.replaceAll(listOf(cine.url to cine.manifest))
+        kitsu.answer("/meta/series/mal:25777.json", """{"meta":{"id":"kitsu:8671","type":"series","name":"Attack on Titan Season 2","imdb_id":"tt2560140","videos":[{"id":"kitsu:8671:1","episode":1}]}}""")
+        series("tt2560140", "Attack on Titan")
+        assertEquals("tt2560140", (find("https://myanimelist.net/anime/25777") as Title).item.id)
+        // No addon here has that one: its name is searched for.
+        kitsu.answer("/meta/series/anidb:69.json", """{"meta":{"id":"kitsu:12","type":"series","name":"One Piece","releaseInfo":"1999-","videos":[{"id":"kitsu:12:1","episode":1}]}}""")
+        cine.finds("series/top", "One Piece", Triple("tt0388629", "One Piece", "1999–"), Triple("tt11737520", "One Piece", "2023–")); cine.finds("movie/top", "One Piece")
+        assertEquals("tt0388629", (find("https://anidb.net/anime/69") as Title).item.id)
+        kitsu.answer("/meta/series/kitsu:7.json", """{"meta":{"id":"kitsu:7","type":"movie","name":"Rare One"}}""")
+        assertEquals(Words("Rare One"), find("https://kitsu.app/anime/7"))
+        // It doesn't have it either, or isn't there: the name in the link, if there is one.
+        assertEquals(None(Why.UNKNOWN), find("https://anidb.net/anime/70"))
+        kitsu.down = true
+        assertEquals(None(Why.NO_ANSWER), find("https://anidb.net/anime/71"))
+        assertEquals(Words("Shingeki no Kyojin"), find("https://myanimelist.net/anime/16499/Shingeki_no_Kyojin"))
+        assertEquals(listOf("Cine"), Core.addons.addons.value.map { it.name })
+    }
+
+    @Test fun anAnimeEpisodeIsTheSameOneOnImdb() {
+        cine.answer("/meta/series/kitsu:8671.json", """{"meta":{"id":"kitsu:8671","type":"series","name":"Attack on Titan Season 2","imdb_id":"tt2560141","videos":[
+            {"id":"kitsu:8671:1","episode":1,"imdb_id":"tt2560141","imdbSeason":2,"imdbEpisode":1},{"id":"kitsu:8671:2","episode":2,"imdb_id":"tt2560141","imdbSeason":2,"imdbEpisode":2},{"id":"kitsu:8671:3","episode":3}]}}""")
+        cine.details("series", "tt2560141", "Attack on Titan", videos = listOf(FakeAddons.episode("tt2560141", 1, 1), FakeAddons.episode("tt2560141", 2, 1)))
+        assertEquals("tt2560141:2:1", (find("stremio:///detail/series/kitsu:8671/kitsu:8671:1") as Title).videoId)
+        // Not listed there, or not known: just its page.
+        assertNull((find("stremio:///detail/series/kitsu:8671/kitsu:8671:2") as Title).videoId)
+        assertNull((find("stremio:///detail/series/kitsu:8671/kitsu:8671:3") as Title).run { assertEquals("tt2560141", item.id); videoId })
     }
 }

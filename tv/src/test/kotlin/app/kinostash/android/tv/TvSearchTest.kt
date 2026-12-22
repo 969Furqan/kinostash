@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -49,12 +50,12 @@ class TvSearchTest {
 
     /** The internet is there: for the app's own checks too (Robolectric's network never counts as working). */
     @Suppress("UNCHECKED_CAST")
-    private fun online() {
+    private fun online(on: Boolean = true) {
         val cm = rule.activity.getSystemService(android.net.ConnectivityManager::class.java)
         val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
-        shadowOf(caps).run { addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET); addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
+        if (on) shadowOf(caps).run { addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET); addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
         shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
-        (Connectivity::class.java.getDeclaredField("_online").apply { isAccessible = true }.get(Connectivity) as MutableStateFlow<Boolean>).value = true
+        (Connectivity::class.java.getDeclaredField("_online").apply { isAccessible = true }.get(Connectivity) as MutableStateFlow<Boolean>).value = on
     }
 
     @Before fun setUp() {
@@ -290,5 +291,49 @@ class TvSearchTest {
         rule.waitForIdle()
         back()
         until("the row again") { focused("Your addons") }
+    }
+
+    @Test fun aLinkTypedWithTheRemoteIsLeftAloneUntilItsAllThere() {
+        val a = addons.catalogs("Cine", "movie/films")
+        a.finds("movie/films", "the spartan", film("tt67", "The Spartan", "2004"))
+        a.finds("movie/films", "ronin", film("tt68", "Ronin", "1998"))
+        addons.install()
+        rule.setContent { KinostashTheme { TvSearch(nav) } }
+        val box = rule.onNode(hasSetTextAction())
+        box.requestFocus()
+        val half = "justwatch.com/us/movie/the"
+        for (c in half) box.performTextInput("$c")
+        until("what it may be for") { there("“the”") }
+        rule.onNode(hasSetTextAction() and hasText(half)).assertExists()
+        for (c in "-spartan") box.performTextInput("$c")
+        until("its name") { there("“the spartan”") }
+        press(Key.DirectionDown)
+        first("Search for it").assertIsFocused()
+        press(Key.DirectionCenter)
+        until("focus on the result") { focused("The Spartan") }
+        // The keyboard's Search key does the same.
+        box.requestFocus()
+        box.performTextReplacement("")
+        for (c in "justwatch.com/us/movie/ronin") box.performTextInput("$c")
+        box.performImeAction()
+        until("focus on the result") { focused("Ronin") }
+    }
+
+    @Test fun homeWithoutAddonsSaysWhatToDo() {
+        val a = addons.catalogs("Cine", "movie/films")
+        addons.firstLaunch(a)
+        a.down = true
+        kotlinx.coroutines.runBlocking { Core.addons.installFirst() }
+        online(false)
+        rule.setContent { KinostashTheme { TvRoot(onExit = {}, nav) } }
+        until("that it's offline") { there("You're offline") }
+        online()
+        until("why there's nothing") { there("Couldn't get the first addons") }
+        // With the remote alone: the button is where you are already.
+        until("focus on the button") { focused("Try again") }
+        a.down = false
+        app.kinostash.android.data.AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
+        press(Key.DirectionCenter)
+        until("the addon") { Core.addons.addons.value.map { it.name } == listOf("Cine") && !there("Couldn't get the first addons") }
     }
 }

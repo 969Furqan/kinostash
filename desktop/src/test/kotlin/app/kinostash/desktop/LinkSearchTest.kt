@@ -9,6 +9,7 @@ import app.kinostash.android.FakeAddons
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.desktop.ui.DesktopNav
+import app.kinostash.desktop.ui.DesktopShortcuts
 import app.kinostash.desktop.ui.Page
 import app.kinostash.desktop.ui.SearchPage
 import org.junit.After
@@ -87,5 +88,26 @@ class LinkSearchTest {
         until("the results") { there("Results for “heat”") && there("1995 · Movie") }
         assertTrue(nav.current == Page(Page.Kind.SEARCH, type = "movie", query = "heat"))
         assertEquals(listOf("heat"), Core.searches.items.value)
+    }
+
+    @Test fun onlyACopiedLinkIsOpened() {
+        a.film("tt0116289", "Brazil", "1985"); a.answer("/meta/series/tt0116289.json", "{}")
+        DesktopShortcuts.nav = nav
+        // Something else that happens to have a link in it stays where it is.
+        for (t in listOf(null, "", "heat", "Have you seen this? https://www.imdb.com/title/tt0116289/", "id,name\ntt0116289,Brazil\n")) assertTrue("$t", !rule.runOnIdle { DesktopShortcuts.openCopied(t) })
+        assertEquals(listOf(Page(Page.Kind.HOME)), nav.stack)
+        assertTrue(rule.runOnIdle { DesktopShortcuts.openCopied("https://www.imdb.com/title/tt0116289/\n") })
+        until("its page") { nav.current == Page(Page.Kind.DETAIL, "movie", "tt0116289") }
+    }
+
+    @Test fun aLinkChangedByALetterIsStillAskedFor() {
+        // Enter means it's all there, however little it differs from the one before.
+        a.finds("movie/films", "heat 2", Triple("tt66", "Heat 2", "2027"))
+        rule.runOnIdle { nav.search("https://www.justwatch.com/us/movie/heat") }
+        until("the results") { nav.current.query == "heat" }
+        rule.runOnIdle { nav.search("https://www.justwatch.com/us/movie/heat-1") }
+        until("the results") { nav.current.query == "heat 1" }
+        rule.runOnIdle { nav.search("https://www.justwatch.com/us/movie/heat-2") }
+        until("the results") { nav.current.query == "heat 2" && there("2027 · Movie") }
     }
 }

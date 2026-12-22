@@ -22,25 +22,30 @@ class DownloadService : Service(), PhoneDownloader.Host {
     /** Since when nothing could download (no Wi-Fi, not plugged in, out of hours…); 0 while something can. */
     private var waitingSince = 0L
     @Volatile private var leaving = false
+    @Volatile private var gone = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         PhoneDownloader.createChannel()
-        if (!startInForeground(notification("Starting downloads…"))) stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        // (Only here, not in onCreate too: once a refused service has stopped itself, Android doesn't refuse
+        // it again, it just does nothing, and it would look as if it was going.)
         if (!startInForeground(notification("Downloading…"))) {
-            // Its hours for today are used up: in the background, then, a bit at a time.
+            // Its hours for today are used up, or the phone has only just started: in the background, then, a bit at a time.
             PhoneDownloader.serviceRefused()
             DownloadWorker.schedule(this)
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        lastStartId = startId
-        Core.appScope.launch { PhoneDownloader.start(this@DownloadService) }
+        Core.appScope.launch {
+            PhoneDownloader.start(this@DownloadService)
+            if (gone) PhoneDownloader.stop(this@DownloadService) // stopped before this got its turn
+        }
         // In case Android stops the app halfway through: picked up again in the background.
         DownloadWorker.schedule(this, DownloadWorker.CHECK_BACK_MS, replace = false)
         return START_NOT_STICKY
@@ -59,7 +64,7 @@ class DownloadService : Service(), PhoneDownloader.Host {
         val now = SystemClock.elapsedRealtime()
         if (active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.streaming.value) waitingSince = 0L
         else if (waitingSince == 0L) waitingSince = now
-        else if (now - waitingSince > LET_GO_MS) { handOver(); return }
+        else if (now - waitingSince > LET_GO_MS) { if (handOver()) return else waitingSince = 0L }
         PhoneDownloader.show(PhoneDownloader.progress(active).setOngoing(true).build())
     }
 
@@ -71,11 +76,14 @@ class DownloadService : Service(), PhoneDownloader.Host {
         return true
     }
 
-    private fun handOver() {
+    /** Leaves the rest to [DownloadWorker]. False: it was started again just now, so it stays. */
+    private fun handOver(): Boolean {
+        // (Never a plain stopSelf(): with a new start on its way Android closes the app for it.)
+        if (!stopSelfResult(lastStartId)) return false
         leaving = true
         DownloadWorker.schedule(this, DownloadWorker.waitMs())
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        return true
     }
 
     // Android 15+ gives a service like this about 6 hours a day in the background; opening the app
@@ -86,6 +94,7 @@ class DownloadService : Service(), PhoneDownloader.Host {
     }
 
     override fun onDestroy() {
+        gone = true
         Core.appScope.launch {
             PhoneDownloader.stop(this@DownloadService)
             // (One more progress update may have come in after the notification was taken away.)
