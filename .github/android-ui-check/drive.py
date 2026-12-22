@@ -593,7 +593,12 @@ def download():
     log(f"the film has {size} bytes: about {size / speed:.0f} s on one connection")
     page()
     since = time.time()
-    tap("Download best quality", 40)
+    # The phone can still be on its side from the last film, with the button below the edge. (Turning it upright by hand crashes the emulator.)
+    for _ in range(4):
+        if wait(lambda: find("Download best quality"), 10): break
+        size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
+        sh(f"input swipe {size[0] // 2} {size[1] * 7 // 10} {size[0] // 2} {size[1] * 3 // 10} 300"); time.sleep(1)
+    tap("Download best quality", 10)
     check("the download starts", bool(wait(lambda: any(t > since and p.endswith(".mkv") for t, p, _ in asked), 40)))
     time.sleep(8)
     key("KEYCODE_HOME"); time.sleep(4)
@@ -710,7 +715,6 @@ log(sh("getprop ro.build.version.release; getprop ro.product.cpu.abilist; wm siz
 log(adb("root").strip()); time.sleep(4); adb("wait-for-device")
 for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} 0")
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-sh("settings put system accelerometer_rotation 0; settings put system user_rotation 0")  # upright again after a film (once it stayed on its side)
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
 for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, sleeping, in_pieces, shared_film, download, tv):
