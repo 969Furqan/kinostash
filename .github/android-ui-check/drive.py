@@ -491,6 +491,7 @@ def another_quality():
     check("the film with more qualities plays", wait(lambda: playing() and where() > 2, 90), f"{film()}")
     for _ in range(3): headset("next"); time.sleep(0.4)
     time.sleep(3)
+    headset("pause"); wait(paused, 8)  # (the buttons stay)
     said = controls()
     check("the button says which quality is on", "1080p" in said, said[:300])
     tap("Quality and source", 8)
