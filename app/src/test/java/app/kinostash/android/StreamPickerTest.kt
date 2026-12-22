@@ -67,4 +67,26 @@ class StreamPickerTest {
         assertEquals(700L shl 20, StreamItem("A", "720p", "Movie 700 MB rip", "x", 0, null, emptyList(), null).sizeBytes)
         assertEquals(null, StreamItem("A", "720p", "no size here", "x", 0, null, emptyList(), null).sizeBytes)
     }
+
+    @Test fun oneCopyForEachQualityToChangeToWhileWatching() {
+        fun List<StreamItem>.ids() = map { it.infoHash ?: it.url }
+        val unknown = StreamItem("Torrentio", "Film", "👤 5000", "unknown", 0, null, emptyList(), null)
+        assertEquals("the best shared, best quality first", listOf("h2160p80", "h1080p400", "h720p900"), StreamPicker.perQuality(streams + unknown).ids())
+        val debrid = StreamItem("Debrid", "720p", "", null, null, "http://x/720p.mkv", emptyList(), null)
+        assertEquals("a direct link starts at once", "http://x/720p.mkv", StreamPicker.perQuality(streams + debrid).ids().last())
+        val mine = s("1080p", 1).copy(addonName = app.kinostash.android.data.OwnLinks.NAME)
+        assertEquals("yours, from a link you opened", "h1080p1", StreamPicker.perQuality(streams + mine).ids()[1])
+        // What's on stands for its quality: not the best shared one, or not even listed any more.
+        assertEquals(listOf("h2160p80", "h1080p50", "h720p900"), StreamPicker.perQuality(streams, playing = s("1080p", 50)).ids())
+        assertEquals("h480p1", StreamPicker.perQuality(streams, playing = s("480p", 1)).ids().last())
+        // Unless it doesn't play.
+        assertEquals("h1080p50", StreamPicker.perQuality(streams, playing = s("1080p", 400), broken = true).ids()[1])
+        assertEquals(3, StreamPicker.perQuality(streams, playing = s("480p", 1), broken = true).size)
+    }
+
+    @Test fun whatACopyIsLikeInAFewWords() {
+        assertEquals("1 GB · fast", app.kinostash.android.data.StreamLabels.brief(s("2160p", 400)))
+        assertEquals("1 GB · few sources", app.kinostash.android.data.StreamLabels.brief(s("2160p", 2)))
+        assertEquals("Debrid", app.kinostash.android.data.StreamLabels.brief(StreamItem("Debrid", "720p", "", null, null, "http://x/720p.mkv", emptyList(), null)))
+    }
 }

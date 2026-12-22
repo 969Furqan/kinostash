@@ -125,14 +125,16 @@ object TitleActions {
         preparing.value = preparing.value + videoId
         try {
             // Carrying on with a video: the copy you were watching (the resume point is in that file);
-            // otherwise the best one for your quality setting. One slow addon doesn't hold it up.
+            // otherwise the best one for your quality setting, or for the quality you changed this show to
+            // while watching. One slow addon doesn't hold it up.
+            val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
             fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
             val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
-                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, Core.settings.quality), Core.settings.quality)
+                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality), quality)
                 if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
             }
-            val best = watched(copies.items) ?: StreamPicker.pick(copies.items, Core.settings.quality) ?: return nothing(copies)
+            val best = watched(copies.items) ?: StreamPicker.pick(copies.items, quality) ?: return nothing(copies)
             val label = video?.let { label(it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 Core.player.play(
@@ -169,8 +171,9 @@ object TitleActions {
     suspend fun watchTogetherNow(meta: MetaDetail, video: Video, groupId: String): String? {
         val have = downloaded(video.id)
         val stream = if (have != null) null else {
-            val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(StreamPicker.pick(it, Core.settings.quality), Core.settings.quality) }
-            StreamPicker.pick(copies.items, Core.settings.quality) ?: return nothing(copies)
+            val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
+            val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(StreamPicker.pick(it, quality), quality) }
+            StreamPicker.pick(copies.items, quality) ?: return nothing(copies)
         }
         val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
         app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))

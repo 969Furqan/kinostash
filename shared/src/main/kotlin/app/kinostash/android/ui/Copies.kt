@@ -1,7 +1,11 @@
 package app.kinostash.android.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
 import app.kinostash.android.data.ReleaseName
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.StreamLabels
+import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.UniqueKeys
 import app.kinostash.android.data.VideoQuality
 
@@ -73,9 +87,38 @@ fun rememberCopies(type: String, videoId: String): Copies {
     return Copies(run.list, run.loading, run.failed) { run.attempt++ }
 }
 
-/** The copies to switch to while watching ("Change source" in the phone's and Windows' player); [playing] is the [StreamItem.key] of the one on now. */
+/** Opens the phone's and Windows' player's [CopyList]; says which [quality] is on, where there's room ([label]). */
 @Composable
-fun CopyList(copies: Copies, playing: String?, onPick: (StreamItem) -> Unit) {
+fun QualityButton(quality: String?, label: Boolean = true, onClick: () -> Unit) {
+    val text = VideoQuality.label(quality)?.takeIf { label }
+    if (text == null) IconButton(onClick = onClick) { Icon(Icons.Outlined.SwapHoriz, "Quality and source", tint = Color.White) }
+    else TextButton(onClick = onClick) {
+        Icon(Icons.Outlined.SwapHoriz, "Quality and source", tint = Color.White)
+        Spacer(Modifier.width(4.dp))
+        Text(text, color = Color.White, maxLines = 1)
+    }
+}
+
+/** A quality to change to, by way of [s]. It says what that copy is like: a 4K that hardly anybody shares will keep stopping. */
+@Composable
+private fun QualityChip(s: StreamItem, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.clip(shape).background(if (on) Accent.copy(alpha = 0.16f) else Color(0x14FFFFFF)).border(1.dp, if (on) Accent else Color(0x26FFFFFF), shape)
+            .selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(VideoQuality.label(s.quality).orEmpty(), color = if (on) Accent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(if (on) "Playing now" else StreamLabels.brief(s), color = Muted, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+/**
+ * What to change to while watching ("Quality and source" in the phone's and Windows' player): one
+ * copy for each quality, a tap away, and below them all copies. [playing] is the one on now (null: a
+ * download); [broken]: it doesn't play.
+ */
+@Composable
+fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, onPick: (StreamItem) -> Unit) {
     val list = copies.list
     Column {
         if (list.isEmpty()) {
@@ -92,23 +135,33 @@ fun CopyList(copies: Copies, playing: String?, onPick: (StreamItem) -> Unit) {
             return@Column
         }
         if (copies.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
-        StreamsNotice.missing(copies.failed)?.let { note ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
-            }
-        }
+        val qualities = remember(list, playing, broken) { StreamPicker.perQuality(list, playing, broken).takeIf { it.size > 1 }.orEmpty() }
         // Better copies from slower addons go in above the ones showing: stay with the best.
         val state = rememberLazyListState()
         KeepTop(state, list)
         val keys = remember(list) { UniqueKeys.of(list) { it.key } }
+        // (All of it scrolls: on a phone held sideways there's little room.)
         LazyColumn(Modifier.heightIn(max = 400.dp), state) {
+            if (qualities.isNotEmpty()) item(key = "qualities") {
+                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (s in qualities) QualityChip(s, on = !broken && s.key == playing?.key) { onPick(s) }
+                }
+            }
+            StreamsNotice.missing(copies.failed)?.let { note ->
+                item(key = "missing") {
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                        TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
+                    }
+                }
+            }
+            if (qualities.isNotEmpty()) item(key = "all") { Text("All copies", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
             items(list.size, key = { keys[it] }) { i ->
                 val s = list[i]
-                val on = s.key == playing
+                val on = s.key == playing?.key
                 Column(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 8.dp)) {
                     Text(
-                        listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (on) "  (playing)" else "",
+                        listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (!on) "" else if (broken) "  (doesn't play)" else "  (playing)",
                         color = if (on) Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                     Text(ReleaseName.readable(s.description), color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

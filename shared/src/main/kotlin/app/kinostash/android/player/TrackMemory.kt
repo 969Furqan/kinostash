@@ -1,6 +1,8 @@
 package app.kinostash.android.player
 
 import app.kinostash.android.Core
+import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.VideoQuality
 
 /**
  * The audio and subtitle language you picked for a show (or movie), so its next episodes start
@@ -21,7 +23,7 @@ object TrackMemory {
     fun shows(): Set<String> = prefs.getStringSet("shows", null).orEmpty()
 
     /** Forget every show's audio, subtitle, speed and picture choice. */
-    fun forgetAll() { prefs.edit().clear().apply() }
+    fun forgetAll() { prefs.edit().clear().apply(); forgetQuality() }
 
     private fun put(metaId: String, key: String, value: String) {
         prefs.edit().putString(key, value).putStringSet("shows", shows() + metaId).apply()
@@ -53,6 +55,16 @@ object TrackMemory {
     fun rememberFit(metaId: String, fit: String?) {
         if (fit == null) prefs.edit().remove("fit:$metaId").apply() else put(metaId, "fit:$metaId", fit)
     }
+
+    /** The quality you changed to while watching, and in what. Only while the app runs: it has more to do with the connection you're on than with the show. */
+    @Volatile private var changedTo: Pair<String, VideoQuality>? = null
+
+    /** The quality to look for: the one you changed this show (or movie) to while watching, else your setting. */
+    fun quality(metaId: String): QualityPref = changedTo?.takeIf { it.first == metaId }?.let { QualityPref.of(it.second) } ?: Core.settings.quality
+
+    fun rememberQuality(metaId: String, quality: VideoQuality?) { if (metaId.isNotBlank() && quality != null) changedTo = metaId to quality }
+
+    fun forgetQuality() { changedTo = null }
 
     /** [language] null means subtitles were turned off. */
     fun rememberSubtitles(metaId: String, language: String?) {

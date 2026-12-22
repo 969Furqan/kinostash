@@ -54,7 +54,6 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -214,6 +213,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     Key.F, Key.F11 -> { onToggleFullscreen(); true }
                     Key.M -> { s.toggleMute(); true }
                     Key.C -> { sheet = Sheet.SUBTITLES; true }
+                    Key.Q -> { if (s.req.metaId.isNotBlank()) sheet = Sheet.SOURCES; true }
                     // Speed down / up, through the usual steps.
                     Key.LeftBracket, Key.RightBracket -> {
                         val i = SPEEDS.indexOfFirst { it >= s.speed.floatValue - 0.01f }.coerceAtLeast(0)
@@ -391,7 +391,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 }
                 IconButton(onClick = { sheet = Sheet.SUBTITLES }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles (C)", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
-                if (s.req.metaId.isNotBlank()) IconButton(onClick = { sheet = Sheet.SOURCES }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
+                if (s.req.metaId.isNotBlank()) app.kinostash.android.ui.QualityButton(s.source.value?.quality) { sheet = Sheet.SOURCES }
                 IconButton(onClick = { sheet = Sheet.SPEED }) { Icon(Icons.Outlined.Speed, "Speed", tint = Color.White) }
                 IconButton(onClick = { if (s.party.value == null) pickParty = true else partyChat = !partyChat }) {
                     androidx.compose.material3.BadgedBox(badge = {
@@ -586,8 +586,8 @@ private fun ListDialog(title: String, rows: List<Pair<String, Boolean>>, onPick:
 private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
     val copies = app.kinostash.android.ui.rememberCopies(s.req.metaType, s.req.videoId)
     AlertDialog(
-        onDismissRequest = onClose, title = { Text("Change source") },
-        text = { app.kinostash.android.ui.CopyList(copies, s.req.stream?.key) { st -> s.switchSource(st); onClose() } },
+        onDismissRequest = onClose, title = { Text("Quality and source") },
+        text = { app.kinostash.android.ui.CopyList(copies, s.source.value, broken = s.error.value != null) { st -> s.pickSource(st); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
@@ -671,6 +671,7 @@ private val SHORTCUTS = listOf(
     "N" to "Next episode",
     "S" to "Skip intro / credits",
     "C" to "Subtitles",
+    "Q" to "Quality and source",
     "F / F11" to "Full screen (or double-click the middle)",
     "Esc" to "Close a panel, leave full screen, or close the player",
     "H / ?" to "Show or hide this list",

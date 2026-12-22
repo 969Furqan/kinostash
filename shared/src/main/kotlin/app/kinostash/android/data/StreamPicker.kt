@@ -92,6 +92,21 @@ object StreamPicker {
     }
 
     /**
+     * One copy for each quality there is, the best quality first, to change to while watching. For the
+     * quality that's on it's the copy that's on ([playing]), even when no addon lists it any more; for
+     * the others the one shared best, or yours from a link you opened. [broken]: what's on doesn't play,
+     * so it isn't among them. Copies that don't say their quality aren't either.
+     */
+    fun perQuality(copies: List<StreamItem>, playing: StreamItem? = null, broken: Boolean = false): List<StreamItem> {
+        val usable = copies.filter { it.isPlayable && !(broken && it.key == playing?.key) }
+        return VideoQuality.entries.mapNotNull { q ->
+            val same = usable.filter { it.videoQuality == q }
+            playing?.takeIf { !broken && it.videoQuality == q }?.let { on -> same.firstOrNull { it.key == on.key } ?: on }
+                ?: same.firstOrNull { it.own } ?: same.maxWithOrNull(BY_PEERS)
+        }
+    }
+
+    /**
      * How long Play gives addons that haven't answered yet when [pick] would take [s] of the copies so
      * far: not long for the quality that was asked for, well shared; longer when a better one may
      * still come in. Null: nothing to play yet. Counted from when the addons were asked, which is

@@ -20,12 +20,17 @@ object StreamLabels {
     /** "Fast · 596 seeds", "Few sources · 2 seeds"; null when the stream doesn't say. */
     fun healthLabel(seeders: Int?): String? {
         val h = health(seeders) ?: return null
-        val word = when (h) {
-            Health.FAST -> "Fast"
-            Health.GOOD -> "Good"
-            Health.SLOW -> "Slow"
-            Health.POOR -> "Few sources"
-        }
-        return "$word · $seeders ${if (seeders == 1) "seed" else "seeds"}"
+        return "${word(h)} · $seeders ${if (seeders == 1) "seed" else "seeds"}"
     }
+
+    private fun word(h: Health) = when (h) {
+        Health.FAST -> "Fast"
+        Health.GOOD -> "Good"
+        Health.SLOW -> "Slow"
+        Health.POOR -> "Few sources"
+    }
+
+    /** What to know before changing to [s], in a few words: "3.00 GB · fast", "24.6 GB · few sources"; else where it's from. */
+    fun brief(s: StreamItem): String =
+        listOfNotNull(s.sizeLabel, health(s.seeders)?.let { word(it).lowercase() }).joinToString(" · ").ifBlank { s.sourceLabel }
 }

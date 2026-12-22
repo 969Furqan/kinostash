@@ -228,7 +228,7 @@ enum class Fit(val label: String, val kept: String?) {
 /** One playing video: libVLC decodes into a frame buffer that the Compose UI draws. [before]: the one it follows. */
 class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     var req = initial
-        private set
+        private set(v) { field = v; source.value = v.source }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // The VLC engine is loaded in the background (it can take a moment), so the player shows at once.
     private var factory: MediaPlayerFactory? = null
@@ -241,6 +241,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val title = mutableStateOf(initial.title)
     val status = mutableStateOf<String?>("Loading…")
     val error = mutableStateOf<String?>(null)
+    /** The copy that's on; null for a download. */
+    val source = mutableStateOf(initial.source)
     val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
@@ -271,7 +273,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private val recovery = app.kinostash.android.player.PlaybackRecovery(
         streams = { wait -> Core.addons.streamsSoon(req.metaType, req.videoId, wait).items },
         autoSwitch = { Core.settings.autoSwitchSource },
-        pref = { Core.settings.quality },
+        pref = { app.kinostash.android.player.TrackMemory.quality(req.metaId) },
         looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
         internet = app.kinostash.android.data.Connectivity::reachable,
     )
@@ -819,6 +821,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
     fun nextFit() { fit.value = fit.value.next; app.kinostash.android.player.TrackMemory.rememberFit(req.metaId, fit.value.kept) }
 
+    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. */
+    fun pickSource(stream: StreamItem) {
+        app.kinostash.android.player.TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
+        if (stream.key != req.source?.key || error.value != null) switchSource(stream)
+    }
+
     /**
      * Switch to another stream and continue from the same moment. One you pick yourself plays, also when
      * the film was paused (in a watch party, everyone's play or pause stands).
@@ -832,6 +840,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
         endedEarlyAt = -1
         req = req.copy(stream = stream, filePath = null, downloadId = null)
+        Core.lastStreams.record(req.videoId, stream) // the one to carry on with another time
         isBuffering.value = true
         status.value = "Switching source…"
         scope.launch { start(resumeAt = pos) }

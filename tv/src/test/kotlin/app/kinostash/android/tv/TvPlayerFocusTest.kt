@@ -14,9 +14,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.FakeAddons
+import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerActivity
+import app.kinostash.android.player.TrackMemory
 import app.kinostash.android.Settled
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -24,6 +27,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +110,45 @@ class TvPlayerFocusTest {
         internet = true
         until("it carries on") { a.isPlaying.value && !there("No internet") }
         press(Key.MediaStop); assertTrue("Stop closes the player", a.isFinishing)
+        scenario.close()
+    }
+
+    /** The button says which quality is on, and another one is a few presses away. */
+    @Test fun anotherQualityWithTheRemote() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false
+        serve()
+        addons.streams("Quick").has("movie", "tt82", "Quick 4K" to 40, "Quick 1080p" to 300, "Quick 720p A" to 30, "Quick 720p B" to 200)
+        addons.install()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "Test 1080p", "", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Film", "movie", "tt82", "tt82", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 500 }
+        a.firstFrame.value = true // (there's no screen here to show one)
+        press(Key.DirectionUp)
+        until("the controls") { there("Quality · 1080p") }
+        repeat(5) { if (!focused("Quality · 1080p")) press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        // OK pressed once too often: the film just plays on.
+        fun pressAgain() {
+            press(Key.DirectionCenter)
+            until("the button again") { focused("Quality · 1080p") }
+            assertEquals("Test 1080p", a.source.value?.name)
+            press(Key.DirectionCenter)
+            until("the panel again") { focused("Playing now") }
+        }
+        until("the one that's on, not the first") { focused("1080p") && focused("Playing now") }
+        pressAgain()
+        press(Key.DirectionUp); assertTrue("a better one above", focused("4K"))
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        assertTrue("one copy for each quality", focused("720p"))
+        press(Key.DirectionCenter)
+        until("the best shared 720p") { a.source.value?.name == "Quick 720p B" }
+        assertTrue("the panel's gone", !there("All copies"))
+        assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt82"))
         scenario.close()
     }
 

@@ -8,6 +8,9 @@ import android.os.Looper
 import android.view.WindowManager
 import androidx.media3.common.Player
 import app.kinostash.android.data.Connectivity
+import app.kinostash.android.player.TrackMemory
+import app.kinostash.android.data.VideoQuality
+import app.kinostash.android.data.QualityPref
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.MediaButtons
 import app.kinostash.android.player.PlaybackRecovery
@@ -254,6 +257,21 @@ class PlayerEverydayTest : PlayerRig() {
         assertFalse(going)
         player.switchSource(copy(film))
         until("one you picked plays") { reloads == 2 && player.isPlaying.value }
+    }
+
+    @Test fun anotherQualityGoesOnFromTheSameMoment() {
+        play(film); playing()
+        val at = player.player!!.currentPosition
+        player.pickSource(copy("own-subtitles.mkv").copy(name = "Test 720p"))
+        until("it plays in 720p") { player.source.value?.quality == "720p" && reloads == 1 && player.isPlaying.value }
+        assertTrue("from $at", player.player!!.currentPosition >= at)
+        // The show goes on in it, and it's the copy to carry on with another time.
+        assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality(title))
+        assertEquals(Core.settings.quality, TrackMemory.quality("another film"))
+        assertEquals(player.source.value!!.key, Core.lastStreams.byVideo.value[title])
+        player.pickSource(player.source.value!!) // it's on already
+        pass(500)
+        assertEquals(1, reloads)
     }
 
     @Test fun pausingWhileItLoads() {

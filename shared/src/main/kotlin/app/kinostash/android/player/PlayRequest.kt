@@ -20,6 +20,9 @@ data class PlayRequest(
     /** Set when this is part of a group watch party. */
     val party: app.kinostash.android.groups.PartyRef? = null,
 ) {
+    /** The copy that's streamed; null for a download. */
+    val source: StreamItem? get() = stream.takeIf { filePath == null }
+
     /** Written down (without the watch party): for a linked TV, and to come back to it after the system closed the app. */
     fun toJson(): JSONObject = JSONObject().put("stream", stream?.let(::streamJson)).put("title", title).put("type", metaType)
         .put("metaId", metaId).put("videoId", videoId).put("metaName", metaName).put("poster", poster).put("label", label)

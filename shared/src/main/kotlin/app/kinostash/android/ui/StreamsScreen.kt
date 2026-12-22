@@ -82,7 +82,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var linkMenu by remember { mutableStateOf<StreamItem?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
-    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(copies.list) }
+    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(metaId, copies.list) }
 
     fun request(s: StreamItem) = PlayRequest(
         stream = s, title = title, metaType = type, metaId = metaId, videoId = videoId,
@@ -112,7 +112,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
-        val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
+        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId))
         if (best != null) {
             ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.material3.Button(

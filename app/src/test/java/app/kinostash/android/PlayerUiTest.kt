@@ -1,5 +1,10 @@
 package app.kinostash.android
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,7 +20,9 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.player.TrackMemory
@@ -61,7 +68,7 @@ class PlayerUiTest {
             rule.onRoot().performTouchInput { doubleClick(centerLeft) }; settle(1_200)
             rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + bottom * 0.2f) }; settle(300)
             rule.onRoot().performTouchInput { click(center) }; settle(300) // show controls
-            for (desc in listOf("Subtitles", "Audio", "Speed", "Change source")) {
+            for (desc in listOf("Subtitles", "Audio", "Speed", "Quality and source")) {
                 val icon = rule.onAllNodesWithContentDescription(desc)
                 if (icon.fetchSemanticsNodes().isNotEmpty()) icon.onFirst().performClick()
                 else { // a narrow screen keeps the rarer actions in the More menu
@@ -83,6 +90,43 @@ class PlayerUiTest {
             // Sideways swipe to seek doesn't crash.
             rule.onRoot().performTouchInput { swipeRight(startX = left + width * 0.2f, endX = left + width * 0.7f) }; settle(500)
         }
+    }
+
+    /** While it plays: the button says which quality is on, and another one is a tap away. */
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun anotherQualityIsATapAway() {
+        val addons = FakeAddons()
+        addons.streams("Quick").has("movie", "tt0000003", "Quick 4K" to 2, "Quick 1080p" to 300, "Quick 720p A" to 30, "Quick 720p B" to 200)
+        addons.streams("Down").down = true
+        addons.install()
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val stream = StreamItem("Test", "Direct 1080p", "", null, null, "http://127.0.0.1:9/none.mp4", emptyList(), null)
+        runCatching { PlayerActivity.start(ctx.applicationContext, PlayRequest(stream, "Test video", "movie", "tt0000003", "tt0000003", "Test", null, null)) }
+        ActivityScenario.launch(PlayerActivity::class.java).use { scenario ->
+            lateinit var a: PlayerActivity
+            scenario.onActivity { a = it }
+            fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            fun until(what: String, ok: () -> Boolean) {
+                val end = System.currentTimeMillis() + 15_000
+                while (!ok()) { assertTrue("Never: $what", System.currentTimeMillis() < end); settle(100) }
+            }
+            fun quality(name: String) = rule.onNode(isSelectable() and hasText(name))
+            until("the button") {
+                if (!there("1080p")) { rule.onRoot().performTouchInput { click(center) }; settle(300) }
+                rule.onAllNodesWithContentDescription("Quality and source").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("it says which quality is on", there("1080p"))
+            rule.onAllNodesWithContentDescription("Quality and source").onFirst().performClick()
+            until("the qualities, and who didn't answer") { there("All copies") && there("Down didn't answer") }
+            quality("4K").assertIsNotSelected().assert(hasText("2 GB · few sources"))
+            quality("1080p").assertIsSelected()
+            quality("720p").performClick()
+            until("the best shared 720p") { a.source.value?.name == "Quick 720p B" }
+            assertFalse(there("All copies"))
+            assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt0000003"))
+        }
+        addons.close()
     }
 
     /** Locked, Back shows Unlock instead of leaving; swipes from the screen's edge are the phone's own; the picture's shape is kept. */

@@ -66,6 +66,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.ui.PlayerView
 import app.kinostash.android.Core
+import app.kinostash.android.data.StreamLabels
+import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.player.SkipSegment
@@ -303,7 +305,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
                 CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.skip.value?.appSeek(); a.seekBy(10_000) }
                 Spacer(Modifier.width(10.dp))
                 TvButton("Audio & subtitles", icon = Icons.Outlined.ClosedCaption) { onPanel(TvPanel.TRACKS) }
-                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
+                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else VideoQuality.label(a.source.value?.quality)?.let { "Quality · $it" } ?: "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
                 a.upNext.next.value?.let { TvButton("Next episode", icon = Icons.Outlined.SkipNext) { a.upNext.playNow() } }
             }
         }
@@ -455,16 +457,30 @@ private fun PanelHeading(text: String) {
     Text(text.uppercase(), color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
 }
 
-/** Every copy of what's playing; choosing one continues from the same moment. */
+/** What else to watch it in: a copy for each quality, and below them every copy. Choosing one continues from the same moment. */
 @Composable
 private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
     val copies = rememberCopies(a.req.metaType, a.req.videoId)
-    val current = a.req.stream?.key
+    val current = a.source.value
+    val broken = a.error.value != null
     val better = a.stallSuggestion.value
-    SidePanel("Other copies", onClose = onClose, first = better?.key ?: copies.list.firstOrNull()?.key) {
+    val qualities = remember(copies.list, current, broken) { StreamPicker.perQuality(copies.list, current, broken).takeIf { it.size > 1 }.orEmpty() }
+    val here = remember { FocusRequester() }
+    SidePanel(
+        "Quality and copies", onClose = onClose, first = better?.key ?: qualities.firstOrNull()?.quality ?: copies.list.firstOrNull()?.key,
+        start = here.takeIf { better == null && !broken && qualities.any { it.key == current?.key } },
+    ) {
         if (better != null) item {
             PanelRow("Better shared: " + listOfNotNull(VideoQuality.label(better.quality), better.seeders?.let { "$it seeders" }).joinToString(" · "), "This copy is stuck; this one should play smoothly") { onClose(); a.switchSource(better) }
         }
-        copies(copies, current) { s -> onClose(); if (s.key != current) a.switchSource(s) }
+        if (qualities.isNotEmpty()) {
+            item(key = "qualities") { PanelHeading("Quality") }
+            items(qualities, key = { "quality " + it.quality }) { s ->
+                val on = !broken && s.key == current?.key
+                PanelRow(VideoQuality.label(s.quality).orEmpty(), if (on) "Playing now" else StreamLabels.brief(s), selected = on, modifier = if (on) Modifier.focusRequester(here) else Modifier) { onClose(); a.pickSource(s) }
+            }
+            item(key = "all") { PanelHeading("All copies") }
+        }
+        copies(copies, current?.key.takeIf { !broken }) { s -> onClose(); a.pickSource(s) }
     }
 }

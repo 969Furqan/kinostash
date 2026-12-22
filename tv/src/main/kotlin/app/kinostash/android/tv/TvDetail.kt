@@ -365,11 +365,12 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (Strea
  * A panel sliding over the right of the screen. Focus moves into it as soon as it has something to
  * move to and stays there; Back closes it and goes back to what it was opened from. [first] is what
  * its first row stands for: when better rows come in above, focus moves up to the new first one,
- * until you've moved it yourself.
+ * until you've moved it yourself. With [start], focus goes to the row that has it instead (the choice
+ * that's on, so pressing OK once too often changes nothing).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun SidePanel(title: String, onClose: () -> Unit, first: Any? = null, content: LazyListScope.() -> Unit) {
+fun SidePanel(title: String, onClose: () -> Unit, first: Any? = null, start: FocusRequester? = null, content: LazyListScope.() -> Unit) {
     BackHandler(onBack = onClose)
     ReturnFocus()
     val keeper = remember { FocusKeeper() }
@@ -394,21 +395,21 @@ fun SidePanel(title: String, onClose: () -> Unit, first: Any? = null, content: L
     }
     // On opening, and when the row with focus goes away.
     LaunchedEffect(keeper.inList) { if (!keeper.inList) keeper.hold() }
-    LaunchedEffect(first) {
+    LaunchedEffect(first, start, start != null && keeper.inList) {
         if (first == null || moved || !keeper.inList) return@LaunchedEffect
         list.scrollToItem(0)
         withFrameNanos { }
-        runCatching { keeper.rows.requestFocus() }
+        runCatching { (start ?: keeper.rows).requestFocus() }
     }
 }
 
 /** One choice in a [SidePanel]. */
 @Composable
-fun PanelRow(title: String, subtitle: String? = null, selected: Boolean = false, onClick: () -> Unit) {
+fun PanelRow(title: String, subtitle: String? = null, selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .background(if (focused) Color.White else if (selected) Color(0x26FFFFFF) else Color(0x0FFFFFFF))
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),

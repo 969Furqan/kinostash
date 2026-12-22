@@ -56,7 +56,6 @@ import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -412,7 +411,7 @@ fun PlayerUi(a: PlayerActivity) {
                 IconButton(onClick = { sheet = Sheet.SUBTITLES; touch() }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO; touch() }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }
                 if (a.req.stream != null || a.req.metaId.isNotBlank()) {
-                    IconButton(onClick = { sheet = Sheet.SOURCES; touch() }) { Icon(Icons.Outlined.SwapHoriz, "Change source", tint = Color.White) }
+                    app.kinostash.android.ui.QualityButton(a.source.value?.quality, label = this@BoxWithConstraints.maxWidth >= 720.dp) { sheet = Sheet.SOURCES; touch() }
                 }
                 // On a small screen (or with the party chat open beside the video) the rarer actions
                 // go into a menu, so the title keeps room and no icon is pushed off the edge.
@@ -629,8 +628,8 @@ private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
     val copies = app.kinostash.android.ui.rememberCopies(a.req.metaType, a.req.videoId)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Change source") },
-        text = { app.kinostash.android.ui.CopyList(copies, a.req.stream?.key) { s -> a.switchSource(s); onClose() } },
+        title = { Text("Quality and source") },
+        text = { app.kinostash.android.ui.CopyList(copies, a.source.value, broken = a.error.value != null) { s -> a.pickSource(s); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

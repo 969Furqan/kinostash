@@ -2,13 +2,27 @@ package app.kinostash.desktop
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.kinostash.android.Core
 import app.kinostash.android.data.Connectivity
+import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
@@ -57,6 +71,8 @@ class DesktopPlayerLiveTest {
             executor = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
             createContext("/manifest.json") { it.reply("""{"id":"test.subs","name":"Subs","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""") }
             createContext("/subtitles/") { it.reply("""{"subtitles":[{"id":"1","url":"$base/broken.srt","lang":"eng"},{"id":"2","url":"$base/en.srt","lang":"eng"},{"id":"3","url":"$base/fr.srt","lang":"fre"}]}""") }
+            createContext("/qualities/manifest.json") { it.reply("""{"id":"test.qualities","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
+            createContext("/qualities/stream/") { x -> x.reply(listOf("1080p", "720p", "480p").joinToString(",", "{\"streams\":[", "]}") { q -> """{"name":"Test $q","title":"$q","url":"$base/video/long.mkv?$q"}""" }) }
             createContext("/broken.srt") { it.reply("<html>Busy</html>") }
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
@@ -149,6 +165,35 @@ class DesktopPlayerLiveTest {
         assertEquals(listOf("ADDON FRENCH"), s.shown())
         assertEquals(-1, s.ownTrack())
         assertEquals("fre", TrackMemory.subtitles("tt1"))
+    }
+
+    /** In the player's own window, while it plays: Q, then a tap on another quality. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun anotherQualityIsATapAwayAndGoesOnFromThere() {
+        runBlocking { Core.addons.install("$base/qualities/manifest.json") }
+        leftOffAt(100)
+        val s = play("video/long.mkv?1080p")
+        until("it plays") { s.at > 101 }
+        runDesktopComposeUiTest(1100, 620) {
+            setContent { KinostashTheme { PlayerOverlay(s) {} } }
+            fun wait(what: String, ok: () -> Boolean) = until(what) { waitForIdle(); ok() }
+            fun quality(name: String) = onAllNodes(isSelectable() and hasText(name))
+            wait("keys") { s.inFront }
+            onRoot().performKeyInput { pressKey(Key.Q) }
+            wait("the qualities") { quality("480p").fetchSemanticsNodes().isNotEmpty() }
+            quality("1080p")[0].assertIsSelected()
+            System.getenv("KS_SHOTS")?.let { dir ->
+                File(dir).mkdirs()
+                javax.imageio.ImageIO.write(onAllNodes(isRoot())[0].captureToImage().toAwtImage(), "png", File(dir, "quality.png"))
+            }
+            val at = s.at
+            quality("720p")[0].performClick()
+            wait("it goes on in 720p") { s.source.value?.name == "Test 720p" && s.isPlaying.value && s.at > at + 1 }
+            assertTrue("from the same moment", s.at < at + 15)
+            wait("the dialog's gone") { quality("480p").fetchSemanticsNodes().isEmpty() }
+        }
+        assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt1"))
+        assertEquals("the copy to carry on with another time", s.source.value!!.key, Core.lastStreams.byVideo.value["tt1"])
     }
 
     @Test fun aSlowStartStillGetsYourAudioLanguage() {

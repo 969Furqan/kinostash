@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.0
+- **Change the quality while you watch.** The player's button now says which quality is on, and opens a choice of every quality there is: 4K, 1080p, 720p and so on, each with its size and how quickly it should start. One tap changes to the best shared copy in that quality, and the film goes on from the same moment. All copies are still listed below.
+  - On the phone it's the button with the two arrows at the top, on Windows the same button or the **Q** key, on the TV "Quality · 1080p" next to "Audio & subtitles".
+  - The next episodes come in the quality you changed to, and so does the replacement when a copy gets stuck. It counts for that show until you close Kinostash; your setting stays as it is.
+- **Fixed: changing the copy in the player wasn't remembered.** "Continue watching" went back to the copy you had left. Now it carries on with the one you changed to.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.11.0
 - **Windows: please install this version by hand once.** Updating from 1.10.2 or earlier can stop with "The last attempt to update didn't finish". Download the .msi from github.com/969Furqan/kinostash/releases/latest and open it. From then on updates install by themselves again, also when your Windows user name has letters like ë or 水, and they stay in the folder you chose.
 - **Open magnet links and links to videos** on the phone, Windows and TV. Paste one into search, tap it or share it to Kinostash on the phone, or click it in your browser on Windows. Kinostash works out which film or episode it is and opens its page with your copy at the top. One that no catalog knows gets a page of its own, with its files as episodes.

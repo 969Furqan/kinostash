@@ -38,7 +38,8 @@ TITLE = {"id": "kscheck1", "type": "movie", "name": "Check film", "description":
 SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "The same film, as a torrent."}
 PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The same film, in pieces."}
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL)}
+QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES)}
 
 
 def bencode(v):
@@ -65,6 +66,7 @@ STREAMS = {
     "kscheck2": {"name": "Check 720p", "title": "Check torrent 720p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]},
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
+    "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("480p", "1080p", "720p")],
 }
 
 
@@ -102,7 +104,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         else:
             data = (MANIFEST if path == "/manifest.json" else {"metas": list(TITLES.values())} if path == "/catalog/movie/check.json"
                     else {"meta": TITLES[id]} if path.startswith("/meta/movie/") and id in STREAMS
-                    else {"streams": [STREAMS[id]]} if path.startswith("/stream/movie/") and id in STREAMS else None)
+                    else {"streams": STREAMS[id] if isinstance(STREAMS[id], list) else [STREAMS[id]]} if path.startswith("/stream/movie/") and id in STREAMS else None)
             kind = "application/json"
         out = data if isinstance(data, bytes) else json.dumps(data or {}).encode()
         self.send_response(200 if data is not None else 404)
@@ -482,6 +484,28 @@ def no_internet():
     shot("back-online")
 
 
+def another_quality():
+    """Another quality while the film plays."""
+    page("kscheck5", "Check qualities")
+    play_button()
+    check("the film with more qualities plays", wait(lambda: playing() and where() > 2, 90), f"{film()}")
+    for _ in range(3): headset("next"); time.sleep(0.4)
+    time.sleep(3)
+    said = controls()
+    check("the button says which quality is on", "1080p" in said, said[:300])
+    tap("Quality and source", 8)
+    check("every quality is a tap away", bool(wait(lambda: find("Playing now") and find("480p", exact=True), 20)), texts()[:400])
+    shot("qualities")
+    at, since = where(), time.time()
+    tap("720p", 8, exact=True)
+    ok = wait(lambda: playing() and any(t > since and "/720p/" in p for t, p, _ in asked) and where() > at + 1, 60)
+    check("it goes on in 720p", ok, f"{film()} after {time.time() - since:.0f} s")
+    check("in 720p from the same moment", ok and where() < at + 40, f"{at:.0f} -> {where():.0f}")
+    said = controls()
+    check("and the button says so", "720p" in said, said[:300])
+    shot("another-quality")
+
+
 def sleeping():
     """The screen stays on during the film, and goes off by itself elsewhere."""
     awake = lambda: "mWakefulness=Awake" in sh("dumpsys power")
@@ -686,9 +710,10 @@ log(sh("getprop ro.build.version.release; getprop ro.product.cpu.abilist; wm siz
 log(adb("root").strip()); time.sleep(4); adb("wait-for-device")
 for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} 0")
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 0")  # upright again after a film (once it stayed on its side)
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, sleeping, in_pieces, shared_film, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, sleeping, in_pieces, shared_film, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     part(step)

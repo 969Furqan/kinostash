@@ -4,12 +4,14 @@ import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.Video
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.player.TrackMemory
 import app.kinostash.android.ui.TitleActions
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -69,6 +71,23 @@ class PlayBestTest {
         runBlocking { Core.addons.install(addons["Quick"].url) }
         app.kinostash.android.data.AddonClient.refreshAll()
         play("tt2").let { (said, ms) -> assertNull(said); assertEquals(mine.key, played!!.stream!!.key); assertTrue("after $ms ms", ms < 7_000) }
+    }
+
+    @Test fun theNextEpisodeComesInTheQualityYouChangedTo() {
+        fun next(show: String): String {
+            val video = Video("$show:1:2", "Two", 1, 2, null, null)
+            runBlocking { assertNull(TitleActions.playBest(MetaDetail(show, "series", "Show", null, null, null, null, null, null, emptyList(), null, listOf(video)), video)) }
+            return played!!.stream!!.name
+        }
+        val quick = addons.streams("Quick")
+        for (show in listOf("tt30", "tt31")) quick.has("series", "$show:1:2", "Quick 4K" to 40, "Quick 1080p" to 90, "Quick 720p" to 200)
+        addons.install()
+        assertEquals("your setting", "Quick 1080p", next("tt30"))
+        TrackMemory.rememberQuality("tt30", VideoQuality.P2160)
+        assertEquals("Quick 4K", next("tt30"))
+        assertEquals("another show", "Quick 1080p", next("tt31"))
+        Core.settings.quality = QualityPref.of(VideoQuality.P720)
+        assertEquals("what you said last", "Quick 720p", next("tt30"))
     }
 
     @Test fun nothingToPlaySaysWhoDidntAnswer() {

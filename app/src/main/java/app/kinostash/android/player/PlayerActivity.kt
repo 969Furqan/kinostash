@@ -90,7 +90,7 @@ open class PlayerActivity : ComponentActivity() {
         app.kinostash.android.player.PlaybackRecovery(
             streams = { wait -> Core.addons.streamsSoon(req.metaType, req.videoId, wait).items },
             autoSwitch = { settings.autoSwitchSource },
-            pref = { settings.quality },
+            pref = { TrackMemory.quality(req.metaId) },
             looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
             internet = app.kinostash.android.data.Connectivity::reachable,
         )
@@ -133,6 +133,8 @@ open class PlayerActivity : ComponentActivity() {
     // UI state (read by PlayerUi)
     val status = mutableStateOf<String?>("Loading…")
     val error = mutableStateOf<String?>(null)
+    /** The copy that's on; null for a download. */
+    val source = mutableStateOf<StreamItem?>(null)
     /** The current error in plain words with its fixes (null for plain messages like "Nothing to play"). */
     val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
@@ -158,6 +160,7 @@ open class PlayerActivity : ComponentActivity() {
         // Back again after Android closed the app meanwhile: the same film, where it was.
         val back = savedInstanceState?.getString(SAVED_REQUEST)?.let { runCatching { PlayRequest.fromJson(org.json.JSONObject(it)) }.getOrNull() }
         req = back ?: pending ?: return finish()
+        source.value = req.source
         if (back != null) { wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true; leftAt = savedInstanceState?.getLong(SAVED_LEFT) ?: 0 }
         title.value = req.title
         subtitleDelayMs.intValue = settings.subtitleDelayMs
@@ -730,6 +733,12 @@ open class PlayerActivity : ComponentActivity() {
     /** Where the film is, also while a copy is still loading. */
     private fun where(): Long = if (sourceStarted) player?.currentPosition ?: 0 else startResume
 
+    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. */
+    fun pickSource(stream: StreamItem) {
+        TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
+        if (stream.key != req.source?.key || error.value != null) switchSource(stream)
+    }
+
     /**
      * Switch to another stream and continue from the same moment. One you pick yourself plays, also when
      * the film was paused (in a watch party, everyone's play or pause stands).
@@ -749,6 +758,8 @@ open class PlayerActivity : ComponentActivity() {
             }
         }
         req = req.copy(stream = stream, filePath = null, downloadId = null)
+        source.value = stream
+        app.kinostash.android.Core.lastStreams.record(req.videoId, stream) // the one to carry on with another time
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }
