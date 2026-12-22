@@ -549,13 +549,15 @@ def go_to(text, presses=25):
     for _ in range(presses):
         on = nodes(focused=True)
         if any(text in n[0] for n in on): return True
-        key("KEYCODE_DPAD_DOWN" if any(n[1] > 260 for n in on) else "KEYCODE_DPAD_RIGHT"); time.sleep(0.8)
+        key("KEYCODE_DPAD_DOWN" if any(n[1] > 300 for n in on) else "KEYCODE_DPAD_RIGHT"); time.sleep(0.8)
     log(f"!! the remote didn't get to '{text}'; it's on {nodes(focused=True)}")
     return False
 
 
 def tv():
     """The TV app: the same film, the remote's keys, HOME and the app's icon."""
+    # A TV's screen. (Turning the phone's to landscape a second time crashed the emulator itself.)
+    key("KEYCODE_HOME"); sh("wm size 1920x1080; wm density 320"); time.sleep(6)
     log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
     icon(TV, ".tv.TvActivity"); time.sleep(12)
     shot("tv-first-start")
