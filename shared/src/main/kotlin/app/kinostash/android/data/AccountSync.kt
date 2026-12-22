@@ -32,7 +32,7 @@ object AccountSync {
         val imported = app.library.applyRemote(remote, removed)
         val remoteIds = remote.map { it.id }.toSet() + removed
         var pushed = 0
-        for (item in app.library.items.value.filter { it.id !in remoteIds }) {
+        for (item in app.library.items.value.filter { it.id !in remoteIds && !OwnLinks.isOwn(it.id) }) {
             if (runCatching { account.pushLibrary(item, removed = false) }.isSuccess) pushed++
         }
         // 4. Watched episodes and resume points, both ways.

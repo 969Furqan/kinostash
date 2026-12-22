@@ -223,6 +223,9 @@ class DesktopUpdates : AppUpdates {
             if (folder.length > 3) put("KS_WHERE", "INSTALLDIR=\"$folder\"")
             if (exe != null && relaunch) put("KS_START", exe)
         }
+
+        /** (A Kinostash that an update started again still has what that update was told.) */
+        internal fun ProcessBuilder.tell(paths: Map<String, String>) = apply { environment().run { keys.removeAll { it.startsWith("KS_") }; putAll(paths) } }
     }
 
     /**
@@ -246,7 +249,7 @@ class DesktopUpdates : AppUpdates {
             // which shows a command window in the taskbar while the update installs.
             val started = runCatching {
                 ProcessBuilder("cmd.exe", "/d", "/c", ".\\install.cmd")
-                    .directory(d).apply { environment() += paths }
+                    .directory(d).tell(paths)
                     .redirectInput(ProcessBuilder.Redirect.from(File("NUL")))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -256,7 +259,7 @@ class DesktopUpdates : AppUpdates {
             if (!started) runCatching {
                 val vbs = File(d, "install.vbs")
                 vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /d /c .\\install.cmd\", 0, False\r\n")
-                ProcessBuilder("wscript.exe", vbs.absolutePath).directory(d).apply { environment() += paths }.start()
+                ProcessBuilder("wscript.exe", vbs.absolutePath).directory(d).tell(paths).start()
             }
             exitProcess(0)
         } else {

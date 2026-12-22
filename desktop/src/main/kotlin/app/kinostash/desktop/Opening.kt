@@ -119,7 +119,12 @@ object Opening {
      * The words this program was started with. Java gets them in the computer's own alphabet: any other letter in a
      * film's name arrives as "?", and there's no such file. Windows still knows them as they were.
      */
-    fun words(args: Array<String>): List<String> {
+    fun words(args: Array<String>): List<String> = asWritten(args).map { w ->
+        // The Kinostash that's running has a folder of its own to look in.
+        File(w).let { if (!it.isAbsolute && it.isFile) it.absolutePath else w }
+    }
+
+    private fun asWritten(args: Array<String>): List<String> {
         if (!System.getProperty("os.name").lowercase().contains("win") || args.isEmpty()) return args.toList()
         val all = runCatching {
             val line = com.sun.jna.Native.load("kernel32", Started::class.java).GetCommandLineW().getWideString(0)

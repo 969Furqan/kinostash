@@ -146,7 +146,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
     val open: (String, String, String) -> Unit = { type, id, name ->
         if (query.isNotBlank()) Core.searches.addOpened(query, name)
         val linked = link?.found?.takeIf { it.item.id == id }
-        if (linked != null) { onLinked(linked); sayOwn(linked) } else onOpen(type, id)
+        if (linked != null) { onLinked(linked); openOwn(linked) } else onOpen(type, id)
     }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(

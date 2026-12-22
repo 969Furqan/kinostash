@@ -392,7 +392,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                     DropdownMenuItem(text = { Text("All seasons") }, onClick = { dlMenu = false; TitleActions.queueDownloads(m, TitleActions.aired(m)) })
                     DropdownMenuItem(text = { Text("Select episodes…") }, onClick = { dlMenu = false; selected = aired(seasonEps).take(1).map { it.id }.toSet() })
                     app.kinostash.android.ui.NewEpisodesItem(m) { dlMenu = false }
-                    if (Core.groups.hostedGroups().isNotEmpty()) {
+                    if (Core.groups.hostedFor(m.id).isNotEmpty()) {
                         DropdownMenuItem(text = { Text("For a group: unwatched in $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps).filter { !watched(it) }, gid) } })
                         DropdownMenuItem(text = { Text("For a group: whole $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps), gid) } })
                         DropdownMenuItem(text = { Text("For a group: selected episodes", color = Accent) }, enabled = selecting, onClick = { dlMenu = false; val sel = m.videos.filter { it.id in selected }; selected = emptySet(); forGroup = { gid -> TitleActions.queueDownloads(m, sel, gid) } })
@@ -483,7 +483,7 @@ private fun EpisodeRow(
             if (!downloaded) add(ContextMenuItem("Download (best)") { scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v)) } })
             else add(ContextMenuItem("Delete download") { TitleActions.downloaded(v.id)?.let { OfflineDownloads.delete(it.id) } })
             add(ContextMenuItem("Select (download several)") { onSelect() })
-            if (Core.groups.groups.value.isNotEmpty()) add(ContextMenuItem("Plan a watch night…") { planNight = true })
+            if (Core.groups.groupsFor(m.id).isNotEmpty()) add(ContextMenuItem("Plan a watch night…") { planNight = true })
         }
     }) {
         Row(
@@ -570,7 +570,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (best != null) app.kinostash.android.ui.PlayOnTvButton({ request(best) }, Modifier.padding(horizontal = 16.dp))
-        if (best != null && Core.groups.hostedGroups().isNotEmpty() && !app.kinostash.android.data.OwnLinks.isOwn(m.id)) {
+        if (best != null && Core.groups.hostedFor(m.id).isNotEmpty()) {
             var pick by remember { mutableStateOf(false) }
             TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (pick) app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g ->

@@ -352,7 +352,7 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
             val t = link.title ?: return@LaunchedEffect
             if (nav.current == here) Core.searches.addOpened(query, t.name)
             nav.replace(here, Page(Page.Kind.DETAIL, t.type, t.id, video = link.videoId))
-            app.kinostash.android.ui.sayOwn(link.found)
+            app.kinostash.android.ui.openOwn(link.found)
         }
         Column(Modifier.fillMaxSize()) {
             if (link.none == null) {

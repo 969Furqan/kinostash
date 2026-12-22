@@ -48,11 +48,12 @@ object WindowsLinks {
      * Whether a kind of links is ours to open: no other program that's still there does. [mine]: the command this
      * person has for it, [all]: the one for everybody on the computer.
      */
-    internal fun free(exe: String, mine: String?, all: String?, there: (String) -> Boolean = { '%' in it || File(it).exists() }): Boolean =
+    internal fun free(exe: String, mine: String?, all: String?, there: (String) -> Boolean = { '%' in it || !File(it).isAbsolute || File(it).exists() }): Boolean =
         listOf(mine, all).none { !it.isNullOrBlank() && it != command(exe) && there(program(it)) }
 
     /** The program in a command like `"C:\Program Files\qBittorrent\qbittorrent.exe" "%1"`. */
-    internal fun program(command: String) = command.trim().let { c -> if (c.startsWith('"')) c.drop(1).substringBefore('"') else c.substringBefore(".exe", c.substringBefore(' ').removeSuffix(".exe")) + ".exe" }
+    internal fun program(command: String) = command.trim().let { c -> if (c.startsWith('"')) c.drop(1).substringBefore('"') else PROGRAM.find(c)?.value ?: c.substringBefore(' ').let { if ('.' in it.substringAfterLast('\\')) it else "$it.exe" } }
+    private val PROGRAM = Regex("""^.+?\.(?:exe|com|bat|cmd)(?=\s|$)""", RegexOption.IGNORE_CASE)
 
     /** Off the screen's thread. Written only where it isn't so already. */
     fun register(exe: String? = DesktopUpdates.appExe()) {

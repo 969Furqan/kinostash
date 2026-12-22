@@ -67,7 +67,7 @@ import app.kinostash.android.ui.installFromLink
 import app.kinostash.android.ui.rememberLinkSearch
 import app.kinostash.android.ui.rememberSearch
 import app.kinostash.android.ui.rememberTopResult
-import app.kinostash.android.ui.sayOwn
+import app.kinostash.android.ui.openOwn
 import kotlinx.coroutines.delay
 
 /**
@@ -108,7 +108,7 @@ fun TvSearch(nav: TvNav) {
         if (q.isNotEmpty()) Core.searches.addOpened(q, t.name.orEmpty())
         val linked = link?.found?.takeIf { it.item.id == t.id }
         nav.open(t.copy(videoId = linked?.videoId))
-        sayOwn(linked)
+        openOwn(linked)
     }
     Column(Modifier.fillMaxSize().padding(top = 36.dp)) {
         OutlinedTextField(

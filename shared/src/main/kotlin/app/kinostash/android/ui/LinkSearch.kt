@@ -70,9 +70,10 @@ internal fun isTyping(before: String, now: String): Boolean {
     return maxOf(before.length, now.length) - start - end <= 2
 }
 
-/** The title a link led to opens: say so if the link was a copy of it, which isn't seen on the page itself. */
-fun sayOwn(found: TitleFinder.Title?) {
-    if (found?.own != true || OwnLinks.isOwn(found.item.id)) return
+/** The title a link led to opens. If the link was a copy of it, that's the one Play takes (also if it was opened before, and others since): say so, as it isn't seen on the page itself. */
+fun openOwn(found: TitleFinder.Title?) {
+    TitleFinder.keep(found?.link ?: return)
+    if (OwnLinks.isOwn(found.item.id)) return
     Core.platform.toast(if (TitleActions.downloaded(found.videoId ?: found.item.id) != null) "You have this downloaded. Your link is among the streams." else "Play uses the copy from your link")
 }
 

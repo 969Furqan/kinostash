@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 object TitleFinder {
     sealed interface Found
     /** Exactly this one, at the episode [videoId] if the link was for one. */
-    data class Title(val item: MetaPreview, val videoId: String? = null, /** The link was a copy of it, which Play takes now. */ val own: Boolean = false) : Found
+    data class Title(val item: MetaPreview, val videoId: String? = null, /** The link was a copy of it, which Play takes. */ val link: OwnLinks.Link? = null) : Found
     /** Only what it's called is known. */
     data class Words(val text: String) : Found
     /** No title. [name]: of the single episode it's about ([Why.ONE_EPISODE]). */
@@ -58,7 +58,7 @@ object TitleFinder {
     /** The others who have a torrent are being asked what's in it: that can take a while. */
     val asking: StateFlow<Boolean> get() = _asking
 
-    fun known(clue: Clue): Found? = synchronized(found) { found[clue] }?.takeIf { clue.copy == null || Core.links.has(clue.copy) }
+    fun known(clue: Clue): Found? = synchronized(found) { found[clue] }?.takeIf { f -> (f as? Title)?.link?.let(Core.links::has) != false }
 
     /** Look [clue] up. Takes as long as the addons and the page do, up to about half a minute when they don't answer. */
     suspend fun find(clue: Clue): Found {
@@ -66,8 +66,14 @@ object TitleFinder {
         val lookup = Lookup(clue)
         val f = lookup.run()
         // Something didn't answer, and all there is is a name (or a page of a link's own): the next try may find the title itself.
-        if (f !is None && (lookup.sure || (f is Title && !f.own))) synchronized(found) { found[clue] = f }
+        if (f !is None && (lookup.sure || (f is Title && f.link == null))) synchronized(found) { found[clue] = f }
         return f
+    }
+
+    /** A link's copy is put with its title: what you just opened is what Play takes, also where you had begun with another copy. */
+    fun keep(link: OwnLinks.Link) {
+        Core.links.add(link)
+        Core.lastStreams.forget(link.copies.keys)
     }
 
     private class Lookup(private val clue: Clue) {
@@ -83,6 +89,7 @@ object TitleFinder {
             if (clue.addon != null) return None(Why.ADDON)
             // Opened by a link right after installing: the first addons are still on their way.
             val addons = Core.addons.firstOnes(FIRST_ADDONS_MS)
+            if (!addons) sure = false
             clue.copy?.let { c -> byCopy(c)?.let { return it } }
             if (!addons) return None(Why.NO_ANSWER)
             clue.id?.let { id -> byId(id, clue.type, clue.videoId)?.let { return it } }
@@ -143,8 +150,8 @@ object TitleFinder {
             val t = title
             val name = torrent?.name ?: c.name ?: c.url?.substringAfter("://")?.substringBefore('/') ?: return None(Why.NO_PEERS)
             if (t != null && of.isNotEmpty()) {
-                keep(OwnLinks.Link(c, name, t.item.id, t.item.type, of))
-                return t.copy(videoId = t.videoId ?: of.keys.first().takeIf { t.item.type != "movie" }, own = true)
+                val link = OwnLinks.Link(c, name, t.item.id, t.item.type, of).also(::keep)
+                return t.copy(videoId = t.videoId ?: of.keys.first().takeIf { t.item.type != "movie" }, link = link)
             }
             val page = OwnLinks.pageOf(c)
             val videos = torrent?.videos.orEmpty()
@@ -154,13 +161,7 @@ object TitleFinder {
             val m = Core.links.meta(page)!!
             app.kinostash.android.ui.MetaCache.put(m)
             if (torrent == null && c.infoHash != null) sure = false // there may be more to it, once somebody answers
-            return Title(MetaPreview(page, m.type, m.name, null, m.releaseInfo), own = true)
-        }
-
-        private fun keep(link: OwnLinks.Link) {
-            Core.links.add(link)
-            // What you just opened is what Play takes, also where you had begun with another copy.
-            Core.lastStreams.forget(link.copies.keys)
+            return Title(MetaPreview(page, m.type, m.name, null, m.releaseInfo), link = link)
         }
 
         /** What a torrent is, going by its name and what's in it. */

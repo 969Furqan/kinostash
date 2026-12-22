@@ -22,6 +22,7 @@ permissions:
 jobs:
   check:
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
       V: ${{ inputs.version }}
       ONLY: ${{ inputs.only }}

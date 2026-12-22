@@ -273,9 +273,9 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                         onDismiss()
                     }
                 }
-                if (Core.groups.groups.value.isNotEmpty()) MenuItem("Suggest to a group's watchlist…") { suggest = true }
-                if (Core.groups.groups.value.isNotEmpty()) MenuItem(if (type == "movie") "Plan a movie night…" else "Plan a watch night (next episode)…") { planNight = true }
-                if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
+                if (Core.groups.groupsFor(id).isNotEmpty()) MenuItem("Suggest to a group's watchlist…") { suggest = true }
+                if (Core.groups.groupsFor(id).isNotEmpty()) MenuItem(if (type == "movie") "Plan a movie night…" else "Plan a watch night (next episode)…") { planNight = true }
+                if (type == "movie" && Core.groups.hostedFor(id).isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
                         val meta = runCatching { MetaCache.load(type, id) }.getOrNull()

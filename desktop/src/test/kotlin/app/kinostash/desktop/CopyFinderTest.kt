@@ -55,7 +55,7 @@ class CopyFinderTest {
         Core.lastStreams.record("tt7710001", StreamItem("Copies", "Old", "old.mkv", hash("old"), 0, null, emptyList(), "old.mkv"))
         val m = hash("a1")
         val f = find(magnet(m, "Dune.Part.Two.2024.720p.WEB-DL.mkv")) as Title
-        assertEquals(listOf("tt7710001", "Dune: Part Two", null, true), listOf(f.item.id, f.item.name, f.videoId, f.own))
+        assertEquals(listOf("tt7710001", "Dune: Part Two", null, true), listOf(f.item.id, f.item.name, f.videoId, (f.link != null)))
         assertEquals(listOf(m, hash("Big 2160p")), streams("movie", "tt7710001").map { it.infoHash })
         assertEquals("nobody needed to be asked what's in it", emptyList<String>(), server.asked)
         assertNull("Play takes this one now, not the one from last time", Core.lastStreams.byVideo.value["tt7710001"])
@@ -128,7 +128,7 @@ class CopyFinderTest {
         cine.film("tt7710050", "Dune: Part Two", "2024")
         val m = hash("e1")
         val f = find("https://www.imdb.com/title/tt7710050/ ${magnet(m, "dn2.final.cut.mkv")}") as Title
-        assertEquals("tt7710050" to true, f.item.id to f.own); assertEquals(m, streams("movie", "tt7710050").single().infoHash)
+        assertEquals("tt7710050" to true, f.item.id to (f.link != null)); assertEquals(m, streams("movie", "tt7710050").single().infoHash)
         cine.finds("movie/top", "Arrival", Triple("tt7710051", "Arrival", "2016"))
         assertEquals("tt7710051", (find("“Arrival” (2016)\n${magnet(hash("e2"), "arv.mkv")}") as Title).item.id)
     }
@@ -137,7 +137,7 @@ class CopyFinderTest {
         val m = hash("f1")
         server.has(m, "Calculus.Course", "Calculus/Lecture 1 Limits.mp4", "Calculus/Lecture 10 Series.mp4", "Calculus/Lecture 2 Continuity.mp4")
         val f = find(magnet(m, "Calculus.Course")) as Title
-        assertEquals(OwnLinks.pageOf(OwnLinks.Copy(m, null)), f.item.id); assertTrue(f.own); assertNull(f.videoId)
+        assertEquals(OwnLinks.pageOf(OwnLinks.Copy(m, null)), f.item.id); assertTrue((f.link != null)); assertNull(f.videoId)
         val page = runBlocking { Core.addons.meta("series", f.item.id) }!!
         assertEquals("Calculus Course", page.name)
         assertEquals(listOf("Lecture 1 Limits", "Lecture 2 Continuity", "Lecture 10 Series"), page.videos.map { it.title })
@@ -177,7 +177,7 @@ class CopyFinderTest {
         assertEquals(2, streams("movie", "tt7710060").size)
         // A page about a video, whatever its address looks like.
         val about = find(web.url("/wiki/File:Sintel.webm").toString()) as Title
-        assertEquals("tt7710061", about.item.id); assertFalse(about.own)
+        assertEquals("tt7710061", about.item.id); assertFalse((about.link != null))
         // Nothing known: just that video, by its file's name.
         val own = find(web.url("/cam/Garden party.mp4").toString()) as Title
         assertEquals("Garden party", own.item.name); assertTrue(OwnLinks.isOwn(own.item.id))

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.0
+- **Windows: please install this version by hand once.** Updating from 1.10.2 or earlier can stop with "The last attempt to update didn't finish". Download the .msi from github.com/969Furqan/kinostash/releases/latest and open it. From then on updates install by themselves again, also when your Windows user name has letters like ë or 水, and they stay in the folder you chose.
+- **Open magnet links and links to videos** on the phone, Windows and TV. Paste one into search, tap it or share it to Kinostash on the phone, or click it in your browser on Windows. Kinostash works out which film or episode it is and opens its page with your copy at the top. One that no catalog knows gets a page of its own, with its files as episodes.
+- **Windows, opening and closing**:
+  - Starting Kinostash while it's already open brings it to the front. It used to open a second one, and the two got in each other's way.
+  - "Open with" works for video files with any letters in their name.
+  - The window closes at once when you close it.
+  - "Open in another app" works with every link, and only shows when another program can open it.
+- **Where you stopped reaches your other devices** even when you close the app right after leaving a film.
+- **Search**: "Rocky 2" finds "Rocky II", and the other way round.
+- **Streams**: copies that an addon hands out as magnet links play now.
+- **Home on the TV**: the name of a row is no longer cut off at the top when animations are turned off.
+
 ## 1.10.2
 - **Phone and TV: copies that come in pieces (.m3u8 links) play now.** Opening one used to close the app. Jumping and carrying on where you stopped work as with any other copy.
 - **Live channels** say "Live" instead of showing a time bar that meant nothing. They go on with what's on now after a long pause, and don't end up in Continue watching.

@@ -2,6 +2,7 @@ package app.kinostash.android.groups
 
 
 import app.kinostash.android.Core
+import app.kinostash.android.data.OwnLinks
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.downloads.DownloadMeta
 import app.kinostash.android.downloads.DownloadStatus
@@ -258,6 +259,9 @@ class Groups(
     private val autoJoined = mutableSetOf<String>()
     fun isHost(groupId: String) = _live.value[groupId]?.hostId == myId
     fun hostedGroups() = _groups.value.filter { isHost(it.id) }
+    /** The groups that this title can be brought to: none if it's the page of a link of yours, which would mean nothing to the others. */
+    fun groupsFor(titleId: String) = if (OwnLinks.isOwn(titleId)) emptyList() else _groups.value
+    fun hostedFor(titleId: String) = groupsFor(titleId).filter { isHost(it.id) }
 
     fun rename(groupId: String, name: String) {
         if (!isHost(groupId)) return

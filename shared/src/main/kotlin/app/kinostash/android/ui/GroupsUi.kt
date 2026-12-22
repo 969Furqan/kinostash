@@ -550,9 +550,8 @@ private fun ChatBubble(name: String, text: String, mine: Boolean) {
 fun ShareStreamButton(stream: app.kinostash.android.data.StreamItem, meta: app.kinostash.android.downloads.DownloadMeta, tint: Color = Accent) {
     val live by Core.groups.live.collectAsState()
     @Suppress("UNUSED_VARIABLE") val l = live
-    val hosted = Core.groups.hostedGroups()
-    // (A page only this device has would mean nothing to the others.)
-    if (hosted.isEmpty() || app.kinostash.android.data.OwnLinks.isOwn(meta.metaId)) return
+    val hosted = meta.metaId?.let(Core.groups::hostedFor) ?: Core.groups.hostedGroups()
+    if (hosted.isEmpty()) return
     var pick by remember { mutableStateOf(false) }
     fun share(g: Group) {
         Core.groups.shareDownload(g.id, stream, meta)

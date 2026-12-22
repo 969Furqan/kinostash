@@ -116,8 +116,9 @@ object FileTitle {
         var end = release
         val sure = listOfNotNull(S_E.find(s), SEASON_EPISODE.find(s), X_E.find(s)?.takeIf { it.range.first < release }).minByOrNull { it.range.first } ?: CAP.find(s)
         val whole = SEASON.find(s)?.takeIf { it.range.first < release || it.value.startsWith("Season", true) }
-        // ("Star Wars Episode 4 - A New Hope (1977)": with a year after it, that's its name.)
-        val alone = ALONE.find(s)?.takeIf { m -> m.range.first in 1 until release && YEAR.find(s, m.range.last)?.takeIf { it.value.length > 4 && it.range.first < release && m.groupValues[2].isNotEmpty() } == null }
+        // ("Star Wars Episode 4 - A New Hope 1977": with a year after it, that's its name. A show's year comes before the episode's number.)
+        fun named(m: MatchResult) = m.groupValues[2].isNotEmpty() && YEAR.find(s, m.range.last)?.let { it.range.first < release && (it.value.length > 4 || m.value.startsWith("Episode", true)) } == true
+        val alone = ALONE.find(s)?.takeIf { m -> m.range.first in 1 until release && !named(m) }
         when {
             sure != null -> {
                 season = sure.groupValues[1].toInt(); episode = sure.groupValues[2].toInt()

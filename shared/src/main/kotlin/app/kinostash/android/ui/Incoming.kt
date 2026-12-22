@@ -77,7 +77,7 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
         if (clue == null || none != null) return@LaunchedEffect
         launch { delay(400); slow = true } // most are found before a dialog would be read
         when (val found = TitleFinder.find(clue)) {
-            is TitleFinder.Title -> { Incoming.done(); onTitle(found); sayOwn(found) }
+            is TitleFinder.Title -> { Incoming.done(); onTitle(found); openOwn(found) }
             is TitleFinder.Words -> { Incoming.done(); onWords(found.text) }
             is TitleFinder.None -> none = found
         }

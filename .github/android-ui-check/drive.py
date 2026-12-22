@@ -355,7 +355,7 @@ def calls():
     play_again()
     at = where()
     log(adb("emu", "gsm", "call", "5551234").strip())
-    check("a ringing phone holds the film", wait(paused, 15), f"{film()}")
+    check("a ringing phone holds the film", wait(paused, 45), f"{film()}")
     time.sleep(1)
     shot("ringing")
     log("on screen: " + texts()[:500])

@@ -17,9 +17,13 @@ object SearchTop {
         return all.filter { it != "and" }.ifEmpty { all }
     }
 
-    private fun key(s: String) = words(s).joinToString(" ")
+    /** "Rocky II" and "Rocky 2", "Episode IV" and "Episode 4". */
+    private val NUMERALS = listOf("ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii").mapIndexed { i, n -> n to "${i + 2}" }.toMap()
 
-    /** Two ways to write one name: case, accents, punctuation and "&" or "and" aside. */
+    private fun key(words: List<String>) = words.joinToString(" ") { NUMERALS[it] ?: it }
+    private fun key(s: String) = key(words(s))
+
+    /** Two ways to write one name: case, accents, punctuation, numerals and "&" or "and" aside. */
     fun sameName(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
 
     private val YEARS = Regex("""((?:18|19|20)\d\d)(?:\s*([-–])\s*((?:19|20)\d\d)?)?""")
@@ -77,9 +81,9 @@ object SearchTop {
      * when nothing matches that closely.
      */
     fun candidates(query: String, sections: List<AddonRepository.SearchSection>): List<MetaPreview> {
+        if (norm(query).length < 2) return emptyList()
         val q = key(query)
-        if (q.length < 2) return emptyList()
-        val byYear = dated(words(query))?.let { (words, year) -> words.joinToString(" ") to year }
+        val byYear = dated(words(query))?.let { (words, year) -> key(words) to year }
         val hits = LinkedHashMap<String, Hit>()
         for (s in sections) s.items.forEachIndexed { i, m ->
             val n = key(m.name)

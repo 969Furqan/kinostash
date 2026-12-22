@@ -53,9 +53,12 @@ class OwnLinks(platform: Platform) {
     /** Which copies there are has changed. */
     var onChange: (() -> Unit)? = null
 
-    fun has(copy: Copy): Boolean = links.any { it.copy.key == copy.key }
+    fun has(link: Link): Boolean = links.any { it.copy.key == link.copy.key && it.titleId == link.titleId }
 
-    @Synchronized fun add(link: Link) = change((listOf(link) + links.filterNot { it.copy.key == link.copy.key }).take(MAX))
+    /** (Once its title is known, the page of its own it had until then stays: it may be in the library, or half watched.) */
+    @Synchronized fun add(link: Link) {
+        if (links.firstOrNull() != link) change((listOf(link) + links.filterNot { it.copy.key == link.copy.key && isOwn(it.titleId) == isOwn(link.titleId) }).take(MAX))
+    }
 
     /** Whether [stream] is here because of a link that can go. (A page of a link's own can't: that would be all there is of it.) */
     fun canForget(stream: StreamItem, titleId: String): Boolean = stream.own && !isOwn(titleId) && links.any { it.copy.key == (stream.infoHash ?: stream.url) }
@@ -78,8 +81,8 @@ class OwnLinks(platform: Platform) {
         onChange?.invoke()
     }
 
-    /** The link behind a page of its own, to pass on. */
-    fun shareable(titleId: String): String? = links.firstOrNull { it.titleId == titleId }?.let { l -> stream(l, l.copies.values.first()) }?.let(StreamLinks::copyable)
+    /** The link behind a page of its own, to pass on. (Not one opened for a title everybody can look up.) */
+    fun shareable(titleId: String): String? = links.firstOrNull { it.titleId == titleId && isOwn(titleId) }?.let { l -> stream(l, l.copies.values.first()) }?.let(StreamLinks::copyable)
 
     /** Whether there's a copy of this film or episode. */
     fun hasCopy(videoId: String): Boolean = links.any { videoId in it.copies }

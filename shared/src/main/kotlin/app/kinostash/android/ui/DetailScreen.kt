@@ -234,12 +234,14 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (selecting) 96.dp else 24.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(320.dp)) {
+            val named = logo == null || logoFailed
+            // Without a picture (a link's own page): only as high as the buttons on top, and the logo if there is one.
+            Box(Modifier.fillMaxWidth().height(if (m.background != null || m.poster != null) 320.dp else if (named) 68.dp else 152.dp)) {
                 AsyncImage(m.background ?: m.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Surface1))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.53f), 0.25f to Color.Transparent, 0.6f to Bg.copy(alpha = 0.4f), 1f to Bg)))
                 if (tint != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.85f to accent.copy(alpha = 0.16f), 1f to Color.Transparent)))
                 // The title's logo on the backdrop (its name below stays as text when there's none).
-                if (logo != null && !logoFailed) AsyncImage(
+                if (!named) AsyncImage(
                     logo, m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
                     onError = { logoFailed = true },
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 8.dp).height(88.dp).widthIn(max = 280.dp),
@@ -613,7 +615,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                 Column {
                     MenuItem("Mark season as watched") { TitleActions.setWatched(m, aired, true); seasonMenu = false }
                     MenuItem("Mark season as not watched") { TitleActions.setWatched(m, eps, false); seasonMenu = false }
-                    if (Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download season for a group…") {
+                    if (Core.groups.hostedFor(m.id).isNotEmpty()) MenuItem("Download season for a group…") {
                         seasonMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired, gid) }
                     }
                     MenuItem("Download season (${aired.size} episodes)") {
@@ -648,8 +650,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         val idx = m.videos.indexOf(v)
                         TitleActions.setWatched(m, m.videos.take(idx + 1).filter { (it.season ?: 1) > 0 }, true); episodeMenu = null
                     }
-                    if (Core.groups.groups.value.isNotEmpty()) MenuItem("Plan a watch night…") { episodeMenu = null; planNightFor = v.id }
-                    if (Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") {
+                    if (Core.groups.groupsFor(m.id).isNotEmpty()) MenuItem("Plan a watch night…") { episodeMenu = null; planNightFor = v.id }
+                    if (Core.groups.hostedFor(m.id).isNotEmpty()) MenuItem("Download for a group…") {
                         episodeMenu = null; forGroup = { gid -> scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v, gid)) } }
                     }
                     if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {

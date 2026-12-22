@@ -33,7 +33,7 @@ class OwnLinksTest {
         assertEquals(listOf(a, 1, "Dune.2021.720p.mkv", "Your link"), listOf(s.infoHash, s.fileIdx, s.filename, s.addonName))
         assertEquals(listOf("tracker:udp://t.example:80"), s.trackers)
         assertEquals("720p", s.quality); assertTrue(s.own); assertTrue(s.description, "1.86 GB" in s.description)
-        assertTrue(links.hasCopy("tt1160419")); assertFalse(links.hasCopy("tt0000001")); assertTrue(links.has(Copy(a, null)))
+        assertTrue(links.hasCopy("tt1160419")); assertFalse(links.hasCopy("tt0000001")); assertTrue(links.has(film(a)))
     }
 
     @Test fun theLinkOpenedLastIsFirstAndOneCanBeForgotten() {
@@ -90,7 +90,7 @@ class OwnLinksTest {
     @Test fun aDamagedFileIsNoProblem() {
         File(platform.profileDir, "own_links.json").apply { parentFile.mkdirs(); writeText("""[{"hash":"$a","name":"x","title":"tt1","type":"movie","copies":[]},{"broken":true},7]""") }
         val links = OwnLinks(platform)
-        assertTrue(links.has(Copy(a, null))); links.add(film(b)); assertTrue(OwnLinks(platform).has(Copy(b, null)))
+        assertTrue(links.has(Link(Copy(a, null), "x", "tt1", "movie", emptyMap()))); links.add(film(b)); assertTrue(OwnLinks(platform).has(film(b)))
     }
 
     @Test fun whatsInATorrent() {
