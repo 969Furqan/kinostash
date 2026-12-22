@@ -98,7 +98,11 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-35;google_apis;x86_64"
-          (yes || true) | sdkmanager --install emulator platform-tools "$image" > sdk.log 2>&1 || (tail -30 sdk.log; exit 1)
+          for try in 1 2 3; do  # (the download breaks off now and then)
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > sdk.log 2>&1 && break
+            [ "$try" = 3 ] && { tail -c 2000 sdk.log; exit 1; }
+            sleep 10
+          done
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
           # (If it ever ends by itself, the log says how.)
           nohup sh -c 'emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
