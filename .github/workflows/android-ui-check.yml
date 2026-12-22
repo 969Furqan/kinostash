@@ -3,6 +3,8 @@ name: Android UI check
 # Runs the phone and the TV app on a real Android (an emulator) and uses them like people do: calls,
 # headphone buttons, leaving and coming back, no internet, downloads with the app closed (see
 # .github/android-ui-check/drive.py). Pictures and a log of every step are kept as "android-ui-shots".
+# It only runs when it's started by hand, and no release waits for it. Quickest with a "version"
+# (nothing to build), and with "only" for what a change is about.
 on:
   workflow_dispatch:
     inputs:
@@ -12,8 +14,6 @@ on:
       only:
         description: "Only these parts (names from drive.py). Empty: all"
         required: false
-  push:
-    paths: [".github/android-ui-check/**", ".github/workflows/android-ui-check.yml"]
 
 permissions:
   contents: read
@@ -64,11 +64,18 @@ jobs:
   check:
     needs: apps
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        api: [35]
+        # Side by side, each on a phone of its own: all of it takes as long as the longest.
+        parts: >-
+          ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '[
+          "open_film calls buttons changes leaving closed_by_android",
+          "another_quality links_with_a_film_open sleeping",
+          "in_pieces shared_film no_internet",
+          "download",
+          "tv"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -90,7 +97,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          image="system-images;android-35;google_apis;x86_64"
           (yes || true) | sdkmanager --install emulator platform-tools "$image" > sdk.log 2>&1 || (tail -30 sdk.log; exit 1)
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
           # (If it ever ends by itself, the log says how.)
@@ -106,7 +113,7 @@ jobs:
           sleep 20
       - name: Use the apps
         env:
-          ONLY: ${{ inputs.only }}
+          ONLY: ${{ matrix.parts }}
         run: python3 .github/android-ui-check/drive.py apps/app.apk film.mkv apps/tv.apk
       - name: If the emulator went away
         if: failure()
@@ -116,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-ui-shots-${{ matrix.api }}
+          name: android-ui-shots-${{ strategy.job-index }}
           path: |
             shots
             emulator.log

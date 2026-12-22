@@ -528,12 +528,22 @@ def sleeping():
 def server_log(): return adb("logcat", "-d", "-s", "StremioServer:I")
 
 
-def shared_film():
-    """The film as a torrent: the streaming server starts, finds the one sharing it, and it plays."""
-    if not shutil.which("aria2c"): return log("(no aria2c here)")
-    subprocess.Popen(["aria2c", "--seed-ratio=0.0", "--check-integrity=true", "--enable-dht=false", "--enable-dht6=false", "--bt-enable-lpd=false",
+seeder = None
+
+
+def seed():
+    """This machine shares the film as a torrent, from the first part that needs it."""
+    global seeder
+    if seeder or not shutil.which("aria2c"): return seeder
+    seeder = subprocess.Popen(["aria2c", "--seed-ratio=0.0", "--check-integrity=true", "--enable-dht=false", "--enable-dht6=false", "--bt-enable-lpd=false",
                       "--enable-peer-exchange=false", "--disable-ipv6=true", f"--listen-port={PEER_PORT}", f"--dir={os.path.dirname(FILM)}", FILM + ".torrent"],
                      stdout=open("shots/aria2.txt", "w"), stderr=subprocess.STDOUT)
+    return seeder
+
+
+def shared_film():
+    """The film as a torrent: the streaming server starts, finds the one sharing it, and it plays."""
+    if not seed(): return log("(no aria2c here)")
     page("kscheck2", "Check torrent")
     since = time.time()
     play_button()
@@ -659,6 +669,7 @@ def tv_leave():
 
 def tv():
     """The TV app: the same films, the remote's keys, HOME and the app's icon."""
+    seed()
     # A TV's screen. (Turning the phone's to landscape a second time crashed the emulator itself.)
     # The phone's app is asleep in the background now, and its streaming server with it, on the port they share.
     key("KEYCODE_HOME"); sh("wm size 1920x1080; wm density 320"); time.sleep(6)
@@ -720,6 +731,9 @@ only = os.environ.get("ONLY", "").split()
 for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, sleeping, in_pieces, shared_film, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
+    if adb("get-state").strip() != "device":  # it crashes by itself now and then
+        failed.append("the emulator went away (that's not the app)")
+        break
     part(step)
 part(crashes)
 log(f"{len(failed)} failed" + "".join("\n  - " + f for f in failed))
