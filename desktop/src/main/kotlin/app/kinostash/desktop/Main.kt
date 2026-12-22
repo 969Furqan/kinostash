@@ -33,14 +33,28 @@ import app.kinostash.android.ui.BackDispatcher
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.android.ui.UpdatePrompt
 import kotlinx.coroutines.launch
+import kotlin.system.exitProcess
 import androidx.compose.ui.input.key.isCtrlPressed
 
 /** Version of this build (set by the packaging task; "dev" when run from Gradle). */
 val APP_VERSION: String = System.getProperty("kinostash.version") ?: DesktopPlatform::class.java.`package`?.implementationVersion ?: "0.0.0-dev"
 
+/** What the uninstaller starts Kinostash with. */
+private const val UNINSTALLING = "--uninstalling"
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    // The uninstaller asks for this just before the files go (see scripts/finish-msi.ps1), and waits for it.
+    if (args.firstOrNull() == UNINSTALLING) {
+        Thread { Thread.sleep(15_000); Runtime.getRuntime().halt(0) }.apply { isDaemon = true }.start()
+        WindowsLinks.forget()
+        cacheFolder().deleteRecursively()
+        exitProcess(0)
+    }
     val platform = DesktopPlatform(APP_VERSION)
+    // One Kinostash at a time: if it's running already, that one opens what this one was started with.
+    val asked = Opening.words(args)
+    if (!Opening.first(platform.filesDir, asked)) exitProcess(0)
     Core.init(platform)
     // Anything that would crash a background thread goes into the problem log (Settings → About).
     val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -64,16 +78,21 @@ fun main(args: Array<String>) {
     }
     OfflineDownloads.kick() // continue unfinished downloads
     app.kinostash.android.downloads.SmartDownloads.start()
-    CrashGuard.startedWith = args.toList()
-    // "Open with Kinostash" / command line: play a local video file.
-    args.firstOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { url ->
-        Core.player.play(app.kinostash.android.player.PlayRequest(app.kinostash.android.data.StreamItem("Link", url, "", null, null, url, emptyList(), null), url.substringAfterLast('/'), "movie", "url:$url", "url:$url", url.substringAfterLast('/'), null, null))
-    }
-    args.firstOrNull()?.let { java.io.File(it) }?.takeIf { it.isFile }?.let { f ->
-        Core.player.play(app.kinostash.android.player.PlayRequest(null, f.nameWithoutExtension, "movie", "file:${f.absolutePath}", "file:${f.absolutePath}", f.nameWithoutExtension, null, null, filePath = f.absolutePath))
-    }
+    // "Open with Kinostash", a link in the browser, or the command line.
+    Opening.start(asked)
+    Core.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { WindowsLinks.register() }
 
-    try { application { CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides CrashGuard) { Windows(platform) } } } catch (e: Throwable) { CrashGuard.stop(e) }
+    try {
+        application(exitProcessOnExit = false) { CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides CrashGuard) { Windows(platform) } }
+    } catch (e: Throwable) { CrashGuard.stop(e) }
+    if (CrashGuard.reason != null) return // (it asks whether to start again, and ends this)
+    // The window is gone, and the rest needs none. Where you left the film still goes to Stremio, for your other
+    // devices, if that's quick (else it goes with the next start).
+    val server = Thread { runCatching { (Core.server as DesktopServer).stop() } }.apply { start() }
+    runCatching { Core.watchSync.sendNow() }
+    server.join()
+    runCatching { (Core.updates as DesktopUpdates).installOnExit() } // ends this when it installs
+    exitProcess(0)
 }
 
 @Composable
@@ -108,8 +127,8 @@ private fun ApplicationScope.Windows(platform: DesktopPlatform) {
     val downloads by DesktopDownloader.summary.collectAsState()
     Window(
         onCloseRequest = {
-            DesktopPlayer.closeAll(); (Core.server as DesktopServer).stop()
-            (Core.updates as DesktopUpdates).installOnExit() // exits the process when it installs
+            Opening.closing()
+            DesktopPlayer.closeAll()
             exitApplication()
         },
         state = state,
@@ -155,6 +174,7 @@ private fun ApplicationScope.Windows(platform: DesktopPlatform) {
             LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
             Box(Modifier.fillMaxSize()) {
                 app.kinostash.desktop.ui.DesktopRoot()
+                Opening.Host { app.kinostash.desktop.ui.DesktopShortcuts.nav?.search(it) }
                 DesktopPlayer.Overlay() // the player opens inside this window
                 UpdatePrompt(later = DesktopPlayer.session.value != null)
                 app.kinostash.desktop.ui.ShortcutHelpDialog()

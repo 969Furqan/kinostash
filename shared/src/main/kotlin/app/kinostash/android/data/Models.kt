@@ -120,13 +120,16 @@ data class StreamItem(
     /** [videoQuality]'s key: "2160p", "1440p", "1080p"…, or null. */
     val quality: String? get() = videoQuality?.key
 
-    /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
+    /** From a link you opened yourself (an addon may have it too). */
+    val own: Boolean get() = addonName.startsWith(OwnLinks.NAME)
+
     /** Picture and sound details worth knowing before you pick (HDR, DV, HEVC, REMUX, Atmos…). */
     val tags: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val t = listOfNotNull(name, description, filename).joinToString(" ").replace('.', ' ').replace('_', ' ')
         STREAM_TAGS.filter { (_, re) -> re.containsMatchIn(t) }.map { it.first }
             .let { l -> if ("HDR10+" in l) l - "HDR" else l }
     }
+    /** Which addon it came from, short: "Torrentio +1" when several addons had it. */
     val sourceLabel: String get() = addonName.split(" + ").let { if (it.size > 1) "${it[0]} +${it.size - 1}" else addonName }
 
     /** Stable key for "is this exact stream already downloaded". */

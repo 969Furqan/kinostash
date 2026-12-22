@@ -58,8 +58,8 @@ import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.SearchTop
-import app.kinostash.android.data.TitleFinder
 import app.kinostash.android.ui.Accent
+import app.kinostash.android.ui.AskingNote
 import app.kinostash.android.ui.KeepTop
 import app.kinostash.android.ui.Muted
 import app.kinostash.android.ui.StreamsNotice
@@ -67,6 +67,7 @@ import app.kinostash.android.ui.installFromLink
 import app.kinostash.android.ui.rememberLinkSearch
 import app.kinostash.android.ui.rememberSearch
 import app.kinostash.android.ui.rememberTopResult
+import app.kinostash.android.ui.sayOwn
 import kotlinx.coroutines.delay
 
 /**
@@ -103,7 +104,12 @@ fun TvSearch(nav: TvNav) {
         Core.searches.addTyped(q)
     }
     LaunchedEffect(Unit) { Core.addons.warmSearch() }
-    val open: (TitleRef) -> Unit = { t -> if (q.isNotEmpty()) Core.searches.addOpened(q, t.name.orEmpty()); nav.open(t) }
+    val open: (TitleRef) -> Unit = { t ->
+        if (q.isNotEmpty()) Core.searches.addOpened(q, t.name.orEmpty())
+        val linked = link?.found?.takeIf { it.item.id == t.id }
+        nav.open(t.copy(videoId = linked?.videoId))
+        sayOwn(linked)
+    }
     Column(Modifier.fillMaxSize().padding(top = 36.dp)) {
         OutlinedTextField(
             query, { query = it; typing = true },
@@ -158,13 +164,14 @@ fun TvSearch(nav: TvNav) {
                         TvButton("Search for it", primary = true) { keeper.hold(); link.go() }
                     }
                 }
+                if (link?.looking == true) item(key = "link-asking") { AskingNote(Modifier.padding(horizontal = 48.dp)) }
                 val none = link?.none
                 if (none != null) item(key = "link-none") {
                     val (head, body) = StreamsNotice.noTitle(none, online)
                     Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         EmptyNote(head, body)
                         if (link.addon != null) TvButton("Add it", primary = true) { installFromLink(link.addon); query = "" }
-                        else if (none.why == TitleFinder.Why.NO_ANSWER) TvButton("Try again", primary = true) { keeper.hold(); link.again() }
+                        else if (none.passing) TvButton("Try again", primary = true) { keeper.hold(); link.again() }
                     }
                 }
                 if (link == null && search.results.isEmpty()) {

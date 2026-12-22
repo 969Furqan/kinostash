@@ -7,9 +7,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.time.Instant
 
@@ -34,15 +37,26 @@ class WatchSync(platform: Platform, private val history: WatchHistory, private v
     fun onLocalChange(metaId: String) {
         setLocalChange(metaId, System.currentTimeMillis())
         if (!account.isSignedIn) return
+        // On the list until it's sent: when that fails, or the app is closed before, it goes with the next sync.
+        runCatching { Core.stremioSync.queueWatch(metaId) }
         synchronized(pending) {
             pending.remove(metaId)?.cancel()
             pending[metaId] = Core.appScope.launch {
                 delay(3_000)
-                // Couldn't reach Stremio (offline…): keep it to send with the next sync.
-                runCatching { push(metaId) }.onFailure { runCatching { Core.stremioSync.queueWatch(metaId) } }
-                synchronized(pending) { pending.remove(metaId) }
+                send(metaId)
+                synchronized(pending) { if (pending[metaId] === coroutineContext[Job]) pending.remove(metaId) }
             }
         }
+    }
+
+    private suspend fun send(metaId: String) { if (runCatching { push(metaId) }.isSuccess) Core.stremioSync.sentWatch(metaId) }
+
+    /** The app is closing: what waits for its moment goes now. Comes back once it's sent, or after [withinMs]. */
+    fun sendNow(withinMs: Long = 3_000) {
+        val all = synchronized(pending) { pending.keys.toList().also { pending.values.forEach(Job::cancel); pending.clear() } }
+        // (Not a part of what waits here: a request that hangs couldn't be given up on.)
+        val sending = all.map { Core.appScope.launch { send(it) } }
+        runBlocking { withTimeoutOrNull(withinMs) { sending.joinAll() } }
     }
 
     private suspend fun videosOf(type: String, id: String): List<Video>? =

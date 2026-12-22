@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 
-/** Takes what other apps send (links and messages shared with Kinostash, selected words, stremio: links) to the main page. */
+/** Takes what other apps send (links and messages shared with Kinostash, selected words, stremio: and magnet: links) to the main page. */
 class LinkActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -16,7 +16,7 @@ class LinkActivity : Activity() {
             )
             // Words selected in another app.
             Intent.ACTION_PROCESS_TEXT -> Incoming.open(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty())
-            // stremio:// links: a title, or an addon to add.
+            // stremio:// links (a title, or an addon to add) and magnets (a copy of a title).
             Intent.ACTION_VIEW -> intent.dataString?.let { Incoming.open(it) }
         }
         startActivity(MainActivity.intent(this))

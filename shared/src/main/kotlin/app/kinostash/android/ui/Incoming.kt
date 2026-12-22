@@ -77,13 +77,13 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
         if (clue == null || none != null) return@LaunchedEffect
         launch { delay(400); slow = true } // most are found before a dialog would be read
         when (val found = TitleFinder.find(clue)) {
-            is TitleFinder.Title -> { Incoming.done(); onTitle(found) }
+            is TitleFinder.Title -> { Incoming.done(); onTitle(found); sayOwn(found) }
             is TitleFinder.Words -> { Incoming.done(); onWords(found.text) }
             is TitleFinder.None -> none = found
         }
     }
     val again: () -> Unit = { none = null; attempt++ }
-    OnReconnect { if (none?.why == TitleFinder.Why.NO_ANSWER) again() }
+    OnReconnect { if (none?.passing == true) again() }
     if (ProfileGate.show) return
     if (clue?.addon != null) { AddonLinkDialog(clue.addon, onDone = Incoming::done); return }
     val n = none
@@ -94,7 +94,7 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
             onDismissRequest = Incoming::done, containerColor = Surface1,
             title = { Text(head) }, text = { Text(body, color = Muted) },
             confirmButton = {
-                if (n.why == TitleFinder.Why.NO_ANSWER) TextButton(onClick = again) { Text("Try again", color = Accent, maxLines = 1) }
+                if (n.passing) TextButton(onClick = again) { Text("Try again", color = Accent, maxLines = 1) }
                 else TextButton(onClick = { Incoming.done(); onWords("") }) { Text("Search", color = Accent, maxLines = 1) }
             },
             dismissButton = { TextButton(onClick = Incoming::done) { Text("Close", color = Muted, maxLines = 1) } },
@@ -102,7 +102,12 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
     } else if (slow) AlertDialog(
         onDismissRequest = Incoming::done, containerColor = Surface1,
         title = { Text("Finding the title…") },
-        text = { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Accent, trackColor = Surface2) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Accent, trackColor = Surface2)
+                AskingNote()
+            }
+        },
         confirmButton = { TextButton(onClick = Incoming::done) { Text("Cancel", color = Muted, maxLines = 1) } },
     )
 }

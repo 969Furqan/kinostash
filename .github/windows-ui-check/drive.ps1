@@ -1,0 +1,346 @@
+# Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
+# with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,links,uninstall,update]
+param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text; using System.Collections.Generic;
+public class W {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+  [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  // Client-area rectangle in screen coordinates (no borders / title bar).
+  public static RECT Client(IntPtr h) { RECT c; GetClientRect(h, out c); var p = new POINT(); ClientToScreen(h, ref p); var r = new RECT(); r.L = p.X; r.T = p.Y; r.R = p.X + c.R; r.B = p.Y + c.B; return r; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  public delegate bool EnumProc(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
+  static List<IntPtr> All(Func<IntPtr, bool> which) { var l = new List<IntPtr>(); EnumWindows((h, p) => { if (IsWindowVisible(h) && which(h)) l.Add(h); return true; }, IntPtr.Zero); return l; }
+  static int Width(IntPtr h) { RECT r; return GetWindowRect(h, out r) ? r.R - r.L : 0; }
+  public static List<string> Windows() { var l = new List<string>(); foreach (var h in All(x => Title(x).Length > 0)) { RECT r; GetWindowRect(h, out r); l.Add(Title(h) + " [" + r.L + "," + r.T + " " + (r.R-r.L) + "x" + (r.B-r.T) + "]"); } return l; }
+  // The app's own windows: its messages have the same title, but they're small. (One that's minimized is too.)
+  public static List<IntPtr> Apps() { return All(h => Title(h).StartsWith("Kinostash") && Width(h) >= 700); }
+  public static IntPtr App() { var l = Apps(); return l.Count > 0 ? l[0] : IntPtr.Zero; }
+  public static IntPtr Message() { var l = All(h => Title(h) == "Kinostash" && Width(h) > 200 && Width(h) < 700); return l.Count > 0 ? l[0] : IntPtr.Zero; }
+  public static IntPtr FindLike(string part) { var l = All(h => Title(h).Contains(part)); return l.Count > 0 ? l[0] : IntPtr.Zero; }
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
+  public static void Media(byte vk) { keybd_event(vk, 0, 1, IntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(vk, 0, 3, IntPtr.Zero); }
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }
+}
+"@
+
+New-Item -ItemType Directory shots -Force | Out-Null
+$log = "shots\log.txt"
+$script:n = 0
+$script:failed = @()
+$film = "$env:RUNNER_TEMP\uitest.mkv"
+$none = [IntPtr]::Zero
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+filter Log { $_ | Tee-Object -Append $log }
+
+function Shot($name) {
+  $script:n++
+  $bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+  $bmp.Save("shots\{0:D2}-$name.png" -f $script:n); $g.Dispose(); $bmp.Dispose()
+  "--- $name | foreground: " + [W]::Title([W]::GetForegroundWindow()) | Log
+  ([W]::Windows() | Where-Object { $_ -match "Kinostash|uitest" }) -join "`n" | Log
+}
+function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 2500 }
+function Result($what, $ok, $more = "") {
+  if (-not $ok) { $script:failed += $what }
+  "CHECK $what`: " + $(if ($ok) { "ok" } else { "FAILED" }) + $(if ("$more") { " | $more" }) | Log
+}
+function Plays { (powercfg /requests | Out-String) -match "Kinostash\.exe" }
+function Check($what, $playing) {
+  Start-Sleep -Milliseconds 1800
+  $is = Plays
+  Result $what ($is -eq $playing) ("playing: $is, foreground: " + [W]::Title([W]::GetForegroundWindow()))
+}
+function Until($seconds, $what) { foreach ($s in 1..($seconds * 2)) { if (& $what) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Stop-App { Get-Process Kinostash -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
+function Wait-App($seconds = 60) { Until $seconds { [W]::App() -ne $none } }
+function Hover($c) { [W]::SetCursorPos(($c.L + $c.R) / 2, ($c.T + $c.B) / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos(($c.L + $c.R) / 2 + 15, ($c.T + $c.B) / 2 + 10); Start-Sleep 1 }
+function Install($more = "") { $p = Start-Process msiexec -ArgumentList "/i `"$Msi`" /qn /norestart $more" -Wait -PassThru; if ($p.ExitCode) { "msiexec says $($p.ExitCode)" | Log } }
+function Installed { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq "Kinostash" }
+function Uninstall { Stop-App; Installed | ForEach-Object { Start-Process msiexec -ArgumentList "/x $($_.PSChildName) /qn /norestart /l*v shots\uninstall.log" -Wait } }
+# Not somebody's very first start, so that no greeting is in the way.
+function Used-Before($roaming) { New-Item -ItemType Directory -Force "$roaming\Kinostash\prefs" | Out-Null; "done=true" | Set-Content "$roaming\Kinostash\prefs\welcome.properties" }
+function Reg($key, $name = "(default)") { (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).$name }
+# What a click in another program does: that one is in front, and starts it.
+function From-Elsewhere($command) {
+  "@echo off`r`n$command`r`n" | Set-Content "$env:RUNNER_TEMP\go.cmd" -NoNewline
+  if ([W]::FindLike("OtherWindow") -eq $none) { Start-Process cmd.exe -ArgumentList "/k title OtherWindow" -WorkingDirectory $env:RUNNER_TEMP; Start-Sleep 4 }
+  [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 1
+  Key "go.cmd{ENTER}"
+}
+
+$parts = [ordered]@{
+
+  # Opened with a film, again and again: the window comes and stays, and the film plays. (1.10.0 could close its
+  # window right then and play on without one.) Every other time the computer is busy with other things.
+  open = {
+    foreach ($i in 1..8) {
+      $busy = @(); if ($i % 2 -eq 0) { 1..4 | ForEach-Object { $busy += Start-Process pwsh -ArgumentList '-NoProfile -Command "$t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt 40) {}"' -WindowStyle Hidden -PassThru } }
+      Start-Process $exe -ArgumentList "`"$film`""
+      Wait-App | Out-Null; Start-Sleep 6
+      $there = [W]::App() -ne $none; $plays = Plays
+      if (-not ($there -and $plays)) { Shot "opened-$i" }
+      Result "opened with a film, time $i" ($there -and $plays) "window: $there, plays: $plays"
+      $busy | Stop-Process -Force -ErrorAction SilentlyContinue
+      Stop-App
+    }
+  }
+
+  player = {
+    Start-Process $exe -ArgumentList "`"$film`""
+    Start-Sleep 40
+    $main = [W]::App()
+    [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; Start-Sleep 2
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    $c = [W]::Client($main)
+    "Client: $($c.L),$($c.T) - $($c.R),$($c.B)" | Log
+    Hover $c; Shot "playing-in-window"
+    "--- powercfg /requests while playing:" | Log
+    powercfg /requests | Out-String | Log
+    if (-not (Plays)) { throw "The film isn't on (nothing after this counts)" }
+    # Fullscreen button: right-most icon of the player's top bar (8px padding + 48px button, centred 28px down).
+    [W]::Click($c.R - 32, $c.T + 28); Start-Sleep 3
+    Shot "after-fullscreen-button"
+    # Leave via the same button, now at the screen's top-right.
+    [W]::SetCursorPos($screen.Width / 2, $screen.Height / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos($screen.Width / 2 + 15, $screen.Height / 2); Start-Sleep 1
+    [W]::Click($screen.Width - 32, 28); Start-Sleep 3
+    Shot "after-exit-button"
+    # F, Alt-Tab away and back, then Esc.
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    Key "f"; Shot "after-F"
+    Key "%{TAB}"; Shot "after-alt-tab-away"
+    Key "%{TAB}"; Shot "after-alt-tab-back"
+    Key "{ESC}"; Shot "after-esc"
+    # Mute: speaker icon left of the volume slider (16px padding + 120px slider + 24px half button), 32px up.
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    Hover $c; [W]::Click($c.R - 160, $c.B - 32); Start-Sleep 2
+    Hover $c; Shot "after-mute"
+    Start-Sleep 4; Hover $c; Shot "mute-still-playing"
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    Key " "; Start-Sleep 2; Hover $c; Shot "after-pause-space"
+    "--- powercfg /requests after pausing (Space, right after clicking Mute):" | Log
+    powercfg /requests | Out-String | Log
+    Check "paused with Space" $false
+    [W]::Media(0xB3); Check "the play key plays it, with the player in front" $true
+    # The keys count with another window in front too, as long as the film is on (or was paused by the key itself).
+    Start-Process cmd.exe -ArgumentList "/k title OtherWindow" -WorkingDirectory $env:RUNNER_TEMP; Start-Sleep 4
+    [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 1
+    Shot "another-window"
+    [W]::Media(0xB3); Check "the play key pauses it from another window" $false
+    [W]::Media(0xB3); Check "and plays it again" $true
+    [W]::Media(0xB2); Check "the stop key pauses it" $false
+    [W]::Media(0xB3); Check "the play key after that" $true
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    Hover $c; Shot "after-media-keys"
+    [W]::Media(0xB0); [W]::Media(0xB0); Start-Sleep 1; Hover $c; Shot "two-jumps-forward-with-next"
+    # A double click in the middle: full screen, and the film plays on.
+    $x = [int](($c.L + $c.R) / 2); $y = [int]($c.T + ($c.B - $c.T) / 4)
+    [W]::Click($x, $y); [W]::Click($x, $y); Start-Sleep 3
+    Shot "after-double-click"
+    Check "a double click doesn't pause it" $true
+    Key "{ESC}"
+    # Paused by hand, then another window: the keys belong to other apps again.
+    [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
+    Key " "; Check "paused with Space again" $false
+    [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 2
+    [W]::Media(0xB3); Check "the play key is left to other apps" $false
+    Shot "end"
+  }
+
+  # A film that comes in pieces (HLS), and a channel that never ends: played by the VLC that comes with the app.
+  pieces = {
+    $web = Start-Process python -ArgumentList ".github\windows-ui-check\pieces.py `"$env:RUNNER_TEMP\pieces`" 8766" -WindowStyle Hidden -PassThru
+    foreach ($what in "film.m3u8", "channel") {
+      Stop-App
+      Start-Process $exe -ArgumentList "http://127.0.0.1:8766/$what"
+      Wait-App | Out-Null; Start-Sleep 15
+      $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 2
+      $c = [W]::Client($main)
+      Check "in pieces: $what plays" $true
+      Hover $c; Shot "in-pieces-$what"
+      [W]::Media(0xB3); Check "$what paused" $false
+      Start-Sleep 30
+      [W]::Media(0xB3); Start-Sleep 6; Check "$what goes on" $true
+      Hover $c; Shot "in-pieces-$what-later"
+    }
+    $web | Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+
+  # Links and films opened from elsewhere, and Kinostash started again while it runs: always the one Kinostash, in front.
+  links = {
+    Stop-App
+    $hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"
+    $magnet = "magnet:?xt=urn:btih:$hash&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337"
+    $ours = "`"$exe`" `"%1`""
+    function Command($scheme, $root = "HKCU:") { Reg "$root\Software\Classes\$scheme\shell\open\command" }
+    function Ids { (Get-Process Kinostash -ErrorAction SilentlyContinue).Id | Sort-Object }
+    function One($what) {
+      $title = [W]::Title([W]::GetForegroundWindow())
+      Result "$what`: one Kinostash" ([W]::Apps().Count -eq 1) "$([W]::Apps().Count) windows, processes $(Ids)"
+      Result "$what`: it's in front" ($title -like "Kinostash*") "in front: $title"
+    }
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 12
+    Get-CimInstance Win32_Process -Filter "Name='Kinostash.exe'" | ForEach-Object { "Process $($_.ProcessId), started by $($_.ParentProcessId): $($_.CommandLine)" } | Log
+    Result "magnet links lead here" ((Command magnet) -eq $ours) (Command magnet)
+    Result "Stremio links lead here" ((Command stremio) -eq $ours) (Command stremio)
+    Result "films can be opened with it" ($null -ne (Reg "HKCU:\Software\Classes\.mkv\OpenWithProgids" "Kinostash.Video")) (Reg "HKCU:\Software\Classes\Kinostash.Video\shell\open\command")
+    Result "it's among Windows' default apps" ((Reg "HKCU:\Software\RegisteredApplications" "Kinostash") -eq "Software\Kinostash\Capabilities")
+    Stop-App
+
+    Start-Process $magnet; Wait-App | Out-Null; Start-Sleep 15
+    Shot "a-magnet-starts-it"
+    Result "a magnet link finds its title" ((Get-Content "$env:APPDATA\Kinostash\own_links.json" -Raw -ErrorAction SilentlyContinue) -match "$hash.*tt1254207") (Get-Content "$env:APPDATA\Kinostash\own_links.json" -Raw -ErrorAction SilentlyContinue)
+    $before = "$(Ids)"
+    From-Elsewhere 'start "" "stremio:///detail/series/tt0903747/tt0903747%%3A1%%3A2"'; Start-Sleep 9
+    Shot "a-link-while-it-runs"
+    One "a link while it runs"
+    [W]::ShowWindow([W]::App(), 6) | Out-Null; Start-Sleep 2
+    From-Elsewhere "start `"`" `"$exe`""; Start-Sleep 4
+    Shot "started-again-while-minimized"
+    One "started again while minimized"
+    Result "it's still the same one" ("$(Ids)" -eq $before) "before: $before, now: $(Ids)"
+
+    # A film whose name has letters of several alphabets; the same while it's closed; and another one in full screen.
+    $named = "$env:RUNNER_TEMP\Amélie — été 水.mkv"; Copy-Item $film $named
+    Start-Process $exe -ArgumentList "`"$named`""; Start-Sleep 12
+    Check "a film with other letters in its name, while it runs" $true
+    [W]::SetForegroundWindow([W]::App()) | Out-Null; Hover ([W]::Client([W]::App())); Shot "other-letters"
+    Stop-App
+    Start-Process $exe -ArgumentList "`"$named`""; Wait-App | Out-Null; Start-Sleep 8
+    Check "a film with other letters in its name starts it" $true
+    [W]::SetForegroundWindow([W]::App()) | Out-Null; Start-Sleep 1; Key "f"
+    From-Elsewhere "start `"`" `"$exe`" `"$film`""; Start-Sleep 10
+    Check "another film while one is on in full screen" $true
+    Shot "another-film-in-full-screen"
+    [W]::SetForegroundWindow([W]::App()) | Out-Null; Start-Sleep 1; Key "{ESC}"
+
+    # Closed, and started again in the same moment.
+    $old = Ids; $t = Get-Date
+    [W]::PostMessage([W]::App(), 0x10, $none, $none) | Out-Null
+    $gone = Until 20 { [W]::App() -eq $none }; $window = ((Get-Date) - $t).TotalSeconds
+    Start-Process $exe
+    $ended = Until 20 { -not (Get-Process -Id $old -ErrorAction SilentlyContinue) }
+    Result "it closes" ($gone -and $ended) ("window after {0:N1} s, all of it after {1:N1} s" -f $window, ((Get-Date) - $t).TotalSeconds)
+    Result "started again as it closes" (Wait-App 40) "processes $(Ids)"
+    Start-Sleep 5; Shot "started-again-as-it-closed"
+
+    # One that has frozen.
+    $old = (Get-Content "$env:APPDATA\Kinostash\running.json" -Raw | ConvertFrom-Json).pid
+    [W]::NtSuspendProcess((Get-Process -Id $old).Handle) | Out-Null
+    Start-Process $exe
+    $asks = Until 40 { [W]::Message() -ne $none }
+    Start-Sleep 1; Shot "frozen"
+    Result "a frozen one: it asks" $asks
+    [W]::SetForegroundWindow([W]::Message()) | Out-Null; Start-Sleep 1; Key "{ENTER}"
+    $ended = Until 20 { -not (Get-Process -Id $old -ErrorAction SilentlyContinue) }
+    Result "a frozen one is ended, and a new one starts" ($ended -and (Until 40 { [W]::Apps().Count -eq 1 })) "processes before $old, now $(Ids)"
+    Start-Sleep 5; Shot "after-frozen"
+    Stop-App
+
+    # Another program put on the computer for everybody opens magnets: they're its own again.
+    New-Item -Force HKLM:\Software\Classes\magnet\shell\open\command | Set-Item -Value '"C:\Windows\System32\notepad.exe" "%1"'
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 12
+    Result "magnets are left to a program that was installed for them" ($null -eq (Command magnet)) (Command magnet)
+    Stop-App; Remove-Item -Recurse HKLM:\Software\Classes\magnet
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 12
+    Result "and come back when that's gone" ((Command magnet) -eq $ours) (Command magnet)
+    Stop-App
+  }
+
+  # Nothing of what Windows was told stays behind, wherever Kinostash was installed. Another program's links aren't touched.
+  uninstall = {
+    foreach ($folder in "", "$env:LOCALAPPDATA\Zoë & Co\Kinostash") {
+      $what = $(if ($folder) { "uninstalled from another folder" } else { "uninstalled" })
+      if ($folder) { Install "INSTALLDIR=`"$folder`""; $exe = "$folder\Kinostash.exe" }
+      if (-not (Test-Path $exe)) { Result "$what`: it's there" $false $exe; continue }
+      Start-Process $exe -ArgumentList "`"$film`""; Wait-App | Out-Null; Start-Sleep 15
+      Check "$what`: it ran, and played" $true
+      Stop-App
+      Set-Item HKCU:\Software\Classes\stremio\shell\open\command -Value '"C:\Windows\System32\notepad.exe" "%1"'
+      $t = Get-Date; Uninstall
+      $left = @("magnet", "Kinostash.Link", "Kinostash.Video" | ForEach-Object { "HKCU:\Software\Classes\$_" }) + "HKCU:\Software\Kinostash" | Where-Object { Test-Path $_ }
+      if (Reg "HKCU:\Software\RegisteredApplications" "Kinostash") { $left += "default apps" }
+      if ($null -ne (Reg "HKCU:\Software\Classes\.mkv\OpenWithProgids" "Kinostash.Video")) { $left += "Open with" }
+      if (Test-Path $exe) { $left += $exe }
+      if (Test-Path "$env:LOCALAPPDATA\KinostashCache") { $left += "its cache" }
+      Result "$what`: nothing is left" (-not $left) ("left: $left, {0:N0} s" -f ((Get-Date) - $t).TotalSeconds)
+      Result "$what`: another program's links are still its own" ((Reg "HKCU:\Software\Classes\stremio\shell\open\command") -like "*notepad*")
+      Remove-Item -Recurse HKCU:\Software\Classes\stremio
+      Remove-Item shots\uninstall-*.log -ErrorAction SilentlyContinue; Copy-Item shots\uninstall.log "shots\uninstall-$(if ($folder) { 'other' } else { 'usual' }).log" -ErrorAction SilentlyContinue
+    }
+  }
+
+  # It takes itself for an old version, and gets the newest release by itself: with the button (then it comes back),
+  # and as it's closed, from another folder and for somebody whose name isn't plain English.
+  update = {
+    $latest = (gh release view --repo $env:GITHUB_REPOSITORY --json tagName -q .tagName).TrimStart("v")
+    $was = $env:LOCALAPPDATA, $env:APPDATA
+    foreach ($button in $true, $false) {
+      $what = $(if ($button) { "update with the button" } else { "update on closing, for Zoë, in another folder" })
+      Uninstall
+      $folder = $(if ($button) { "$($was[0])\Kinostash" } else { "$($was[0])\Zoë & Co\Apps\Kinostash" })
+      Install $(if (-not $button) { "INSTALLDIR=`"$folder`"" })
+      $cfg = "$folder\app\Kinostash.cfg"
+      (Get-Content $cfg) -replace '-Dkinostash\.version=.*', '-Dkinostash.version=1.0.1' | Set-Content $cfg
+      if (-not $button) { $env:LOCALAPPDATA = "$($was[0])\Zoë & Co\Local"; $env:APPDATA = "$($was[0])\Zoë & Co\Roaming"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null }
+      Used-Before $env:APPDATA
+      Start-Process "$folder\Kinostash.exe"
+      $msi = { Get-ChildItem "$env:LOCALAPPDATA\Kinostash*" -Recurse -Filter "kinostash-$latest-windows-x64.msi" -ErrorAction SilentlyContinue }
+      Result "$what`: $latest is fetched" (Until 240 { & $msi }) "$((& $msi).FullName)"
+      Start-Sleep 8
+      $updates = (& $msi).DirectoryName
+      Shot "update-ready"
+      $old = (Get-Process Kinostash).Id
+      if ($button) {
+        # The button is the last thing in the accent's colour at the bottom right of the message.
+        $c = [W]::Client([W]::App()); [W]::SetForegroundWindow([W]::App()) | Out-Null
+        $b = New-Object System.Drawing.Bitmap ($c.R - $c.L), ($c.B - $c.T); $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($c.L, $c.T, 0, 0, $b.Size)
+        $at = $null
+        for ($y = $b.Height - 1; $y -gt 0 -and -not $at; $y--) { for ($x = [int]($b.Width * 0.8); $x -gt $b.Width * 0.4; $x--) { $p = $b.GetPixel($x, $y); if ([Math]::Abs($p.R - 255) + [Math]::Abs($p.G - 181) + [Math]::Abs($p.B - 71) -lt 40) { $at = $x, $y; break } } }
+        "The button is at $at" | Log
+        if ($at) { [W]::Click($c.L + $at[0] - 4, $c.T + $at[1] - 5) }
+      } else { [W]::PostMessage([W]::App(), 0x10, $none, $none) | Out-Null }
+      $there = Until 240 { (Get-Content $cfg -Raw -ErrorAction SilentlyContinue) -match "kinostash\.version=$([regex]::Escape($latest))\s" }
+      Result "$what`: $latest is there, where the old one was" $there
+      if (-not $there) { Get-ChildItem $was[0] -Recurse -Filter Kinostash.cfg -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName): $(Select-String 'kinostash.version' $_.FullName)" } | Log }
+      if ($button) { Result "$what`: it comes back by itself" (Until 60 { [W]::App() -ne $none -and -not (Get-Process -Id $old -ErrorAction SilentlyContinue) }); Start-Sleep 5; Shot "updated" }
+      "What's left of the update in $updates`: $((Get-ChildItem $updates -ErrorAction SilentlyContinue).Name)" | Log
+      Get-Content "$updates\install-failed.txt" -ErrorAction SilentlyContinue | ForEach-Object { "The installer said $_" } | Log
+      Copy-Item "$updates\install.log" "shots\update-$button.log" -ErrorAction SilentlyContinue
+      $env:LOCALAPPDATA, $env:APPDATA = $was
+    }
+    Uninstall
+  }
+}
+
+"Screen: $($screen.Width)x$($screen.Height)" | Log
+Used-Before $env:APPDATA
+Install
+$exe = "$env:LOCALAPPDATA\Kinostash\Kinostash.exe"
+if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" }
+"$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
+$chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
+foreach ($name in $parts.Keys) {
+  if ($chosen -and $name -notin $chosen) { continue }
+  "=== $name" | Log
+  try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
+}
+if ($script:failed.Count) { throw "Failed: " + ($script:failed -join "; ") }

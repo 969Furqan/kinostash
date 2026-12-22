@@ -2,14 +2,19 @@ package app.kinostash.desktop
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
+import app.kinostash.android.FakeServer
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.desktop.ui.DesktopNav
 import app.kinostash.desktop.ui.DesktopShortcuts
+import app.kinostash.desktop.ui.DetailPage
 import app.kinostash.desktop.ui.Page
 import app.kinostash.desktop.ui.SearchPage
 import org.junit.After
@@ -25,6 +30,8 @@ class LinkSearchTest {
     private val addons = FakeAddons()
     private val a = addons.catalogs("Cine", "movie/films", "series/shows")
     private lateinit var nav: DesktopNav
+    /** Titles' own pages show too. */
+    private var titles = false
 
     @Before fun setUp() {
         Core.init(TestPlatform("linksearch"))
@@ -33,13 +40,13 @@ class LinkSearchTest {
         addons.install()
         AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
         nav = DesktopNav()
-        rule.setContent { KinostashTheme { nav.current.let { p -> if (p.kind == Page.Kind.SEARCH) SearchPage(nav, p.query, p.type) } } }
+        rule.setContent {
+            KinostashTheme { nav.current.let { p -> if (p.kind == Page.Kind.SEARCH) SearchPage(nav, p.query, p.type) else if (p.kind == Page.Kind.DETAIL && titles) DetailPage(nav, p.type, p.id, p.video) } }
+        }
     }
     @After fun tearDown() { addons.close() }
 
-    private fun until(what: String, ok: () -> Boolean) {
-        try { rule.waitUntil(15_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
-    }
+    private fun until(what: String, ok: () -> Boolean) = rule.until(what, ok)
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun aLinkOpensItsTitle() {
@@ -54,6 +61,29 @@ class LinkSearchTest {
         rule.runOnIdle { nav.search("https://m.imdb.com/title/tt0116282/") }
         until("its page again") { nav.current == Page(Page.Kind.DETAIL, "movie", "tt0116282") }
         assertEquals(listOf(Page.Kind.HOME, Page.Kind.DETAIL), nav.stack.map { it.kind })
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun aMagnetOpensAtItsEpisodeWithItsCopyFirst() {
+        titles = true
+        val server = FakeServer().also { Core.server = it }
+        a.finds("series/shows", "Severance", Triple("tt7740001", "Severance", "2022-"))
+        a.details("series", "tt7740001", "Severance", videos = listOf(FakeAddons.episode("tt7740001", 2, 2), FakeAddons.episode("tt7740001", 2, 3)))
+        addons.streams("Quick").has("series", "tt7740001:2:3", "Quick 2160p" to 500); addons.install()
+        rule.runOnIdle { nav.search("magnet:?xt=urn:btih:${"c".repeat(40)}&dn=Severance.S02E03.1080p.WEB.h264") }
+        until("its page") { nav.current == Page(Page.Kind.DETAIL, "series", "tt7740001", video = "tt7740001:2:3") }
+        until("the episode's copies") { there("Your link") && there("Quick 2160p") }
+        assertEquals("c".repeat(40), app.kinostash.android.data.StreamPicker.pick(kotlinx.coroutines.runBlocking { Core.addons.streams("series", "tt7740001:2:3") }, Core.settings.quality)?.infoHash)
+        assertEquals(emptyList<String>(), server.asked)
+        rule.onAllNodesWithText("Your link", substring = true).onFirst().performMouseInput { rightClick() }
+        until("its menu") { there("Copy magnet link") }
+        rule.onNodeWithText("Forget this link").performClick()
+        until("that it's gone") { !there("Your link") && there("Quick 2160p") }
+        // Unknown: a page of its own, once somebody has said what's in it.
+        server.has("d".repeat(40), "Calculus.Course", "Calculus/Lecture 1 Limits.mp4", "Calculus/Lecture 2 Continuity.mp4"); server.afterMs = 1_000
+        rule.runOnIdle { nav.search("d".repeat(40)) }
+        until("why it takes a while") { there("Asking others who have this torrent") }
+        until("its files") { there("Lecture 1 Limits") && there("Lecture 2 Continuity") }
     }
 
     @Test fun aLinkWithOnlyANameIsASearch() {

@@ -36,9 +36,7 @@ class NoAddonsTest {
     }
     @After fun tearDown() { addons.close() }
 
-    private fun until(what: String, ok: () -> Boolean) {
-        try { rule.waitUntil(15_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
-    }
+    private fun until(what: String, ok: () -> Boolean) = rule.until(what, ok)
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun names() = Core.addons.addons.value.map { it.name }
     private fun up() = listOf(cine, more).forEach { it.down = false; AddonClient.health.reset(it.url.removeSuffix("/manifest.json")) }

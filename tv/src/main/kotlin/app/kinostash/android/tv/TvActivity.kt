@@ -93,7 +93,7 @@ enum class TvTab(val label: String, val icon: ImageVector) {
 }
 
 /** A title page opened from anywhere. */
-data class TitleRef(val type: String, val id: String, val name: String? = null, val poster: String? = null)
+data class TitleRef(val type: String, val id: String, val name: String? = null, val poster: String? = null, /** The episode to start at. */ val videoId: String? = null)
 
 /** How pages open titles and each other. */
 class TvNav {

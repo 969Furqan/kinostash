@@ -39,19 +39,21 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
         lastOpen = url to now
         // Posted so the tap finishes (and its ripple fades) before the browser starts.
         Handler(Looper.getMainLooper()).post {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            // (Kinostash opens magnets itself: the other apps that do are meant here.)
+            val to = if (url.startsWith("magnet:")) Intent.createChooser(open, null).notHere() else open
+            runCatching { ctx.startActivity(to.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 .onFailure { toast("No browser found to open this link") }
         }
     }
 
+    /** This list of apps, without Kinostash. */
+    private fun Intent.notHere() = putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, app.kinostash.android.ui.LinkActivity::class.java)))
+
     override fun shareText(title: String, text: String) {
         runCatching {
-            ctx.startActivity(
-                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)
-                    // Kinostash takes shared links itself: not its own.
-                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, app.kinostash.android.ui.LinkActivity::class.java)))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            // (Kinostash takes shared links itself: not its own.)
+            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title).notHere().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

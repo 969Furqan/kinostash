@@ -13,16 +13,23 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.Connectivity
+import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadService
+import app.kinostash.android.player.PlayRequest
+import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.ui.FirstRun
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.ui.Incoming
@@ -131,6 +138,63 @@ class SharedLinkTest {
         until("the series' page") { there("Add to library") && !there("Quick 720p") }
         back()
         until("Home") { onTab("Home") }
+    }
+
+    private val hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"
+    private fun magnet(name: String?, h: String = hash) = "magnet:?xt=urn:btih:$h" + (name?.let { "&dn=" + Uri.encode(it) } ?: "")
+
+    /** With a streaming server that knows some torrents, and a player that only notes what it's to play. */
+    private fun withTorrents(block: (FakeServer, List<PlayRequest>) -> Unit) {
+        val before = Core.server to Core.player
+        val server = FakeServer(); val played = ArrayList<PlayRequest>()
+        Core.server = server
+        Core.player = object : PlayerLauncher { override fun play(req: PlayRequest) { played += req }; override fun playDownload(d: DownloadItem) {} }
+        try { block(server, played) } finally { Core.server = before.first; Core.player = before.second }
+    }
+
+    @Test fun aMagnetIsACopyOfItsFilm() = withTorrents { _, played ->
+        cine.finds("movie/films", "Dune Part Two", Triple("tt7720001", "Dune: Part Two", "2024"))
+        cine.film("tt7720001", "Dune: Part Two", "2024")
+        addons.streams("Quick").has("movie", "tt7720001", "Quick 2160p" to 500); addons.install()
+        start(Intent(Intent.ACTION_VIEW, Uri.parse(magnet("Dune.Part.Two.2024.720p.WEB-DL.mkv"))))
+        until("its page") { there("Add to library") && there("Dune: Part Two") }
+        rule.onNodeWithText("Play").performClick()
+        until("playing") { played.isNotEmpty() }
+        assertEquals(hash to "tt7720001", played.single().stream!!.infoHash to played.single().videoId)
+        // In the list it's on top, and it can go again.
+        rule.onNodeWithText("Choose stream").performClick()
+        until("the streams") { there("Your link") && there("Quick 2160p") }
+        rule.onAllNodesWithText("Your link", substring = true).onFirst().performTouchInput { longClick() }
+        until("its menu") { there("Copy magnet link") }
+        rule.onNodeWithText("Forget this link").performClick()
+        until("that it's gone") { !there("Your link") && there("Quick 2160p") }
+    }
+
+    @Test fun aMagnetForAnEpisodeOpensThere() = withTorrents { _, _ ->
+        cine.finds("series/shows", "Severance", Triple("tt7720002", "Severance", "2022-"))
+        cine.details("series", "tt7720002", "Severance", videos = listOf(FakeAddons.episode("tt7720002", 2, 2), FakeAddons.episode("tt7720002", 2, 3)))
+        start(share("New one's out!\n" + magnet("Severance.S02E03.1080p.WEB.h264")))
+        until("the episode's streams") { there("Your link") }
+        back()
+        until("the series' page") { there("Add to library") && !there("Your link") }
+        // Pasted into the search box: its card goes there too.
+        back()
+        until("Home") { onTab("Home") && !there("Add to library") }
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(magnet("Severance.S02E02.1080p.WEB.h264", "a".repeat(40)))
+        until("its card") { rule.onAllNodesWithText("Severance").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("Severance", substring = false).onFirst().performClick()
+        until("the episode's streams") { there("Your link") }
+    }
+
+    @Test fun aTorrentThatDoesntSayWhatItIs() = withTorrents { server, _ ->
+        start(share(magnet(null)))
+        until("the message") { there("Nobody who has it answered") }
+        server.has(hash, "Calculus.Course", "Calculus/Lecture 1 Limits.mp4", "Calculus/Lecture 2 Continuity.mp4")
+        server.afterMs = 1_500
+        rule.onNodeWithText("Try again").performClick()
+        until("why it takes a while") { there("Asking others who have this torrent") }
+        until("a page of its own") { there("Calculus Course") && there("Lecture 1 Limits") && there("Lecture 2 Continuity") }
+        assertTrue("no title of that name: nothing about playing a copy", there("From a link you opened"))
     }
 
     private fun names() = Core.addons.addons.value.map { it.name }
@@ -250,11 +314,18 @@ class SharedLinkTest {
         assertEquals(LinkActivity::class.java.name, offered(Intent(Intent.ACTION_SEND).setType("text/plain")).single().activityInfo.name)
         assertEquals(1, offered(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")).size)
         assertEquals(1, offered(Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/movie/tt0116282")).addCategory(Intent.CATEGORY_BROWSABLE)).size)
+        assertEquals(1, offered(Intent(Intent.ACTION_VIEW, Uri.parse(magnet("x"))).addCategory(Intent.CATEGORY_BROWSABLE)).size)
         assertEquals(0, offered(Intent(Intent.ACTION_SEND).setType("image/jpeg")).size)
         // Sharing from Kinostash doesn't offer Kinostash.
         Core.platform.shareText("Share", "Fargo (1996)")
         val chooser = shadowOf(app).nextStartedActivity
         @Suppress("DEPRECATION")
         assertEquals(listOf(ComponentName(app, LinkActivity::class.java)), chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList())
+        // Nor does opening a copy in another app.
+        Core.platform.openUrl(magnet("x")); shadowOf(android.os.Looper.getMainLooper()).idle()
+        val other = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, other.action)
+        @Suppress("DEPRECATION")
+        assertEquals(listOf(ComponentName(app, LinkActivity::class.java)), other.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList())
     }
 }

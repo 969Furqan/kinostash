@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** Installed addons (persisted), plus helpers that query all of them. */
-class AddonRepository(platform: Platform) {
+class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
     private val file = SavedFile(File(platform.filesDir, "addons.json"))
 
     /** Raw (transportUrl, manifest) entries: the persisted source of truth, in display order. */
@@ -249,6 +249,8 @@ class AddonRepository(platform: Platform) {
      * bring up something else altogether as another type.
      */
     suspend fun look(id: String, vararg types: String, fits: (type: String, meta: MetaDetail) -> Boolean = { _, _ -> true }): Looked {
+        // The page of a link you opened: nobody else knows it (or should).
+        if (OwnLinks.isOwn(id)) return links?.meta(id)?.takeIf { it.type in types }.let { Looked(it, it?.type, answered = true) }
         val candidates = _addons.value.filter { a -> types.any { a.supports("meta", it, id) } }
             .sortedBy { if (AddonClient.health.statusOf(it.baseUrl)?.state == AddonHealth.State.DOWN) 1 else 0 }
         val answers = java.util.concurrent.atomic.AtomicInteger()
@@ -281,12 +283,15 @@ class AddonRepository(platform: Platform) {
     fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
 
     private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = fanOut(
-        _addons.value.filter { it.supports("stream", type, id) }, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
+        // The links you opened yourself count as one more addon.
+        listOfNotNull(OwnLinks.ADDON.takeIf { links?.hasCopy(id) == true }) + (if (OwnLinks.isOwn(id)) emptyList() else _addons.value.filter { it.supports("stream", type, id) }), timeoutMs = AddonHttp.Kind.STREAM.baseMs,
         timeoutFor = { a -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs) },
         name = { a -> a.name },
-        fetch = { a -> AddonClient.streams(a, type, id, fresh) },
+        fetch = { a -> if (a === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(a, type, id, fresh) },
         merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
     )
+
+    init { links?.onChange = { streamRuns.clear() } }
 
     /** A setting that decides which streams are listed changed: put the lists together again. */
     fun streamRulesChanged() = streamRuns.clear()
@@ -298,7 +303,7 @@ class AddonRepository(platform: Platform) {
      * matching this exact file come first; an addon that can't take it is asked without.
      */
     suspend fun subtitles(type: String, id: String, extra: String = ""): List<SubtitleItem> = coroutineScope {
-        _addons.value.filter { it.supports("subtitles", type, id) }
+        _addons.value.filter { !OwnLinks.isOwn(id) && it.supports("subtitles", type, id) }
             .map { a ->
                 async {
                     (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, id, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)

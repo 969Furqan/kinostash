@@ -72,11 +72,15 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
         Core.appScope.launch { mutex.withLock { runCatching { flush() } } }
     }
 
-    /** Watched state of [metaId] couldn't be sent: keep it for the next sync. */
+    /** Watched state of [metaId] still has to be sent: with the next sync, unless it's [sentWatch] before. */
     fun queueWatch(metaId: String) {
         if (!account.isSignedIn) return
         synchronized(watchOut) { watchOut += metaId }
         saveOutbox()
+    }
+
+    fun sentWatch(metaId: String) {
+        if (synchronized(watchOut) { watchOut.remove(metaId) }) saveOutbox()
     }
 
     /**

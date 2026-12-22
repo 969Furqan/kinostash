@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -35,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -165,6 +166,13 @@ fun Modifier.remoteKeys(): Modifier {
 val OnAccent = Color(0xFF1A1205)
 val CardBg = Color(0xFF1C1D23)
 
+/** Drawn a little bigger while it has focus. (The layer is always there: put in at that moment, it would shift what a list is just lining up with.) */
+@Composable
+private fun Modifier.growing(focused: Boolean, to: Float): Modifier {
+    val scale = animateFloatAsState(if (focused) to else 1f, label = "focus")
+    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
 /**
  * Something you can move to with the remote and press: grows a little and gets a ring when focused,
  * as on Crunchyroll's TV app. [onLongClick] is a long press of the remote's OK button.
@@ -181,14 +189,14 @@ fun Modifier.tvClickable(
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) scaleTo else 1f, label = "focus")
     if (onFocus != null) LaunchedEffect(focused) { onFocus(focused) }
     return this
         .rememberedFocus(focused)
-        .scale(scale)
+        // (Outside what grows: lists line up with where it is, not with how far it has grown by then.)
+        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
+        .growing(focused, scaleTo)
         .then(if (ring && focused) Modifier.border(3.dp, Color.White, shape) else Modifier)
         .clip(shape)
-        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
 }
 
 /** A pill button: accent when it has focus (or is [primary]), quiet otherwise. */
@@ -209,10 +217,10 @@ fun TvButton(
     Row(
         modifier
             .rememberedFocus(focused)
-            .scale(animateFloatAsState(if (focused) 1.05f else 1f, label = "btn").value)
+            .combinedClickable(interactionSource = source, indication = null, onClick = onClick)
+            .growing(focused, 1.05f)
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .combinedClickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -221,20 +229,24 @@ fun TvButton(
     }
 }
 
-/** A row heading over a row of cards. */
+/** A row heading over a row of cards. As high in every font ([rowLead] counts on it). */
 @Composable
 fun RowTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = Color.White, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(start = 4.dp, bottom = 10.dp), maxLines = 1)
+    val height = with(LocalDensity.current) { TITLE.toDp() }
+    Text(
+        text, color = Color.White, fontSize = 19.sp, lineHeight = TITLE, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.padding(start = 4.dp, bottom = 10.dp).height(height).wrapContentHeight(unbounded = true),
+    )
 }
+private val TITLE = 24.sp
 
 /**
  * For [PinnedScroll]: how far down the cards of the row in use are, so that its [RowTitle] stays in
- * sight above them. (The one in focus is drawn a little bigger: its top is up to 5.6 dp higher than the
- * others'. And one more, so the row starts just above the list's edge: it's then the one the list holds
- * on to when rows come in above it.)
+ * sight above them. (One less: the row starts just above the list's edge, so it's the one the list
+ * holds on to when rows come in above it.)
  */
 @Composable
-fun rowLead(): Float = with(LocalDensity.current) { 24.sp.toPx() + (10.dp + 8.dp - 6.6.dp).toPx() }
+fun rowLead(): Float = with(LocalDensity.current) { TITLE.toPx() + (10.dp + 8.dp - 1.dp).toPx() }
 
 /** A portrait poster with its name underneath. */
 @Composable

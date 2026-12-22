@@ -81,7 +81,7 @@ import app.kinostash.android.update.UpdateState
 import app.kinostash.desktop.DesktopDownloader
 
 /** A page in the desktop app. */
-data class Page(val kind: Kind, val type: String = "", val id: String = "", val query: String = "") {
+data class Page(val kind: Kind, val type: String = "", val id: String = "", val query: String = "", /** The episode to start at, of a title. */ val video: String? = null) {
     enum class Kind { HOME, DISCOVER, LIBRARY, CALENDAR, DOWNLOADS, GROUPS, ADDONS, SETTINGS, DETAIL, SEARCH }
 }
 
@@ -135,7 +135,7 @@ object DesktopShortcuts {
 
     /** What the app's own keys do (the player shows its own list with H). */
     fun help(): List<Pair<String, String>> =
-        listOf("Ctrl+F  /  Ctrl+K" to "Search", "Ctrl+V" to "Open a copied IMDb, Letterboxd… link", "Esc" to "Back, or clear the search box") +
+        listOf("Ctrl+F  /  Ctrl+K" to "Search", "Ctrl+V" to "Open a copied IMDb, Letterboxd… or magnet link", "Esc" to "Back, or clear the search box") +
             sections.mapIndexed { i, k -> "Ctrl+${i + 1}" to sectionName(k) } +
             listOf("F5  /  Ctrl+R" to "Refresh Home and episode dates", "F1  /  Ctrl+/" to "Show or hide this list", "H  (in the player)" to "Player shortcuts")
 
@@ -225,7 +225,7 @@ fun DesktopRoot() {
                                 Page.Kind.GROUPS -> app.kinostash.android.ui.GroupsScreen(wide = true)
                                 Page.Kind.ADDONS -> AddonsPage()
                                 Page.Kind.SETTINGS -> SettingsPage()
-                                Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id)
+                                Page.Kind.DETAIL -> DetailPage(nav, p.type, p.id, p.video)
                                 Page.Kind.SEARCH -> SearchPage(nav, p.query, p.type)
                             }
                         }

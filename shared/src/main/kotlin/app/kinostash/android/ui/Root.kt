@@ -91,14 +91,12 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
     }
     PlatformBackHandler(enabled = stack.isNotEmpty() || tab != start) { if (stack.isNotEmpty()) pop() else tab = start }
     fun search(q: String) { PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME }
-    IncomingHost(
-        onTitle = { f ->
-            val page = Screen(Screen.DETAIL, f.item.type, f.item.id)
-            if (current != page) push(page) // (the same link shared twice)
-            f.videoId?.let { push(Screen(Screen.STREAMS, page.type, page.id, it)) }
-        },
-        onWords = ::search,
-    )
+    fun openAt(type: String, id: String, videoId: String?) {
+        val page = Screen(Screen.DETAIL, type, id)
+        if (current != page) push(page) // (the same link shared twice)
+        if (videoId != null) push(Screen(Screen.STREAMS, type, id, videoId))
+    }
+    IncomingHost(onTitle = { openAt(it.item.type, it.item.id, it.videoId) }, onWords = ::search)
 
     Scaffold(
         containerColor = Bg,
@@ -152,6 +150,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Bg)) {
                         when (shown.kind) {
                             Screen.HOME -> HomeScreen(
+                                onLinked = { openAt(it.item.type, it.item.id, it.videoId) },
                                 onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
                                 onCatalog = { key, g -> push(Screen(Screen.CATALOG, key, g.orEmpty())) },
                                 onOpenDownloads = { tab = Screen.DOWNLOADS },

@@ -107,34 +107,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Bundle libVLC (the desktop player's video engine)
         shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\vlc.zip"
-          curl.exe -fsSL --retry 4 -o $zip "https://download.videolan.org/pub/videolan/vlc/3.0.21/win64/vlc-3.0.21-win64.zip"
-          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          if ($sha -ne "a0b7ec02b50adf6417eed014fb8df50af39690505a4225b85b3dc2ed17d14843") { throw "VLC download failed verification" }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\vlc"
-          $src = "$env:RUNNER_TEMP\vlc\vlc-3.0.21"
-          $dst = "desktop\resources\windows\vlc"
-          New-Item -ItemType Directory -Force $dst | Out-Null
-          Copy-Item "$src\libvlc.dll", "$src\libvlccore.dll" $dst
-          Copy-Item "$src\plugins" "$dst\plugins" -Recurse
-          Copy-Item "$src\COPYING.txt" "$dst\VLC-COPYING.txt"
-          # Keep only what Kinostash needs to play files and http(s) streams; drop VLC's own UI,
-          # streaming/recording output, encoders, visualisations and disc/capture access.
-          $p = "$dst\plugins"
-          "gui","access_output","stream_out","visualization","meta_engine","services_discovery","mux","control","lua","video_splitter" |
-            ForEach-Object { Remove-Item -Recurse -Force "$p\$_" -ErrorAction SilentlyContinue }
-          "libx264_plugin.dll","libx26410b_plugin.dll","libx265_plugin.dll","libschroedinger_plugin.dll","libsdl_image_plugin.dll","libvpx_plugin.dll","libaom_plugin.dll","libzvbi_plugin.dll" |
-            ForEach-Object { Remove-Item -Force "$p\codec\$_" -ErrorAction SilentlyContinue }
-          "libsid_plugin.dll","libgme_plugin.dll" | ForEach-Object { Remove-Item -Force "$p\demux\$_" -ErrorAction SilentlyContinue }
-          $keepAccess = "libfilesystem_plugin.dll","libhttp_plugin.dll","libhttps_plugin.dll","libidummy_plugin.dll","libimem_plugin.dll","libtcp_plugin.dll","libudp_plugin.dll","libftp_plugin.dll"
-          Get-ChildItem "$p\access" | Where-Object { $keepAccess -notcontains $_.Name } | Remove-Item -Force
-          # Rebuild VLC's plugin index for the remaining plugins (faster start-up).
-          Remove-Item -Force "$p\plugins.dat" -ErrorAction SilentlyContinue
-          & "$src\vlc-cache-gen.exe" $p; $global:LASTEXITCODE = 0 # an index problem only slows start-up
-          "Bundled VLC: {0:N1} MB" -f ((Get-ChildItem $dst -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+        run: scripts/bundle-vlc.ps1
       - name: Build the Windows installer
-        run: ./gradlew :desktop:packageReleaseMsi --no-daemon
+        shell: pwsh
+        run: |
+          ./gradlew :desktop:packageReleaseMsi --no-daemon
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/finish-msi.ps1 (Get-ChildItem desktop/build/compose/binaries/main-release/msi/*.msi).FullName
       - name: Collect
         shell: bash
         env:

@@ -23,6 +23,9 @@ object CrashGuard : WindowExceptionHandlerFactory {
     @Volatile var startedWith: List<String> = emptyList()
 
     private val closing = AtomicBoolean(false)
+    /** The question, while it's up; and what to start again with, if Kinostash was started by hand meanwhile. */
+    private var question: JOptionPane? = null
+    private var instead: List<String>? = null
     /** The error that ends this run (it's noted here, and needn't be a second time on its way out). */
     @Volatile var reason: Throwable? = null
         private set
@@ -38,8 +41,11 @@ object CrashGuard : WindowExceptionHandlerFactory {
             val again = runCatching { reopen(startedWith, DesktopPlayer.session.value?.req?.filePath) }.getOrDefault(emptyList())
             runCatching { DesktopPlayer.closeAll() }
             Window.getWindows().forEach { w -> runCatching { w.isVisible = false } }
-            val yes = runCatching { ask() }.getOrDefault(false)
-            Thread { end(if (yes) again else null) }.start()
+            val yes = runCatching {
+                ask("Something went wrong, and Kinostash can't go on like this.\nWhat you were watching is kept: carry on from Continue watching.", "Start again", "Close") { question = it }
+            }.getOrDefault(false)
+            question = null
+            Thread { end(instead ?: if (yes) again else null) }.start()
         }
     }
 
@@ -47,21 +53,32 @@ object CrashGuard : WindowExceptionHandlerFactory {
     internal fun reopen(startedWith: List<String>, playing: String?): List<String> =
         startedWith.take(1).filter { playing != null && File(it).absolutePath == playing }
 
-    private fun ask(): Boolean {
-        val again = "Start again"
-        val pane = JOptionPane(
-            "Something went wrong, and Kinostash can't go on like this.\nWhat you were watching is kept: carry on from Continue watching.",
-            JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, arrayOf(again, "Close"), again,
-        )
-        pane.createDialog(null, "Kinostash").apply { isAlwaysOnTop = true; isVisible = true; dispose() }
-        return pane.value == again
+    /** A question without a window of the app's own. [up]: it's there now. */
+    internal fun ask(text: String, yes: String, no: String, up: (JOptionPane) -> Unit = {}): Boolean {
+        val pane = JOptionPane(text, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, arrayOf(yes, no), yes)
+        val dialog = pane.createDialog(null, "Kinostash")
+        up(pane)
+        dialog.apply { isAlwaysOnTop = true; isVisible = true; dispose() }
+        return pane.value == yes
+    }
+
+    /** Kinostash was started by hand ([with] a film or a link) while the question is up: that's the answer. On the screen's thread; false when there's no question. */
+    fun startAgain(with: List<String>): Boolean {
+        val q = question ?: return false
+        instead = with
+        q.value = "" // (closes it)
+        return true
     }
 
     /** [again]: start anew, with these arguments. A newer version that's ready goes in first: it may well be the cure. */
     private fun end(again: List<String>?) {
+        Opening.closing()
         runCatching { (Core.server as? DesktopServer)?.stop() }
         runCatching { (Core.updates as? DesktopUpdates)?.installOnExit(relaunch = again != null) }
-        if (again != null) runCatching { ProcessBuilder(listOf(DesktopUpdates.appExe()!!) + again).start() }
+        if (again != null) start(again)
         exitProcess(1)
     }
+
+    /** A new Kinostash, which opens [with]. False if that can't be done from here (it's not the installed one). */
+    fun start(with: List<String>): Boolean = runCatching { ProcessBuilder(listOf(DesktopUpdates.appExe()!!) + with).start() }.isSuccess
 }

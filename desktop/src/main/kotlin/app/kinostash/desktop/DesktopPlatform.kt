@@ -10,6 +10,15 @@ import java.net.NetworkInterface
 import java.net.URI
 import java.util.Properties
 
+/**
+ * Pictures, subtitles and downloaded updates. Not in "Kinostash" next to it, which is where the app itself is
+ * installed: every update empties that folder first, and would take its own installer with it.
+ */
+internal fun cacheFolder(local: String = System.getenv("LOCALAPPDATA") ?: "${System.getProperty("user.home")}/AppData/Local") = File(local, "KinostashCache")
+
+/** What another app may be asked to open. */
+private val LINKS = listOf("http", "https", "magnet", "stremio", "mailto", "rtsp", "rtmp")
+
 /** [Platform] on Windows. */
 class DesktopPlatform(override val appVersion: String) : Platform {
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
@@ -19,9 +28,12 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         File(System.getenv("APPDATA") ?: "$home/AppData/Roaming", "Kinostash")
         ).apply { mkdirs() }
 
-    override val cacheDir: File = (
-        File(System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local", "Kinostash/cache")
-        ).apply { mkdirs() }
+    override val cacheDir: File = cacheFolder().apply {
+        // (Where it was until 1.10.)
+        val before = File(parentFile, "Kinostash/cache")
+        if (!exists() && before.isDirectory) before.renameTo(this)
+        mkdirs()
+    }
 
     private val prefsCache = mutableMapOf<String, Prefs>()
     override fun prefs(name: String): Prefs = synchronized(prefsCache) { prefsCache.getOrPut(name) { FilePrefs(File(filesDir, "prefs/$name.properties")) } }
@@ -34,6 +46,8 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     @Volatile private var lastOpen = "" to 0L
 
     override fun openUrl(url: String) {
+        // (Not just anything: a copy's address comes from its addon, and Windows would start a program just the same.)
+        if (LINKS.none { url.startsWith("$it:", ignoreCase = true) }) return toast("This can't be opened in another app")
         val now = System.currentTimeMillis()
         if (lastOpen.first == url && now - lastOpen.second < 1500) return
         lastOpen = url to now
@@ -41,10 +55,18 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         // Starting the browser can take seconds; doing it here would freeze the window (and
         // the pressed button) until it opens.
         background("open-url") {
-            runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure {
-                runCatching { ProcessBuilder("cmd", "/c", "start", "", url).start() }
-            }
+            runCatching { Desktop.getDesktop().browse(URI(url)) }.onFailure { start(url) }
         }
+    }
+
+    /** A film (or an installer) on this computer, in the app that opens it. */
+    fun openFile(file: File) = background("open-file") {
+        runCatching { Desktop.getDesktop().open(file) }.onFailure { start(file.absolutePath) }
+    }
+
+    /** As a double click does it. (Never by way of the command prompt: the "&" in a link begins a new command there.) */
+    private fun start(what: String) {
+        if (isWindows) runCatching { com.sun.jna.platform.win32.Shell32.INSTANCE.ShellExecute(null, "open", what, null, null, 1) }
     }
 
     /** Shows [dir] in Explorer without holding up the window. */
@@ -150,11 +172,13 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     }
 
     override fun restartApp() {
-        // Start a fresh copy of this same program (the installed Kinostash.exe), then leave.
-        val cmd = ProcessHandle.current().info().command().orElse(null)
-        if (cmd != null && !cmd.endsWith("java") && !cmd.endsWith("java.exe")) runCatching { ProcessBuilder(cmd).start() }
-        else toast("Close and reopen Kinostash to finish", long = true)
-        if (cmd != null && !cmd.endsWith("java") && !cmd.endsWith("java.exe")) kotlin.system.exitProcess(0)
+        // Start a fresh copy of this same program (the installed Kinostash.exe), then leave. It waits until this one
+        // is gone, and opens what this one still had to.
+        if (DesktopUpdates.appExe() != null) {
+            Opening.closing()
+            if (CrashGuard.start(listOfNotNull(Opening.next))) kotlin.system.exitProcess(0)
+        }
+        toast("Close and reopen Kinostash to finish", long = true)
     }
 
     override fun shareText(title: String, text: String) {

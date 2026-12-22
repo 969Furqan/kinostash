@@ -231,12 +231,13 @@ def play_button(secs=30):
 
 
 def controls():
-    """The player's buttons, made visible by a tap where there are none."""
+    """All that's said in the player with its buttons, which a tap makes visible. (In one look: they're gone again soon, unless it's paused.)"""
     for _ in range(4):
-        if find("Play/pause"): return True
+        said = texts()
+        if "Play/pause" in said: return said
         size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
         sh(f"input tap {size[0] * 45 // 100} {size[1] * 30 // 100}"); time.sleep(0.3)
-    return False
+    return ""
 
 
 def key(code): sh(f"input keyevent {code}")
@@ -536,18 +537,20 @@ def in_pieces():
     for _ in range(6): headset("next"); time.sleep(0.5)
     at = where()
     check("and goes on after jumping ahead", wait(lambda: playing() and where() > at + 3, 60) and at > 30, f"{at:.0f} -> {where():.0f}")
-    controls()
-    check("it has its length", bool(find("10:00") or find("9:59")), texts()[:300])
+    headset("pause"); wait(paused, 10)
+    said = controls()
+    check("it has its length", "10:00" in said or "9:59" in said, said[:300])
     shot("the-film-in-pieces")
     key("KEYCODE_BACK"); time.sleep(3)
     page("kscheck4", "Check channel")
     play_button()
     check("the channel plays", wait(lambda: playing(), 60), f"{film()} {front()}")
     time.sleep(8)
-    controls()
-    check("it says it's live", bool(find("Live", exact=True)), texts()[:300])
+    headset("pause"); wait(paused, 10)
+    said = controls()
+    check("it says it's live", "Live" in said.split(" | "), said[:300])
     shot("the-channel")
-    headset("pause"); time.sleep(45)
+    time.sleep(40)
     headset("play")
     check("it goes on after a long pause", wait(lambda: playing(), 40), f"{film()}")
     time.sleep(6)
@@ -634,8 +637,8 @@ def tv():
     icon(TV, ".tv.TvActivity"); time.sleep(12)
     shot("tv-first-start")
     # The addon the phone has (typing it with a remote isn't what's checked here).
-    log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); mkdir -p /data/data/{TV}/shared_prefs
-cp /data/data/{PHONE}/shared_prefs/addon_repo.xml /data/data/{TV}/shared_prefs/ && chown -R $o /data/data/{TV}/shared_prefs && restorecon -R /data/data/{TV}/shared_prefs && echo copied""").strip()[:200])
+    log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); cd /data/data/{TV}
+cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data/{PHONE}/files/addons.json files/ && chown $o shared_prefs/* files/* && restorecon -R shared_prefs files && echo copied; ls -l files""").strip()[:400])
     icon(TV, ".tv.TvActivity"); time.sleep(12)
     if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
     shot("tv-on-the-film")

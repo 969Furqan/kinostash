@@ -159,7 +159,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 }
             }
         }
-        linkMenu?.let { StreamLinkDialog(it) { linkMenu = null } }
+        linkMenu?.let { StreamLinkDialog(it, metaId, onForget = copies.again) { linkMenu = null } }
         // Better copies from slower addons go in above the ones showing: stay with the best.
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         KeepTop(listState, list, quality, tag, lastKey)
@@ -228,7 +228,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
 
 /** Long-press menu for a stream: copy, open elsewhere, share. */
 @Composable
-private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
+private fun StreamLinkDialog(s: StreamItem, metaId: String, onForget: () -> Unit, onClose: () -> Unit) {
     val link = remember(s) { app.kinostash.android.data.StreamLinks.copyable(s) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     androidx.compose.material3.AlertDialog(
@@ -243,6 +243,7 @@ private fun StreamLinkDialog(s: StreamItem, onClose: () -> Unit) {
                     }
                     TextButton(onClick = { Core.platform.openUrl(link); onClose() }) { Text("Open in another app", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     TextButton(onClick = { Core.platform.shareText(s.name, link); onClose() }) { Text("Share", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    if (Core.links.canForget(s, metaId)) TextButton(onClick = { Core.links.forget(s); onForget(); onClose() }) { Text("Forget this link", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },

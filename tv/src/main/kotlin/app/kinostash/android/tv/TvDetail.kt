@@ -111,7 +111,7 @@ fun TvDetail(ref: TitleRef, nav: TvNav) {
         keeper.Place(ready = false)
         val m = meta
         when {
-            m != null -> DetailBody(m, nav)
+            m != null -> DetailBody(m, nav, ref.videoId)
             failed -> Column(Modifier.padding(48.dp)) {
                 EmptyNote("Couldn't load ${ref.name ?: "this title"}", "Its addon didn't answer. Check your connection and try again.")
                 Spacer(Modifier.height(20.dp))
@@ -126,7 +126,7 @@ fun TvDetail(ref: TitleRef, nav: TvNav) {
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun DetailBody(m: MetaDetail, nav: TvNav) {
+private fun DetailBody(m: MetaDetail, nav: TvNav, startAt: String?) {
     val isSeries = m.type != "movie" && m.videos.isNotEmpty()
     val history by Core.history.entries.collectAsState()
     val watchedIds by Core.history.watchedIds.collectAsState()
@@ -139,8 +139,11 @@ private fun DetailBody(m: MetaDetail, nav: TvNav) {
     // What the big button plays: the episode in progress, else the one after the last watched, else the first.
     val ordered = remember(m) { m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 })) }
     val lastWatched = remember(history, m.id) { history.filter { it.metaId == m.id }.maxByOrNull { it.updatedAt } }
-    val resume = lastWatched?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { e -> m.videos.find { it.id == e.videoId } }
-    val target: Video? = if (!isSeries) null else resume ?: remember(ordered, watchedIds) {
+    // (A link can be for one episode: that one, until you've watched something here since.)
+    val opened = remember(m.id) { lastWatched?.updatedAt }
+    val linked = startAt?.takeIf { lastWatched?.updatedAt == opened }?.let { id -> m.videos.find { it.id == id } }
+    val resume = lastWatched?.takeIf { !it.finished && it.positionMs > 30_000 && (linked == null || it.videoId == linked.id) }?.let { e -> m.videos.find { it.id == e.videoId } }
+    val target: Video? = if (!isSeries) null else resume ?: linked ?: remember(ordered, watchedIds) {
         val now = System.currentTimeMillis()
         val lastIdx = ordered.indexOfLast { it.id in watchedIds }
         ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now } ?: ordered.firstOrNull { (it.releasedAt ?: 0) <= now }

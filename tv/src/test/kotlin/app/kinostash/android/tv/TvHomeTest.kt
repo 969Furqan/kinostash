@@ -62,10 +62,10 @@ class TvHomeTest {
         try { rule.waitUntil(15_000) { runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
     }
     private fun press(key: Key) { rule.onRoot().performKeyInput { pressKey(key) }; rule.waitForIdle() }
-    /** From where to where on screen it is, if it is. */
+    /** From where to where it is, if it is (also what the list cuts off of it). */
     private fun rowName(name: String): ClosedFloatingPointRange<Float>? =
         rule.onAllNodesWithText(name, substring = true).fetchSemanticsNodes().firstOrNull { n -> n.config.toString().contains("$name · Movies") || n.config.toString().contains("[$name]") }
-            ?.let { it.boundsInRoot.top..it.boundsInRoot.bottom }
+            ?.let { it.positionInRoot.y..it.positionInRoot.y + it.size.height }
     private fun card(name: String) = rule.onAllNodes(isFocused() and (hasText(name, substring = true) or hasContentDescription(name, substring = true)))
         .fetchSemanticsNodes().firstOrNull()?.boundsInRoot
     private fun px(d: Dp) = with(rule.density) { d.toPx() }
@@ -82,7 +82,15 @@ class TvHomeTest {
         rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
     }
 
-    @Test fun theRowYoureInSaysWhatItIs() {
+    @Test fun theRowYoureInSaysWhatItIs() = down()
+
+    /** With animations turned off, everything jumps to its place at once. */
+    @Test fun alsoWithoutAnimations() {
+        android.provider.Settings.Global.putFloat(rule.activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        down()
+    }
+
+    private fun down() {
         rows("Nothing" to 0, "Ones" to 12, "Twos" to 12, "Nothing again" to 0, "Threes" to 3, "Fours" to 12)
         open()
         until("the empty row to go") { rowName("Nothing") == null && rowName("Ones") != null }
@@ -94,7 +102,8 @@ class TvHomeTest {
             val card = card("$row film")!!
             val name = rowName(row) ?: throw AssertionError("$row: its name isn't there")
             assertTrue("$row: its name $name is above its cards $card", name.endInclusive <= card.top)
-            assertTrue("$row: its name $name is below the buttons", name.start >= px(240.dp))
+            // (The list starts there. The line's first dp or two are empty.)
+            assertTrue("$row: its whole name $name is below the buttons", name.start >= px(260.dp))
             assertTrue("$row: the whole card $card is on a screen of $screen", card.bottom <= screen)
             tops += name.start
         }

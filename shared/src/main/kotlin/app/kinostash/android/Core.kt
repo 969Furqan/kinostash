@@ -48,6 +48,8 @@ object Core {
         private set
     lateinit var lastStreams: app.kinostash.android.data.LastStreams
         private set
+    lateinit var links: app.kinostash.android.data.OwnLinks
+        private set
     lateinit var watchSync: WatchSync
         private set
     lateinit var groups: app.kinostash.android.groups.Groups
@@ -85,7 +87,8 @@ object Core {
         platform = profiles.platformFor()
         app.kinostash.android.ui.Images.install(platform.cacheDir)
         app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
-        addons = AddonRepository(platform)
+        links = app.kinostash.android.data.OwnLinks(platform)
+        addons = AddonRepository(platform, links)
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)
         history = WatchHistory(platform)
@@ -96,7 +99,8 @@ object Core {
         searches = SearchHistory(platform)
         lastStreams = app.kinostash.android.data.LastStreams(platform)
         watchSync = WatchSync(platform, history, account)
-        history.onChange = { metaId -> watchSync.onLocalChange(metaId) }
+        // (The page of a link you opened is something only this device knows.)
+        history.onChange = { metaId -> if (!app.kinostash.android.data.OwnLinks.isOwn(metaId)) watchSync.onLocalChange(metaId) }
         history.onFinished = { e ->
             app.kinostash.android.downloads.SmartDownloads.onFinished(e)
             if (e.type != "movie") runCatching { groups.onEpisodeFinished(e.metaId, e.videoId) }
@@ -105,7 +109,7 @@ object Core {
         // Stremio account: push library changes, and pull the account's library and watched state on start.
         stremioSync = app.kinostash.android.data.StremioSync(platform, account, library, watchSync)
         // Library changes go through the sync outbox, so they reach Stremio even after being offline.
-        library.onChange = { item, added -> stremioSync.libraryChanged(item, added) }
+        library.onChange = { item, added -> if (!app.kinostash.android.data.OwnLinks.isOwn(item.id)) stremioSync.libraryChanged(item, added) }
         // Another account (or none): sync state from the previous one must not carry over.
         account.onAccountChanged = { stremioSync.reset(); watchSync.reset() }
         stremioSync.start()

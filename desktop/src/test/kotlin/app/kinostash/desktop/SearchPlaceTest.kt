@@ -37,9 +37,7 @@ class SearchPlaceTest {
     }
     @After fun tearDown() { addons.close() }
 
-    private fun until(what: String, ok: () -> Boolean) {
-        try { rule.waitUntil(15_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
-    }
+    private fun until(what: String, ok: () -> Boolean) = rule.until(what, ok)
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun comingBackFromATitleFindsYourPlace() {

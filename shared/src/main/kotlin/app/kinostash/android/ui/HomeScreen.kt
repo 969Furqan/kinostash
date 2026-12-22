@@ -80,6 +80,7 @@ import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.AddonRepository
 import app.kinostash.android.data.CatalogDef
 import app.kinostash.android.data.MetaPreview
+import app.kinostash.android.data.TitleFinder
 import kotlinx.coroutines.delay
 
 /**
@@ -88,7 +89,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }, onOpenDownloads: () -> Unit = {}) {
+fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinder.Title) -> Unit = { onOpen(it.item.type, it.item.id) }, onCatalog: (catalogKey: String, genre: String?) -> Unit = { _, _ -> }, onOpenDownloads: () -> Unit = {}) {
     val together = rememberTogetherRow()
     val addons by Core.addons.addons.collectAsState()
     // Only the parts Home shows: not every download progress tick or resume-point save.
@@ -144,7 +145,8 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     // Opening something from a search keeps the search, however soon it's opened.
     val open: (String, String, String) -> Unit = { type, id, name ->
         if (query.isNotBlank()) Core.searches.addOpened(query, name)
-        onOpen(type, id)
+        val linked = link?.found?.takeIf { it.item.id == id }
+        if (linked != null) { onLinked(linked); sayOwn(linked) } else onOpen(type, id)
     }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
@@ -332,7 +334,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             }
             when {
                 // A link is for one title: that's all there is, or a word about why there's none.
-                link != null -> if (link.none != null || link.name != null) item(key = "link-none") { LinkNotice(link, onDone = { query = "" }) }
+                link != null -> item(key = "link-none") {
+                    if (link.looking) AskingNote(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) else LinkNotice(link, onDone = { query = "" })
+                }
                 // Searching: rows shaped like the results, so they land in place.
                 r.isEmpty() && searching -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
                     Box(Modifier.padding(16.dp, 12.dp).width(160.dp).height(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Surface2))

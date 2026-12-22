@@ -322,15 +322,18 @@ object AddonClient {
         return (0 until arr.length()).mapNotNull { i ->
             val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val hints = s.optJSONObject("behaviorHints")
+            val address = s.optStr("url")
+            // Some addons have a magnet where a video's address goes.
+            val magnet = address?.takeIf { it.startsWith("magnet:", ignoreCase = true) }?.let { TitleLinks.read(it)?.copy }
             StreamItem(
                 addonName = addon.name,
                 name = s.optString("name").replace('\n', ' ').trim(),
                 description = s.optStr("description") ?: s.optString("title"),
-                infoHash = s.optStr("infoHash")?.lowercase(),
+                infoHash = s.optStr("infoHash")?.lowercase() ?: magnet?.infoHash,
                 fileIdx = if (s.has("fileIdx") && !s.isNull("fileIdx")) s.optInt("fileIdx") else null,
-                url = s.optStr("url"),
+                url = address.takeIf { magnet == null },
                 trackers = s.optJSONArray("sources").strings()
-                    .filter { it.startsWith("tracker:") || it.startsWith("udp://") || it.startsWith("http") },
+                    .filter { it.startsWith("tracker:") || it.startsWith("udp://") || it.startsWith("http") } + magnet?.trackers.orEmpty().map { "tracker:$it" },
                 filename = hints?.optStr("filename"),
             )
         }

@@ -19,12 +19,14 @@ object TitleLinks {
      * [named]: what it's called; [guess]: what it may be called, if nothing better turns up.
      * [page]: where to look it up. [pageFirst]: that page knows exactly which title it is.
      * [addon]: not a title but an addon to install.
+     * [copy]: a torrent or a video, which is a copy of the title.
      */
     data class Clue(
         val id: String? = null, val type: String? = null, val videoId: String? = null,
         val named: Named? = null, val guess: Named? = null,
         val page: String? = null, val pageFirst: Boolean = false,
         val addon: String? = null,
+        val copy: OwnLinks.Copy? = null,
     )
 
     // --- Reading a text ------------------------------------------------------------------------
@@ -37,22 +39,27 @@ object TitleLinks {
         "youtube.com", "youtu.be", "strem.io", "stremio.com",
     )
     private val LINK = Regex(
-        """(?:(?:https?|stremio)://|(?<![\w@./-])(?:[a-z0-9-]+\.){0,5}(?:${SITES.joinToString("|") { it.replace(".", "\\.") }})/)[^\s<>"“”«»]+""",
+        """(?:(?:https?|stremio)://|magnet:\?|(?<![\w@./-])(?:[a-z0-9-]+\.){0,5}(?:${SITES.joinToString("|") { it.replace(".", "\\.") }})/)[^\s<>"“”«»]+""",
         RegexOption.IGNORE_CASE,
     )
     private val IMDB = Regex("""(?<![A-Za-z0-9])tt\d{7,10}(?![A-Za-z0-9])""")
     private val ID = Regex("""(?<![A-Za-z0-9])(?:tt\d{7,10}|(?:kitsu|mal|anilist|anidb):\d{1,7})(?![A-Za-z0-9])""")
+    /** A torrent's own number, as people pass it on without a link: only when there's nothing else (code has numbers like that too). */
+    private val HASH = Regex("""[0-9a-fA-F]{40}""")
     private const val LONGEST = 4_000
     private const val LONGEST_NAME = 500
     /** The start of a very long text, but not half a link: an addon's can have all its settings in it. */
-    private fun start(text: String) = if (text.length <= LONGEST) text else text.take(LONGEST) + text.substring(LONGEST).take(60_000).takeWhile { !it.isWhitespace() }
+    private fun start(given: String): String = given.trim().let { t ->
+        // A magnet copied with the spaces in its name as they are: it's one link all the same.
+        if (t.startsWith("magnet:?", ignoreCase = true) && '\n' !in t) t.replace(" ", "%20") else given
+    }.let { text -> if (text.length <= LONGEST) text else text.take(LONGEST) + text.substring(LONGEST).take(60_000).takeWhile { !it.isWhitespace() } }
 
     /** [read] for what's in a search box: null when that's just words to search for. */
     fun inSearch(text: String): Clue? =
-        if (LINK.containsMatchIn(text.take(LONGEST)) || ID.containsMatchIn(text.take(LONGEST))) read(text) else null
+        if (LINK.containsMatchIn(text.take(LONGEST)) || ID.containsMatchIn(text.take(LONGEST)) || HASH.matches(text.trim())) read(text) else null
 
     /** Whether [text] is a link (or an id) and nothing else. */
-    fun isLink(text: String): Boolean = start(text.trim()).let { t -> t.length == text.trim().length && (LINK.matches(t) || ID.matches(t)) }
+    fun isLink(text: String): Boolean = start(text.trim()).let { t -> (t.length >= text.trim().length) && (LINK.matches(t) || ID.matches(t) || HASH.matches(t)) }
 
     /**
      * What [text] (shared, selected or pasted) says about a title, and [subject], the line apps send
@@ -62,6 +69,7 @@ object TitleLinks {
 
     internal fun parse(text: String, subject: String?): Clue? {
         val t = start(text)
+        if (HASH.matches(t.trim())) return Clue(copy = OwnLinks.Copy(t.trim().lowercase(), null))
         val links = LINK.findAll(t).map { fromLink(trimmed(it.value)) }.toList()
         val words = LINK.replace(t, " ").take(LONGEST)
         val link = links.firstOrNull { it.id != null } ?: links.firstOrNull { it.addon != null }
@@ -74,7 +82,7 @@ object TitleLinks {
             ?: all.firstOrNull { it.second }?.first
         val id = link?.id ?: ID.find(words)?.value
         if (link == null && id == null && all.isEmpty()) return null
-        return (link ?: Clue()).copy(id = id, named = named, guess = ((titled ?: said)?.first ?: link?.guess).takeIf { named == null })
+        return (link ?: Clue()).copy(copy = links.firstNotNullOfOrNull { it.copy }, id = id, named = named, guess = ((titled ?: said)?.first ?: link?.guess).takeIf { named == null })
     }
 
     /** Without the punctuation of the sentence the link stood in. (A bracket that opens in the link belongs to it: "…/Dune_(2021_film)".) */
@@ -107,10 +115,43 @@ object TitleLinks {
     private val UUID_AT_END = Regex("""-?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$""", RegexOption.IGNORE_CASE)
     private val CODE = Regex("""\d+|[A-Z0-9]{8,14}|(?:umc\.|entity-).*""")
 
+    /** "magnet:?xt=urn:btih:…&dn=…&tr=…": which torrent, what it's called and who knows the others that have it. */
+    private fun magnet(link: String): Clue {
+        val said = link.substringAfter('?').replace("&amp;", "&").split('&').map { it.substringBefore('=').lowercase() to it.substringAfter('=', "") }
+        fun all(name: String) = said.filter { it.first == name || it.first.startsWith("$name.") }.map { decoded(it.second.replace("+", " ")).trim() }.filter { it.isNotEmpty() }
+        val name = all("dn").firstOrNull()?.take(LONGEST_NAME)
+        val hash = all("xt").firstNotNullOfOrNull { x -> x.takeIf { it.startsWith("urn:btih:", ignoreCase = true) }?.substring(9)?.let(::hash) }
+            ?: return Clue(guess = calledBy(name)) // (a kind the streaming server doesn't know)
+        return Clue(copy = OwnLinks.Copy(hash, null, all("tr").filter { it.matches(TRACKER) }.distinct().take(20), name))
+    }
+
+    private val TRACKER = Regex("""(?:udp|https?|wss?)://.+""", RegexOption.IGNORE_CASE)
+    private fun calledBy(file: String?): Named? = file?.let(FileTitle::read)?.let { Named(it.name, it.year, if (it.isSeries) "series" else null) }
+
+    /** A torrent's number in the usual 40 digits, from those or from the shorter form some sites use. */
+    private fun hash(raw: String): String? {
+        if (HASH.matches(raw)) return raw.lowercase()
+        if (!raw.matches(Regex("[A-Za-z2-7]{32}"))) return null
+        val bits = raw.uppercase().toList().joinToString("") { c -> "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, '0') }
+        return bits.chunked(4).joinToString("") { it.toInt(2).toString(16) }
+    }
+
+    /** A video's own address: it ends in the file's name. Null for other links. (What's there may be a page about it after all.) */
+    private fun video(link: String): Clue? {
+        val path = parts(link.substringAfter("://").dropWhile { it !in "/?#" })
+        val file = path.lastOrNull() ?: return null
+        val list = file.endsWith(".m3u8", ignoreCase = true) // (its own name says nothing: "master.m3u8")
+        if (!FileTitle.isVideo(file) && !list) return null
+        val name = (if (list) path.dropLast(1).lastOrNull() else path.takeLast(3).joinToString("/"))?.take(LONGEST_NAME)
+        return Clue(copy = OwnLinks.Copy(null, link, name = name), page = link, guess = calledBy(name))
+    }
+
     private fun fromLink(raw: String): Clue {
+        if (raw.startsWith("magnet:", ignoreCase = true)) return magnet(raw)
         val link = if ("://" in raw) raw else "https://$raw"
         if (link.substringBefore('?').endsWith("/manifest.json", ignoreCase = true)) return Clue(addon = link)
         if (link.startsWith("stremio:", ignoreCase = true)) return stremio(link.substringAfter(':').trimStart('/')) ?: Clue()
+        video(link)?.let { return it }
         val rest = link.substringAfter("://")
         val host = rest.takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':').lowercase()
         fun at(vararg sites: String) = sites.any { host == it || host.endsWith(".$it") }

@@ -6,7 +6,8 @@ package app.kinostash.android.data
  * - the same torrent from several addons becomes one entry, credited to all of them, with all
  *   their trackers (more trackers, more peers, faster start);
  * - camera recordings and telesyncs are dropped (optional);
- * - sorted by quality, then most seeders; direct links stay where their quality puts them.
+ * - sorted by quality, then most seeders; direct links stay where their quality puts them. Copies
+ *   from links you opened yourself come first.
  */
 object StreamAggregator {
     private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
@@ -37,9 +38,10 @@ object StreamAggregator {
             byFile.forEach { (idx, copies) -> merged += mergeCopies(copies, idx) }
         }
         streams.filter { it.infoHash == null && it.url != null }.groupBy { it.url }.values.forEach { merged += mergeCopies(it, it.first().fileIdx) }
-        return merged
-            .filter { !hideJunk || !isJunk(it) }
-            .sortedWith(StreamPicker.LIST_ORDER)
+        val (own, others) = merged.partition { it.own }
+        // Yours in the order they came in (the link opened last first).
+        return own.sortedBy { o -> streams.indexOfFirst { it.infoHash == o.infoHash && (o.infoHash != null || it.url == o.url) } } +
+            others.filter { !hideJunk || !isJunk(it) }.sortedWith(StreamPicker.LIST_ORDER)
     }
 
     private fun mergeCopies(copies: List<StreamItem>, fileIdx: Int?): StreamItem {
@@ -47,7 +49,7 @@ object StreamAggregator {
         // The copy with the most seeders and a file name tells the most; credit every addon.
         val best = copies.maxWith(compareBy<StreamItem>({ it.seeders ?: -1 }, { if (it.filename != null) 1 else 0 }))
         return best.copy(
-            addonName = copies.map { it.addonName }.distinct().joinToString(" + "),
+            addonName = copies.map { it.addonName }.distinct().sortedByDescending { it == OwnLinks.NAME }.joinToString(" + "),
             fileIdx = fileIdx,
             trackers = copies.flatMap { it.trackers }.distinct(),
             filename = best.filename ?: copies.firstNotNullOfOrNull { it.filename },

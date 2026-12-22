@@ -25,6 +25,14 @@ class LastStreams(platform: Platform) {
         runCatching { file.writeAtomic(JSONObject(next as Map<*, *>).toString()) }
     }
 
+    /** Another copy of these was just chosen (a link opened for them): the last one played no longer counts. */
+    @Synchronized fun forget(videoIds: Collection<String>) {
+        if (videoIds.none { it in _byVideo.value }) return
+        val next = _byVideo.value - videoIds.toSet()
+        _byVideo.value = next
+        runCatching { file.writeAtomic(JSONObject(next).toString()) }
+    }
+
     companion object {
         const val MAX = 300
 

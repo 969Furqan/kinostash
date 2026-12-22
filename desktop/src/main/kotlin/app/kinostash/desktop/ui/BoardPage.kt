@@ -348,15 +348,17 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
     val here = Page(Page.Kind.SEARCH, type = initialType, query = query)
     val link = app.kinostash.android.ui.rememberLinkSearch(query) { name -> Core.searches.add(name); nav.replace(here, Page(Page.Kind.SEARCH, query = name)) }
     if (link != null) {
-        LaunchedEffect(link.title) {
+        LaunchedEffect(link.found) {
             val t = link.title ?: return@LaunchedEffect
             if (nav.current == here) Core.searches.addOpened(query, t.name)
-            nav.replace(here, Page(Page.Kind.DETAIL, t.type, t.id))
+            nav.replace(here, Page(Page.Kind.DETAIL, t.type, t.id, video = link.videoId))
+            app.kinostash.android.ui.sayOwn(link.found)
         }
         Column(Modifier.fillMaxSize()) {
             if (link.none == null) {
                 PageTitle("Finding the title…")
                 SearchTopCard(null, inLibrary = false) {}
+                app.kinostash.android.ui.AskingNote(Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
             } else Box(Modifier.padding(top = 40.dp)) { app.kinostash.android.ui.LinkNotice(link, onDone = { nav.back() }) }
         }
         return

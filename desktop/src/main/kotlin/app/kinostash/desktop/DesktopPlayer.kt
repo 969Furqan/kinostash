@@ -847,7 +847,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         val vlc = if (isWindows) listOf("${System.getenv("ProgramFiles")}\\VideoLAN\\VLC\\vlc.exe").firstOrNull { File(it).exists() }
         else listOf("/usr/bin/vlc", "/snap/bin/vlc").firstOrNull { File(it).exists() }
-        if (vlc != null) ProcessBuilder(vlc, "--start-time=${positionMs.longValue / 1000}", url).start() else Core.platform.openUrl(url)
+        val file = File(url).takeIf { it.isFile }
+        if (vlc != null) ProcessBuilder(vlc, "--start-time=${positionMs.longValue / 1000}", url).start()
+        else if (file != null) (Core.device as DesktopPlatform).openFile(file) else Core.platform.openUrl(url)
     }
 
     private fun saveProgress(force: Boolean = false) {

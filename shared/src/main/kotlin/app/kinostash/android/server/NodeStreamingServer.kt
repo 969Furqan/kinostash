@@ -1,6 +1,8 @@
 package app.kinostash.android.server
 
 import app.kinostash.android.Core
+import app.kinostash.android.data.AddonHttp.await
+import app.kinostash.android.data.TorrentInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -115,24 +120,42 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 c.inputStream.use { it.readBytes() }
                 c.disconnect()
             }.onFailure { warmed.remove(hash) }
-            if (speculative) {
-                // Not played within a couple of minutes: stop it, so it doesn't use bandwidth in the background.
-                kotlinx.coroutines.delay(2 * 60_000L)
-                val inUse = hash in played || app.kinostash.android.downloads.OfflineDownloads.store.items.value
-                    .any { it.infoHash?.lowercase() == hash && it.status.isActive }
-                if (!inUse) {
-                    runCatching {
-                        (URL("${ServerUrls.base}/$hash/remove").openConnection() as HttpURLConnection).run {
-                            connectTimeout = 2_000; readTimeout = 5_000
-                            try { inputStream.use { it.readBytes() } } finally { disconnect() }
-                        }
-                    }
-                    warmed.remove(hash)
-                    return@launch
-                }
-            }
+            if (speculative && dropUnlessUsed(hash)) return@launch
             // Forget it after a while: the server drops idle torrents and would need asking again.
             kotlinx.coroutines.delay(5 * 60_000L); warmed.remove(hash)
+        }
+    }
+
+    /** Not played within a couple of minutes: stop it, so it doesn't use bandwidth in the background. */
+    private suspend fun dropUnlessUsed(hash: String): Boolean {
+        delay(2 * 60_000L)
+        val inUse = hash in played || app.kinostash.android.downloads.OfflineDownloads.store.items.value
+            .any { it.infoHash?.lowercase() == hash && it.status.isActive }
+        if (inUse) return false
+        withContext(Dispatchers.IO) {
+            runCatching {
+                (URL("${ServerUrls.base}/$hash/remove").openConnection() as HttpURLConnection).run {
+                    connectTimeout = 2_000; readTimeout = 5_000
+                    try { inputStream.use { it.readBytes() } } finally { disconnect() }
+                }
+            }
+        }
+        warmed.remove(hash)
+        return true
+    }
+
+    /** For questions the server answers once others on the internet did, however long that takes. */
+    private val patient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build() }
+
+    override suspend fun look(infoHash: String, trackers: List<String>, maxMs: Long): TorrentInfo? {
+        val hash = infoHash.lowercase()
+        ensureRunning()
+        val ask = okhttp3.Request.Builder().url(ServerUrls.createUrl(hash))
+            .post(ServerUrls.createBody(hash, trackers).toRequestBody("application/json".toMediaType())).build()
+        try {
+            return withTimeoutOrNull(maxMs) { patient.newCall(ask).await { r -> r.body?.string() } }?.let(TorrentInfo::from)
+        } finally {
+            if (warmed.add(hash)) scope.launch { if (!dropUnlessUsed(hash)) { delay(3 * 60_000L); warmed.remove(hash) } }
         }
     }
 

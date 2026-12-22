@@ -111,7 +111,7 @@ private val QUALITIES = app.kinostash.android.data.VideoQuality.KEYS
  * episodes (series) or the streams (movies). Picking an episode shows its streams in the panel.
  */
 @Composable
-fun DetailPage(nav: DesktopNav, type: String, id: String) {
+fun DetailPage(nav: DesktopNav, type: String, id: String, startAt: String? = null) {
     var meta by remember(id) { mutableStateOf(MetaCache.get(type, id)) }
     // Likely to play something from here: have the streaming server up before Play is pressed.
     LaunchedEffect(Unit) { Core.warmUp() }
@@ -133,7 +133,7 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     val tint = app.kinostash.android.ui.TitleTint.remember(m.poster ?: m.background)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
     val isSeries = m.videos.any { it.season != null } || type == "series"
-    var streamsFor by remember(id) { mutableStateOf<Video?>(null) }
+    var streamsFor by remember(id) { mutableStateOf(m.videos.find { it.id == startAt }) } // (a link can be for one episode)
 
     PageAccent(if (tint != null) accent else null) {
     Box(Modifier.fillMaxSize()) {
@@ -570,7 +570,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (best != null) app.kinostash.android.ui.PlayOnTvButton({ request(best) }, Modifier.padding(horizontal = 16.dp))
-        if (best != null && Core.groups.hostedGroups().isNotEmpty()) {
+        if (best != null && Core.groups.hostedGroups().isNotEmpty() && !app.kinostash.android.data.OwnLinks.isOwn(m.id)) {
             var pick by remember { mutableStateOf(false) }
             TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (pick) app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
@@ -607,8 +607,8 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                             runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
                             Core.platform.toast(if (s.infoHash != null) "Magnet link copied" else "Link copied")
                         },
-                        ContextMenuItem("Open in another app") { Core.platform.openUrl(link) },
-                    )
+                        ContextMenuItem("Open in another app") { Core.platform.openUrl(link) }.takeIf { app.kinostash.desktop.WindowsLinks.elsewhere(link) },
+                    ).filterNotNull() + if (Core.links.canForget(s, m.id)) listOf(ContextMenuItem("Forget this link") { Core.links.forget(s); copies.again() }) else emptyList()
                 }) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(androidx.compose.animation.animateColorAsState(if (hovered) Surface2 else Color(0x22FFFFFF), app.kinostash.android.ui.Motion.color(), label = "row").value)
@@ -623,7 +623,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                             if (have) app.kinostash.android.ui.StreamTag("Downloaded", strong = true)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(s.name.lines().firstOrNull().orEmpty() + "  ·  " + s.sourceLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(s.name.lines().firstOrNull().orEmpty().trim(), s.sourceLabel).filter { it.isNotEmpty() }.distinct().joinToString("  ·  "), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(app.kinostash.android.data.ReleaseName.readable(s.description), fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     app.kinostash.android.ui.ShareStreamButton(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))

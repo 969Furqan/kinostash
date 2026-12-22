@@ -24,4 +24,10 @@ interface StreamingServer {
      * warm-up (a copy you might play) is dropped again after a couple of minutes unless it's played.
      */
     fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList(), speculative: Boolean = false) {}
+
+    /**
+     * What's in a torrent, as the others who have it say; null when nobody answers within [maxMs].
+     * It's dropped again like a speculative [prewarm] unless it's played.
+     */
+    suspend fun look(infoHash: String, trackers: List<String>, maxMs: Long): app.kinostash.android.data.TorrentInfo? = null
 }

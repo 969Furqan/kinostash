@@ -551,7 +551,8 @@ fun ShareStreamButton(stream: app.kinostash.android.data.StreamItem, meta: app.k
     val live by Core.groups.live.collectAsState()
     @Suppress("UNUSED_VARIABLE") val l = live
     val hosted = Core.groups.hostedGroups()
-    if (hosted.isEmpty()) return
+    // (A page only this device has would mean nothing to the others.)
+    if (hosted.isEmpty() || app.kinostash.android.data.OwnLinks.isOwn(meta.metaId)) return
     var pick by remember { mutableStateOf(false) }
     fun share(g: Group) {
         Core.groups.shareDownload(g.id, stream, meta)

@@ -77,6 +77,7 @@ object WatchParties {
         val p = Core.groups.live.value[groupId]?.party ?: return
         if (current == p.id) return // already watching it
         val local = OfflineDownloads.store.items.value.firstOrNull { it.videoId == p.videoId && it.status == DownloadStatus.COMPLETED && it.filePath?.let { f -> java.io.File(f).exists() } == true }
+        PlayRequest(p.stream, p.title, p.metaType, p.metaId, p.videoId, p.metaName, p.poster, p.label).let(Core.links::learn)
         Core.player.play(
             PlayRequest(
                 stream = if (local == null) p.stream else null, title = p.title, metaType = p.metaType, metaId = p.metaId, videoId = p.videoId,

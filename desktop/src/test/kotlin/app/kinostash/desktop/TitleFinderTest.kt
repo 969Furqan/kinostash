@@ -190,7 +190,6 @@ class TitleFinderTest {
         assertEquals(None(Why.NO_TITLE), find("https://www.imdb.com/name/nm0000138/"))
         assertEquals(None(Why.NO_TITLE), find(web.url("/gone").toString()))
         assertEquals(None(Why.NO_TITLE), find(page("/wall", "<title>Just a moment...</title>")))
-        assertEquals(None(Why.NO_TITLE), find(page("/film.mp4", "x".repeat(1000), "video/mp4")))
         nothing("series", "tt9999999"); nothing("movie", "tt9999999")
         assertEquals(None(Why.UNKNOWN), find("tt9999999"))
         // Nobody home.

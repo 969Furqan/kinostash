@@ -62,7 +62,7 @@ fun TogetherCard(m: MetaDetail, modifier: Modifier = Modifier) {
         if (g != null) { Core.groups.startTogether(g.id, m.type, m.id, m.name, m.poster); Core.platform.toast("Tracking ${m.name} with ${live[g.id]?.name ?: g.name}") }
     }
     if (shows.isEmpty()) {
-        if (groups.isNotEmpty()) TextButton(onClick = { pick = true }, modifier = modifier) {
+        if (groups.isNotEmpty() && !app.kinostash.android.data.OwnLinks.isOwn(m.id)) TextButton(onClick = { pick = true }, modifier = modifier) {
             Icon(Icons.Outlined.Groups, null, tint = Accent, modifier = Modifier.size(18.dp))
             Text("  Watching this with friends? Keep track together", color = Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

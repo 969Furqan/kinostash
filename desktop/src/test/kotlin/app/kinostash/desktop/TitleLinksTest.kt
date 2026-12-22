@@ -275,4 +275,46 @@ class TitleLinksTest {
         }
         assertTrue("took ${(System.nanoTime() - t) / 1_000_000} ms", System.nanoTime() - t < 10_000_000_000L)
     }
+
+    private val hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"
+
+    @Test fun magnetsSayWhichTorrentAndWhatItsCalled() {
+        val c = read("magnet:?xt=urn:btih:DD8255ECDC7CA55FB0BBF81323D87062DB1F6D1C&dn=Big.Buck.Bunny.2008.1080p.mkv&tr=udp%3A%2F%2Ftracker.example.org%3A1337&tr=https%3A%2F%2Ft.example.com%2Fannounce&ws=https%3A%2F%2Fx.example%2F").copy!!
+        assertEquals(hash, c.infoHash); assertEquals("Big.Buck.Bunny.2008.1080p.mkv", c.name)
+        assertEquals(listOf("udp://tracker.example.org:1337", "https://t.example.com/announce"), c.trackers)
+        for (text in listOf(
+            "magnet:?xt=urn:btih:$hash", " magnet:?dn=A+B&xt=urn:btih:$hash \n", "MAGNET:?XT=URN:BTIH:$hash", "magnet:?xt.1=urn:btih:$hash&xt.2=urn:btih:0000000000000000000000000000000000000000",
+            "Here you go: magnet:?xt=urn:btih:$hash&dn=x.", "<a href=\"magnet:?dn=x&amp;xt=urn:btih:$hash&amp;tr=udp://t\">", hash, hash.uppercase(), "magnet:?xt=urn:btih:3WBFL3G4PSSV7MF37AJSHWDQMLNR63I4",
+        )) assertEquals(text, hash, read(text).copy?.infoHash)
+        // Copied with the spaces in its name left as they are.
+        assertEquals("Dune Part Two (2024) 1080p", read("magnet:?xt=urn:btih:$hash&dn=Dune Part Two (2024) 1080p&tr=udp://t.example:80").copy!!.name)
+        assertEquals("A B & C", read("magnet:?xt=urn:btih:$hash&dn=A+B+%26+C").copy!!.name)
+        // Not a torrent the streaming server can open: its name can still be searched for.
+        read("magnet:?xt=urn:btmh:1220caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9f6105232b28ad099f3a302e&dn=Dune.2021.1080p.mkv").run { assertNull(copy); assertEquals("Dune" to 2021, guess?.name to guess?.year) }
+        assertNull(read("magnet:?dn=nothing.else").copy); assertNull(read("magnet:?xt=urn:btih:nothex").copy)
+    }
+
+    @Test fun aMessageAroundAMagnetHelps() {
+        read("Dune: Part Two (2024)\nhttps://www.imdb.com/title/tt15239678/\nmagnet:?xt=urn:btih:$hash").run { assertEquals("tt15239678", id); assertEquals(hash, copy?.infoHash) }
+        read("Dune: Part Two (2024)\nmagnet:?xt=urn:btih:$hash").run { assertEquals("Dune: Part Two" to 2024, named?.name to named?.year); assertEquals(hash, copy?.infoHash) }
+        // A number like that in the middle of something is no torrent.
+        assertNull(read("fixed in 5596041a0b1c2d3e4f5061728394a5b6c7d8e9f0, see https://github.com/a/b").copy)
+    }
+
+    @Test fun videosAreKnownByTheirAddress() {
+        for ((link, name) in listOf(
+            "https://media.example.org/films/Sintel.2010.1080p.mkv" to "films/Sintel.2010.1080p.mkv",
+            "http://192.168.1.20:8080/Series/Severance/Season%202/S02E03.mkv?token=a.b" to "Severance/Season 2/S02E03.mkv",
+            "https://example.org/live/news/master.m3u8" to "news",
+            "https://example.org/a.MP4" to "a.MP4",
+        )) read(link).copy!!.run { assertEquals(link, url); assertNull(infoHash); assertEquals(link, name, this.name) }
+        for (link in listOf("https://example.org/a.html", "https://example.org/watch?file=a.mp4", "https://www.imdb.com/title/tt0903747/", "https://example.org/")) assertNull(link, read(link).copy)
+    }
+
+    @Test fun aMagnetInTheSearchBoxOrClipboardIsALink() {
+        val magnet = "magnet:?xt=urn:btih:$hash&dn=Dune.2021.mkv"
+        for (t in listOf(magnet, "  $magnet\n", hash, "magnet:?xt=urn:btih:$hash&dn=Dune Part Two 2024")) { assertTrue(t, TitleLinks.isLink(t)); assertEquals(t, hash, TitleLinks.inSearch(t)?.copy?.infoHash) }
+        assertNull(TitleLinks.inSearch("magnet")); assertNull(TitleLinks.inSearch("deadbeef")); assertNull(TitleLinks.inSearch("the $hash"))
+        org.junit.Assert.assertFalse(TitleLinks.isLink("see $magnet"))
+    }
 }

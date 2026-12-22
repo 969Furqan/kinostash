@@ -4,6 +4,12 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.AddonHttp.await
 import app.kinostash.android.data.TitleLinks.Clue
 import app.kinostash.android.data.TitleLinks.Named
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import org.json.JSONObject
@@ -19,11 +25,14 @@ import java.util.concurrent.TimeUnit
 object TitleFinder {
     sealed interface Found
     /** Exactly this one, at the episode [videoId] if the link was for one. */
-    data class Title(val item: MetaPreview, val videoId: String? = null) : Found
+    data class Title(val item: MetaPreview, val videoId: String? = null, /** The link was a copy of it, which Play takes now. */ val own: Boolean = false) : Found
     /** Only what it's called is known. */
     data class Words(val text: String) : Found
     /** No title. [name]: of the single episode it's about ([Why.ONE_EPISODE]). */
-    data class None(val why: Why, val name: String? = null) : Found
+    data class None(val why: Why, val name: String? = null) : Found {
+        /** Trying again may help. */
+        val passing: Boolean get() = why == Why.NO_ANSWER || why == Why.NO_PEERS
+    }
 
     enum class Why {
         /** Nothing in it, or behind it, names a title. */
@@ -36,6 +45,8 @@ object TitleFinder {
         NO_ANSWER,
         /** An addon's link. */
         ADDON,
+        /** A torrent that doesn't say what it is, and nobody who has it answered. */
+        NO_PEERS,
     }
 
     /** What links led to, for coming back to one: only what's certain. */
@@ -43,15 +54,19 @@ object TitleFinder {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Clue, Found>?) = size > 32
     }
 
-    fun known(clue: Clue): Found? = synchronized(found) { found[clue] }
+    private val _asking = MutableStateFlow(false)
+    /** The others who have a torrent are being asked what's in it: that can take a while. */
+    val asking: StateFlow<Boolean> get() = _asking
+
+    fun known(clue: Clue): Found? = synchronized(found) { found[clue] }?.takeIf { clue.copy == null || Core.links.has(clue.copy) }
 
     /** Look [clue] up. Takes as long as the addons and the page do, up to about half a minute when they don't answer. */
     suspend fun find(clue: Clue): Found {
         known(clue)?.let { return it }
         val lookup = Lookup(clue)
         val f = lookup.run()
-        // Something didn't answer, and all there is is a name: the next try may find the title itself.
-        if (f is Title || (f is Words && lookup.sure)) synchronized(found) { found[clue] = f }
+        // Something didn't answer, and all there is is a name (or a page of a link's own): the next try may find the title itself.
+        if (f !is None && (lookup.sure || (f is Title && !f.own))) synchronized(found) { found[clue] = f }
         return f
     }
 
@@ -67,11 +82,14 @@ object TitleFinder {
         suspend fun run(): Found {
             if (clue.addon != null) return None(Why.ADDON)
             // Opened by a link right after installing: the first addons are still on their way.
-            if (!Core.addons.firstOnes(FIRST_ADDONS_MS)) return None(Why.NO_ANSWER)
+            val addons = Core.addons.firstOnes(FIRST_ADDONS_MS)
+            clue.copy?.let { c -> byCopy(c)?.let { return it } }
+            if (!addons) return None(Why.NO_ANSWER)
             clue.id?.let { id -> byId(id, clue.type, clue.videoId)?.let { return it } }
             var named = called ?: clue.named
             if (clue.page != null && (clue.pageFirst || named == null)) {
                 val page = try { readPage(clue.page) } catch (e: IOException) { noAnswer(); null }
+                page?.copy?.let { c -> byCopy(c)?.let { return it } }
                 page?.id?.let { id -> byId(id)?.let { return it } }
                 // The page's own words, if there were none, or if they add the year. (Without what kind of title it is, that's as the link has it.)
                 val there = page?.named
@@ -85,6 +103,137 @@ object TitleFinder {
         }
 
         private fun noAnswer() { sure = false; why = None(Why.NO_ANSWER) }
+
+        // --- Copies: magnets and videos ---
+
+        /**
+         * The title a torrent or a video is a copy of, with that copy put on its page; or a page of its
+         * own, when nothing is known by that name. Null when it's a web page after all.
+         */
+        private suspend fun byCopy(c: OwnLinks.Copy): Found? {
+            if (c.url != null && isPage(c.url)) return null
+            var torrent: TorrentInfo? = null
+            suspend fun ask(maxMs: Long) {
+                val hash = c.infoHash ?: return
+                _asking.value = true
+                try { torrent = Core.server.look(hash, c.trackers, maxMs) } catch (e: IOException) {} catch (e: IllegalStateException) {} finally { _asking.value = false }
+            }
+            // What the message around it calls the title.
+            val told = clue.named ?: clue.guess?.takeIf { it.year != null }
+            var read = c.name?.let(FileTitle::read) ?: told?.let { FileTitle.Read(it.name, it.year) }
+            // Several films or episodes, or a torrent without a name: what's in it tells.
+            if (c.infoHash != null && (read == null || read.pack)) {
+                ask(TORRENT_MS)
+                if (torrent == null && read == null) { sure = false; return None(Why.NO_PEERS) }
+            }
+            var title = clue.id?.let { byId(it, clue.type, clue.videoId) }
+            var of: Map<String, TorrentFile> = emptyMap()
+            suspend fun place() {
+                val r = torrent?.let(::said) ?: read ?: return
+                read = r
+                if (r.pack && !r.isSeries) return // several films
+                val files = torrent?.videos.orEmpty().ifEmpty { listOf(TorrentFile(-1, c.name ?: r.name)) }
+                suspend fun fits(t: Title): Boolean { of = copiesOf(t.item, r, files); if (of.isNotEmpty()) title = t; return of.isNotEmpty() }
+                if (title?.let { fits(it) } == true || byFile(r, c.infoHash).any { fits(it) }) return
+                if (told != null && !SearchTop.sameName(told.name, r.name)) byFile(r.copy(name = told.name, year = told.year ?: r.year, also = emptyList()), c.infoHash).any { fits(it) }
+            }
+            place()
+            // Nothing is known by its name: what's in it may say more, and is needed for a page of its own.
+            if (of.isEmpty() && c.infoHash != null && torrent == null) { ask(UNKNOWN_MS); if (torrent != null) place() }
+            val t = title
+            val name = torrent?.name ?: c.name ?: c.url?.substringAfter("://")?.substringBefore('/') ?: return None(Why.NO_PEERS)
+            if (t != null && of.isNotEmpty()) {
+                keep(OwnLinks.Link(c, name, t.item.id, t.item.type, of))
+                return t.copy(videoId = t.videoId ?: of.keys.first().takeIf { t.item.type != "movie" }, own = true)
+            }
+            val page = OwnLinks.pageOf(c)
+            val videos = torrent?.videos.orEmpty()
+            val link = if (videos.size > 1) OwnLinks.Link(c, name, page, "series", videos.associateBy { "$page:${it.idx}" })
+                else OwnLinks.Link(c, name, page, "movie", mapOf(page to (videos.firstOrNull() ?: TorrentFile(-1, c.name ?: name))))
+            keep(link)
+            val m = Core.links.meta(page)!!
+            app.kinostash.android.ui.MetaCache.put(m)
+            if (torrent == null && c.infoHash != null) sure = false // there may be more to it, once somebody answers
+            return Title(MetaPreview(page, m.type, m.name, null, m.releaseInfo), own = true)
+        }
+
+        private fun keep(link: OwnLinks.Link) {
+            Core.links.add(link)
+            // What you just opened is what Play takes, also where you had begun with another copy.
+            Core.lastStreams.forget(link.copies.keys)
+        }
+
+        /** What a torrent is, going by its name and what's in it. */
+        private fun said(t: TorrentInfo): FileTitle.Read? {
+            val whole = FileTitle.read(t.name)
+            val each = t.videos.map { FileTitle.read(it.name) }
+            if (each.isEmpty()) return whole
+            if (each.size == 1) {
+                val one = each[0] ?: return whole
+                return if (whole == null || whole.pack || one.isSeries || (whole.year == null && one.year != null)) one else whole.copy(release = whole.release || one.release)
+            }
+            val episodes = t.videos.filter { FileTitle.episode(it.name, whole?.season) != null }
+            // A season, called what its files are when it doesn't say it itself.
+            if (episodes.size * 2 > each.size && (whole?.season != null || each.count { it?.episode != null } * 2 > each.size)) {
+                val first = each.firstOrNull { it?.episode != null }
+                return (whole ?: first)?.let { it.copy(season = it.season ?: first?.season, episode = null, lastEpisode = null, pack = true, isSeries = true) }
+            }
+            // Several films, or one with something extra.
+            val several = whole == null || whole.pack || each.mapNotNull { it?.year }.distinct().size > 1
+            return if (several) whole?.copy(year = null, pack = true) else whole
+        }
+
+        /** Which film or episodes of [item] these files are. */
+        private suspend fun copiesOf(item: MetaPreview, r: FileTitle.Read, files: List<TorrentFile>): Map<String, TorrentFile> {
+            if (item.type == "movie") return if (r.isSeries) emptyMap() else mapOf(item.id to files.maxBy { it.size })
+            val aired = app.kinostash.android.ui.MetaCache.load(item.type, item.id)?.videos.orEmpty()
+            val inOrder = aired.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+            val out = LinkedHashMap<String, TorrentFile>()
+            for (f in files) {
+                val (season, episode) = (if (files.size == 1 && r.episode != null) r.season to r.episode else FileTitle.episode(f.name, r.season)) ?: continue
+                // Without a season, it's counted from the very first episode, as anime does.
+                val v = if (season != null) aired.firstOrNull { it.season == season && it.episode == episode } else inOrder.getOrNull(episode - 1)
+                if (v != null && (out[v.id]?.size ?: -1) < f.size) out[v.id] = f
+            }
+            return out
+        }
+
+        /** The titles a file's name may stand for, the likeliest first: by name and year, or else those whose copies, as the addons list them, include this very torrent. */
+        private suspend fun byFile(r: FileTitle.Read, hash: String?): List<Title> {
+            val type = if (r.isSeries) "series" else "movie"
+            val names = (listOf(r.name) + r.also).take(4)
+            r.year?.let { y -> for (n in names) byYear(n, y, type)?.let { return listOf(Title(it)) } }
+            val hits = coroutineScope {
+                // ("Wonder Woman 1984": the year may be part of the name.)
+                (names + r.words).distinct().map { n -> async { n to Core.addons.searchFlow(n, type).settle(System.currentTimeMillis()) { l -> if (l.any { it.items.isNotEmpty() }) OTHERS_MS else SEARCH_MS } } }.awaitAll()
+            }
+            if (hits.any { !it.second.complete || it.second.failed.isNotEmpty() }) sure = false
+            fun year(m: MetaPreview) = m.releaseInfo?.trim()?.take(4)?.toIntOrNull()
+            val fitting = hits.flatMap { (n, p) -> p.items.flatMap { it.items }.filter { it.type == type }.map { n to it } }
+                .filter { (n, m) -> r.year == null || r.isSeries || n == r.words || year(m)?.let { it in r.year - 1..r.year + 1 } == true }.distinctBy { it.second.id }
+            val (called, others) = fitting.partition { (n, m) -> SearchTop.sameName(m.name, n) }
+            val listed = if (hash == null) emptyList() else coroutineScope {
+                (called.take(4) + others.take(4)).map { it.second }.map { m -> async { m.takeIf { hasTorrent(it, r, hash) } } }.awaitAll().filterNotNull()
+            }
+            // The best known one of that name, when it's surely a release of something ("Home.mp4" can be anything).
+            return listed.ifEmpty { called.filter { (n, _) -> r.isSeries || if (r.year == null) r.release else n == r.words }.map { it.second } }.map { Title(it) }
+        }
+
+        /** Whether an addon lists this torrent among the copies of [m]. */
+        private suspend fun hasTorrent(m: MetaPreview, r: FileTitle.Read, hash: String): Boolean {
+            val video = if (m.type == "movie") m.id else {
+                val aired = app.kinostash.android.ui.MetaCache.load(m.type, m.id)?.videos.orEmpty().filter { (it.season ?: 1) > 0 }
+                (if (r.season != null) aired.firstOrNull { it.season == r.season && it.episode == (r.episode ?: 1) }
+                    else aired.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 })).getOrNull((r.episode ?: 1) - 1))?.id ?: return false
+            }
+            return withTimeoutOrNull(COPIES_MS) { Core.addons.streamsFlow(m.type, video).firstOrNull { p -> p.items.any { it.infoHash.equals(hash, ignoreCase = true) } } } != null
+        }
+
+        /** Whether a link that looks like a video's own leads to a page about it (a wiki's "File:Sintel.webm"). */
+        private suspend fun isPage(url: String): Boolean = try {
+            val ask = runCatching { Request.Builder().url(url) }.getOrNull()?.header("Range", "bytes=0-0")?.build()
+            ask != null && http.newCall(ask).await { r -> r.isSuccessful && r.body?.contentType()?.let { it.type == "text" && it.subtype == "html" } == true }
+        } catch (e: IOException) { false }
 
         private suspend fun byId(id: String, type: String? = null, videoId: String? = null): Title? =
             when (val r = withTimeoutOrNull(ID_MS) { byIdNow(id, type, videoId) } ?: None(Why.NO_ANSWER)) {
@@ -149,7 +298,7 @@ object TitleFinder {
 
     // --- Pages ---------------------------------------------------------------------------------
 
-    internal class Page(val id: String?, val named: Named?)
+    internal class Page(val id: String?, val named: Named?, val copy: OwnLinks.Copy? = null)
 
     private val http by lazy { AddonClient.http.newBuilder().cache(null).callTimeout(PAGE_MS, TimeUnit.MILLISECONDS).build() }
 
@@ -164,6 +313,7 @@ object TitleFinder {
             val said = (led?.named ?: led?.guess)?.let { Page(null, it) }
             // Too busy just now, which says nothing about the page.
             if (said == null && (r.code == 429 || r.code >= 500)) throw IOException("HTTP ${r.code}")
+            if (r.isSuccessful) video(r)?.let { return@await Page(null, null, it) }
             val body = r.body?.takeIf { r.isSuccessful && it.contentType()?.let { t -> t.type == "text" || t.subtype.contains("json") || t.subtype.contains("html") } != false }
             val page = body?.source()?.let { source ->
                 source.request(LONGEST_PAGE)
@@ -172,6 +322,14 @@ object TitleFinder {
             }
             page?.takeIf { it.id != null || it.named != null } ?: said ?: page
         }
+    }
+
+    /** Not a page but a video, though its address doesn't say so. */
+    private fun video(r: okhttp3.Response): OwnLinks.Copy? {
+        val type = r.body?.contentType() ?: return null
+        val file = r.header("Content-Disposition")?.let { Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1) }
+        val isVideo = type.type == "video" || "mpegurl" in type.subtype || (type.type == "application" && file != null && FileTitle.isVideo(file))
+        return if (isVideo) OwnLinks.Copy(null, r.request.url.toString(), name = file ?: r.request.url.pathSegments.lastOrNull { it.isNotBlank() }) else null
     }
 
     private val IMDB_LINK = Regex("""(?:imdb\.com/(?:[a-z]{2}/)?title/|imdb_?(?:id)?["'\s:=]{1,6})(tt\d{7,10})""", RegexOption.IGNORE_CASE)
@@ -216,6 +374,10 @@ object TitleFinder {
     private const val FIRST_ADDONS_MS = 15_000L
     private const val ID_MS = 12_000L
     private const val PAGE_MS = 10_000L
+    /** How long others get to say what's in a torrent: when it has no name; and when there's a name, but no title by it. */
+    private const val TORRENT_MS = 60_000L
+    private const val UNKNOWN_MS = 20_000L
+    private const val COPIES_MS = 8_000L
     private const val SEARCH_MS = 6_000L
     /** With one title found, how long after the start of the search others may still turn up. */
     private const val OTHERS_MS = 2_000L

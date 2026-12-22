@@ -181,8 +181,12 @@ class DesktopUpdates : AppUpdates {
             else -> " (error $code). Try again, or download the installer from the release page."
         }
 
-        /** Windows batch script: wait for [pid] to exit, install (up to 3 tries), then optionally relaunch. */
-        fun script(pid: Long, msi: String, log: String, failed: String, relaunchExe: String?) = listOfNotNull(
+        /**
+         * Windows batch script: wait for [pid] to exit, install (up to 3 tries), then start the new version if asked to.
+         * No path is written in it: a batch file is read in the computer's old alphabet, and somebody called "Zoë"
+         * would have a folder that isn't there. It gets them as [paths].
+         */
+        fun script(pid: Long) = listOf(
             "@echo off",
             "set n=0",
             // Wait (up to a minute) until Kinostash has really exited and let go of its files.
@@ -196,7 +200,7 @@ class DesktopUpdates : AppUpdates {
             ":install",
             "set tries=0",
             ":again",
-            "msiexec /i \"$msi\" /qn /norestart /l*v \"$log\"",
+            "msiexec /i \"%KS_MSI%\" /qn /norestart %KS_WHERE% /l*v \"%KS_LOG%\"",
             "set code=%errorlevel%",
             "if \"%code%\"==\"0\" goto done",
             "if \"%code%\"==\"3010\" goto done",
@@ -205,10 +209,20 @@ class DesktopUpdates : AppUpdates {
             "ping -n 5 127.0.0.1 >nul",
             "goto again",
             ":failed",
-            "echo %code%>\"$failed\"",
+            ">\"%KS_FAILED%\" echo %code%", // (this way round: a digit right before ">" would mean something else)
             ":done",
-            relaunchExe?.let { "start \"\" \"$it\"" },
-        ).joinToString("\r\n")
+            "if defined KS_START start \"\" \"%KS_START%\"",
+        ).joinToString("\r\n", postfix = "\r\n")
+
+        /** Where everything is, for the [script]. [exe]: the installed Kinostash.exe: the new version goes where that is. */
+        fun paths(msi: File, exe: String?, relaunch: Boolean): Map<String, String> = buildMap {
+            put("KS_MSI", msi.absolutePath)
+            put("KS_LOG", File(msi.absoluteFile.parentFile, "install.log").path)
+            put("KS_FAILED", File(msi.absoluteFile.parentFile, FAILED).path)
+            val folder = exe?.substringBeforeLast('\\', "").orEmpty()
+            if (folder.length > 3) put("KS_WHERE", "INSTALLDIR=\"$folder\"")
+            if (exe != null && relaunch) put("KS_START", exe)
+        }
     }
 
     /**
@@ -218,14 +232,11 @@ class DesktopUpdates : AppUpdates {
     fun install(ready: UpdateState.ReadyToInstall, relaunch: Boolean) {
         _state.value = UpdateState.Installing(ready.release, ready.file)
         if (isWindows) {
-            val exe = appExe()
             val d = ready.file.parentFile
             File(d, FAILED).delete()
-            val script = File(d, "install.cmd")
-            script.writeText(script(
-                ProcessHandle.current().pid(), ready.file.absolutePath, File(d, "install.log").absolutePath,
-                File(d, FAILED).absolutePath, exe.takeIf { relaunch },
-            ))
+            File(d, "install.cmd").writeText(script(ProcessHandle.current().pid()))
+            val paths = paths(ready.file, appExe(), relaunch)
+            Opening.closing()
             // Let go of the player and the streaming server first, as closing the window does.
             runCatching { DesktopPlayer.closeAll() }
             runCatching { (Core.server as? DesktopServer)?.stop() }
@@ -234,8 +245,8 @@ class DesktopUpdates : AppUpdates {
             // is tied to this process, so it carries on after Kinostash exits. Never "start /min",
             // which shows a command window in the taskbar while the update installs.
             val started = runCatching {
-                ProcessBuilder("cmd.exe", "/d", "/c", script.absolutePath)
-                    .directory(d)
+                ProcessBuilder("cmd.exe", "/d", "/c", ".\\install.cmd")
+                    .directory(d).apply { environment() += paths }
                     .redirectInput(ProcessBuilder.Redirect.from(File("NUL")))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -244,12 +255,12 @@ class DesktopUpdates : AppUpdates {
             // Fallback: Windows Script Host, also hidden (window style 0), where it's still installed.
             if (!started) runCatching {
                 val vbs = File(d, "install.vbs")
-                vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /d /c \"\"${script.absolutePath}\"\"\", 0, False\r\n")
-                ProcessBuilder("wscript.exe", vbs.absolutePath).start()
+                vbs.writeText("CreateObject(\"WScript.Shell\").Run \"cmd /d /c .\\install.cmd\", 0, False\r\n")
+                ProcessBuilder("wscript.exe", vbs.absolutePath).directory(d).apply { environment() += paths }.start()
             }
             exitProcess(0)
         } else {
-            Core.platform.openUrl(ready.file.toURI().toString())
+            (Core.device as DesktopPlatform).openFile(ready.file)
             Core.platform.toast("Opening the update in your software installer…", long = true)
         }
     }

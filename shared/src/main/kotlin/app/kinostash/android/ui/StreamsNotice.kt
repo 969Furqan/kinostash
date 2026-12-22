@@ -39,6 +39,8 @@ object StreamsNotice {
             "The link is for ${none.name?.let { "“$it”" } ?: "an episode"}, but doesn't say of which series. Search for the series by name."
         TitleFinder.Why.UNKNOWN -> "That title isn't known here" to "None of your addons has it. Search for the name instead."
         TitleFinder.Why.ADDON -> "That's an addon" to "Add it to Kinostash to use its catalogs, streams or subtitles."
+        TitleFinder.Why.NO_PEERS -> "Nobody who has it answered" to
+            "This torrent doesn't say what it is, and nobody who has it is online right now. Try again later, or search for the name."
         TitleFinder.Why.NO_TITLE -> "No title found in that" to "It doesn't say which movie or series it's about. Search for the name instead."
     }
 

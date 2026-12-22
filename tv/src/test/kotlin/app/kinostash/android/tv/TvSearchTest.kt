@@ -193,6 +193,26 @@ class TvSearchTest {
         until("focus on the title") { focused("Ronin") }
     }
 
+    @Test fun aMagnetIsPlayedOnItsEpisodesPage() {
+        val a = addons.catalogs("Cine", "movie/films", "series/shows")
+        a.finds("series/shows", "Severance", film("tt7730001", "Severance", "2022-"))
+        a.details("series", "tt7730001", "Severance", videos = listOf(FakeAddons.episode("tt7730001", 1, 1), FakeAddons.episode("tt7730001", 2, 3)))
+        addons.streams("Quick").has("series", "tt7730001:2:3", "Quick 2160p" to 500)
+        addons.install()
+        val before = Core.server
+        Core.server = app.kinostash.android.FakeServer()
+        try {
+            rule.setContent { KinostashTheme { nav.stack.lastOrNull()?.let { TvDetail(it, nav) } ?: TvSearch(nav) } }
+            rule.onNode(hasSetTextAction()).run { requestFocus(); performTextReplacement("magnet:?xt=urn:btih:${"b".repeat(40)}&dn=Severance.S02E03.1080p.WEB.h264"); performImeAction() }
+            until("focus on the title") { focused("Severance") }
+            press(Key.DirectionCenter)
+            until("its page, at that episode") { focused("S2 E3") }
+            press(Key.DirectionCenter)
+            until("playing") { played.isNotEmpty() }
+            assertEquals("b".repeat(40) to "tt7730001:2:3", played.single().stream!!.infoHash to played.single().videoId)
+        } finally { Core.server = before }
+    }
+
     @Test fun aRecentSearchGoesStraightToItsResults() {
         val a = addons.catalogs("Cine", "movie/films")
         a.finds("movie/films", "heat", film("tt63", "Heat", "1995"), afterMs = 600)

@@ -347,7 +347,7 @@ object TvLink {
         val r = receiver
         when (m.optString("type")) {
             "play" -> if (r != null) runCatching {
-                val req = requestFrom(m.getJSONObject("req"))
+                val req = requestFrom(m.getJSONObject("req")).also(Core.links::learn)
                 val resume = m.optLong("resume", -1).takeIf { it >= 0 }
                 val ref = m.optString("ref")
                 Core.appScope.launch(Dispatchers.Main) {
