@@ -169,6 +169,10 @@ class DesktopUpdates : AppUpdates {
     internal companion object {
         const val FAILED = "install-failed.txt"
 
+        /** Kinostash.exe, if that's what is running (from Gradle it's Java). */
+        fun appExe(): String? = ProcessHandle.current().info().command().orElse(null)
+            ?.takeIf { it.endsWith(".exe", true) && !it.endsWith("java.exe", true) && !it.endsWith("javaw.exe", true) }
+
         /** What a Windows Installer exit code means, in words. */
         fun installError(code: String) = "The last attempt to update didn't finish" + when (code) {
             "1618" -> " because another installation was running. Try again in a minute."
@@ -214,7 +218,7 @@ class DesktopUpdates : AppUpdates {
     fun install(ready: UpdateState.ReadyToInstall, relaunch: Boolean) {
         _state.value = UpdateState.Installing(ready.release, ready.file)
         if (isWindows) {
-            val exe = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.endsWith(".exe", true) && !it.endsWith("java.exe", true) && !it.endsWith("javaw.exe", true) }
+            val exe = appExe()
             val d = ready.file.parentFile
             File(d, FAILED).delete()
             val script = File(d, "install.cmd")
@@ -265,14 +269,14 @@ class DesktopUpdates : AppUpdates {
         val rel = check(quiet = true) ?: return
         val alreadyReady = (state.value as? UpdateState.ReadyToInstall)?.release?.version == rel.version
         if (st.autoDownloadUpdates || isWindows) prepare(rel)?.let {
-            if (!alreadyReady) Core.platform.toast("Kinostash ${rel.version} is ready. It installs when you close the app, or restart now from the update prompt.", long = true)
+            if (!alreadyReady) Core.platform.toast("Kinostash ${rel.version} is ready. It installs when you close the app" + if (DesktopPlayer.session.value == null) ", or restart now from the update prompt." else ".", long = true)
         }
     }
 
-    /** Called when the app closes: finish a ready update silently (Windows). */
-    fun installOnExit() {
+    /** Called when the app closes: finish a ready update silently (Windows), and start the new version if [relaunch]. */
+    fun installOnExit(relaunch: Boolean = false) {
         val ready = state.value as? UpdateState.ReadyToInstall ?: return
-        if (isWindows) install(ready, relaunch = false)
+        if (isWindows) install(ready, relaunch)
     }
 
     override suspend fun reinstall(installing: UpdateState.Installing) = installPrepared(UpdateState.ReadyToInstall(installing.release, installing.file))

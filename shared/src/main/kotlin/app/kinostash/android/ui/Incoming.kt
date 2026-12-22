@@ -36,7 +36,7 @@ object Incoming {
     /** [text], and the line the other app sent along with it (a browser: the page's name); or the [title] itself. */
     class Item(val text: String, val subject: String?, val title: TitleFinder.Title? = null)
 
-    var item by mutableStateOf<Item?>(null)
+    var item by appState { mutableStateOf<Item?>(null) }
         private set
 
     fun open(text: String, subject: String? = null) { item = Item(text, subject) }

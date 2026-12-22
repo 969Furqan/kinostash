@@ -63,7 +63,7 @@ data class Track(val id: Int, val label: String, val selected: Boolean, val addo
 
 /** Opens videos in a player window. One video plays at a time. */
 object DesktopPlayer : PlayerLauncher {
-    val session = mutableStateOf<PlayerSession?>(null)
+    val session = app.kinostash.android.ui.appState { mutableStateOf<PlayerSession?>(null) }
 
     /** libVLC: bundled with the installer, or a VLC installed on the system. */
     private val vlcAvailable: Boolean by lazy {
@@ -190,7 +190,7 @@ object DesktopPlayer : PlayerLauncher {
     }
 
     /** Fullscreen playback happens in its own borderless window (see [FullscreenPlayerWindow]). */
-    val fullscreen = mutableStateOf(false)
+    val fullscreen = app.kinostash.android.ui.appState { mutableStateOf(false) }
     /** The main app window (to put fullscreen on the same monitor). */
     var mainWindow: java.awt.Window? = null
 
@@ -733,8 +733,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     // --- Watch party -------------------------------------------------------------------------
 
     val party = mutableStateOf<app.kinostash.android.groups.PartySession?>(null)
-    /** Series: the next episode, offered at the end. Playing it replaces this session. */
-    val upNext by lazy { app.kinostash.android.player.UpNext(req, scope) }
+    /** Series: the next episode, offered at the end. Playing it replaces this session. (Made right away: the window is drawn while the loop below already asks for it.) */
+    val upNext = app.kinostash.android.player.UpNext(initial, scope)
 
     private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
         override fun positionMs() = where()

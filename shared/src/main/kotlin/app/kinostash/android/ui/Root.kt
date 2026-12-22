@@ -40,7 +40,7 @@ import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
 /** A search for Home to run, asked for elsewhere: tapped in the Library's history, or sent by another app. "" is an empty box to type in. */
-object PendingSearch { var query by mutableStateOf<String?>(null) }
+object PendingSearch { var query by appState { mutableStateOf<String?>(null) } }
 
 /** One screen in the navigation stack. Stored as a string so it survives rotation. */
 data class Screen(val kind: String, val type: String = "", val id: String = "", val videoId: String = "") {
@@ -187,11 +187,11 @@ private data class NavKey(val tab: String, val depth: Int, val screen: Screen) {
     val key get() = "$tab/$depth/${screen.encode()}"
 }
 
-/** "Update available" prompt from the automatic check. */
+/** "Update available" prompt from the automatic check. [later]: a film is on in this window, and whatever comes up by itself waits until it's closed. */
 @Composable
-fun UpdatePrompt() {
-    Welcome() // first run on a new device: a few choices, or restore a backup
-    WhatsNew() // after an update: what changed
+fun UpdatePrompt(later: Boolean = false) {
+    Welcome(later = later) // first run on a new device: a few choices, or restore a backup
+    WhatsNew(later) // after an update: what changed
     val scope = rememberCoroutineScope()
     val update by Core.updates.state.collectAsState()
     var dismissed by remember { mutableStateOf<String?>(null) }
@@ -200,7 +200,7 @@ fun UpdatePrompt() {
         is UpdateState.ReadyToInstall -> u.release
         else -> null
     } ?: return
-    if (rel.version == dismissed) return
+    if (rel.version == dismissed || later) return
     val ready = update as? UpdateState.ReadyToInstall
     AlertDialog(
         onDismissRequest = { dismissed = rel.version },

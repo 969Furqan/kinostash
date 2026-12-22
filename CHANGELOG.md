@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+- **Windows: Kinostash no longer closes just as a film opens.** Now and then its window went away with a short "Error", while the film played on unseen until you ended it in the Task Manager. If anything ever goes wrong like that again, the film stops, your place is kept, and Kinostash offers to start again.
+- **Windows: nothing covers a film by itself.** The question about a new version and "What's new" wait until you've closed the film.
+
 ## 1.10.0
 - **When the internet drops out**: the film stays where it is, says "No internet", and carries on from the same moment once you're back online. Before, it tried one copy after another and gave up. A broken connection is picked up again with "Switch copies automatically" off, too.
 - **Calls, headphones and other apps (phone and TV)**:

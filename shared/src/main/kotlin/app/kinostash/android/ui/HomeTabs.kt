@@ -21,7 +21,7 @@ object HomeTabs {
     const val ANIME = "anime"
     const val UPCOMING = "upcoming"
 
-    private var _current by mutableStateOf(Core.settings.homeTab.takeIf { t -> TABS.any { it.first == t } } ?: "")
+    private var _current by appState { mutableStateOf(Core.settings.homeTab.takeIf { t -> TABS.any { it.first == t } } ?: "") }
     /** The selected tab ("" = all). Remembered across restarts. */
     var current: String
         get() = _current

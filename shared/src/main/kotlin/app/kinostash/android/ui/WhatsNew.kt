@@ -28,7 +28,7 @@ import app.kinostash.android.update.UPDATE_REPO
  * shown on a fresh install, offline, or when the notes can't be fetched.
  */
 @Composable
-fun WhatsNew() {
+fun WhatsNew(later: Boolean = false) {
     var notes by remember { mutableStateOf<String?>(null) }
     val version = Core.platform.appVersion
     LaunchedEffect(version) {
@@ -41,6 +41,7 @@ fun WhatsNew() {
         }.getOrNull()?.let(ReleaseNotes::clean)?.takeIf { it.isNotBlank() }
     }
     val n = notes ?: return
+    if (later) return
     AlertDialog(
         onDismissRequest = { notes = null },
         title = { Text("What's new in $version") },

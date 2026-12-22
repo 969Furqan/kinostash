@@ -2,6 +2,7 @@ package app.kinostash.android.player
 
 import androidx.compose.runtime.mutableIntStateOf
 import app.kinostash.android.Core
+import app.kinostash.android.ui.appState
 
 /**
  * The time at the right of the seek bar. Tap it to switch between the full length, the time left
@@ -9,7 +10,7 @@ import app.kinostash.android.Core
  */
 object TimeLabel {
     private const val MODES = 3
-    private val mode = mutableIntStateOf(-1)
+    private val mode = appState { mutableIntStateOf(-1) }
 
     private fun current(): Int {
         if (mode.intValue < 0) mode.intValue = runCatching { Core.platform.prefs("player_ui").getInt("time_label", 0) }.getOrDefault(0)

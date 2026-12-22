@@ -60,9 +60,9 @@ import kotlinx.coroutines.launch
 
 /** Which TV's remote is showing (null: none). */
 object TvRemote {
-    var open by mutableStateOf<DeviceLink?>(null)
+    var open by appState { mutableStateOf<DeviceLink?>(null) }
     /** Choosing a TV for this request (several are linked). */
-    var choosing by mutableStateOf<Pair<PlayRequest, Long?>?>(null)
+    var choosing by appState { mutableStateOf<Pair<PlayRequest, Long?>?>(null) }
 
     /** Send [req] to your TV (asking which one when there are several), then show the remote. */
     fun send(req: PlayRequest, resumeMs: Long? = null) {

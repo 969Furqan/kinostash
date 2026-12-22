@@ -58,7 +58,7 @@ fun ProfileAvatar(p: Profile, size: Dp = 40.dp, ring: Boolean = false) {
 /** Decides once per app start whether to ask "Who's watching?". */
 object ProfileGate {
     private var decided = false
-    var show by mutableStateOf(false)
+    var show by appState { mutableStateOf(false) }
 
     fun decideOnce() {
         if (decided) return

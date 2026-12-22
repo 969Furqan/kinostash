@@ -131,7 +131,7 @@ object DesktopShortcuts {
     private fun copiedText(): String? =
         runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String }.getOrNull()
     /** The app-wide shortcut list (F1 or Ctrl+/). */
-    val helpOpen = androidx.compose.runtime.mutableStateOf(false)
+    val helpOpen = app.kinostash.android.ui.appState { mutableStateOf(false) }
 
     /** What the app's own keys do (the player shows its own list with H). */
     fun help(): List<Pair<String, String>> =

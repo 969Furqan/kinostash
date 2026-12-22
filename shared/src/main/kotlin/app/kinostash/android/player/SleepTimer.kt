@@ -1,6 +1,7 @@
 package app.kinostash.android.player
 
 import androidx.compose.runtime.mutableStateOf
+import app.kinostash.android.ui.appState
 
 /**
  * The player's sleep timer, shared by both players and kept across episodes (Up next keeps it):
@@ -16,7 +17,7 @@ object SleepTimer {
     val CHOICES_MIN = listOf(15, 30, 45, 60, 90)
     private const val STALE_MS = 60_000L
 
-    val mode = mutableStateOf<Mode?>(null)
+    val mode = appState { mutableStateOf<Mode?>(null) }
 
     fun setMinutes(min: Int, now: Long = System.currentTimeMillis()) { mode.value = Mode.At(now + min * 60_000L) }
     fun setEndOfEpisode() { mode.value = Mode.EndOfEpisode }

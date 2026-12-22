@@ -55,13 +55,13 @@ enum class TextSize(val label: String, val scale: Float) {
 /** The current look. Changing it recolours the whole app at once (colours below are read from here). */
 object Appearance {
     private val prefs by lazy { Core.platform.prefs("appearance") }
-    private val accentState = mutableStateOf(AccentColor.AMBER)
-    private val backgroundState = mutableStateOf(BackgroundStyle.DARK)
-    private val textSizeState = mutableStateOf(TextSize.DEFAULT)
-    private val contrastState = mutableStateOf(false)
-    private val titleTintState = mutableStateOf(true)
-    private val reduceMotionState = mutableStateOf(false)
-    private val boldTextState = mutableStateOf(false)
+    private val accentState = appState { mutableStateOf(AccentColor.AMBER) }
+    private val backgroundState = appState { mutableStateOf(BackgroundStyle.DARK) }
+    private val textSizeState = appState { mutableStateOf(TextSize.DEFAULT) }
+    private val contrastState = appState { mutableStateOf(false) }
+    private val titleTintState = appState { mutableStateOf(true) }
+    private val reduceMotionState = appState { mutableStateOf(false) }
+    private val boldTextState = appState { mutableStateOf(false) }
     private var loaded = false
 
     private fun load() {
@@ -119,11 +119,11 @@ private val HighContrastMuted = Color(0xFFD9DCE3)
  * new ones (set by [KinostashTheme]); before the theme is first shown they are the targets.
  */
 private object Live {
-    val accent = mutableStateOf<Color?>(null)
-    val bg = mutableStateOf<Color?>(null)
-    val surface1 = mutableStateOf<Color?>(null)
-    val surface2 = mutableStateOf<Color?>(null)
-    val muted = mutableStateOf<Color?>(null)
+    val accent = appState { mutableStateOf<Color?>(null) }
+    val bg = appState { mutableStateOf<Color?>(null) }
+    val surface1 = appState { mutableStateOf<Color?>(null) }
+    val surface2 = appState { mutableStateOf<Color?>(null) }
+    val muted = appState { mutableStateOf<Color?>(null) }
 }
 
 private fun targetSurface1() = Appearance.background.let { if (Appearance.highContrast) lerp(it.surface1, Color.White, 0.04f) else it.surface1 }

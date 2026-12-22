@@ -67,9 +67,9 @@ object FirstRun {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Welcome(preview: Boolean = false) {
+fun Welcome(preview: Boolean = false, later: Boolean = false) {
     var show by remember { mutableStateOf(preview || runCatching { FirstRun.shouldWelcome() }.getOrDefault(false)) }
-    if (!show) return
+    if (!show || later) return
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var anime by remember { mutableStateOf<Boolean?>(null) }
     val suggested = remember { FirstRun.suggestedLanguage() }

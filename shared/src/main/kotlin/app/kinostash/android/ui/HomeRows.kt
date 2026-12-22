@@ -99,7 +99,7 @@ object HomeRows {
     private val FRESH = Regex("trending|latest|new|airing|recent", RegexOption.IGNORE_CASE)
 
     /** Bumped when the row settings change, so Home and Settings recompose. */
-    var version by mutableIntStateOf(0)
+    var version by appState { mutableIntStateOf(0) }
         private set
 
     fun typeLabel(type: String) = when (type) {
@@ -237,7 +237,7 @@ object HomeRows {
     fun cached(key: String): Loaded? = cache[key]?.second
 
     /** Bumped by pull to refresh: rows reload (showing their old items until the new ones arrive). */
-    var refreshTick by mutableIntStateOf(0)
+    var refreshTick by appState { mutableIntStateOf(0) }
         private set
 
     /**
@@ -245,7 +245,7 @@ object HomeRows {
      * otherwise each one, scrolled back into view, shows a full-height placeholder, asks its addon
      * again and collapses, which eats the scroll ("stuck" scrolling back up with many addons).
      */
-    private val emptyRows = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    private val emptyRows = appState { androidx.compose.runtime.mutableStateMapOf<String, Long>() }
     internal const val EMPTY_RETRY_MS = 10 * 60_000L
 
     fun markEmpty(tab: String, rowKey: String, now: Long = System.currentTimeMillis()) {
