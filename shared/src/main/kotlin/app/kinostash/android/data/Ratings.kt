@@ -1,7 +1,5 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.platform.writeAtomic
-
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,15 +11,13 @@ import java.io.File
  * Kept on this device, in backups, and in list exports ("Your Rating"), and read from IMDb exports.
  */
 class Ratings(platform: Platform) {
-    private val file = File(platform.profileDir, FILE)
+    private val file = SavedFile(File(platform.profileDir, FILE))
     private val _all = MutableStateFlow(load())
     /** Title id -> rating 1..10. */
     val all: StateFlow<Map<String, Int>> = _all
 
-    private fun load(): Map<String, Int> = runCatching {
-        val o = JSONObject(file.readText())
-        o.keys().asSequence().mapNotNull { k -> o.optInt(k).takeIf { it in 1..10 }?.let { k to it } }.toMap()
-    }.getOrDefault(emptyMap())
+    private fun load(): Map<String, Int> =
+        file.load { text -> SavedFile.map(text) { o, k -> o.optInt(k).takeIf { it in 1..10 } } }.orEmpty()
 
     operator fun get(id: String): Int? = _all.value[id]
 
@@ -41,7 +37,7 @@ class Ratings(platform: Platform) {
 
     private fun commit(map: Map<String, Int>) {
         _all.value = map
-        runCatching { file.writeAtomic(JSONObject(map as Map<*, *>).toString()) }
+        file.save(JSONObject(map as Map<*, *>).toString())
     }
 
     companion object {

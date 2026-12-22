@@ -196,7 +196,7 @@ private fun ContinueRow(list: List<WatchEntry>, nav: TvNav, onFocus: (Spot?) -> 
                     ) {
                         // Carry on where you stopped, as Crunchyroll does.
                         scope.launch {
-                            val m = runCatching { MetaCache.load(e.type, e.metaId) }.getOrNull()
+                            val m = runCatching { MetaCache.soon(e.type, e.metaId) }.getOrNull()
                             if (m == null) { Core.platform.toast("Couldn't load this title"); return@launch }
                             TitleActions.playBestOrSay(m, m.videos.find { it.id == e.videoId })
                         }

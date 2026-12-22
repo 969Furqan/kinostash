@@ -15,6 +15,7 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17); optIn.add("androidx.
 
 // Code shared with the Android app.
 sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
+sourceSets.test { kotlin.srcDir("../shared/src/testFixtures/kotlin") }
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -27,6 +28,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 val appVersion = rootProject.file("VERSION").readText().trim()

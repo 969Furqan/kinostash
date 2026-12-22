@@ -4,8 +4,10 @@ package app.kinostash.android.data
 object SearchTop {
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
+    private val MARKS = Regex("\\p{M}+")
+
     fun norm(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "").lowercase().replace(NON_WORD, " ").trim()
+        .replace(MARKS, "").lowercase().replace(NON_WORD, " ").trim()
 
     private fun words(s: String) = norm(s).split(' ').filter { it.isNotEmpty() }
 
@@ -29,31 +31,36 @@ object SearchTop {
         }.sortedByDescending { it.addedAt }
     }
 
-    /**
-     * The title the search most likely meant: one whose name equals the query (ignoring case,
-     * accents and punctuation), else starts with it. Ties go to the title more catalogs returned,
-     * then the higher rating. Null when nothing matches that closely.
-     */
-    fun pick(query: String, sections: List<AddonRepository.SearchSection>): MetaPreview? {
-        val q = norm(query)
-        if (q.length < 2) return null
-        val all = sections.flatMap { it.items }
-        val seen = all.groupingBy { it.id }.eachCount()
-        fun score(m: MetaPreview): Int {
-            val n = norm(m.name)
-            return when {
-                n == q -> 2
-                n.startsWith("$q ") -> 1
-                else -> 0
-            }
-        }
-        return all.distinctBy { it.id }
-            .filter { score(it) > 0 }
-            .sortedWith(
-                compareByDescending<MetaPreview> { score(it) }
-                    .thenByDescending { seen[it.id] ?: 0 }
-                    .thenByDescending { it.imdbRating?.toDoubleOrNull() ?: 0.0 }
-            )
-            .firstOrNull()
+    /** A title close to what's searched for: how close (2: that name, 1: starts with it), and how high its catalog put it. */
+    private class Hit(val item: MetaPreview, val score: Int) {
+        var place = Int.MAX_VALUE
+        var catalogs = 0
     }
+
+    private val LIKELIEST = compareByDescending<Hit> { it.score }.thenBy { it.place }.thenByDescending { it.catalogs }
+        .thenByDescending { it.item.imdbRating?.toDoubleOrNull() ?: 0.0 }
+
+    /**
+     * What the search may have meant, likeliest first: the closest film, the closest series, or both.
+     * A name equal to the query (ignoring case, accents and punctuation) beats one that starts with
+     * it; then it's the one its catalog put higher, the one more catalogs returned, the higher rating.
+     * Both are given only when neither is clearly closer (Fargo, Death Note): see [settle]. Empty
+     * when nothing matches that closely.
+     */
+    fun candidates(query: String, sections: List<AddonRepository.SearchSection>): List<MetaPreview> {
+        val q = norm(query)
+        if (q.length < 2) return emptyList()
+        val hits = LinkedHashMap<String, Hit>()
+        for (s in sections) s.items.forEachIndexed { i, m ->
+            val n = norm(m.name)
+            val score = if (n == q) 2 else if (n.startsWith("$q ")) 1 else return@forEachIndexed
+            hits.getOrPut(m.id) { Hit(m, score) }.let { it.place = minOf(it.place, i); it.catalogs++ }
+        }
+        val (films, series) = hits.values.partition { it.item.type == "movie" }
+        val best = listOfNotNull(series.minWithOrNull(LIKELIEST), films.minWithOrNull(LIKELIEST)).sortedWith(LIKELIEST)
+        return if (best.size == 2 && (best[0].score != best[1].score || best[1].place - best[0].place > 1)) listOf(best[0].item) else best.map { it.item }
+    }
+
+    /** Of [candidates], the one to put first: the one more people watch, else the likelier one. */
+    fun settle(candidates: List<MetaPreview>, popularity: (MetaPreview) -> Double): MetaPreview? = candidates.maxByOrNull(popularity)
 }

@@ -6,24 +6,44 @@ package app.kinostash.android.data
  * addons often list the same titles. Each title is shown once, in the first section that has it;
  * a section left with nothing new is dropped, and an addon's only section for a type is named for
  * the type and addon ("Movies · Cinemeta") rather than one of its catalogs.
+ *
+ * A repeat is the same id, or the same kind, name and year under another kind of id (Kitsu's entry
+ * for a series IMDb lists too). Two ids of one kind are two titles, however alike: One Piece is a
+ * 1999 series and an unrelated film of that year, and 2020 had two films called Alone.
  */
 object SearchDedupe {
-    /** Same title across addons and id schemes: by id, and by name plus year. */
-    private fun keys(m: MetaPreview): List<String> {
-        val year = m.releaseInfo?.take(4)?.takeIf { it.all(Char::isDigit) }
-        val name = m.name.lowercase().filter { it.isLetterOrDigit() }
-        return listOfNotNull(m.id, if (year != null && name.isNotEmpty()) "$name|$year" else null)
+    private val IMDB = Regex("tt\\d+")
+
+    /** Whose id it is: "tt" (IMDb), "kitsu", "tmdb"… */
+    private fun scheme(id: String) = if (IMDB.matches(id)) "tt" else id.substringBefore(':')
+
+    /** Kind, name and year, which tell a title under another kind of id; null when that's not enough to go by. */
+    private fun title(m: MetaPreview): String? {
+        val year = m.releaseInfo?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) } ?: return null
+        val name = m.name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { return null }
+        return "${if (m.type == "movie") "movie" else "series"}|$name|$year"
     }
 
     /** The addon and type a section's key starts with ("url|type|catalogId"). */
     private fun group(s: AddonRepository.SearchSection) = s.key.substringBeforeLast('|')
 
     fun apply(sections: List<AddonRepository.SearchSection>): List<AddonRepository.SearchSection> {
-        val seen = HashSet<String>()
+        val ids = HashSet<String>()
+        // What the sections so far listed: title -> how many entries each kind of id had for it.
+        val listed = HashMap<String, HashMap<String, Int>>()
         val out = ArrayList<AddonRepository.SearchSection>()
         for (s in sections) {
-            val fresh = s.items.filter { m -> keys(m).none { it in seen } }
-            s.items.forEach { m -> seen += keys(m) }
+            val here = HashMap<String, Int>()
+            val fresh = s.items.filter { m ->
+                if (m.id in ids) return@filter false
+                val t = title(m) ?: return@filter true
+                val scheme = scheme(m.id)
+                // One for one: a second entry of that name and year here is a second title, unless there were two before.
+                val n = (listed[t]?.get(scheme) ?: 0) + (here["$t|$scheme"] ?: 0)
+                here["$t|$scheme"] = (here["$t|$scheme"] ?: 0) + 1
+                listed[t].orEmpty().none { (other, count) -> other != scheme && count > n }
+            }
+            s.items.forEach { m -> if (ids.add(m.id)) title(m)?.let { t -> listed.getOrPut(t) { HashMap() }.let { it[scheme(m.id)] = (it[scheme(m.id)] ?: 0) + 1 } } }
             if (fresh.isEmpty()) continue
             out += s.copy(items = fresh)
         }

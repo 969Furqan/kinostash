@@ -414,8 +414,7 @@ fun CalendarPage(nav: DesktopNav) {
                                 past -> IconButton(enabled = starting == null, onClick = {
                                     starting = r.videoId
                                     scope.launch {
-                                        val meta = app.kinostash.android.ui.MetaCache.get("series", r.metaId)
-                                            ?: runCatching { Core.addons.meta("series", r.metaId) }.getOrNull()?.also { app.kinostash.android.ui.MetaCache.put(it) }
+                                        val meta = runCatching { app.kinostash.android.ui.MetaCache.load("series", r.metaId) }.getOrNull()
                                         val video = meta?.videos?.find { it.id == r.videoId }
                                         (if (meta != null && video != null) TitleActions.playBest(meta, video) else "Couldn't load this episode")?.let { Core.platform.toast(it) }
                                         starting = null

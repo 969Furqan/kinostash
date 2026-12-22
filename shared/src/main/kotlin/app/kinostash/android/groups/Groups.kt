@@ -1,6 +1,5 @@
 package app.kinostash.android.groups
 
-import app.kinostash.android.platform.writeAtomic
 
 import app.kinostash.android.Core
 import app.kinostash.android.data.StreamItem
@@ -134,7 +133,7 @@ class Groups(
     private val accountEmail: () -> String? = { Core.account.email.value },
 ) {
     private val prefs = platform.prefs("groups")
-    private val file = File(platform.filesDir, "groups.json")
+    private val file = app.kinostash.android.data.SavedFile(File(platform.filesDir, "groups.json"))
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
 
     /** This device's member id (the same in every group). */
@@ -553,24 +552,16 @@ class Groups(
 
     // --- storage ---------------------------------------------------------------------------------
 
-    /** One damaged entry skips that group, not all of them; an unreadable file is kept aside, not overwritten. */
-    private fun load(): List<Group> {
-        if (!file.exists()) return emptyList()
-        val a = runCatching { JSONArray(file.readText()) }.getOrElse {
-            runCatching { file.copyTo(File(file.parentFile, file.name + ".unreadable"), overwrite = true) }
-            return emptyList()
+    private fun load(): List<Group> = file.load { text ->
+        app.kinostash.android.data.SavedFile.list(text) { a, i ->
+            a.getJSONObject(i).let {
+                val key = it.getString("key")
+                Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
+                    it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
+                    it.optBoolean("autojoin", false))
+            }
         }
-        return (0 until a.length()).mapNotNull { i ->
-            runCatching {
-                a.getJSONObject(i).let {
-                    val key = it.getString("key")
-                    Group(it.getString("id"), key, it.optString("name"), it.optBoolean("auto", true), it.optLong("joined"),
-                        it.optString("handle").takeIf { h -> h.isNotBlank() }, it.optString("token").ifBlank { Group.legacyToken(key) },
-                        it.optBoolean("autojoin", false))
-                }
-            }.getOrNull()
-        }
-    }
+    }.orEmpty()
 
     /** Change the group list from what it is now (under the lock), so changes made at the same time don't undo each other. */
     @Synchronized private fun changeGroups(f: (List<Group>) -> List<Group>) = save(f(_groups.value))
@@ -579,7 +570,7 @@ class Groups(
         _groups.value = list
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("key", it.key).put("name", it.name).put("auto", it.autoDownload).put("joined", it.joinedAt).put("handle", it.handle).put("token", it.token).put("autojoin", it.autoJoin)) }
-        runCatching { file.writeAtomic(a.toString()) }
+        file.save(a.toString())
     }
 }
 

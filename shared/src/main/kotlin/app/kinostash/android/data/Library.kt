@@ -1,7 +1,5 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.platform.writeAtomic
-
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,38 +14,34 @@ class Library(platform: Platform) {
     /** Called after a title is added (true) or removed (false) by the user, e.g. to sync with Stremio. */
     var onChange: ((LibraryItem, Boolean) -> Unit)? = null
 
-    private val file = File(platform.profileDir, "library.json")
+    private val file = SavedFile(File(platform.profileDir, "library.json"))
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<LibraryItem>> = _items
 
-    private fun load(): List<LibraryItem> = runCatching {
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { i ->
+    private fun load(): List<LibraryItem> = file.load { text ->
+        SavedFile.list(text) { arr, i ->
             val o = arr.getJSONObject(i)
             LibraryItem(o.getString("id"), o.getString("type"), o.getString("name"), o.optStr("poster"), o.optLong("addedAt"))
         }
-    }.getOrDefault(emptyList())
+    }.orEmpty()
 
     fun contains(id: String) = _items.value.any { it.id == id }
 
     // --- Categories (your own lists, e.g. "Anime", "Watch later") ---------------------------
-    private val catFile = File(platform.profileDir, "library_categories.json")
+    private val catFile = SavedFile(File(platform.profileDir, "library_categories.json"))
     private val _categories = MutableStateFlow(loadCategories())
     /** Category name -> ids of titles in it, in creation order. */
     val categories: StateFlow<Map<String, Set<String>>> = _categories
 
-    private fun loadCategories(): Map<String, Set<String>> = runCatching {
-        val o = JSONObject(catFile.readText())
-        o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }
-    }.getOrDefault(emptyMap())
+    private fun loadCategories(): Map<String, Set<String>> = catFile.load { text ->
+        SavedFile.map(text) { o, k -> o.getJSONArray(k).let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() } }
+    }.orEmpty()
 
     private fun saveCategories(map: Map<String, Set<String>>) {
         _categories.value = map
-        runCatching {
-            val o = JSONObject()
-            map.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
-            catFile.writeAtomic(o.toString())
-        }
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
+        catFile.save(o.toString())
     }
 
     @Synchronized fun createCategory(name: String) {
@@ -112,10 +106,8 @@ class Library(platform: Platform) {
 
     private fun commit(list: List<LibraryItem>) {
         _items.value = list
-        runCatching {
-            val arr = JSONArray()
-            list.forEach { arr.put(JSONObject().put("id", it.id).put("type", it.type).put("name", it.name).put("poster", it.poster).put("addedAt", it.addedAt)) }
-            file.writeAtomic(arr.toString())
-        }
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("type", it.type).put("name", it.name).put("poster", it.poster).put("addedAt", it.addedAt)) }
+        file.save(arr.toString())
     }
 }

@@ -58,19 +58,20 @@ fun TvSettings() {
     val addons by Core.addons.addons.collectAsState()
     val update by Core.updates.state.collectAsState()
     var panel by remember { mutableStateOf<Panel?>(null) }
-    // Settings are plain values, not state: bump this to redraw after a change.
+    // Settings are plain values, not state: bump this after a change, so what's shown is read again
+    // (the rows stay the same ones, so the one with focus keeps it).
     var tick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, top = 36.dp, end = 48.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { PageTitle("Settings", Modifier.padding(bottom = 16.dp)) }
             item { Section("Profiles") }
-            item(key = "prof$tick") {
-                SettingRow("Who's watching", Core.profiles.current.name + if (Core.profiles.several) " · press to switch" else " · add people so each gets their own progress and My List") {
+            item(key = "prof") {
+                SettingRow("Who's watching", remember(tick) { Core.profiles.current.name + if (Core.profiles.several) " · press to switch" else " · add people so each gets their own progress and My List" }) {
                     if (Core.profiles.several) app.kinostash.android.ui.ProfileGate.show = true else panel = Panel.ADD_PROFILE
                 }
             }
-            item(key = "profm$tick") { SettingRow("Manage profiles", "${Core.profiles.all.size} on this TV · add or remove people") { panel = Panel.PROFILES } }
+            item(key = "profm") { SettingRow("Manage profiles", remember(tick) { "${Core.profiles.all.size} on this TV · add or remove people" }) { panel = Panel.PROFILES } }
             item { Section("Account") }
             // The easy way first: type a code on the phone instead of an email and password on the remote.
             item {
@@ -84,20 +85,20 @@ fun TvSettings() {
                     else { Core.account.logout(); Core.platform.toast("Signed out") }
                 }
             }
-            item(key = "links$tick") {
-                val n = app.kinostash.android.data.TvLink.links.value.size
+            item(key = "links") {
+                val n = remember(tick) { app.kinostash.android.data.TvLink.links.value.size }
                 SettingRow("Linked phones and computers", if (n == 0) "None yet: sign in with your phone to link it" else "$n linked · they can Play on TV and work as a remote") { panel = Panel.LINKS }
             }
             if (email != null) item { SettingRow("Sync now", "Bring your library and progress up to date with Stremio") { Core.platform.toast("Syncing with Stremio…"); scope.launch { val n = runCatching { Core.stremioSync.syncNow(full = true) }; Core.platform.toast(if (n.isSuccess) "Up to date with Stremio" else "Sync failed: ${n.exceptionOrNull()?.message}") } } }
             item { Section("Playback") }
-            item(key = "q$tick") { SettingRow("Preferred quality", s.quality.label) { panel = Panel.QUALITY } }
-            item(key = "sub$tick") { SettingRow("Subtitles", LANGUAGES.firstOrNull { it.first == s.subtitleLanguage }?.second ?: s.subtitleLanguage) { panel = Panel.SUBTITLES } }
-            item(key = "res$tick") { SettingRow("Resume where you stopped", onOff(s.autoResume)) { s.autoResume = !s.autoResume; tick++ } }
-            item(key = "skip$tick") { SettingRow("Skip intros by themselves", onOff(s.autoSkipIntro)) { s.autoSkipIntro = !s.autoSkipIntro; tick++ } }
-            item(key = "sw$tick") { SettingRow("Switch copies when one stalls", onOff(s.autoSwitchSource)) { s.autoSwitchSource = !s.autoSwitchSource; tick++ } }
+            item(key = "q") { SettingRow("Preferred quality", remember(tick) { s.quality.label }) { panel = Panel.QUALITY } }
+            item(key = "sub") { SettingRow("Subtitles", remember(tick) { LANGUAGES.firstOrNull { it.first == s.subtitleLanguage }?.second ?: s.subtitleLanguage }) { panel = Panel.SUBTITLES } }
+            item(key = "res") { SettingRow("Resume where you stopped", remember(tick) { onOff(s.autoResume) }) { s.autoResume = !s.autoResume; tick++ } }
+            item(key = "skip") { SettingRow("Skip intros by themselves", remember(tick) { onOff(s.autoSkipIntro) }) { s.autoSkipIntro = !s.autoSkipIntro; tick++ } }
+            item(key = "sw") { SettingRow("Switch copies when one stalls", remember(tick) { onOff(s.autoSwitchSource) }) { s.autoSwitchSource = !s.autoSwitchSource; tick++ } }
             item { Section("Addons") }
-            item(key = "debrid$tick") {
-                val d = app.kinostash.android.data.Debrid.service
+            item(key = "debrid") {
+                val d = remember(tick) { app.kinostash.android.data.Debrid.service }
                 SettingRow("Debrid service", d?.let { "${it.label}" + (app.kinostash.android.data.Debrid.user?.let { u -> " · $u" } ?: "") + " · press to disconnect" } ?: "Not set · copies Real-Debrid, AllDebrid, Premiumize or TorBox has ready start instantly") {
                     if (d == null) panel = Panel.DEBRID
                     else scope.launch { app.kinostash.android.data.Debrid.disconnect(); tick++; Core.platform.toast("Disconnected ${d.label}") }
@@ -186,7 +187,7 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        Modifier.width(760.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.width(760.dp).rememberedFocus(focused).clip(RoundedCornerShape(12.dp))
             .background(if (focused) Color.White else Color(0x12FFFFFF))
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -212,11 +213,11 @@ private fun SignInPanel(onClose: () -> Unit) {
     SidePanel("Sign in to Stremio", onClose = onClose) {
         item { Text("Your Stremio library, watched progress and addons come with you.", color = Muted, fontSize = 14.sp) }
         item {
-            OutlinedTextField(mail, { mail = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Email") },
+            OutlinedTextField(mail, { mail = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Email") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), colors = fieldColors())
         }
         item {
-            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") },
+            OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Password") },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = fieldColors())
         }
         item {
@@ -246,7 +247,7 @@ private fun AddAddonPanel(onClose: () -> Unit) {
     SidePanel("Add an addon", onClose = onClose) {
         item { Text("Easier from your phone or computer: addons added to your Stremio account arrive here when you sign in.", color = Muted, fontSize = 14.sp) }
         item {
-            OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Addon link") },
+            OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Addon link") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = fieldColors())
         }
         item {
@@ -276,7 +277,7 @@ private fun DebridPanel(onClose: () -> Unit) {
         item { Text("Pick your service and type its API key (find it at ${service.keyPage.removePrefix("https://")}).", color = Muted, fontSize = 14.sp) }
         items(app.kinostash.android.data.DebridService.entries, key = { it.name }) { s -> PanelRow(s.label, selected = s == service) { service = s; error = null } }
         item {
-            OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("${service.label} API key") },
+            OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("${service.label} API key") },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = fieldColors())
         }
         error?.let { e -> item { Text(e, color = Color(0xFFFFB74D), fontSize = 14.sp) } }
@@ -301,7 +302,7 @@ private fun AddProfilePanel(onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     SidePanel("Add a person", onClose = onClose) {
         item { Text("Their name (each person gets their own progress, history and My List).", color = Muted, fontSize = 14.sp) }
-        item { OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, colors = fieldColors()) }
+        item { OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Name") }, colors = fieldColors()) }
         item {
             TvButton("Add", primary = true) {
                 if (name.isBlank()) return@TvButton

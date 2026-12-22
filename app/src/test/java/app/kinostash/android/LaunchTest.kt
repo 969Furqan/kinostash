@@ -22,7 +22,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LaunchTest {
-    @get:Rule
+    @get:Rule(order = 0) val pictures = PicturesReady()
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<MainActivity>()
 
     private fun settle(ms: Long = 3_000) {

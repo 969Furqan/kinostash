@@ -4,6 +4,7 @@ import app.kinostash.android.data.ProgressiveCache
 import app.kinostash.android.data.StreamAggregator
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.fanOut
+import app.kinostash.android.data.settle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,30 @@ class ProgressiveTest {
         assertEquals(listOf(10L), last.items)
         assertTrue(last.complete)
         assertTrue(System.currentTimeMillis() - start < 2_000)
+    }
+
+    /** Sources answering after these times, with [take]'s say on how long to wait; the result and how long it took. */
+    private fun settled(vararg answers: Pair<Long, String>, since: Long = 0, moreMs: Long = 60, waitMs: (List<String>) -> Long?): Pair<List<String>, Long> = runBlocking {
+        val start = System.currentTimeMillis()
+        val got = fanOut(answers.toList(), timeoutMs = 3_000, fetch = { (ms, s) -> delay(ms); s }, merge = { it }).settle(start - since, moreMs, waitMs)
+        got.items to System.currentTimeMillis() - start
+    }
+
+    @Test fun aSlowSourceGetsAFairWaitAndNoMore() {
+        val wait = { l: List<String> -> if (l.isEmpty()) null else if ("good" in l) 200L else 700L }
+        // Hanging: the good one is taken after its wait, another after a longer one.
+        settled(10L to "good", 60_000L to "x", waitMs = wait).let { (got, ms) -> assertEquals(listOf("good"), got); assertTrue("$ms", ms in 190..600) }
+        settled(10L to "so-so", 60_000L to "x", waitMs = wait).let { (got, ms) -> assertEquals(listOf("so-so"), got); assertTrue("$ms", ms in 690..1_500) }
+        // Slow, but in time; and one that comes after a good one isn't waited for.
+        settled(10L to "so-so", 300L to "good", 60_000L to "x", waitMs = wait).let { (got, ms) -> assertEquals(listOf("so-so", "good"), got); assertTrue("$ms", ms in 290..650) }
+        // All in: no waiting.
+        settled(10L to "so-so", 30L to "other", waitMs = wait).let { (got, ms) -> assertEquals(listOf("so-so", "other"), got); assertTrue("$ms", ms < 400) }
+        // Nothing yet: it waits for the first one, however long the addons were asked ago, and a moment for those right behind it.
+        settled(500L to "good", 530L to "better", 60_000L to "x", since = 10_000, waitMs = wait).let { (got, ms) -> assertEquals(listOf("good", "better"), got); assertTrue("$ms", ms in 490..1_000) }
+        // Just the one it was looking for: at once.
+        settled(100L to "mine", 60_000L to "x", waitMs = { if ("mine" in it) 0 else null }).let { (got, ms) -> assertEquals(listOf("mine"), got); assertTrue("$ms", ms < 350) }
+        // Nobody has anything: everyone's answer is waited for.
+        settled(10L to "bad", 300L to "bad", waitMs = { null }).let { (got, ms) -> assertEquals(2, got.size); assertTrue("$ms", ms in 290..700) }
     }
 
     @Test fun failingSourceDoesNotBreakTheOthers() = runBlocking {

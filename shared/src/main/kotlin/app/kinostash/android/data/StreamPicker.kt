@@ -88,6 +88,22 @@ object StreamPicker {
         return first ?: usable.maxWithOrNull(BY_PEERS)
     }
 
+    /**
+     * How long Play gives addons that haven't answered yet when [pick] would take [s] of the copies so
+     * far: not long for the quality that was asked for, well shared; longer when a better one may
+     * still come in. Null: nothing to play yet. Counted from when the addons were asked, which is
+     * when a title's page opens.
+     */
+    fun patienceMs(s: StreamItem?, pref: QualityPref): Long? = when {
+        s == null -> null
+        (pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) &&
+            (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS) -> SHORT_WAIT_MS
+        else -> LONG_WAIT_MS
+    }
+
+    const val SHORT_WAIT_MS = 3_000L
+    const val LONG_WAIT_MS = 8_000L
+
     /** A torrent with fewer seeders than this is barely shared… */
     const val THIN_SEEDS = 5
     /** …and is passed over for another quality with at least this many. */

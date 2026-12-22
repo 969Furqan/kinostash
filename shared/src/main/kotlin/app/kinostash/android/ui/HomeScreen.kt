@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -98,33 +99,23 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
-    var results by remember { mutableStateOf<List<AddonRepository.SearchSection>>(emptyList()) }
-    // Catalogs are still answering (results so far stay on screen meanwhile).
-    var searching by remember { mutableStateOf(false) }
+    val searchType = HomeTabs.searchType(tab)
+    val search = rememberSearch(query, searchType, pauseMs = 150)
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
     var dismissCw by remember { mutableStateOf<app.kinostash.android.data.WatchEntry?>(null) }
     val focus = LocalFocusManager.current
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
+    // Search results have their own, so clearing the search shows Home where it was.
+    val searchList = rememberLazyListState()
 
-    LaunchedEffect(query, tab) {
-        if (query.isBlank()) { results = emptyList(); searching = false; return@LaunchedEffect }
-        val q = query.trim()
-        val type = HomeTabs.searchType(tab)
-        val cached = Core.addons.cachedSearch(q, type)
-        if (cached != null) { results = cached; searching = false }
-        else {
-            searching = true
-            delay(150) // debounce typing
-            Core.addons.searchFlow(q, type).collect { p ->
-                // Keep the previous results up until the new ones start arriving.
-                if (p.items.isNotEmpty() || p.complete) results = p.items
-                searching = !p.complete
-            }
-        }
+    LaunchedEffect(query, search.searching) {
+        if (query.isBlank() || search.searching) return@LaunchedEffect
         delay(2_500) // remember searches people actually looked at
-        Core.searches.add(query)
+        Core.searches.addTyped(query)
     }
+    val online by app.kinostash.android.data.Connectivity.online.collectAsState()
+    PlatformBackHandler(enabled = query.isNotEmpty()) { focus.clearFocus(); query = "" }
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
     LaunchedEffect(Unit) { runCatching { app.kinostash.android.data.AnimeIds.ensure() } } // for the Anime tab
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
@@ -134,7 +125,12 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         app.kinostash.android.data.SearchTop.libraryMatches(query, libraryItems) { HomeTabs.accepts(tab, it.type, it.id) }
     }
     val suggestions = remember(query, recentSearches) { app.kinostash.android.data.SearchTop.recentMatches(query, recentSearches) }
-    val top = remember(query, results) { app.kinostash.android.data.SearchTop.pick(query, results) }
+    val top = rememberTopResult(query.trim(), search.results, search.searching, searchType)
+    // Opening something from a search keeps the search, however soon it's opened.
+    val open: (String, String, String) -> Unit = { type, id, name ->
+        if (query.isNotBlank()) Core.searches.addOpened(query, name)
+        onOpen(type, id)
+    }
     val poster: @Composable (MetaPreview) -> Unit = { m ->
         Poster(
             m.poster, m.name, m.releaseInfo, rating = m.imdbRating,
@@ -142,13 +138,20 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             watched = m.type == "movie" && m.id in watchedIds,
             onLongClick = { menuFor = m },
         onPress = { MetaCache.prefetch(m.type, m.id) },
-        ) { onOpen(m.type, m.id) }
+        ) { open(m.type, m.id, m.name) }
     }
 
-    val listState = listStates.getValue(tab)
+    val listState = if (query.isBlank()) listStates.getValue(tab) else searchList
     val scope = rememberCoroutineScope()
-    // New results start at the top of the list.
-    LaunchedEffect(query.isBlank(), tab) { if (query.isNotBlank()) listState.scrollToItem(0) }
+    // A new search starts at the top of the list. (Coming back to one doesn't: it's the same search.)
+    var listFor by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query, tab) {
+        val now = if (query.isBlank()) "" else "$tab|${query.trim()}"
+        if (now != listFor && now.isNotEmpty()) searchList.scrollToItem(0)
+        listFor = now
+    }
+    // The top result and your own titles come in above results already showing: keep them in view.
+    KeepTop(searchList, suggestions, top, mine, search.searching)
 
     Column(Modifier.fillMaxSize()) {
     // Search and tabs stay pinned at the top, however far down the list is scrolled.
@@ -201,6 +204,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         onRefresh = {
             refreshing = true
             scope.launch {
+                if (query.isNotBlank()) search.again()
                 HomeRows.refresh()
                 runCatching { Core.upcoming.refresh(force = true) }
                 delay(600) // long enough to see that it happened
@@ -276,7 +280,9 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 }
             }
         } else {
-            val r = results
+            val r = search.results
+            val searching = search.searching
+            val failed = search.failed
             if (suggestions.isNotEmpty()) item(key = "search-suggest") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(suggestions, key = { it }) { q ->
@@ -284,15 +290,16 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                     }
                 }
             }
-            if (top != null) item(key = "search-top") {
-                TopResultCard(top, inLibrary = libraryItems.any { it.id == top.id }, onOpen = { onOpen(top.type, top.id) })
+            if (top.title != null || top.pending) item(key = "search-top") {
+                val m = top.title
+                TopResultCard(m, inLibrary = m != null && libraryItems.any { it.id == m.id }, onOpen = { if (m != null) open(m.type, m.id, m.name) })
             }
             if (mine.isNotEmpty()) {
                 item(key = "search-mine-title") { SectionTitle("In your library") }
                 item(key = "search-mine") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(mine, key = { it.id }) { li ->
-                            Poster(li.poster, li.name, if (li.type == "movie") "Movie" else "Series", watched = li.type == "movie" && li.id in watchedIds, onPress = { MetaCache.prefetch(li.type, li.id) }) { onOpen(li.type, li.id) }
+                            Poster(li.poster, li.name, if (li.type == "movie") "Movie" else "Series", watched = li.type == "movie" && li.id in watchedIds, onPress = { MetaCache.prefetch(li.type, li.id) }) { open(li.type, li.id, li.name) }
                         }
                     }
                 }
@@ -308,11 +315,29 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                         items(6) { PosterPlaceholder() }
                     }
                 }
-                r.isEmpty() -> item(key = "no-results") { EmptyState(Icons.Outlined.SearchOff, "Nothing found for “${query.trim()}”", "Check the spelling, or try another tab (Movies, Series, Anime).") }
-                else -> items(r, key = { it.key }) { section ->
-                    SectionTitle(section.title)
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(section.items, key = { it.type + it.id }) { m -> poster(m) }
+                r.isEmpty() -> item(key = "no-results") {
+                    val (head, body) = StreamsNotice.nothingFound(query.trim(), failed, online, Core.addons.canSearch(searchType))
+                    // Found under another tab, perhaps: this one only searches movies, series or anime.
+                    val elsewhere = searchType != null && failed.isEmpty() && online
+                    EmptyState(if (failed.isEmpty() && online) Icons.Outlined.SearchOff else Icons.Outlined.CloudOff, head, body, action = {
+                        if (elsewhere) androidx.compose.material3.OutlinedButton(onClick = { HomeTabs.current = "" }) { Text("Search everything", color = Accent) }
+                        else if (failed.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = search.again) { Text("Try again", color = Accent) }
+                    })
+                }
+                else -> {
+                    items(r, key = { it.key }) { section ->
+                        SectionTitle(section.title)
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(section.items, key = { it.type + it.id }) { m -> poster(m) }
+                        }
+                    }
+                    StreamsNotice.someMissing(failed)?.let { note ->
+                        item(key = "search-missing") {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+                                TextButton(onClick = search.again) { Text("Try again", color = Accent, maxLines = 1) }
+                            }
+                        }
                     }
                 }
             }
@@ -332,19 +357,19 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     }
 }
 
-/** The title a search most likely meant, big enough to open or save in one tap. */
+/** The title a search most likely meant, big enough to open or save in one tap. Its frame alone while [m] is being worked out. */
 @Composable
-private fun TopResultCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit) {
+private fun TopResultCard(m: MetaPreview?, inLibrary: Boolean, onOpen: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text("Top result", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
         Row(
-            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Surface1).clickable(onClick = onOpen).padding(12.dp),
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Surface1).clickable(enabled = m != null, onClick = onOpen).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(72.dp).height(108.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(Surface2)) {
-                coil3.compose.AsyncImage(m.poster, m.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (m != null) coil3.compose.AsyncImage(m.poster, m.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            if (m != null) Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val facts = listOfNotNull(
                     m.releaseInfo?.takeIf { it.isNotBlank() },
@@ -609,7 +634,7 @@ fun rememberTogetherRow(): List<app.kinostash.android.groups.TogetherRow.Entry> 
     var loaded by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(live) {
         live.values.flatMap { it.together }.filter { MetaCache.get(it.metaType, it.metaId) == null }.distinctBy { it.metaId }.forEach { t ->
-            runCatching { Core.addons.meta(t.metaType, t.metaId) }.getOrNull()?.let { MetaCache.put(it); loaded++ }
+            if (runCatching { MetaCache.load(t.metaType, t.metaId) }.getOrNull() != null) loaded++
         }
     }
     return remember(live, groups, loaded) {

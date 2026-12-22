@@ -868,3 +868,5 @@ QA cycles 9-10: backup/upcoming/calendar/profiles/CSV and addon client/health/re
 QA cycle 11: TV title/player pages, watch-party ready check and watch history reviewed; fixes on phone, desktop and TV.
 
 QA cycle 12: Up next, sleep timer, auto-delete, smart downloads and offline subtitles reviewed; fixes on phone, desktop and TV.
+
+QA cycle 13 (1.7.13): streamed subtitles, saved files, search, title pages, lists of copies and the TV app's focus reviewed, with tests that drive the real screens against fake addons on phone and TV; Play no longer waits for an addon that hangs. Fixes on phone, desktop and TV.

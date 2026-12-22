@@ -573,23 +573,10 @@ private fun ListDialog(title: String, rows: List<Pair<String, Boolean>>, onPick:
 
 @Composable
 private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
-    var list by remember { mutableStateOf<List<StreamItem>?>(null) }
-    LaunchedEffect(Unit) { list = runCatching { s.alternativeStreams() }.getOrDefault(emptyList()) }
+    val copies = app.kinostash.android.ui.rememberCopies(s.req.metaType, s.req.videoId)
     AlertDialog(
         onDismissRequest = onClose, title = { Text("Change source") },
-        text = {
-            val l = list
-            if (l == null) CircularProgressIndicator(color = Accent)
-            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                if (l.isEmpty()) item { Text("No other sources found.", color = Muted) }
-                items(l) { st ->
-                    Column(Modifier.fillMaxWidth().clickable { s.switchSource(st); onClose() }.padding(vertical = 8.dp)) {
-                        Text(listOfNotNull(app.kinostash.android.data.VideoQuality.label(st.quality), st.seeders?.let { "$it seeders" }, st.sizeLabel).joinToString(" · "), fontWeight = FontWeight.SemiBold)
-                        Text(st.description.lines().firstOrNull().orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        },
+        text = { app.kinostash.android.ui.CopyList(copies, s.req.stream?.key) { st -> s.switchSource(st); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

@@ -65,6 +65,9 @@ object AddonHttp {
     /** An HTTP error that means the addon is up but said no (404 etc.): not the addon's health. */
     fun addonIsUp(code: Int) = code in 200..499 && code != 408 && code != 429
 
+    /** "Not found" for a title or a search: many addons say so instead of sending an empty list. */
+    fun nothingHere(kind: Kind, code: Int) = (code == 404 || code == 410) && kind in listOf(Kind.SEARCH, Kind.META, Kind.STREAM, Kind.SUBTITLES)
+
     /**
      * An HTTP error that means the addon itself is unreachable or overloaded (its gateway or host
      * answered for it): counts toward skipping it. Any other error, a plain 500 included, came from

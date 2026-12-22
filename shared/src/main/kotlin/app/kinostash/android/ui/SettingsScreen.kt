@@ -440,7 +440,7 @@ fun StreamSources() {
         }
         androidx.compose.material3.Switch(
             checked = hideJunk,
-            onCheckedChange = { hideJunk = it; Core.settings.hideJunkStreams = it },
+            onCheckedChange = { hideJunk = it; Core.settings.hideJunkStreams = it; Core.addons.streamRulesChanged() },
             colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent),
         )
     }

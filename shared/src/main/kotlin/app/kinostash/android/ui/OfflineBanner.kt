@@ -23,6 +23,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.downloads.DownloadStatus
+import kotlinx.coroutines.flow.drop
+
+/** Runs [action] when the internet comes back while this is showing (not when it was there all along). */
+@Composable
+fun OnReconnect(action: () -> Unit) {
+    val latest by androidx.compose.runtime.rememberUpdatedState(action)
+    androidx.compose.runtime.LaunchedEffect(Unit) { Connectivity.online.drop(1).collect { online -> if (online) latest() } }
+}
 
 /** Without internet: says so, and points to what still works (your downloads). */
 @Composable

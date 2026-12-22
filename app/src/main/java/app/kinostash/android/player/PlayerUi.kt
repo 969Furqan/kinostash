@@ -588,31 +588,11 @@ private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
-    var streams by remember { mutableStateOf<List<StreamItem>?>(null) }
-    LaunchedEffect(Unit) { streams = runCatching { a.alternativeStreams() }.getOrDefault(emptyList()) }
-    val current = a.req.stream?.key
+    val copies = app.kinostash.android.ui.rememberCopies(a.req.metaType, a.req.videoId)
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Change source") },
-        text = {
-            val list = streams
-            if (list == null) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            else if (list.isEmpty()) Text("No other sources found.", color = Muted)
-            else LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                items(list) { s ->
-                    Column(
-                        Modifier.fillMaxWidth().clickable { a.switchSource(s); onClose() }.padding(vertical = 8.dp),
-                    ) {
-                        Text(
-                            listOfNotNull(app.kinostash.android.data.VideoQuality.label(s.quality), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") +
-                                if (s.key == current) "  (playing)" else "",
-                            color = if (s.key == current) Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(s.description, color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        },
+        text = { app.kinostash.android.ui.CopyList(copies, a.req.stream?.key) { s -> a.switchSource(s); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

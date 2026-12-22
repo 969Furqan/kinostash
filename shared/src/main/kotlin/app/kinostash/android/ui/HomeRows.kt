@@ -308,7 +308,7 @@ object HomeRows {
     private fun MetaPreview.item() = Item(type, id, name, poster, releaseInfo, imdbRating)
 
     private suspend fun meta(type: String, id: String): MetaDetail? =
-        MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+        MetaCache.load(type, id)
 
     /** Contents of a row that comes from the network (catalogs, because-you-watched, up next). */
     suspend fun load(row: Row): Loaded = when (row.kind) {

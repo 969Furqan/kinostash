@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -26,18 +27,29 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,21 +60,104 @@ import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.Bg
 import app.kinostash.android.ui.Muted
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 /**
  * The last card or button that had focus, so closing a title page puts you back where you opened
  * it from (Compose's own focus restorer crashes inside scrolling rows in this version).
  */
 object FocusMemory {
-    var last: androidx.compose.ui.focus.FocusRequester? = null
+    var last: FocusRequester? = null
+    /** While a panel is open: what had focus before it. */
+    internal var underPanel: FocusRequester? = null
+}
+
+/** For something that opens over a page: when it closes, focus goes back to the button or row it was opened from. */
+@Composable
+fun ReturnFocus() {
+    // A panel opened from another panel goes back to where that one was opened from.
+    val back = remember { FocusMemory.underPanel ?: FocusMemory.last }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        FocusMemory.underPanel = back
+        onDispose {
+            FocusMemory.underPanel = null
+            FocusMemory.last = back
+            runCatching { back?.requestFocus() }
+        }
+    }
+}
+
+/**
+ * Holds focus while what it should go to is still loading. [hold] takes it off whatever has it now:
+ * often a button that's about to go away, and then Android would put focus on the first thing it
+ * finds (the menu, or the search box with its keyboard). From here focus moves into [list] as soon
+ * as that has something to move to, or to whatever else on the page asks for it.
+ */
+class FocusKeeper {
+    private val here = FocusRequester()
+    /** The list's rows; moving here goes to the first one showing. */
+    val rows = FocusRequester()
+    private var holding by mutableStateOf(false)
+    private var had = false
+    /** Focus is on something in the list. */
+    var inList by mutableStateOf(false)
+        private set
+
+    /** For the list itself. */
+    val list: Modifier = Modifier.focusRequester(rows).onFocusChanged { inList = it.hasFocus }
+
+    fun hold() { holding = true; runCatching { here.requestFocus() } }
+
+    /** Where focus waits (nothing to see). [ready]: it may go on into the list. */
+    @Composable
+    fun Place(ready: Boolean) {
+        Box(
+            Modifier.focusRequester(here)
+                // Moved on, by itself or with the remote: don't pull focus into the list any more.
+                .onFocusChanged { if (it.isFocused) had = true else if (had) { had = false; holding = false } }
+                .focusProperties { canFocus = holding }
+                .focusable(),
+        )
+        LaunchedEffect(holding, ready) {
+            while (holding && ready) {
+                delay(50)
+                runCatching { rows.requestFocus() }
+                if (inList) holding = false
+            }
+        }
+    }
 }
 
 /** Remembers this element as [FocusMemory.last] while it has focus. */
 @Composable
 fun Modifier.rememberedFocus(focused: Boolean): Modifier {
-    val req = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(focused) { if (focused) FocusMemory.last = req }
+    val req = remember { FocusRequester() }
+    LaunchedEffect(focused) { if (focused) FocusMemory.last = req }
     return this.then(Modifier.focusRequester(req))
+}
+
+/**
+ * The remote's arrows leave a text field, and OK opens the keyboard again. Compose does this for most
+ * remotes, but not for one that works through HDMI (the TV's own remote driving a stick or box): its
+ * presses only moved the cursor, so there was no way out of the field.
+ */
+@Composable
+fun Modifier.remoteKeys(): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    return onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        // A real keyboard's ◀ ▶ still move the cursor.
+        val typing = e.nativeKeyEvent.source == android.view.InputDevice.SOURCE_KEYBOARD
+        when (e.key) {
+            Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
+            Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
+            Key.DirectionLeft -> !typing && focus.moveFocus(FocusDirection.Left)
+            Key.DirectionRight -> !typing && focus.moveFocus(FocusDirection.Right)
+            Key.DirectionCenter -> { keyboard?.show(); true }
+            else -> false
+        }
+    }
 }
 
 /** Text on the accent colour (buttons, focused chips). */
@@ -86,7 +181,7 @@ fun Modifier.tvClickable(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) scaleTo else 1f, label = "focus")
-    if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
+    if (onFocus != null) LaunchedEffect(focused) { onFocus(focused) }
     return this
         .rememberedFocus(focused)
         .scale(scale)
@@ -107,7 +202,7 @@ fun TvButton(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
+    if (onFocus != null) LaunchedEffect(focused) { onFocus(focused) }
     val bg = when { focused -> Color.White; primary -> Accent; else -> Color(0x33FFFFFF) }
     val fg = if (focused || primary) Color(0xFF111111) else Color.White
     Row(

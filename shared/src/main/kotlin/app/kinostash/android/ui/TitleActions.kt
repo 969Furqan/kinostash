@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.data.Partial
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.Video
@@ -38,6 +39,7 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadMeta
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
 
 /** Shared logic for titles and episodes: watched marks, downloads, playing local copies. */
@@ -121,12 +123,15 @@ object TitleActions {
         if (videoId in preparing.value) return null
         preparing.value = preparing.value + videoId
         try {
-            val streams = Core.addons.streams(meta.type, videoId)
             // Carrying on with a video: the copy you were watching (the resume point is in that file);
-            // otherwise the best one for your quality setting.
+            // otherwise the best one for your quality setting. One slow addon doesn't hold it up.
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
-            val best = streams.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
-                ?: StreamPicker.pick(streams, Core.settings.quality) ?: return "No streams found"
+            fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
+            val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
+                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, Core.settings.quality), Core.settings.quality)
+                if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
+            }
+            val best = watched(copies.items) ?: StreamPicker.pick(copies.items, Core.settings.quality) ?: return nothing(copies)
             val label = video?.let { label(it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 Core.player.play(
@@ -142,7 +147,12 @@ object TitleActions {
         }
     }
 
-    /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
+    /** Every addon's copies: a download is worth waiting for the best one. */
+    private suspend fun allCopies(meta: MetaDetail, videoId: String) = Core.addons.streamsFlow(meta.type, videoId).last()
+
+    /** What to say when there's no copy to play or download among [copies]. */
+    private fun nothing(copies: Partial<StreamItem>) = StreamsNotice.nothingToPlay(copies.failed, app.kinostash.android.data.Connectivity.online.value)
+
     /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
     suspend fun planNight(meta: MetaDetail, groupId: String, at: Long, video: Video? = null): String {
         val videoId = video?.id ?: meta.id
@@ -157,7 +167,10 @@ object TitleActions {
     /** Start a watch party for [video] with [groupId] right now (your downloaded copy, else the best stream). Null when it started. */
     suspend fun watchTogetherNow(meta: MetaDetail, video: Video, groupId: String): String? {
         val have = downloaded(video.id)
-        val stream = if (have != null) null else StreamPicker.pick(Core.addons.streams(meta.type, video.id), Core.settings.quality) ?: return "No streams found for ${label(video)}"
+        val stream = if (have != null) null else {
+            val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(StreamPicker.pick(it, Core.settings.quality), Core.settings.quality) }
+            StreamPicker.pick(copies.items, Core.settings.quality) ?: return nothing(copies)
+        }
         val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
         app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))
         return null
@@ -166,6 +179,7 @@ object TitleActions {
     /** For a whole show: the next episode to watch (first aired one not watched yet), else the first aired one. */
     fun nextToWatch(meta: MetaDetail): Video? = aired(meta).let { a -> a.firstOrNull { !Core.history.isWatched(it.id) } ?: a.firstOrNull() }
 
+    /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
     suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id
         if (groupId != null) {
@@ -175,14 +189,16 @@ object TitleActions {
             val existing = downloaded(videoId) ?: downloading(videoId)
             val stream = existing?.let {
                 StreamItem("Download", it.subtitle, "", it.infoHash, it.fileIdx, if (it.infoHash == null) it.sourceUrl else null, it.trackers, it.filename)
-            } ?: StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return "No streams found"
+            } ?: allCopies(meta, videoId).let { all ->
+                StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return nothing(all)
+            }
             Core.groups.shareDownload(groupId, stream, dmeta)
             return "Downloading for the group"
         }
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
-        val streams = Core.addons.streams(meta.type, videoId)
-        val best = StreamPicker.pick(streams, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return "No streams found"
+        val all = allCopies(meta, videoId)
+        val best = StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return nothing(all)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(
@@ -220,7 +236,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
         PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
             pickGroup = false
             if (g != null) scope.launch {
-                val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
+                val meta = runCatching { MetaCache.load(type, id) }.getOrNull()
                 Core.platform.toast(if (meta != null) TitleActions.autoDownload(meta, null, g.id) else "Couldn't load details")
                 onDismiss()
             }
@@ -238,7 +254,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 MenuItem("Add to category…") { showCategories = true }
                 MenuItem("Mark as watched") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+                        val meta = runCatching { MetaCache.load(type, id) }.getOrNull()
                         if (meta != null) {
                             if (type == "movie" || meta.videos.isEmpty()) TitleActions.setMovieWatched(meta, true)
                             else TitleActions.setWatched(meta, TitleActions.aired(meta), true)
@@ -248,7 +264,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 }
                 MenuItem("Mark as not watched") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+                        val meta = runCatching { MetaCache.load(type, id) }.getOrNull()
                         if (meta != null) {
                             if (type == "movie" || meta.videos.isEmpty()) TitleActions.setMovieWatched(meta, false)
                             else TitleActions.setWatched(meta, meta.videos, false)
@@ -261,7 +277,7 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
                 if (type == "movie" && Core.groups.hostedGroups().isNotEmpty()) MenuItem("Download for a group…") { pickGroup = true }
                 if (type == "movie") MenuItem("Download (best quality)") {
                     scope.launch {
-                        val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)
+                        val meta = runCatching { MetaCache.load(type, id) }.getOrNull()
                         val msg = if (meta != null) TitleActions.autoDownload(meta, null) else "Couldn't load details"
                         Core.platform.toast(msg)
                         onDismiss()
@@ -332,7 +348,7 @@ fun PlanNightDialog(type: String, id: String, videoId: String? = null, groupId: 
                 options.forEach { (label, at) ->
                     MenuItem(label) {
                         scope.launch {
-                            val meta = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+                            val meta = runCatching { MetaCache.load(type, id) }.getOrNull()
                             // A show: the episode picked, or the next one to watch.
                             val video = meta?.takeIf { type != "movie" && it.videos.isNotEmpty() }?.let { m -> videoId?.let { v -> m.videos.find { it.id == v } } ?: TitleActions.nextToWatch(m) }
                             Core.platform.toast(

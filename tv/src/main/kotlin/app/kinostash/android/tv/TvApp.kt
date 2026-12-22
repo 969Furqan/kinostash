@@ -66,7 +66,7 @@ object TvReceiver : app.kinostash.android.data.TvLink.Receiver {
         if (resumeMs != null && resumeMs > 0) app.kinostash.android.player.ResumePoint.startNextAt(req.videoId, resumeMs)
         if (req.stream != null) Core.player.play(req)
         else Core.appScope.launch { // a downloaded file on the phone: the TV picks its own copy
-            val meta = runCatching { app.kinostash.android.ui.MetaCache.load(req.metaType, req.metaId) }.getOrNull() ?: return@launch
+            val meta = runCatching { app.kinostash.android.ui.MetaCache.soon(req.metaType, req.metaId) }.getOrNull() ?: return@launch
             TitleActions.playBestOrSay(meta, meta.videos.find { it.id == req.videoId })
         }
         return true

@@ -66,9 +66,9 @@ class QaCycle10Test {
         val text = "1\n00:00:01,000 --> 00:00:02,000\nHéllo\n"
         val le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)
         val be = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + text.toByteArray(Charsets.UTF_16BE)
-        assertEquals(text, app.kinostash.android.downloads.OfflineSubtitles.decode(le))
-        assertEquals(text, app.kinostash.android.downloads.OfflineSubtitles.decode(be))
-        assertEquals(text, app.kinostash.android.downloads.OfflineSubtitles.decode(("\uFEFF" + text).toByteArray()))
+        assertEquals(text, app.kinostash.android.player.SubtitleText.decode(le))
+        assertEquals(text, app.kinostash.android.player.SubtitleText.decode(be))
+        assertEquals(text, app.kinostash.android.player.SubtitleText.decode(("\uFEFF" + text).toByteArray()))
     }
 
     @Test fun smartDownloadsSkipUndatedEpisodes() {

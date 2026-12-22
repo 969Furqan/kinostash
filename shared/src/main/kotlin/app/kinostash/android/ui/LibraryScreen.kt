@@ -411,7 +411,7 @@ private fun ReleaseList(list: List<EpisodeRelease>, onOpen: (String, String) -> 
                             // Straight to the episode: your download, or the best stream.
                             starting = e.videoId
                             scope.launch {
-                                val meta = MetaCache.get("series", e.metaId) ?: runCatching { Core.addons.meta("series", e.metaId) }.getOrNull()?.also { MetaCache.put(it) }
+                                val meta = runCatching { MetaCache.load("series", e.metaId) }.getOrNull()
                                 val video = meta?.videos?.find { it.id == e.videoId }
                                 val problem = if (meta != null && video != null) TitleActions.playBest(meta, video) else "Couldn't load this episode"
                                 problem?.let { Core.platform.toast(it) }

@@ -10,9 +10,10 @@ import org.junit.Assert.assertNull
 
 class SearchTopTest {
     private fun m(id: String, name: String, rating: String? = null) = MetaPreview(id, "movie", name, null, null, rating)
+    private fun pick(query: String, sections: List<SearchSection>) = SearchTop.candidates(query, sections).firstOrNull()
 
     @Test fun exactNameWinsOverPrefixAndIgnoresPunctuation() {
-        val out = SearchTop.pick("spider man", listOf(SearchSection("a", "A", listOf(
+        val out = pick("spider man", listOf(SearchSection("a", "A", listOf(
             m("tt2", "Spider-Man: Homecoming", "7.4"), m("tt1", "Spider-Man", "7.3"),
         ))))
         assertEquals("tt1", out?.id)
@@ -20,13 +21,29 @@ class SearchTopTest {
 
     @Test fun tiesGoToTheTitleMoreCatalogsReturned() {
         val x = m("tt1", "Dune", "6.5"); val y = m("tt2", "Dune", "8.0")
-        val out = SearchTop.pick("dune", listOf(SearchSection("a", "A", listOf(y, x)), SearchSection("b", "B", listOf(x))))
+        val out = pick("dune", listOf(SearchSection("a", "A", listOf(y, x)), SearchSection("b", "B", listOf(x))))
         assertEquals("tt1", out?.id)
     }
 
+    @Test fun aFilmAndASeriesOfThatNameAreBothInTheRunning() {
+        fun title(id: String, type: String, name: String) = MetaPreview(id, type, name, null, null)
+        val film = title("tt1", "movie", "Fargo"); val series = title("tt2", "series", "Fargo")
+        val both = SearchTop.candidates("fargo", listOf(SearchSection("a", "Movies", listOf(film)), SearchSection("b", "Series", listOf(series))))
+        assertEquals(setOf("tt1", "tt2"), both.map { it.id }.toSet())
+        // The one more people watch goes first; without numbers, the likelier one.
+        assertEquals("tt2", SearchTop.settle(both) { if (it.id == "tt2") 175.0 else 15.0 }?.id)
+        assertEquals("tt1", SearchTop.settle(both) { if (it.id == "tt1") 52.0 else 0.0 }?.id)
+        assertEquals(both.first().id, SearchTop.settle(both) { 0.0 }?.id)
+        // Clearly closer, by name or by place in its catalog: no need to ask.
+        assertEquals(listOf("tt1"), SearchTop.candidates("fargo", listOf(SearchSection("a", "Movies", listOf(film)), SearchSection("b", "Series", listOf(title("tt3", "series", "Fargo Stories"))))).map { it.id })
+        assertEquals(listOf("tt1"), SearchTop.candidates("fargo", listOf(
+            SearchSection("a", "Movies", listOf(film)), SearchSection("b", "Series", listOf(title("tt8", "series", "X"), title("tt9", "series", "Y"), series)),
+        )).map { it.id })
+    }
+
     @Test fun noCloseMatchMeansNoTopResult() {
-        assertNull(SearchTop.pick("matrix", listOf(SearchSection("a", "A", listOf(m("tt1", "The Animatrix"))))))
-        assertNull(SearchTop.pick("x", listOf(SearchSection("a", "A", listOf(m("tt1", "X"))))))
+        assertNull(pick("matrix", listOf(SearchSection("a", "A", listOf(m("tt1", "The Animatrix"))))))
+        assertNull(pick("x", listOf(SearchSection("a", "A", listOf(m("tt1", "X"))))))
     }
 
     @Test fun libraryMatchesEveryWordAsWordStart() {

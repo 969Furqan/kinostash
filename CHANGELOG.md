@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.13
+- **Play and copies**:
+  - Play no longer waits for every addon. With a good copy in the quality you asked for, one that's slow or down holds the film up for 3 seconds at most, counted from when you opened the title, so mostly not at all (it could take 30). Carrying on with a video still waits a little longer for the copy you were watching.
+  - A copy that fails is replaced with one that's already there, instead of first waiting for a slow addon.
+  - "Change source" in the player lists copies as each addon answers and says who didn't, instead of waiting for the slowest one first.
+  - Lists of copies stay at the top as better ones come in, and "Try again" keeps the ones already there.
+  - When nothing can play or download, the message says which addon didn't answer, or that you're offline. An addon that simply doesn't have the title no longer counts as not answering.
+- **Search and details**:
+  - Two films or shows with the same name are both shown (a second "Alone" or "One Piece" could be missing), and the top result is the one more people watch.
+  - When an addon doesn't answer, search says so and offers to try again. It carries on by itself once you're back online.
+  - Recent searches keep what you looked for, without the half-typed words. Back clears the search before it leaves the page (phone).
+  - Coming back from a title finds the results where you left them.
+  - A title's page picks up new episodes after half an hour, also while the app stays open, and shows what it had when an addon is down.
+- **Subtitles**:
+  - Phone and TV: choosing an addon's subtitles no longer reloads the video.
+  - Subtitles in older encodings, gzipped or oddly made ones now read right; one that can't be read is passed over for the next.
+  - Your subtitles and audio language stay when you switch to another copy, and "off" stays off on Windows.
+- **Your data**: a file damaged by a crash or a full disk no longer empties your library, history, addons, ratings, groups or downloads; the last good copy is used instead.
+- **TV**:
+  - Copies: the remote stays in the list, starts on the best copy even when that comes in late, and goes back to where you opened the list from.
+  - Search goes straight to the first result, keeps the old results while you type, and has the top result and your own titles first.
+  - The arrows and OK work in text boxes with every remote, also ones over HDMI.
+  - Opening a slow title can't open it twice any more, and it can be tried again when it doesn't load. Settings keep your place when you change one.
+
 ## 1.7.12
 - **Up next, sleep timer and offline downloads (QA review)**:
   - Up next: pausing during the countdown now holds it; the next episode no longer starts while you're paused.

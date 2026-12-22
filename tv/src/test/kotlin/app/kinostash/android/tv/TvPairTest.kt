@@ -20,7 +20,8 @@ import androidx.compose.foundation.background
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvPairTest {
-    @get:Rule
+    @get:Rule(order = 0) val pictures = app.kinostash.android.PicturesReady()
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Test fun showsACode() {

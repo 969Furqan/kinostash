@@ -99,6 +99,33 @@ suspend fun <S, R : Any> firstInOrder(sources: List<S>, hedgeMs: Long, fetch: su
     null
 }
 
+/**
+ * The results to act on now: all of them, or, while some sources are still at it, those that are in
+ * once the rest have had a fair wait, so one that hangs doesn't hold everything up. [waitMs] says how
+ * long that is for the results so far, counted from [since] (when the sources were asked): null when
+ * there's nothing to act on yet, 0 when there's no need to wait. Answers often come in together, so
+ * after the first ones there's always [moreMs] for others.
+ */
+suspend fun <T> Flow<Partial<T>>.settle(since: Long, moreMs: Long = 500, waitMs: (List<T>) -> Long?): Partial<T> = coroutineScope {
+    val updates = Channel<Partial<T>>(Channel.CONFLATED)
+    val asking = launch { try { collect { updates.send(it) } } finally { updates.close() } }
+    var got = Partial<T>(emptyList(), complete = false)
+    var firstAt = 0L
+    try {
+        while (!got.complete) {
+            val wait = waitMs(got.items)
+            val next = if (wait == null) updates.receiveCatching() else {
+                val now = System.currentTimeMillis()
+                if (wait <= 0) break
+                if (firstAt == 0L) firstAt = now
+                withTimeoutOrNull((maxOf(since + wait, firstAt + moreMs) - now).coerceAtLeast(0)) { updates.receiveCatching() }
+            }
+            got = next?.getOrNull() ?: break // waited long enough, or nothing more is coming
+        }
+    } finally { asking.cancel() }
+    got
+}
+
 /** A source answered (possibly with nothing), as opposed to failing or timing out. */
 private class Answered<R>(val value: R?)
 
@@ -139,10 +166,16 @@ class ProgressiveCache<T>(
         return run.flow.transformWhile { emit(it); !it.complete }
     }
 
+    /** When the sources were asked for [key]'s results, if they were. */
+    fun askedAt(key: String): Long? = synchronized(runs) { runs[key]?.at }
+
     /** Finished results for [key], if there are fresh ones. */
     fun peek(key: String): List<T>? = synchronized(runs) {
         runs[key]?.takeIf { usable(it, System.currentTimeMillis()) && it.flow.value.complete }?.flow?.value?.items
     }
+
+    /** Forget every result, those still coming in too: the next request asks again. */
+    fun clear() = synchronized(runs) { runs.clear() }
 
     /** Start fetching [key] in the background if it isn't cached or running. */
     fun prefetch(key: String, start: () -> Flow<Partial<T>>) { scope.launch { get(key, start = start).collect {} } }

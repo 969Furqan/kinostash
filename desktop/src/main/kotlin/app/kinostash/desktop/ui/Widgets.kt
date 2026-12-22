@@ -99,7 +99,7 @@ fun TitleContextMenu(type: String, id: String, name: String, poster: String?, ex
         val inLib = Core.library.contains(id)
         val item = LibraryItem(id, type, name, poster, System.currentTimeMillis())
         fun withMeta(block: suspend (app.kinostash.android.data.MetaDetail) -> Unit) = scope.launch {
-            val m = MetaCache.get(type, id) ?: Core.addons.meta(type, id)?.also { MetaCache.put(it) }
+            val m = runCatching { MetaCache.load(type, id) }.getOrNull()
             if (m == null) Core.platform.toast("Couldn't load details") else block(m)
         }
         buildList {

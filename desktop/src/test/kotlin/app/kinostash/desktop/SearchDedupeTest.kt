@@ -7,7 +7,7 @@ import org.junit.Test
 import org.junit.Assert.assertEquals
 
 class SearchDedupeTest {
-    private fun m(id: String, name: String, year: String? = null) = MetaPreview(id, "series", name, null, year)
+    private fun m(id: String, name: String, year: String? = null, type: String = "series") = MetaPreview(id, type, name, null, year)
     private fun sec(key: String, title: String, vararg items: MetaPreview) = SearchSection(key, title, items.toList())
 
     @Test fun sameAddonCatalogsCollapseIntoOneSection() {
@@ -40,5 +40,25 @@ class SearchDedupeTest {
             sec("a|movie|top", "Top · Movies · A", m("tt2", "Two", "2021")),
         ))
         assertEquals(listOf("New · Movies · A", "Top · Movies · A"), out.map { it.title })
+    }
+
+    @Test fun twoTitlesWithOneNameAreBothShown() {
+        // A film and a series; two films of the same year; both from one addon, by IMDb ids.
+        val out = SearchDedupe.apply(listOf(
+            sec("cine|movie|top", "Movies · Cinemeta", m("tt1", "One Piece", "1999", "movie"), m("tt2", "Alone", "2020", "movie"), m("tt3", "Alone", "2020", "movie")),
+            sec("cine|series|top", "Series · Cinemeta", m("tt4", "One Piece", "1999–")),
+            sec("more|movie|top", "Movies · More", m("tt5", "Alone", "2020", "movie"), m("tt2", "Alone", "2020", "movie")),
+        ))
+        assertEquals(listOf(listOf("tt1", "tt2", "tt3"), listOf("tt4"), listOf("tt5")), out.map { s -> s.items.map { it.id } })
+    }
+
+    @Test fun anotherAddonsIdsAreMatchedOneForOne() {
+        val cine = sec("cine|movie|top", "Movies · Cinemeta", m("tt2", "Alone", "2020", "movie"), m("tt3", "Alone", "2020", "movie"))
+        // The same two films under TMDB's ids, then a third one of that name.
+        val out = SearchDedupe.apply(listOf(cine, sec("tmdb|movie|top", "Movies · TMDB", m("tmdb:1", "Alone", "2020", "movie"), m("tmdb:2", "Alone", "2020", "movie"), m("tmdb:3", "Alone", "2020", "movie"))))
+        assertEquals(listOf("tmdb:3"), out[1].items.map { it.id })
+        // A series isn't taken for the film of that name and year, nor one without a year for anything.
+        val kept = SearchDedupe.apply(listOf(cine, sec("kitsu|series|top", "Anime · Kitsu", m("kitsu:1", "Alone", "2020"), m("kitsu:2", "Alone"))))
+        assertEquals(listOf("kitsu:1", "kitsu:2"), kept[1].items.map { it.id })
     }
 }

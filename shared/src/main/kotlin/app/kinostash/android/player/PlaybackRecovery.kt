@@ -2,6 +2,7 @@ package app.kinostash.android.player
 
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.player.SourceFallback.Reason
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,8 +26,11 @@ import kotlinx.coroutines.sync.withLock
  * from different threads (the desktop player's errors arrive on VLC's side); they take turns.
  */
 class PlaybackRecovery(
-    /** Every copy the addons offer for this video. */
-    private val streams: suspend () -> List<StreamItem>,
+    /**
+     * The copies the addons offer for this video. While some haven't answered, how long to wait for
+     * them given the copies so far (null: until there's more; see [StreamPicker.patienceMs]).
+     */
+    private val streams: suspend (waitMs: (List<StreamItem>) -> Long?) -> List<StreamItem>,
     private val autoSwitch: () -> Boolean,
     private val pref: () -> QualityPref,
     /** Called once another copy has been found, just before switching to it, to say so. */
@@ -77,7 +81,6 @@ class PlaybackRecovery(
     private var linkStuckSince = 0L
     private var lighterTried = false
     private val gaveUp = HashSet<Reason>()
-    private var cache: Pair<Long, List<StreamItem>>? = null
 
     /**
      * A copy is starting (a new one, or the same one again after a reconnect). [online] is false for
@@ -157,7 +160,7 @@ class PlaybackRecovery(
             StallWatch.Action.RECONNECT -> return Action.Reconnect(restartSwarm = true, message = "Reconnecting to find more people sharing this…")
             StallWatch.Action.SUGGEST_SWITCH -> if (suggestedAt == 0L) {
                 suggestedAt = t
-                offer = fallback.candidate(load(), current, pref(), Reason.STALLED)?.takeIf { fallback.betterShared(it, current) }
+                offer = fallback.candidate(load(Reason.STALLED), current, pref(), Reason.STALLED)?.takeIf { fallback.betterShared(it, current) }
             }
             StallWatch.Action.NONE -> Unit
         }
@@ -186,7 +189,7 @@ class PlaybackRecovery(
     private suspend fun switchOrNone(reason: Reason): Action {
         if (fallback.exhausted) { gaveUp += reason; return Action.NoneLeft(reason) }
         switching = true
-        val next = fallback.choose(load(), current, pref(), reason)
+        val next = fallback.choose(load(reason), current, pref(), reason)
         if (next == null) { switching = false; gaveUp += reason; return Action.NoneLeft(reason) }
         return switched(next, reason)
     }
@@ -199,19 +202,14 @@ class PlaybackRecovery(
         return Action.Switch(next, reason)
     }
 
-    /** The addons' copies, kept for a couple of minutes (asking them can take seconds). */
-    private suspend fun load(): List<StreamItem> {
-        val t = now()
-        cache?.let { (at, list) -> if (t - at < STREAMS_CACHE_MS) return list }
-        val list = runCatching { streams() }.getOrDefault(emptyList())
-        if (list.isNotEmpty()) cache = t to list
-        return list
-    }
+    /** The addons' copies, without waiting long for a slow addon when there's one to go to for [reason]. */
+    private suspend fun load(reason: Reason): List<StreamItem> = runCatching {
+        streams { list -> if (fallback.candidate(list, current, pref(), reason) == null) null else StreamPicker.SHORT_WAIT_MS }
+    }.getOrDefault(emptyList())
 
     companion object {
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L
-        const val STREAMS_CACHE_MS = 2 * 60_000L
 
         /** What the player shows while a copy is being replaced: "That copy is stuck. Trying another copy…". */
         fun lookingNote(reason: Reason) = "${reason.label}. Trying another copy…"

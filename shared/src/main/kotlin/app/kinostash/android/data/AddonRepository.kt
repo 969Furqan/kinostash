@@ -1,7 +1,5 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.platform.writeAtomic
-
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,23 +15,15 @@ import java.io.File
 
 /** Installed addons (persisted), plus helpers that query all of them. */
 class AddonRepository(platform: Platform) {
-    private val file = File(platform.filesDir, "addons.json")
+    private val file = SavedFile(File(platform.filesDir, "addons.json"))
 
     /** Raw (transportUrl, manifest) entries: the persisted source of truth, in display order. */
     @Volatile
     private var entries: List<Pair<String, JSONObject>> = load()
 
-    /** Entry by entry: one damaged addon doesn't lose the rest. An unreadable file is kept aside, not overwritten by the defaults. */
-    private fun load(): List<Pair<String, JSONObject>> {
-        if (!file.isFile) return emptyList()
-        val arr = runCatching { JSONArray(file.readText()) }.getOrElse {
-            runCatching { file.copyTo(File(file.path + ".unreadable"), overwrite = true) }
-            return emptyList()
-        }
-        return (0 until arr.length()).mapNotNull { i ->
-            runCatching { arr.getJSONObject(i).let { o -> o.getString("transportUrl") to o.getJSONObject("manifest") } }.getOrNull()
-        }
-    }
+    private fun load(): List<Pair<String, JSONObject>> = file.load { text ->
+        SavedFile.list(text) { arr, i -> arr.getJSONObject(i).let { o -> o.getString("transportUrl") to o.getJSONObject("manifest") } }
+    }.orEmpty()
 
     private val _addons = MutableStateFlow(parse(entries))
     val addons: StateFlow<List<Addon>> = _addons
@@ -49,11 +39,12 @@ class AddonRepository(platform: Platform) {
     private fun commit(list: List<Pair<String, JSONObject>>) {
         entries = list
         _addons.value = parse(list)
-        runCatching {
-            val arr = JSONArray()
-            list.forEach { (url, m) -> arr.put(JSONObject().put("transportUrl", url).put("manifest", m)) }
-            file.writeAtomic(arr.toString())
-        }
+        val arr = JSONArray()
+        list.forEach { (url, m) -> arr.put(JSONObject().put("transportUrl", url).put("manifest", m)) }
+        file.save(arr.toString())
+        // Results kept from the addons as they were lack a new addon's (and still have a removed one's).
+        searches.clear()
+        streamRuns.clear()
     }
 
     /** Installed addons as (manifest URL, raw manifest), e.g. to add them to a Stremio account. */
@@ -124,17 +115,25 @@ class AddonRepository(platform: Platform) {
 
     private fun searchKey(query: String, type: String?) = "${type.orEmpty()}|${query.trim().lowercase()}"
 
+    /** The catalogs a search asks: every searchable one, or the ones that can have titles of [type]. */
+    private fun searchable(type: String?): List<Pair<Addon, CatalogDef>> = _addons.value.flatMap { a ->
+        a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (type == "anime" && it.type in listOf("movie", "series"))) }.map { a to it }
+    }
+
+    /** Whether any installed addon can be searched at all (for titles of [type]). */
+    fun canSearch(type: String? = null): Boolean = searchable(type).isNotEmpty()
+
     /** Finished results for a search done in the last few minutes (shown instantly, no waiting). */
     fun cachedSearch(query: String, type: String? = null): List<SearchSection>? = searches.peek(searchKey(query, type))
 
     /**
      * Search every searchable catalog, or only catalogs of [type] ("movie", "series") when given.
      * "anime" searches anime catalogs plus the anime among movie and series results.
-     * Sections arrive as each catalog answers.
+     * Sections arrive as each catalog answers. [fresh]: ask again even if there are recent results ("Try again").
      */
-    fun searchFlow(query: String, type: String? = null): Flow<Partial<SearchSection>> = searches.get(searchKey(query, type)) {
+    fun searchFlow(query: String, type: String? = null, fresh: Boolean = false): Flow<Partial<SearchSection>> = searches.get(searchKey(query, type), fresh) {
         val anime = type == "anime"
-        val targets = _addons.value.flatMap { a -> a.catalogs.filter { it.supportsSearch && (type == null || it.type == type || (anime && it.type in listOf("movie", "series"))) }.map { a to it } }
+        val targets = searchable(type)
         fanOut(
             targets, timeoutMs = AddonHttp.Kind.SEARCH.baseMs,
             // A search addon known to be slow gets a little longer instead of always being cut off.
@@ -150,7 +149,7 @@ class AddonRepository(platform: Platform) {
                 SearchSection(
                     key = "${a.transportUrl}|${c.type}|${c.id}",
                     title = "${c.name} · $typeLabel · ${a.name}",
-                    items = AddonClient.catalog(a, c, search = query.trim()).distinctBy { it.type + it.id }
+                    items = AddonClient.catalog(a, c, search = query.trim(), fresh = fresh).distinctBy { it.type + it.id }
                         .filter { !needsIds || AnimeIds.isAnime(it) },
                 )
             },
@@ -203,6 +202,15 @@ class AddonRepository(platform: Platform) {
     fun streamsFlow(type: String, id: String, fresh: Boolean = false): Flow<Partial<StreamItem>> =
         streamRuns.get("$type|$id", fresh) { fetchStreams(type, id, fresh) }
 
+    /**
+     * The copies of a video to choose one from now, without waiting long for an addon that's slow or
+     * down. [waitMs]: how long to give the others with these copies in (see [settle]).
+     */
+    suspend fun streamsSoon(type: String, id: String, waitMs: (List<StreamItem>) -> Long?): Partial<StreamItem> {
+        val copies = streamsFlow(type, id)
+        return copies.settle(streamRuns.askedAt("$type|$id") ?: System.currentTimeMillis(), waitMs = waitMs)
+    }
+
     /** Start loading [id]'s streams now, so the list (or Play) is instant when it's needed. */
     fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
 
@@ -213,6 +221,9 @@ class AddonRepository(platform: Platform) {
         fetch = { a -> AddonClient.streams(a, type, id, fresh) },
         merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
     )
+
+    /** A setting that decides which streams are listed changed: put the lists together again. */
+    fun streamRulesChanged() = streamRuns.clear()
 
     suspend fun streams(type: String, id: String): List<StreamItem> = streamsFlow(type, id).last().items
 

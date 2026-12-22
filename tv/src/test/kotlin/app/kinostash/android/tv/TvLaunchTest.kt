@@ -26,7 +26,8 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class TvLaunchTest {
-    @get:Rule
+    @get:Rule(order = 0) val pictures = app.kinostash.android.PicturesReady()
+    @get:Rule(order = 1)
     val rule = createAndroidComposeRule<TvActivity>()
 
     private fun settle(ms: Long = 2_000) {

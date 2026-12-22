@@ -12,7 +12,7 @@ import java.io.File
 class LastStreams(platform: Platform) {
     private val file = File(platform.profileDir, "last_streams.json")
     private val _byVideo = MutableStateFlow(runCatching {
-        val o = JSONObject(file.readText()); o.keys().asSequence().associateWith { o.getString(it) }
+        SavedFile.map(file.readText()) { o, k -> o.opt(k) as? String }
     }.getOrDefault(emptyMap()))
     /** videoId → stream key (insertion order: oldest first). */
     val byVideo: StateFlow<Map<String, String>> = _byVideo

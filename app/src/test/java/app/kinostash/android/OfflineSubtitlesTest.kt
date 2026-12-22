@@ -3,7 +3,8 @@ package app.kinostash.android
 import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.OfflineSubtitles
-import app.kinostash.android.player.SubtitleShift
+import app.kinostash.android.player.Cue
+import app.kinostash.android.player.SubtitleFiles
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,7 +30,9 @@ class OfflineSubtitlesTest {
         val saved = OfflineSubtitles.saved("dl1")
         assertEquals(1, saved.size)
         assertTrue(OfflineSubtitles.hasSaved("dl1", "eng"))
-        val shifted = SubtitleShift.shifted(saved[0].url, 500)!!
-        assertTrue(shifted.readText().contains("00:00:01,500 --> 00:00:02,500"))
+        assertEquals(listOf(Cue(1_000, 2_000, "Hello")), SubtitleFiles.cues(saved[0]))
+        // Better-timed ones saved later under the same name are the ones shown.
+        File(dir, "en.1.srt").writeText("1\n00:00:01,500 --> 00:00:02,500\nHello\n")
+        assertEquals(1_500, SubtitleFiles.cues(saved[0])!!.single().startMs)
     }
 }

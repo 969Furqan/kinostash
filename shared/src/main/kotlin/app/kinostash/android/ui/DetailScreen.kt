@@ -84,33 +84,51 @@ import kotlinx.coroutines.launch
 
 /** Metadata shown on the detail screen, kept so the streams screen can label what it plays. */
 object MetaCache {
+    private class Kept(val meta: MetaDetail, val at: Long)
     // The 48 titles opened last (series carry every episode, so an unbounded cache grows big).
-    private val map = object : LinkedHashMap<String, MetaDetail>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MetaDetail>?) = size > 48
+    private val map = object : LinkedHashMap<String, Kept>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Kept>?) = size > 48
     }
-    fun put(m: MetaDetail) = synchronized(map) { map["${m.type}/${m.id}"] = m }
-    fun get(type: String, id: String) = synchronized(map) { map["$type/$id"] }
+
+    /** Details older than this are looked up again when they're next needed: episodes get added and their dates move. */
+    private const val FRESH_MS = 30 * 60_000L
+    /** Stands in for the clock in tests. */
+    internal var now: () -> Long = System::currentTimeMillis
+
+    fun put(m: MetaDetail) = put(m.type, m.id, m)
+    private fun put(type: String, id: String, m: MetaDetail) { synchronized(map) { map["$type/$id"] = Kept(m, now()) } }
+
+    /** The details kept for a title, however old: for showing something at once. [load] brings them up to date. */
+    fun get(type: String, id: String): MetaDetail? = synchronized(map) { map["$type/$id"]?.meta }
+
+    private fun fresh(type: String, id: String): MetaDetail? =
+        synchronized(map) { map["$type/$id"] }?.takeIf { now() - it.at in 0 until FRESH_MS }?.meta
 
     private val loading = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<MetaDetail?>>()
 
     /**
-     * The title's details: from the cache, from a load already under way (started by [prefetch]),
-     * or a fresh load. A failed load isn't remembered, so trying again really tries again.
+     * The title's details: kept ones if they're recent, from a load already under way (started by
+     * [prefetch]), or a fresh load; older ones when that fails. A failed load isn't remembered, so
+     * trying again really tries again.
      */
-    suspend fun load(type: String, id: String): MetaDetail? {
-        get(type, id)?.let { return it }
-        return start(type, id).await()
+    suspend fun load(type: String, id: String): MetaDetail? = fresh(type, id) ?: start(type, id).await() ?: get(type, id)
+
+    /** [load] for something waiting to happen (Play): older details do when the new ones aren't in soon. */
+    suspend fun soon(type: String, id: String, waitMs: Long = 1_500): MetaDetail? {
+        val kept = get(type, id) ?: return load(type, id)
+        return kotlinx.coroutines.withTimeoutOrNull(waitMs) { load(type, id) } ?: kept
     }
 
     /** Start loading a title's details now (a finger on its poster, the mouse resting on it). */
-    fun prefetch(type: String, id: String) { if (get(type, id) == null) start(type, id) }
+    fun prefetch(type: String, id: String) { if (fresh(type, id) == null) start(type, id) }
 
     private fun start(type: String, id: String): kotlinx.coroutines.Deferred<MetaDetail?> {
         val key = "$type/$id"
         // Started only once it's in the map, so finishing always removes it (a failure isn't kept).
         val d = loading.computeIfAbsent(key) {
             Core.appScope.async(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                try { Core.addons.meta(type, id)?.also { put(it) } } finally { loading.remove(key) }
+                // Under the id asked for as well, if the addon gives the title another: that's the one looked up here.
+                try { Core.addons.meta(type, id)?.also { put(it); if (it.type != type || it.id != id) put(type, id, it) } } finally { loading.remove(key) }
             }
         }
         d.start()
@@ -148,12 +166,12 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
 
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(type, id, attempt) {
-        if (meta == null) {
-            failed = false
-            val m = MetaCache.load(type, id)
-            if (m != null) meta = m else failed = true
-        }
+        failed = false
+        // What was kept from before shows at once; anything new (an episode added since) follows.
+        val m = MetaCache.load(type, id)
+        if (m != null) meta = m else if (meta == null) failed = true
     }
+    OnReconnect { if (meta == null) attempt++ }
     val m = meta
     val tint = TitleTint.remember(m?.poster ?: m?.background)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")

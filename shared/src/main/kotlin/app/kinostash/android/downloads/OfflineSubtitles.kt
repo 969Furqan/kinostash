@@ -1,8 +1,10 @@
 package app.kinostash.android.downloads
 
 import app.kinostash.android.Core
-import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.SubtitleItem
+import app.kinostash.android.player.SubtitleFiles
+import app.kinostash.android.player.SubtitleParser
+import app.kinostash.android.player.SubtitleText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -10,7 +12,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
-import okhttp3.Request
 import java.io.File
 
 /**
@@ -37,24 +38,15 @@ object OfflineSubtitles {
         return a.equals(b, ignoreCase = true) || norm(a) == norm(b)
     }
 
-    /**
-     * Fetch and save the default-language subtitles for [item]. Safe to call repeatedly: does
-     * nothing when they're already saved or no default language is set. Returns how many were saved.
-     */
-    /**
-     * Save subtitles in your language for [item]. Once the file is downloaded its hash goes along,
-     * so subtitles timed for this exact copy are saved; [replace] swaps ones saved earlier for those.
-     */
     /** One fetch per download at a time (its start and its finish can both ask). */
     private val locks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
-    /** Subtitle bytes as text: UTF-16 when they start with its byte-order mark, else UTF-8. */
-    fun decode(b: ByteArray): String = when {
-        b.size >= 2 && b[0] == 0xFF.toByte() && b[1] == 0xFE.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16LE)
-        b.size >= 2 && b[0] == 0xFE.toByte() && b[1] == 0xFF.toByte() -> String(b, 2, b.size - 2, Charsets.UTF_16BE)
-        else -> String(b, Charsets.UTF_8)
-    }.trimStart('\uFEFF')
-
+    /**
+     * Save subtitles in your language for [item]; returns how many. Safe to call repeatedly: does
+     * nothing when they're already saved or no language is set. Once the file is downloaded its hash
+     * goes along, so subtitles timed for this exact copy are saved; [replace] swaps ones saved
+     * earlier for those.
+     */
     suspend fun fetch(item: DownloadItem, replace: Boolean = false): Int =
         locks.getOrPut(item.id) { kotlinx.coroutines.sync.Mutex() }.withLock { fetchLocked(item, replace) }
 
@@ -78,16 +70,13 @@ object OfflineSubtitles {
             picks.mapIndexed { i, sub ->
                 async {
                     runCatching {
-                        AddonClient.http.newCall(Request.Builder().url(sub.url).header("User-Agent", "Kinostash").build()).execute().use { r ->
-                            if (!r.isSuccessful) return@runCatching false
-                            val bytes = r.body?.bytes() ?: return@runCatching false
-                            val text = decode(bytes)
-                            if (!text.contains("-->")) return@runCatching false // not a usable SRT/VTT
-                            val ext = if (text.startsWith("WEBVTT")) "vtt" else "srt"
-                            // Saved as UTF-8, which every player reads.
-                            File(out, "$lang.${i + 1}.$ext").writeText(text)
-                            true
-                        }
+                        val text = SubtitleText.decode(SubtitleFiles.download(sub.url) ?: return@runCatching false, sub.lang)
+                        val cues = SubtitleParser.parse(text)
+                        if (cues.isEmpty()) return@runCatching false // nothing in it we can read
+                        // Saved as UTF-8, which every player reads (and formats other than SRT and WebVTT as SRT).
+                        val ext = if (text.startsWith("WEBVTT")) "vtt" else "srt"
+                        File(out, "$lang.${i + 1}.$ext").writeText(if ("-->" in text) text else SubtitleParser.toSrt(cues))
+                        true
                     }.getOrDefault(false)
                 }
             }.awaitAll().count { it }

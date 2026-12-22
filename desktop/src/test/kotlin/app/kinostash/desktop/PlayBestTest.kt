@@ -1,0 +1,81 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.Core
+import app.kinostash.android.FakeAddons
+import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.VideoQuality
+import app.kinostash.android.data.WatchEntry
+import app.kinostash.android.downloads.DownloadItem
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.player.PlayRequest
+import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.ui.TitleActions
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Play starts with what the addons have, instead of waiting for the slowest of them. */
+class PlayBestTest {
+    private val addons = FakeAddons()
+    private var played: PlayRequest? = null
+
+    @Before fun setUp() {
+        Core.init(TestPlatform("play"))
+        OfflineDownloads.init()
+        Core.settings.quality = QualityPref.of(VideoQuality.P1080)
+        Core.player = object : PlayerLauncher {
+            override fun play(req: PlayRequest) { played = req }
+            override fun playDownload(d: DownloadItem) {}
+        }
+    }
+    @After fun tearDown() = addons.close()
+
+    /** Presses Play; what it says when nothing plays, and how long it took. */
+    private fun play(id: String): Pair<String?, Long> {
+        played = null
+        val meta = MetaDetail(id, "movie", "Film", null, null, null, null, null, null, emptyList(), null, emptyList())
+        val start = System.currentTimeMillis()
+        val said = runBlocking { TitleActions.playBest(meta, null) }
+        return said to System.currentTimeMillis() - start
+    }
+
+    @Test fun aHangingAddonDoesntHoldUpTheFilm() {
+        addons.streams("Quick").has("movie", "tt1", "Quick 1080p" to 90, "Quick 720p" to 200)
+        addons.streams("Hangs").has("movie", "tt1", "Hangs 1080p" to 500, afterMs = 9_000)
+        addons.install()
+        play("tt1").let { (said, ms) ->
+            assertNull(said); assertEquals("Quick 1080p", played!!.stream!!.name)
+            assertTrue("after $ms ms", ms in 2_500..5_000)
+        }
+        // Pressed again (or the page had been open for a while): at once.
+        play("tt1").let { (_, ms) -> assertEquals("Quick 1080p", played!!.stream!!.name); assertTrue("after $ms ms", ms < 1_500) }
+    }
+
+    @Test fun theCopyYouWereWatchingIsWaitedFor() {
+        val slow = addons.streams("Slow"); slow.has("movie", "tt2", "Slow 720p" to 9)
+        addons.install()
+        play("tt2")
+        val mine = played!!.stream!!
+        Core.lastStreams.record("tt2", mine)
+        Core.history.update(WatchEntry("tt2", "tt2", "movie", "Film", null, null, 600_000, 6_000_000, System.currentTimeMillis()))
+        // Another addon has a better one at once, and the slow one takes four seconds.
+        addons.streams("Quick").has("movie", "tt2", "Quick 1080p" to 90)
+        slow.has("movie", "tt2", "Slow 720p" to 9, afterMs = 4_000)
+        runBlocking { Core.addons.install(addons["Quick"].url) }
+        app.kinostash.android.data.AddonClient.refreshAll()
+        play("tt2").let { (said, ms) -> assertNull(said); assertEquals(mine.key, played!!.stream!!.key); assertTrue("after $ms ms", ms < 7_000) }
+    }
+
+    @Test fun nothingToPlaySaysWhoDidntAnswer() {
+        addons.streams("Empty"); addons.streams("Broken").down = true
+        addons.install()
+        assertEquals("No streams found: Broken didn't answer. Try again in a moment.", play("tt3").first)
+        addons["Broken"].down = false
+        assertEquals("No streams found", play("tt3").first)
+    }
+}

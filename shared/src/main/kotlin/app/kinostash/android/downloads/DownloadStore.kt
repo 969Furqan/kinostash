@@ -1,7 +1,5 @@
 package app.kinostash.android.downloads
 
-import app.kinostash.android.platform.writeAtomic
-
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,20 +104,13 @@ data class DownloadItem(
 
 /** Thread-safe list of downloads, persisted as JSON in the app's private storage. */
 class DownloadStore(platform: Platform) {
-    private val file = File(platform.filesDir, "offline_downloads.json")
+    private val file = app.kinostash.android.data.SavedFile(File(platform.filesDir, "offline_downloads.json"))
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<DownloadItem>> = _items
     private var dirty = false
 
-    /** One damaged entry skips that entry, not the whole list; an unreadable file is kept aside, not overwritten. */
-    private fun load(): List<DownloadItem> {
-        if (!file.exists()) return emptyList()
-        val arr = runCatching { JSONArray(file.readText()) }.getOrElse {
-            runCatching { file.copyTo(File(file.parentFile, file.name + ".unreadable"), overwrite = true) }
-            return emptyList()
-        }
-        return (0 until arr.length()).mapNotNull { i -> runCatching { DownloadItem.fromJson(arr.getJSONObject(i)) }.getOrNull() }
-    }
+    private fun load(): List<DownloadItem> =
+        file.load { text -> app.kinostash.android.data.SavedFile.list(text) { a, i -> DownloadItem.fromJson(a.getJSONObject(i)) } }.orEmpty()
 
     fun get(id: String): DownloadItem? = _items.value.find { it.id == id }
 
@@ -147,10 +138,8 @@ class DownloadStore(platform: Platform) {
     fun flush(force: Boolean = false) {
         if (!force && !dirty) return
         dirty = false
-        runCatching {
-            val arr = JSONArray()
-            _items.value.forEach { arr.put(it.toJson()) }
-            file.writeAtomic(arr.toString())
-        }
+        val arr = JSONArray()
+        _items.value.forEach { arr.put(it.toJson()) }
+        file.save(arr.toString())
     }
 }

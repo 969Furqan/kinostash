@@ -19,10 +19,12 @@ class PlaybackRecoveryTest {
     private var t = 1_000_000L
     private var auto = true
     private var fetches = 0
+    /** How long the last search for copies would wait for slow addons, by the copies already in. */
+    private var patience: (List<StreamItem>) -> Long? = { 0 }
     private val looked = mutableListOf<Reason>()
     private var copies: List<StreamItem> = emptyList()
     private val r = PlaybackRecovery(
-        streams = { fetches++; copies },
+        streams = { waitMs -> fetches++; patience = waitMs; copies },
         autoSwitch = { auto },
         pref = { QualityPref.of(VideoQuality.P1080) },
         looking = { looked += it },
@@ -266,11 +268,13 @@ class PlaybackRecoveryTest {
         assertEquals(Action.None, run(60, buffering = true, started = false))
     }
 
-    @Test fun theAddonsAreAskedOnceInAWhile() = runBlocking {
-        copies = (1..10).map { link("h$it", "1080p") }
-        begin(copies[0])
-        r.onError(started = false, network = false); begin(copies[1])
-        r.onError(started = false, network = false); begin(copies[2])
-        assertEquals(1, fetches)
+    @Test fun aSlowAddonIsOnlyWaitedForWhenThereIsNothingElse() = runBlocking {
+        val a = link("a", "1080p"); val b = link("b", "720p"); copies = listOf(a, b)
+        begin(a)
+        r.onError(started = false, network = false)
+        // With only the copy that failed in, it waits for more; with another one, not for long.
+        assertEquals(null, patience(emptyList()))
+        assertEquals(null, patience(listOf(a)))
+        assertEquals(3_000L, patience(listOf(a, b)))
     }
 }

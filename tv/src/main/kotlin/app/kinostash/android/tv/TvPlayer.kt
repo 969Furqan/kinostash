@@ -66,8 +66,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.ui.PlayerView
 import app.kinostash.android.Core
-import app.kinostash.android.data.StreamItem
-import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.player.SkipSegment
@@ -75,6 +73,7 @@ import app.kinostash.android.player.SubtitleLayer
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.KinostashTheme
 import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.rememberCopies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
@@ -147,10 +146,10 @@ fun TvPlayerUi(a: PlayerActivity) {
     LaunchedEffect(controls, lastKey, playing, panel) {
         if (controls && playing && panel == null) { delay(5_000); controls = false }
     }
-    // Controls shown: focus on Play; a panel closed: back on the button that opened it.
+    // Controls shown: focus on Play; a panel closed: back on the button that opened it. (A problem has its own buttons.)
     var panelReturn by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(controls, panel) {
-        if (panel != null) return@LaunchedEffect
+    LaunchedEffect(controls, panel, err != null) {
+        if (panel != null || err != null) return@LaunchedEffect
         val back = panelReturn
         panelReturn = null
         if (controls) { delay(30); if (back == null || runCatching { back.requestFocus() }.isFailure) runCatching { playFocus.requestFocus() } }
@@ -445,26 +444,13 @@ private fun PanelHeading(text: String) {
 /** Every copy of what's playing; choosing one continues from the same moment. */
 @Composable
 private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
-    var list by remember { mutableStateOf<List<StreamItem>?>(null) }
-    LaunchedEffect(Unit) { list = runCatching { a.alternativeStreams() }.getOrDefault(emptyList()) }
-    val current = a.req.stream
+    val copies = rememberCopies(a.req.metaType, a.req.videoId)
+    val current = a.req.stream?.key
     val better = a.stallSuggestion.value
-    SidePanel("Other copies", onClose = onClose) {
-        val l = list
+    SidePanel("Other copies", onClose = onClose, first = better?.key ?: copies.list.firstOrNull()?.key) {
         if (better != null) item {
             PanelRow("Better shared: " + listOfNotNull(VideoQuality.label(better.quality), better.seeders?.let { "$it seeders" }).joinToString(" · "), "This copy is stuck; this one should play smoothly") { onClose(); a.switchSource(better) }
         }
-        when {
-            l == null -> item { Text("Asking your addons…", color = Muted) }
-            l.isEmpty() -> item { Text("No other copies found.", color = Muted) }
-            else -> items(l.sortedWith(StreamPicker.LIST_ORDER), key = { "${it.infoHash ?: it.url ?: it.name}#${it.fileIdx}" }) { s ->
-                val isCurrent = current != null && (s.infoHash ?: s.url) == (current.infoHash ?: current.url) && s.fileIdx == current.fileIdx
-                PanelRow(
-                    listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
-                    listOfNotNull(if (isCurrent) "Playing now" else null, s.addonName, s.filename).joinToString("  ·  "),
-                    selected = isCurrent,
-                ) { onClose(); if (!isCurrent) a.switchSource(s) }
-            }
-        }
+        copies(copies, current) { s -> onClose(); if (s.key != current) a.switchSource(s) }
     }
 }

@@ -120,7 +120,7 @@ private fun HeroPage(p: MetaPreview, onOpen: (type: String, id: String) -> Unit)
     // Non-IMDb titles (anime catalogs etc.) need their details for a backdrop.
     var detail by remember(p.id) { mutableStateOf(MetaCache.get(p.type, p.id)) }
     LaunchedEffect(p.id) {
-        if (detail == null && Artwork.backdrop(p.id) == null) detail = Core.addons.meta(p.type, p.id)?.also { MetaCache.put(it) }
+        if (detail == null && Artwork.backdrop(p.id) == null) detail = runCatching { MetaCache.load(p.type, p.id) }.getOrNull()
     }
     val inLib by Core.library.items.collectDerived(p.id) { list -> list.any { it.id == p.id } }
     val backdrop = detail?.background ?: Artwork.backdrop(p.id) ?: p.poster

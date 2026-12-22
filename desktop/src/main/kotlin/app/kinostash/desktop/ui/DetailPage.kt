@@ -8,6 +8,7 @@ import app.kinostash.android.ui.orWhiteInContrast
 import app.kinostash.android.ui.capWidth
 import app.kinostash.android.ui.ButtonPair
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Movie
 import app.kinostash.android.ui.collectDerived
 import androidx.compose.foundation.ContextMenuArea
@@ -115,11 +116,19 @@ fun DetailPage(nav: DesktopNav, type: String, id: String) {
     // Likely to play something from here: have the streaming server up before Play is pressed.
     LaunchedEffect(Unit) { Core.warmUp() }
     var failed by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(type, id) {
-        if (meta == null) MetaCache.load(type, id)?.also { meta = it } ?: run { failed = true }
+    var attempt by remember(id) { mutableStateOf(0) }
+    LaunchedEffect(type, id, attempt) {
+        failed = false
+        // What was kept from before shows at once; anything new (an episode added since) follows.
+        val m = MetaCache.load(type, id)
+        if (m != null) meta = m else if (meta == null) failed = true
     }
+    app.kinostash.android.ui.OnReconnect { if (meta == null) attempt++ }
     val m = meta ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (failed) Text("Couldn't load details", color = Muted) else app.kinostash.android.ui.DetailSkeleton(wide = true)
+        if (failed) app.kinostash.android.ui.EmptyState(
+            Icons.Outlined.CloudOff, "Couldn't load this title", "Check your connection, or your addons may be down.",
+            action = { OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } },
+        ) else app.kinostash.android.ui.DetailSkeleton(wide = true)
     }
     val tint = app.kinostash.android.ui.TitleTint.remember(m.poster ?: m.background)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
@@ -513,29 +522,14 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     val videoId = video?.id ?: m.id
     val label = video?.let { TitleActions.label(it) }
     val title = listOfNotNull(m.name, label).joinToString(" · ")
-    var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
-    var more by remember(videoId) { mutableStateOf(false) }
-    // Addons that didn't answer (down, or too slow), so the list can say what may be missing.
-    var failed by remember(videoId) { mutableStateOf<List<String>>(emptyList()) }
-    var attempt by remember(videoId) { mutableStateOf(0) }
+    val copies = app.kinostash.android.ui.rememberCopies(m.type, videoId)
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
     var tag by remember(videoId) { mutableStateOf<String?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
     val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
-    LaunchedEffect(videoId, attempt) {
-        if (attempt > 0) streams = null
-        // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
-        // "Try again" asks every addon afresh instead of reusing the last answers.
-        Core.addons.streamsFlow(m.type, videoId, fresh = attempt > 0).collect { p ->
-            val playable = p.items.filter { it.isPlayable }
-            if (playable.isNotEmpty() || p.complete) streams = playable
-            more = !p.complete
-            failed = if (p.complete) p.failed else emptyList()
-        }
-    }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
-    LaunchedEffect(streams, more) { if (!more) streams?.let { Core.warmBest(it) } }
+    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(copies.list) }
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
         OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
@@ -549,22 +543,22 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 Text("Click to watch · ⬇ to download", fontSize = 12.sp, color = Muted)
             }
         }
-        val list = streams
-        if (list == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
-        if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
+        val list = copies.list
+        if (list.isEmpty() && copies.loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
+        if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(failed)
+            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed)
             Column(Modifier.padding(16.dp)) {
                 Text(head, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 13.sp)
-                OutlinedButton(onClick = { attempt++ }, modifier = Modifier.padding(top = 8.dp)) { Text("Try again", color = Accent, maxLines = 1) }
+                OutlinedButton(onClick = copies.again, modifier = Modifier.padding(top = 8.dp)) { Text("Try again", color = Accent, maxLines = 1) }
             }
             return@Column
         }
-        app.kinostash.android.ui.StreamsNotice.missing(failed)?.let { note ->
+        app.kinostash.android.ui.StreamsNotice.missing(copies.failed)?.let { note ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = { attempt++ }) { Text("Try again", color = Accent, maxLines = 1) }
+                TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
         val best = StreamPicker.pick(list, Core.settings.quality)
@@ -590,7 +584,10 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             if (qualities.size > 1) items(qualities) { q -> Pill(app.kinostash.android.data.VideoQuality.label(q) ?: q, quality == q) { quality = if (quality == q) null else q } }
             items(tagsHere) { t -> Pill(t, tag == t) { tag = if (tag == t) null else t } }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Better copies from slower addons go in above the ones showing: stay with the best.
+        val listState = remember(videoId) { androidx.compose.foundation.lazy.LazyListState() }
+        app.kinostash.android.ui.KeepTop(listState, list, quality, tag, lastKey)
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // What "Play" would pick (by your quality setting and the most seeders), marked in the list.
             val bestKey = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)?.key
             val shown = app.kinostash.android.data.LastStreams.pinFirst(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, bestKey), lastKey)

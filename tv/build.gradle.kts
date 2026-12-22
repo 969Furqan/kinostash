@@ -18,6 +18,8 @@ android {
     namespace = "app.kinostash.android"
     sourceSets["main"].java.srcDirs("../shared/src/main/kotlin", "../app/src/main/java", "src/main/kotlin")
     sourceSets["main"].res.srcDirs("../app/src/main/res", "src/main/res")
+    sourceSets["test"].java.srcDirs("../shared/src/testFixtures/kotlin", "../shared/src/testFixtures/android")
+    sourceSets["test"].resources.srcDir("../app/src/test/resources")
     // Node's launcher and libc++ (in git) and nodejs-mobile's libnode.so (fetched by the phone build).
     sourceSets["main"].jniLibs.srcDirs("../app/src/main/jniLibs", "../app/build/generated/nodejs-mobile/jniLibs")
     compileSdk = 35
@@ -113,6 +115,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 

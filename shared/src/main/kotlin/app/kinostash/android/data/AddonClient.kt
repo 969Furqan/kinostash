@@ -128,8 +128,10 @@ object AddonClient {
                     }
                     AddonHttp.retryableStatus(a.code) -> { retryAfter = a.retryAfterMs; HttpStatusException(a.code) }
                     else -> {
-                        // The addon is up and said no (404 for an unknown title, etc.): not worth a retry.
+                        // The addon is up and said no: not worth a retry.
                         if (key != null && AddonHttp.addonIsUp(a.code)) health.success(key, elapsed)
+                        // For a title it doesn't have, that's an answer like any other: nothing here.
+                        if (AddonHttp.nothingHere(kind, a.code)) return JSONObject()
                         throw HttpStatusException(a.code)
                     }
                 }
@@ -238,8 +240,8 @@ object AddonClient {
         return "${addon.baseUrl}/catalog/${c.type}/${enc(c.id)}" + (if (extra.isNotEmpty()) "/$extra" else "") + ".json"
     }
 
-    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null): List<MetaPreview> =
-        parseCatalog(c, getJson(catalogUrl(addon, c, search, skip, genre)))
+    suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null, fresh: Boolean = false): List<MetaPreview> =
+        parseCatalog(c, getJson(catalogUrl(addon, c, search, skip, genre), fresh))
 
     /**
      * What this catalog page held the last time it loaded, from disk and however old (up to a
@@ -307,6 +309,9 @@ object AddonClient {
             // Cinemeta: trailerStreams [{ytId}] or the older trailers [{source, type}].
             trailerYt = m.optJSONArray("trailerStreams")?.optJSONObject(0)?.optStr("ytId")
                 ?: m.optJSONArray("trailers")?.let { t -> (0 until t.length()).mapNotNull { t.optJSONObject(it) }.firstOrNull { it.optString("type", "Trailer") == "Trailer" }?.optStr("source") },
+            // Cinemeta: people watching now on Trakt, which compares films with series; its own figure
+            // (higher for series across the board) decides where Trakt has nothing.
+            popularity = (m.optJSONObject("popularities")?.optDouble("trakt", 0.0) ?: 0.0) + m.optDouble("popularity", 0.0),
         )
     }
 

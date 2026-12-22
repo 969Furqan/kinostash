@@ -1,7 +1,5 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.platform.writeAtomic
-
 import app.kinostash.android.platform.Platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +29,7 @@ class WatchHistory(platform: Platform) {
     var onChange: ((metaId: String) -> Unit)? = null
     /** Called once when a video is watched to the end in the player (not when marked by hand). */
     var onFinished: ((WatchEntry) -> Unit)? = null
-    private val file = File(platform.profileDir, "watch_history.json")
+    private val file = SavedFile(File(platform.profileDir, "watch_history.json"))
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
 
@@ -50,16 +48,15 @@ class WatchHistory(platform: Platform) {
     }
     private var lastSave = 0L
 
-    private fun load(): List<WatchEntry> = runCatching {
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { i ->
+    private fun load(): List<WatchEntry> = file.load { text ->
+        SavedFile.list(text) { arr, i ->
             val o = arr.getJSONObject(i)
             WatchEntry(
                 o.getString("videoId"), o.getString("metaId"), o.getString("type"), o.getString("name"),
                 o.optStr("poster"), o.optStr("label"), o.optLong("positionMs"), o.optLong("durationMs"), o.optLong("updatedAt"),
             )
         }
-    }.getOrDefault(emptyList())
+    }.orEmpty()
 
     fun positionFor(videoId: String): Long = _entries.value.find { it.videoId == videoId }?.takeIf { !it.finished }?.positionMs ?: 0L
 
@@ -128,13 +125,13 @@ class WatchHistory(platform: Platform) {
         save()
     }
 
-    private fun save() = runCatching {
+    private fun save() {
         val arr = JSONArray()
         _entries.value.forEach { e ->
             arr.put(JSONObject().put("videoId", e.videoId).put("metaId", e.metaId).put("type", e.type).put("name", e.name)
                 .put("poster", e.poster).put("label", e.label).put("positionMs", e.positionMs)
                 .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt))
         }
-        file.writeAtomic(arr.toString())
+        file.save(arr.toString())
     }
 }

@@ -108,8 +108,7 @@ class TvNav {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun TvRoot(onExit: () -> Unit) {
-    val nav = remember { TvNav() }
+fun TvRoot(onExit: () -> Unit, nav: TvNav = remember { TvNav() }) {
     val railFocus = remember { TvTab.entries.associateWith { FocusRequester() } }
     var railOpen by remember { mutableStateOf(false) }
     val pageFocus = remember { FocusRequester() }

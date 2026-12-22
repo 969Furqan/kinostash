@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,10 +38,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -53,6 +56,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,15 +69,19 @@ import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.StreamItem
-import app.kinostash.android.data.StreamPicker
+import app.kinostash.android.data.UniqueKeys
 import app.kinostash.android.data.Video
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.Bg
+import app.kinostash.android.ui.Copies
 import app.kinostash.android.ui.HomeRows
 import app.kinostash.android.ui.MetaCache
 import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.OnReconnect
+import app.kinostash.android.ui.StreamsNotice
+import app.kinostash.android.ui.rememberCopies
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -84,16 +96,29 @@ import kotlinx.coroutines.launch
 fun TvDetail(ref: TitleRef, nav: TvNav) {
     var meta by remember(ref) { mutableStateOf(MetaCache.get(ref.type, ref.id)) }
     var failed by remember(ref) { mutableStateOf(false) }
-    LaunchedEffect(ref) {
+    var attempt by remember(ref) { mutableIntStateOf(0) }
+    LaunchedEffect(ref, attempt) {
+        failed = false
         val m = runCatching { MetaCache.load(ref.type, ref.id) }.getOrNull()
         if (m != null) meta = m else if (meta == null) failed = true
     }
+    OnReconnect { if (meta == null) attempt++ }
+    // Focus comes along at once: pressing OK again while it loads mustn't open the title twice.
+    val keeper = remember { FocusKeeper() }
+    LaunchedEffect(Unit) { keeper.hold() }
     // Focus stays on this page while it's open (the page under it can't be reached).
     Box(Modifier.fillMaxSize().background(Bg).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
+        keeper.Place(ready = false)
         val m = meta
         when {
             m != null -> DetailBody(m, nav)
-            failed -> EmptyNote("Couldn't load this title", "Its addon didn't answer. Press Back and try again.", Modifier.padding(48.dp))
+            failed -> Column(Modifier.padding(48.dp)) {
+                EmptyNote("Couldn't load ${ref.name ?: "this title"}", "Its addon didn't answer. Check your connection and try again.")
+                Spacer(Modifier.height(20.dp))
+                val again = remember { FocusRequester() }
+                TvButton("Try again", Modifier.focusRequester(again), primary = true) { keeper.hold(); attempt++ }
+                LaunchedEffect(Unit) { runCatching { again.requestFocus() } }
+            }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
         }
     }
@@ -275,62 +300,103 @@ private fun SeasonChip(label: String, selected: Boolean, onSelect: () -> Unit) {
 @Composable
 fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
     val videoId = video?.id ?: m.id
-    var streams by remember(videoId) { mutableStateOf<List<StreamItem>?>(null) }
-    var more by remember(videoId) { mutableStateOf(true) }
-    LaunchedEffect(videoId) {
-        Core.addons.streamsFlow(m.type, videoId).collect { p ->
-            val playable = p.items.filter { it.isPlayable }.sortedWith(StreamPicker.LIST_ORDER)
-            if (playable.isNotEmpty() || p.complete) streams = playable
-            more = !p.complete
+    val copies = rememberCopies(m.type, videoId)
+    val label = video?.let { app.kinostash.android.ui.TitleActions.label(it) }
+    SidePanel(title = listOfNotNull("Copies", label?.substringBefore(" · ")).joinToString(" · "), onClose = onClose, first = copies.list.firstOrNull()?.key) {
+        copies(copies) { s ->
+            onClose()
+            Core.player.play(
+                PlayRequest(
+                    stream = s, title = listOfNotNull(m.name, label).joinToString(" · "), metaType = m.type, metaId = m.id,
+                    videoId = videoId, metaName = m.name, poster = m.poster, label = label,
+                ),
+            )
         }
     }
-    val label = video?.let { app.kinostash.android.ui.TitleActions.label(it) }
-    SidePanel(title = listOfNotNull("Copies", label?.substringBefore(" · ")).joinToString(" · "), onClose = onClose) {
-        val list = streams
-        when {
-            list == null -> item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Accent, modifier = Modifier.width(22.dp).height(22.dp)); Spacer(Modifier.width(12.dp)); Text("Asking your addons…", color = Muted) } }
-            list.isEmpty() -> item { Text("No copies found. Add a stream addon (e.g. Torrentio) in Settings › Addons.", color = Muted) }
-            else -> {
-                if (more) item { Text("More are still coming in…", color = Muted, fontSize = 13.sp) }
-                items(list, key = { "${it.infoHash ?: it.url ?: it.name}#${it.fileIdx}" }) { s ->
-                    PanelRow(
-                        title = listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
-                        subtitle = listOfNotNull(s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
-                    ) {
-                        onClose()
-                        Core.player.play(
-                            PlayRequest(
-                                stream = s, title = listOfNotNull(m.name, label).joinToString(" · "), metaType = m.type, metaId = m.id,
-                                videoId = videoId, metaName = m.name, poster = m.poster, label = label,
-                            ),
-                        )
-                    }
-                }
+}
+
+/** The rows of a panel to pick a copy from: each addon's as it answers, and which addons didn't. [playing]: the [StreamItem.key] of the one on now. */
+fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (StreamItem) -> Unit) {
+    val list = copies.list
+    if (list.isEmpty() && copies.loading) {
+        item(key = "wait") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Accent, modifier = Modifier.width(22.dp).height(22.dp)); Spacer(Modifier.width(12.dp)); Text("Asking your addons…", color = Muted)
+            }
+        }
+        return
+    }
+    if (list.isEmpty()) {
+        item(key = "none") {
+            val (head, body) = StreamsNotice.empty(copies.failed)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(head, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(body, color = Muted, fontSize = 15.sp)
+                Spacer(Modifier.height(8.dp))
+                TvButton("Try again", primary = true) { copies.again() }
+            }
+        }
+        return
+    }
+    if (copies.loading) item(key = "more") { Text("More are still coming in…", color = Muted, fontSize = 13.sp) }
+    val keys = UniqueKeys.of(list) { it.key }
+    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, s ->
+        val on = s.key == playing
+        PanelRow(
+            title = listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
+            subtitle = listOfNotNull(if (on) "Playing now" else null, s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
+            selected = on,
+        ) { onPick(s) }
+    }
+    StreamsNotice.missing(copies.failed)?.let { note ->
+        item(key = "missing") {
+            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(note, color = Muted, fontSize = 14.sp)
+                TvButton("Try again") { copies.again() }
             }
         }
     }
 }
 
-/** A panel sliding over the right of the screen; Back closes it, and focus stays in it. */
+/**
+ * A panel sliding over the right of the screen. Focus moves into it as soon as it has something to
+ * move to and stays there; Back closes it and goes back to what it was opened from. [first] is what
+ * its first row stands for: when better rows come in above, focus moves up to the new first one,
+ * until you've moved it yourself.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun SidePanel(title: String, onClose: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+fun SidePanel(title: String, onClose: () -> Unit, first: Any? = null, content: LazyListScope.() -> Unit) {
     BackHandler(onBack = onClose)
-    val first = remember { FocusRequester() }
+    ReturnFocus()
+    val keeper = remember { FocusKeeper() }
+    val list = rememberLazyListState()
+    var moved by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(520.dp).background(Color(0xFF15161B))
-                .focusRequester(first)
+                .onPreviewKeyEvent { e -> if (keeper.inList && e.type == KeyEventType.KeyDown && (e.key == Key.DirectionDown || e.key == Key.DirectionUp)) moved = true; false }
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .focusGroup()
                 .padding(28.dp),
         ) {
+            keeper.Place(ready = true)
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(16.dp))
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            LazyColumn(
+                Modifier.fillMaxSize().then(keeper.list), list,
+                verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+            )
         }
     }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
+    // On opening, and when the row with focus goes away.
+    LaunchedEffect(keeper.inList) { if (!keeper.inList) keeper.hold() }
+    LaunchedEffect(first) {
+        if (first == null || moved || !keeper.inList) return@LaunchedEffect
+        list.scrollToItem(0)
+        withFrameNanos { }
+        runCatching { keeper.rows.requestFocus() }
+    }
 }
 
 /** One choice in a [SidePanel]. */

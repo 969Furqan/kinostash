@@ -66,16 +66,12 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var meta by remember(type, metaId) { mutableStateOf(MetaCache.get(type, metaId)) }
     // Likely to play something from here: have the streaming server up before Play is pressed.
     LaunchedEffect(Unit) { Core.warmUp() }
-    LaunchedEffect(type, metaId) { if (meta == null) Core.addons.meta(type, metaId)?.let { MetaCache.put(it); meta = it } }
+    LaunchedEffect(type, metaId) { if (meta == null) meta = runCatching { MetaCache.load(type, metaId) }.getOrNull() }
     val video = meta?.videos?.find { it.id == videoId }
     val label = video?.let { v -> listOfNotNull(v.season?.let { s -> v.episode?.let { "S${s}E$it" } }, v.title).joinToString(" · ") }
     val title = listOfNotNull(meta?.name, label).joinToString(" · ").ifBlank { videoId }
 
-    var streams by remember { mutableStateOf<List<StreamItem>?>(null) }
-    // Some addons haven't answered yet.
-    var more by remember { mutableStateOf(false) }
-    // Addons that didn't answer (down, or too slow), so the list can say what may be missing.
-    var failed by remember { mutableStateOf<List<String>>(emptyList()) }
+    val copies = rememberCopies(type, videoId)
     var quality by remember { mutableStateOf<String?>(null) }
     var tag by remember { mutableStateOf<String?>(null) } // e.g. only HDR or only REMUX
     // Which torrent files are queued or downloading (not their progress).
@@ -83,22 +79,10 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         // Pair -> finished? (recomposes when one finishes, so "downloaded" shows up)
         all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
     }
-    var attempt by remember { mutableStateOf(0) }
     var linkMenu by remember { mutableStateOf<StreamItem?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
-    LaunchedEffect(type, videoId, attempt) {
-        streams = null
-        // Each addon's streams show as soon as it answers (merged, deduplicated and sorted).
-        // "Try again" asks every addon afresh instead of reusing the last answers.
-        Core.addons.streamsFlow(type, videoId, fresh = attempt > 0).collect { p ->
-            val playable = p.items.filter { it.isPlayable }
-            if (playable.isNotEmpty() || p.complete) streams = playable
-            more = !p.complete
-            failed = if (p.complete) p.failed else emptyList()
-        }
-    }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
-    LaunchedEffect(streams, more) { if (!more) streams?.let { Core.warmBest(it) } }
+    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(copies.list) }
 
     fun request(s: StreamItem) = PlayRequest(
         stream = s, title = title, metaType = type, metaId = metaId, videoId = videoId,
@@ -113,19 +97,19 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 Text("Tap to watch · hold for the link · ⬇ to download", fontSize = 12.sp, color = Muted)
             }
         }
-        val list = streams
-        if (list == null) { Loading(); return@Column }
-        if (more) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
+        val list = copies.list
+        if (list.isEmpty() && copies.loading) { Loading(); return@Column }
+        if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = StreamsNotice.empty(failed)
+            val (head, body) = StreamsNotice.empty(copies.failed)
             EmptyState(Icons.Outlined.CloudOff, head, body,
-                action = { androidx.compose.material3.OutlinedButton(onClick = { attempt++ }) { Text("Try again", color = Accent) } })
+                action = { androidx.compose.material3.OutlinedButton(onClick = copies.again) { Text("Try again", color = Accent) } })
             return@Column
         }
-        StreamsNotice.missing(failed)?.let { note ->
+        StreamsNotice.missing(copies.failed)?.let { note ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = { attempt++ }) { Text("Try again", color = Accent, maxLines = 1) }
+                TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
         val best = app.kinostash.android.data.StreamPicker.pick(list, Core.settings.quality)
@@ -176,7 +160,10 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
         linkMenu?.let { StreamLinkDialog(it) { linkMenu = null } }
-        LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Better copies from slower addons go in above the ones showing: stay with the best.
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        KeepTop(listState, list, quality, tag, lastKey)
+        LazyColumn(state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // What you played last time for this video first, marked.
             // Last played first, then the best pick (what Play chooses), then the rest.
             val pinned = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, best?.key)

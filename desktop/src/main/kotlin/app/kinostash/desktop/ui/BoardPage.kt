@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.Info
@@ -256,7 +258,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
     }
     val preview = items[index.coerceIn(0, items.lastIndex)]
     var detail by remember(preview.id) { mutableStateOf(MetaCache.get(preview.type, preview.id)) }
-    LaunchedEffect(preview.id) { if (detail == null) detail = runCatching { Core.addons.meta(preview.type, preview.id) }.getOrNull()?.also { MetaCache.put(it) } }
+    LaunchedEffect(preview.id) { if (detail == null) detail = runCatching { MetaCache.load(preview.type, preview.id) }.getOrNull() }
     val inLib by Core.library.items.collectDerived(preview.id) { list -> list.any { it.id == preview.id } }
     fun backdropOf(p: MetaPreview, d: MetaDetail?) = d?.background ?: Artwork.backdrop(p.id) ?: p.poster
     // The next title's backdrop, so moving on shows it at once.
@@ -337,29 +339,27 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
 fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
     var type by remember(query) { mutableStateOf(initialType) }
     // Cached results show at once; otherwise sections appear as each catalog answers.
-    var results by remember(query, type) { mutableStateOf(Core.addons.cachedSearch(query, type.ifEmpty { null })) }
-    var more by remember(query, type) { mutableStateOf(false) }
-    LaunchedEffect(query, type) {
-        if (results != null) return@LaunchedEffect
-        Core.addons.searchFlow(query, type.ifEmpty { null }).collect { p ->
-            if (p.items.isNotEmpty() || p.complete) results = p.items
-            more = !p.complete
-        }
-    }
-    val r = results
+    val search = app.kinostash.android.ui.rememberSearch(query, type.ifEmpty { null })
+    val r = search.results
+    val failed = search.failed
+    val online by app.kinostash.android.data.Connectivity.online.collectAsState()
     val library by Core.library.items.collectAsState()
     val mine = remember(query, type, library) {
         app.kinostash.android.data.SearchTop.libraryMatches(query, library) { HomeTabs.accepts(type, it.type, it.id) }
     }
-    val top = remember(query, r) { r?.let { app.kinostash.android.data.SearchTop.pick(query, it) } }
+    val top = app.kinostash.android.ui.rememberTopResult(query, r, search.searching, type.ifEmpty { null })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { PageTitle("Results for “$query”") }
-        item {
+        // The title and the tabs keep their place, so what comes in under them is always in view.
+        item(key = "title") { PageTitle("Results for “$query”") }
+        item(key = "tabs") {
             Row(Modifier.padding(start = 32.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HomeTabs.TABS.filter { it.first != HomeTabs.UPCOMING }.forEach { (t, label) -> Pill(label, t == type) { type = t } }
             }
         }
-        if (top != null) item(key = "top") { SearchTopCard(top, inLibrary = library.any { it.id == top.id }) { nav.openTitle(top.type, top.id) } }
+        if (top.title != null || top.pending) item(key = "top") {
+            val m = top.title
+            SearchTopCard(m, inLibrary = m != null && library.any { it.id == m.id }) { if (m != null) nav.openTitle(m.type, m.id) }
+        }
         if (mine.isNotEmpty()) item(key = "mine") {
             ScrollRow("In your library") {
                 items(mine, key = { it.id }) { li ->
@@ -367,29 +367,47 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
                 }
             }
         }
-        if (more && r != null) item { androidx.compose.material3.LinearProgressIndicator(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent) }
+        if (search.searching && r.isNotEmpty()) item(key = "more") { androidx.compose.material3.LinearProgressIndicator(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent) }
         when {
-            r == null -> item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
-            r.isEmpty() -> item { Text("Nothing found.", color = Muted, modifier = Modifier.padding(32.dp)) }
-            else -> items(r, key = { it.key }) { s ->
-                ScrollRow(s.title) { items(s.items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } } }
+            r.isEmpty() && search.searching -> item(key = "wait") { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
+            r.isEmpty() -> item(key = "none") {
+                val (head, body) = app.kinostash.android.ui.StreamsNotice.nothingFound(query, failed, online, Core.addons.canSearch(type.ifEmpty { null }))
+                // Found under another tab, perhaps: this one only searches movies, series or anime.
+                val elsewhere = type.isNotEmpty() && failed.isEmpty() && online
+                app.kinostash.android.ui.EmptyState(if (failed.isEmpty() && online) Icons.Outlined.SearchOff else Icons.Outlined.CloudOff, head, body, action = {
+                    if (elsewhere) OutlinedButton(onClick = { type = "" }) { Text("Search everything", color = Accent) }
+                    else if (failed.isNotEmpty()) OutlinedButton(onClick = search.again) { Text("Try again", color = Accent) }
+                })
+            }
+            else -> {
+                items(r, key = { it.key }) { s ->
+                    ScrollRow(s.title) { items(s.items, key = { it.type + it.id }) { m -> DesktopPoster(posterOf(m)) { nav.openTitle(m.type, m.id) } } }
+                }
+                app.kinostash.android.ui.StreamsNotice.someMissing(failed)?.let { note ->
+                    item(key = "missing") {
+                        Row(Modifier.padding(horizontal = 32.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(note, fontSize = 13.sp, color = Muted)
+                            TextButton(onClick = search.again) { Text("Try again", color = Accent, maxLines = 1) }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/** The title the search most likely meant, with Open and Library buttons. */
+/** The title the search most likely meant, with Open and Library buttons. Its frame alone while [m] is being worked out. */
 @Composable
-private fun SearchTopCard(m: MetaPreview, inLibrary: Boolean, onOpen: () -> Unit) {
+private fun SearchTopCard(m: MetaPreview?, inLibrary: Boolean, onOpen: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 32.dp, vertical = 8.dp).widthIn(max = 720.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp)).background(Surface1).clickable(onClick = onOpen).padding(14.dp),
+            .clip(RoundedCornerShape(14.dp)).background(Surface1).clickable(enabled = m != null, onClick = onOpen).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(96.dp).height(144.dp).clip(RoundedCornerShape(8.dp)).background(Surface2)) {
-            AsyncImage(m.poster, m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (m != null) AsyncImage(m.poster, m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        Column(Modifier.weight(1f).padding(start = 18.dp)) {
+        if (m != null) Column(Modifier.weight(1f).padding(start = 18.dp)) {
             Text("TOP RESULT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Accent)
             Text(m.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             val facts = listOfNotNull(
