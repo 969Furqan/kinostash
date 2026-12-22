@@ -70,7 +70,7 @@ class Profiles(private val device: Platform) {
     fun remove(id: String) {
         if (id == MAIN || id == current.id || all.none { it.id == id } || id.isBlank() || id.contains('/') || id.contains('\\') || id.contains("..")) return
         save(all.filterNot { it.id == id })
-        File(device.filesDir, "profiles/$id").deleteRecursively()
+        SavedFile.withoutCopying { File(device.filesDir, "profiles/$id").deleteRecursively() }
         PERSONAL_PREFS.forEach { runCatching { device.prefs(prefsName(id, it)).edit().clear().commit() } }
     }
 

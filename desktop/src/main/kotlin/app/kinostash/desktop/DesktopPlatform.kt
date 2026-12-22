@@ -58,11 +58,12 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         Thread(block, name).apply { isDaemon = true }.start()
     }
 
+    override fun hasNetwork() = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.inetAddresses.hasMoreElements() }
+    }.getOrDefault(true)
+
     override fun isOnline(): Boolean {
-        val up = runCatching {
-            NetworkInterface.getNetworkInterfaces().asSequence().any { it.isUp && !it.isLoopback && !it.isVirtual && it.inetAddresses.hasMoreElements() }
-        }.getOrDefault(true)
-        if (!up) return false
+        if (!hasNetwork()) return false
         // A network adapter being up doesn't mean the internet works (Wi-Fi without internet, a
         // captive portal…): a quick connection test, at most every 15 s, in the background.
         val now = System.currentTimeMillis()

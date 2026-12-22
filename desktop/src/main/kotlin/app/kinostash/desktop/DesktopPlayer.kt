@@ -270,12 +270,15 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         autoSwitch = { Core.settings.autoSwitchSource },
         pref = { Core.settings.quality },
         looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
-        reachable = app.kinostash.android.data.Connectivity::reachable,
+        internet = app.kinostash.android.data.Connectivity::reachable,
     )
     /** VLC has opened this copy and knows what's in it. The first data from where it starts can still take a while. */
     @Volatile private var opened = false
+    /** Which copy is open (counted), and which one VLC was last seen playing somewhere in. */
+    @Volatile private var copy = 0
+    @Volatile private var arrivedIn = -1
     /** This copy plays: VLC is somewhere in it. Until then it says 0:00, also when it starts in the middle. */
-    @Volatile private var arrived = false
+    private val arrived get() = arrivedIn == copy
     /** Where this copy was told to start. */
     @Volatile private var startAt = 0L
     /** How often something was started here: tells whether what was going on is still about the same copy. */
@@ -389,7 +392,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 // VLC also says this when the connection breaks off for good: that's not the end of the film.
                 if (online && length - at > maxOf(60_000, length / 30)) {
                     // At the same place again: then the file itself stops there, and another copy is needed.
-                    val again = kotlin.math.abs(at - endedEarlyAt) < 5_000
+                    val again = endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
                     endedEarlyAt = at
                     isPlaying.value = false; isBuffering.value = true
                     scope.launch { act(recovery.onError(started = true, network = !again)) { showProblem(if (again) "VLC_READ_POSITION_OUT_OF_RANGE" else "VLC_IO_ENDED_EARLY") } }
@@ -437,7 +440,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     /** Open [url] at [at]: paused, if that's what you want. */
     private fun open(url: String, at: Long) {
-        opened = false; arrived = false; startAt = at
+        opened = false; copy++; startAt = at
         positionMs.longValue = at
         mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray())
     }
@@ -445,10 +448,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /**
      * Where the film is. While VLC is still waiting for the first data there, or has opened it paused,
      * it says 0:00 (that must not become the place you were); after the end or an error it says nothing.
+     * Asked from several threads: what the copy before still says doesn't count for this one.
      */
     private fun where(): Long {
+        val which = copy; val open = opened
         val t = mp?.status()?.time() ?: -1
-        if (t > 0) arrived = true
+        if (t > 0 && open) arrivedIn = which
         return if (!arrived) startAt else if (t >= 0) t else positionMs.longValue
     }
 
@@ -534,7 +539,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 isBuffering.value = true
                 status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
                 val here = starts
-                while (!app.kinostash.android.data.Connectivity.reachable()) delay(2_000)
+                while (starts == here && !recovery.reachable()) delay(2_000)
                 if (starts != here) return // you've gone on to something else meanwhile
                 recovery.backOnline()
                 act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
@@ -704,6 +709,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     fun play() {
         if (error.value != null && !engineMissing.value) return retry()
         wantsPlay = true
+        handedOver = false
         mp?.controls()?.setPause(false)
     }
     fun pause() { wantsPlay = false; mp?.controls()?.setPause(true) }
@@ -814,9 +820,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         scope.launch { start(resumeAt = pos) }
     }
 
+    /** It plays in another app (until you play it here again). */
+    @Volatile private var handedOver = false
+
     fun openExternally() {
         val url = currentUrl ?: return
         pause()
+        handedOver = true
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         val vlc = if (isWindows) listOf("${System.getenv("ProgramFiles")}\\VideoLAN\\VLC\\vlc.exe").firstOrNull { File(it).exists() }
         else listOf("/usr/bin/vlc", "/snap/bin/vlc").firstOrNull { File(it).exists() }
@@ -839,7 +849,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun claim(screen: Boolean, keys: Boolean) {
         KeepAwake.set(screen && !closed)
         MediaKeys.hold(keys && !closed)
-        if (closed) makeWay.end() else makeWay.update(online, wantsPlay)
+        if (closed) makeWay.end() else makeWay.update(online, wantsPlay || handedOver)
     }
 
     fun close() {

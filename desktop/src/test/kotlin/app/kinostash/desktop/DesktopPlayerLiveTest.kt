@@ -46,6 +46,7 @@ class DesktopPlayerLiveTest {
     /** The middle of /hangs/long.mkv never comes, that of /breaks/long.mkv breaks the connection off. */
     private val troubled = java.util.concurrent.atomic.AtomicBoolean(true)
     private val internet = java.util.concurrent.atomic.AtomicBoolean(true)
+    private val opened = java.util.concurrent.atomic.AtomicInteger()
     private val base get() = "http://127.0.0.1:${server.address.port}"
 
     @Before fun setUp() {
@@ -68,6 +69,10 @@ class DesktopPlayerLiveTest {
                 }
             }
             createContext("/breaks/") { it.film { _, at -> !(troubled.get() && at in MIDDLE) } }
+            createContext("/hiccup/") { // breaks off three seconds in, the first time it's opened
+                if (it.from() == 0L) opened.incrementAndGet()
+                it.film { _, at -> opened.get() > 1 || at !in 0.01..0.98 }
+            }
             createContext("/slow/") { if (slowStart.getAndSet(false)) Thread.sleep(3_500); it.file(File(videos, it.requestURI.path.substringAfterLast('/'))) }
             start()
         }
@@ -183,6 +188,13 @@ class DesktopPlayerLiveTest {
         assertNull(s.error.value)
     }
 
+    @Test fun aBreakRightAtTheStartIsPickedUpAgain() {
+        val s = play("hiccup/long.mkv")
+        until("it plays on", 30) { s.at > 6 || s.error.value != null }
+        assertNull(s.error.value)
+        assertEquals("opened again once", 2, opened.get())
+    }
+
     @Test fun aFileThatStopsHalfwaySaysSo() {
         leftOffAt(100)
         val s = play("breaks/long.mkv")
@@ -248,6 +260,20 @@ class DesktopPlayerLiveTest {
         assertTrue(!s.wantsPlay)
     }
 
+    /** The keys stay with the player in front, from one episode to the next. */
+    @Test fun theNextEpisodeIsInFrontToo() {
+        val first = play("video/long.mkv")
+        val shown = androidx.compose.runtime.mutableStateOf(first)
+        val scene = ImageComposeScene(900, 500, Density(1f)) { KinostashTheme { PlayerOverlay(shown.value) {} } }
+        fun frames() = repeat(10) { scene.render(System.nanoTime()); Thread.sleep(20) }
+        try {
+            frames(); assertTrue(first.inFront)
+            val next = play("video/long.mkv", before = first, id = "tt2").also { first.close() }
+            shown.value = next; frames()
+            assertTrue(next.inFront && !first.inFront)
+        } finally { scene.close() }
+    }
+
     @Test fun clicksAndTheShapeOfThePicture() {
         val s = play("video/long.mkv")
         until("a picture") { s.frame.value != null }
@@ -280,9 +306,11 @@ class DesktopPlayerLiveTest {
         sendResponseHeaders(200, b.size.toLong()); responseBody.use { it.write(b) }
     }
 
+    private fun HttpExchange.from() = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0
+
     private fun HttpExchange.file(f: File) = runCatching {
         val size = f.length()
-        val from = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0
+        val from = from()
         responseHeaders.add("Accept-Ranges", "bytes"); responseHeaders.add("Content-Type", "video/x-matroska")
         if (requestHeaders.containsKey("Range")) responseHeaders.add("Content-Range", "bytes $from-${size - 1}/$size")
         sendResponseHeaders(if (requestHeaders.containsKey("Range")) 206 else 200, size - from)
@@ -292,7 +320,7 @@ class DesktopPlayerLiveTest {
     /** A film in pieces: [goesOn] is asked before each, by where the request started and where the piece is (0 to 1); false breaks the connection off. */
     private fun HttpExchange.film(answersFirst: Boolean = false, goesOn: (Double, Double) -> Boolean) = runCatching {
         val f = File(videos, requestURI.path.substringAfterLast('/')); val size = f.length()
-        val from = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.substringBefore('-')?.toLongOrNull() ?: 0
+        val from = from()
         fun ok(at: Long) = goesOn(from.toDouble() / size, at.toDouble() / size)
         if (!answersFirst && !ok(from)) return@runCatching
         responseHeaders.add("Accept-Ranges", "bytes"); responseHeaders.add("Content-Range", "bytes $from-${size - 1}/$size")

@@ -279,6 +279,62 @@ class GroupsRelayTest {
         scope.cancel()
     }
 
+    /** The host leaves their player for another app: it pauses for everyone, and from then on the others can go on without them. */
+    @Test fun leavingForAnotherApp() {
+        val a = Groups(TestPlatform("la")); val b = Groups(TestPlatform("lb"))
+        a.myName = "Ann"; b.myName = "Ben"
+        a.start(); b.start()
+        val g = (kotlinx.coroutines.runBlocking { a.create("back-soon", "correct horse battery", "Back soon") } as Groups.Access.Ok).group
+        assertTrue(kotlinx.coroutines.runBlocking { b.join("back-soon", "correct horse battery") } is Groups.Access.Ok)
+        waitFor { (a.live.value[g.id]?.members?.size ?: 0) == 2 }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        class Leaves : PartyPlayer by FakePlayer() {
+            val p = FakePlayer(); @Volatile var away = false; @Volatile var touched = 0
+            override fun positionMs() = p.pos
+            override fun isPlaying() = p.playing
+            override fun isBuffering() = p.buffering
+            override fun isLoaded() = true
+            override fun isAway() = away
+            override fun play() { if (away) touched++ else p.play() }
+            override fun pause() = p.pause()
+            override fun seekTo(ms: Long) { if (away) touched++; p.seekTo(ms) }
+            override fun setRate(rate: Float) = p.setRate(rate)
+        }
+        val host = Leaves(); val guest = FakePlayer()
+        host.seekTo(60_000); host.play()
+        val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234569", 0, null, emptyList(), "m.mkv")
+        val party = app.kinostash.android.groups.Party("p3", a.myId, a.myName, "Film", "movie", "tt9", "tt9", "Film", null, null, stream, true, 60_000, a.relayNow(), 1f, true, lobby = false)
+        a.putParty(g.id, party)
+        PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 3_000, refreshMs = 1_500).start()
+        waitFor { b.live.value[g.id]?.party?.id == party.id }
+        PartySession(PartyRef(g.id, party.id, host = false), guest, scope, b).start()
+        waitFor(8_000) { guest.playing && abs(guest.pos - host.positionMs()) < 1_000 }
+
+        Thread.sleep(1_000) // (both have seen it going)
+        host.away = true; host.pause() // as the player does when it's covered
+        waitFor(6_000) { !guest.playing }
+        val left = host.positionMs()
+        guest.play()
+        waitFor(6_000) { b.live.value[g.id]?.party?.playing == true }
+        var last = guest.pos; val from = last; var back = 0L
+        repeat(40) { Thread.sleep(100); back = maxOf(back, last - guest.pos); last = guest.pos }
+        assertTrue("the others go on (from $from to $last, back by $back)", guest.playing && last - from > 3_000 && back < 500)
+        // Someone's film stops to load meanwhile: the wait ends where the party is, not where the host left.
+        guest.buffering = true
+        waitFor(6_000) { b.live.value[g.id]?.party?.holdFor == "Ben" }
+        guest.buffering = false
+        waitFor(6_000) { b.live.value[g.id]?.party?.let { it.playing && it.holdFor == null } == true && guest.playing }
+        assertTrue("at ${guest.pos}, was at $last", guest.pos > last - 1_000)
+        assertEquals("the host's player is left alone", 0, host.touched)
+        assertEquals(left, host.positionMs())
+        assertTrue(!host.isPlaying())
+
+        host.away = false
+        waitFor(8_000) { host.isPlaying() && abs(guest.pos - host.positionMs()) < 1_500 }
+        assertTrue(guest.playing && guest.pos >= last - 1_000)
+        scope.cancel()
+    }
+
     /** Your own devices (same Stremio account) keep separate downloads; other people still get shares. */
     @Test fun sameAccountDevicesDontShareDownloads() {
         val phone = Groups(TestPlatform("phone")) { "Me@Example.com" }

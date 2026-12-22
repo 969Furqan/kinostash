@@ -38,6 +38,7 @@ class PlayerEverydayTest : PlayerRig() {
     @Volatile private var internet = true
 
     override fun film(file: String, range: String?): MockResponse = when {
+        file.startsWith("here-") -> video(file.removePrefix("here-"), range) // as if it was downloaded
         !internet -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
         slow -> video(file, range).setHeadersDelay(1_500, TimeUnit.MILLISECONDS)
         else -> video(file, range)
@@ -88,6 +89,15 @@ class PlayerEverydayTest : PlayerRig() {
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         play(film); playing()
         assertNull("without taking the sound from the call", shadowOf(audio).lastAudioFocusRequest)
+        pass(2_000)
+        assertNull(shadowOf(audio).lastAudioFocusRequest)
+        // You hang up, and watch on: from now on it waits for others again.
+        audio.mode = AudioManager.MODE_NORMAL
+        until("it has the sound") { shadowOf(audio).lastAudioFocusRequest != null }
+        assertTrue(going)
+        audio.mode = AudioManager.MODE_RINGTONE
+        sound(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(going); assertTrue(player.held.value)
     }
 
     @Test fun playingSomethingElsewherePausesTheFilm() {
@@ -193,6 +203,31 @@ class PlayerEverydayTest : PlayerRig() {
         until("it plays") { player.positionMs.longValue > 91_000 }
     }
 
+    @Test fun aFilmYouLeftLoadingPlaysUnlessThatWasLongAgo() {
+        slow = true
+        for ((away, plays) in listOf(2L to true, 11L to false)) {
+            play(film); pass(200)
+            val saved = Bundle()
+            controller!!.pause().stop().saveInstanceState(saved).destroy() // Android closes the app
+            minutes(away)
+            open(saved)
+            until("loaded") { player.player!!.playbackState == Player.STATE_READY }
+            pass(500)
+            assertEquals("after $away minutes", plays, going)
+            controller!!.pause().stop().destroy()
+        }
+    }
+
+    @Test fun downloadsStayAsideWhileAnotherAppPlaysTheFilm() {
+        play(film); playing()
+        player.openExternally(); pass(200)
+        controller!!.pause().stop(); minutes(5)
+        assertFalse(going)
+        assertTrue("it's streaming there", OfflineDownloads.streaming.value)
+        controller!!.restart().start().resume(); minutes(2)
+        assertFalse("you're back, and it's paused", OfflineDownloads.streaming.value)
+    }
+
     @Test fun theScreenMayGoOffAWhileAfterPausing() {
         play(film); playing()
         assertTrue(screenOn)
@@ -248,6 +283,19 @@ class PlayerEverydayTest : PlayerRig() {
         until("it carries on") { player.isPlaying.value && player.positionMs.longValue > 60_500 }
         assertTrue(player.positionMs.longValue < 70_000)
         assertNull(player.status.value)
+    }
+
+    @Test fun aDownloadedCopyPlaysWithoutTheInternet() {
+        play(film); playing()
+        internet = false
+        player.switchSource(copy("own-subtitles.mkv"))
+        until("it says so") { player.status.value == PlaybackRecovery.OFFLINE_NOTE }
+        player.switchSource(copy("here-spanish-only.mkv"))
+        until("it plays") { player.isPlaying.value }
+        repeat(60) {
+            pass(100)
+            assertNull("nothing about the internet over it", player.status.value); assertFalse(player.isBuffering.value)
+        }
     }
 
     @Test fun pausedWhileItWaitsForTheInternet() {

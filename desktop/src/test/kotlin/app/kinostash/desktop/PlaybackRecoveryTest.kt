@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.VideoQuality
@@ -29,7 +30,7 @@ class PlaybackRecoveryTest {
         autoSwitch = { auto },
         pref = { QualityPref.of(VideoQuality.P1080) },
         looking = { looked += it },
-        reachable = { internet },
+        internet = { url -> internet || url?.let(Connectivity::onOwnNetwork) == true },
         now = { t },
     )
 
@@ -61,6 +62,17 @@ class PlaybackRecoveryTest {
         val act = run(2, buffering = true, started = false)
         assertEquals(Action.Switch(copies[2], Reason.NOT_STARTING), act)
         assertEquals(listOf(Reason.NOT_STARTING), looked)
+    }
+
+    @Test fun aFilmOnYourOwnNetworkDoesntWaitForTheInternet() {
+        internet = false
+        val nas = link("a", "1080p").copy(url = "http://192.168.1.10/film.mkv")
+        begin(nas)
+        assertTrue(runBlocking { r.onError(started = true, network = true) } is Action.Reconnect)
+        begin(nas)
+        assertEquals("it says what's wrong", Action.NoneLeft(Reason.FAILED_TO_START), runBlocking { r.onError(started = false, network = true) })
+        begin(link("b", "1080p"))
+        assertTrue("one from elsewhere waits", runBlocking { r.onError(started = false, network = true) } is Action.Offline)
     }
 
     @Test fun pausedBeforeTheStartDoesNotCount() {

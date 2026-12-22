@@ -92,7 +92,7 @@ open class PlayerActivity : ComponentActivity() {
             autoSwitch = { settings.autoSwitchSource },
             pref = { settings.quality },
             looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
-            reachable = app.kinostash.android.data.Connectivity::reachable,
+            internet = app.kinostash.android.data.Connectivity::reachable,
         )
     }
     /** This copy has started playing (reset for each source). */
@@ -112,6 +112,8 @@ open class PlayerActivity : ComponentActivity() {
     /** The player is on screen. */
     private var visible = false
     private var leftAt = 0L
+    /** It plays in another app, until you're back here. */
+    private var handedOver = false
     /** The screen stays on until then: while it plays, and for a while after. */
     private var awakeUntil = 0L
     private val sound: SoundFocus by lazy {
@@ -156,7 +158,7 @@ open class PlayerActivity : ComponentActivity() {
         // Back again after Android closed the app meanwhile: the same film, where it was.
         val back = savedInstanceState?.getString(SAVED_REQUEST)?.let { runCatching { PlayRequest.fromJson(org.json.JSONObject(it)) }.getOrNull() }
         req = back ?: pending ?: return finish()
-        if (back != null) wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true
+        if (back != null) { wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true; leftAt = savedInstanceState?.getLong(SAVED_LEFT) ?: 0 }
         title.value = req.title
         subtitleDelayMs.intValue = settings.subtitleDelayMs
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys mean the film's sound, also before it starts
@@ -244,7 +246,7 @@ open class PlayerActivity : ComponentActivity() {
                     positionMs.longValue = p.currentPosition
                     upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0), p.playWhenReady)
                     skip.value?.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
-                    if (p.isPlaying) stayAwake()
+                    if (p.isPlaying) { stayAwake(); sound.afterCall() }
                     if (SleepTimer.consumeIfDue() && wantsPlay.value) {
                         pause()
                         awakeUntil = 0 // you're asleep: the screen can go off
@@ -256,7 +258,7 @@ open class PlayerActivity : ComponentActivity() {
                     tellButtons()
                 }
                 keepScreenOn()
-                makeWay.update(online, wantsPlay.value, visible)
+                makeWay()
                 delay(250)
             }
         }
@@ -295,7 +297,7 @@ open class PlayerActivity : ComponentActivity() {
         val s = req.stream
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
         online = local == null && s != null
-        makeWay.update(online, wantsPlay.value, visible)
+        makeWay()
         val uri: Uri = when {
             local != null -> Uri.fromFile(local)
             s?.infoHash != null -> {
@@ -499,7 +501,8 @@ open class PlayerActivity : ComponentActivity() {
             is app.kinostash.android.player.PlaybackRecovery.Action.Offline -> {
                 val here = starts
                 // (Nobody's waiting for it while you're in another app.)
-                while (!visible || !app.kinostash.android.data.Connectivity.reachable()) {
+                while (!visible || !recovery.reachable()) {
+                    if (starts != here) return // another copy plays now
                     status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
                     isBuffering.value = true
                     delay(2_000)
@@ -574,6 +577,8 @@ open class PlayerActivity : ComponentActivity() {
         applyPlay()
     }
 
+    private fun makeWay() = makeWay.update(online, wantsPlay.value || handedOver, visible || handedOver)
+
     /** The screen stays on this long from now: while a film plays or loads, and for a while after; then the device's own timeout applies. */
     private fun stayAwake(ms: Long = if (party.value != null) PARTY_AWAKE_MS else PAUSED_AWAKE_MS) { awakeUntil = SystemClock.elapsedRealtime() + ms }
 
@@ -613,6 +618,7 @@ open class PlayerActivity : ComponentActivity() {
         // (A call counts as buffering: the others wait a moment, and this player catches up afterwards.)
         override fun isBuffering() = held.value || player?.playbackState == Player.STATE_BUFFERING
         override fun isLoaded() = player?.playbackState.let { it == Player.STATE_READY || it == Player.STATE_ENDED }
+        override fun isAway() = !visible
         override fun play() { wantsPlay.value = true; if (visible) sound.take(asked = false); applyPlay() }
         override fun pause() { this@PlayerActivity.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }
@@ -748,7 +754,7 @@ open class PlayerActivity : ComponentActivity() {
         val uri = currentUri ?: return
         val choice = settings.player.takeIf { it != PlayerChoice.BUILT_IN } ?: PlayerChoice.ASK
         pause()
-        ExternalPlayer.open(this, uri, req.title, player?.currentPosition ?: 0, choice)
+        handedOver = ExternalPlayer.open(this, uri, req.title, player?.currentPosition ?: 0, choice)
     }
 
     // --- Brightness / volume (vertical swipes) -----------------------------------------------
@@ -797,11 +803,14 @@ open class PlayerActivity : ComponentActivity() {
         buttons?.on(true)
         if (!::req.isInitialized) return
         // It was still loading, or a call covered it: it plays now, unless you left it a long time ago.
-        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 10 * 60_000L) wantsPlay.value = false
+        // (In a watch party it does what the others do.)
+        if (party.value == null && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 10 * 60_000L) wantsPlay.value = false
         if (wantsPlay.value) stayAwake(LOADING_AWAKE_MS) else stayAwake()
         if (wantsPlay.value && player?.playbackState != Player.STATE_IDLE) sound.take(asked = false)
         applyPlay()
     }
+
+    override fun onResume() { super.onResume(); handedOver = false }
 
     override fun onStop() {
         super.onStop()
@@ -813,7 +822,7 @@ open class PlayerActivity : ComponentActivity() {
         // covering it now, starts then.
         if (sourceStarted && !held.value && !isChangingConfigurations) wantsPlay.value = false
         applyPlay()
-        makeWay.update(online, wantsPlay.value, visible)
+        makeWay()
         if (!held.value) sound.letGo()
         buttons?.on(false)
     }
@@ -824,6 +833,7 @@ open class PlayerActivity : ComponentActivity() {
         outState.putString(SAVED_REQUEST, req.toJson().toString())
         outState.putLong(SAVED_POSITION, where())
         outState.putBoolean(SAVED_PLAYING, wantsPlay.value)
+        outState.putLong(SAVED_LEFT, leftAt)
     }
 
     override fun onDestroy() {
@@ -847,6 +857,7 @@ open class PlayerActivity : ComponentActivity() {
         private const val SAVED_REQUEST = "request"
         private const val SAVED_POSITION = "position"
         private const val SAVED_PLAYING = "playing"
+        private const val SAVED_LEFT = "left"
 
         /** How long the screen stays on: after pausing, in a watch party (someone will play it again), and while a film loads. */
         private const val PAUSED_AWAKE_MS = 5 * 60_000L

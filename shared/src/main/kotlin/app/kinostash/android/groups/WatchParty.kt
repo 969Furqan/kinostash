@@ -22,6 +22,8 @@ interface PartyPlayer {
     fun isBuffering(): Boolean
     /** The video is loaded and could play now (not still finding or opening the stream). */
     fun isLoaded(): Boolean = true
+    /** You're in another app: the film stands still, and catches up with the party when you're back. */
+    fun isAway(): Boolean = false
     fun play()
     fun pause()
     fun seekTo(ms: Long)
@@ -203,6 +205,7 @@ class PartySession(
         }
         lastHost = p.hostId
 
+        val away = player.isAway()
         // Tell others when we're stuck buffering, so the host can wait for us.
         val buf = player.isBuffering()
         if (buf != iBuffer) { iBuffer = buf; iBufferSince = now; groups.send(ref.groupId, "buffer", JSONObject().put("on", buf)) }
@@ -211,8 +214,8 @@ class PartySession(
         if (p.lobby) {
             countdown.value = null
             if (lobbySince == 0L) lobbySince = now
-            // Ready = loaded and not buffering; a stream still being found isn't ready.
-            val meReady = !buf && player.isLoaded()
+            // Ready = here, loaded and not buffering; a stream still being found isn't ready.
+            val meReady = !away && !buf && player.isLoaded()
             if (readySent != meReady) { readySent = meReady; groups.send(ref.groupId, "ready", JSONObject().put("on", meReady)) }
             val others = present.keys.filter { it != me }
             val othersReady = others.count { ready[it]?.second == true }
@@ -252,13 +255,14 @@ class PartySession(
             buffering.entries.removeAll { now - it.value.second > holdMs }
             val myself = groups.myName.takeIf { buf && present.isNotEmpty() && now - iBufferSince in 1_500..holdMs }
             val waitingFor = buffering.values.firstOrNull()?.first ?: myself
+            val place = if (away) p.expectedAt(relayNow) else player.positionMs()
             if (waitingFor != null && p.playing && p.holdFor == null) {
-                publish(p.copy(playing = false, positionMs = player.positionMs(), at = relayNow, holdFor = waitingFor)); player.pause()
-                lastApplied = now; prevPlaying = false; prevPos = player.positionMs(); prevAt = now
+                publish(p.copy(playing = false, positionMs = place, at = relayNow, holdFor = waitingFor)); if (!away) player.pause()
+                lastApplied = now; prevPlaying = player.isPlaying(); prevPos = player.positionMs(); prevAt = now
                 return
             } else if (waitingFor == null && p.holdFor != null) {
-                publish(p.copy(playing = true, positionMs = player.positionMs(), at = relayNow, holdFor = null)); player.play()
-                lastApplied = now; prevPlaying = true; prevPos = player.positionMs(); prevAt = now
+                publish(p.copy(playing = true, positionMs = place, at = relayNow, holdFor = null)); if (!away) player.play()
+                lastApplied = now; prevPlaying = player.isPlaying(); prevPos = player.positionMs(); prevAt = now
                 return
             }
         }
@@ -279,6 +283,9 @@ class PartySession(
             if (controller(p)) { publish(p.copy(playing = localPlaying, positionMs = local, at = relayNow)); return }
             // Not allowed to control: snap back to the party.
         }
+        // (Leaving the player pauses it, which has just been said if that's yours to say. From then on
+        // the others go on without you, and once you're back you join them where they are.)
+        if (away) { prevPlaying = null; return }
         // Host keeps the stored position fresh for people who join later (not one that's standing still:
         // everyone would be taken back to it, again and again).
         if (p.hostId == me && p.playing && !buf && relayNow - p.at > refreshMs) publish(p.copy(positionMs = local, at = relayNow))
@@ -333,7 +340,7 @@ class PartySession(
         if (next == null) { groups.endParty(ref.groupId); return }
         val name = groups.live.value[ref.groupId]?.members?.find { it.id == next }?.name ?: ready[next]?.first ?: "Someone"
         val relayNow = groups.relayNow()
-        val pos = runCatching { player.positionMs() }.getOrNull() ?: p.expectedAt(relayNow)
+        val pos = runCatching { player.positionMs().takeIf { !player.isAway() } }.getOrNull() ?: p.expectedAt(relayNow)
         groups.putParty(ref.groupId, p.copy(hostId = next, hostName = name, positionMs = pos, at = relayNow, holdFor = null))
     }
 

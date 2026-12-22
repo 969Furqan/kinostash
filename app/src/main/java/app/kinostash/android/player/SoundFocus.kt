@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 /**
  * Shares the device's sound with other apps: music stops when a film starts, the film waits while the
@@ -28,6 +29,9 @@ class SoundFocus(
 
     private val audio = context.getSystemService(AudioManager::class.java)
     private var state = State.NONE
+    /** The film started during a call: the sound is asked for once that's over. */
+    private var owed = false
+    private var callAt = 0L
 
     /** A call is going on: on the phone itself, or in an app like WhatsApp. */
     val inCall: Boolean get() = audio.mode >= AudioManager.MODE_IN_CALL
@@ -48,7 +52,8 @@ class SoundFocus(
     fun take(asked: Boolean) {
         if (state == State.OURS || (state == State.WAITING && !asked)) return
         // Asking for the sound in a call could silence the call: just play along.
-        if (inCall) { onHeld(false); return }
+        if (inCall) { owed = state == State.NONE; callAt = SystemClock.elapsedRealtime(); onHeld(false); return }
+        owed = false
         when (audio.requestAudioFocus(request)) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> { state = State.OURS; onHeld(false) }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> { state = State.WAITING; onHeld(true) }
@@ -56,8 +61,16 @@ class SoundFocus(
         }
     }
 
+    /** Called now and then while the film plays: one that played along with a call shares the sound from its end on. */
+    fun afterCall() {
+        if (!owed) return
+        val now = SystemClock.elapsedRealtime()
+        if (inCall) callAt = now else if (now - callAt >= 1_000) take(asked = false) // (the call lets go of it a moment later)
+    }
+
     /** The film is closed or out of sight: other apps can have the sound. */
     fun letGo() {
+        owed = false
         if (state != State.NONE) audio.abandonAudioFocusRequest(request)
         state = State.NONE
         onQuieter(false)

@@ -185,7 +185,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Take keyboard focus back whenever the window is active again (e.g. after Alt-Tab).
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused) { s.inFront = windowFocused; if (windowFocused) runCatching { focus.requestFocus() } }
+    LaunchedEffect(s, windowFocused) { s.inFront = windowFocused; if (windowFocused) runCatching { focus.requestFocus() } }
     DisposableEffect(s) { onDispose { s.inFront = false } }
     // Paused by a media key or the sleep timer: show where it is. (In a watch party that's all the time.)
     LaunchedEffect(s.wantsPlay) { if (!s.wantsPlay && s.party.value == null) touch() }

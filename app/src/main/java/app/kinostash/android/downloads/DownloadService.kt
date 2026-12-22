@@ -46,9 +46,11 @@ class DownloadService : Service(), PhoneDownloader.Host {
             PhoneDownloader.start(this@DownloadService)
             if (gone) PhoneDownloader.stop(this@DownloadService) // stopped before this got its turn
         }
-        // In case Android stops the app halfway through: picked up again in the background.
+        // In case Android stops the app halfway through: it starts this again by itself after a moment (since
+        // Android 12 mostly without letting it into the foreground, and then a job goes on from there). Some
+        // phones don't, so a job has a look later too.
         DownloadWorker.schedule(this, DownloadWorker.CHECK_BACK_MS, replace = false)
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun notification(text: String): Notification = PhoneDownloader.progress(text).setOngoing(true).build()

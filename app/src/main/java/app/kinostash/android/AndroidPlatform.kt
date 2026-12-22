@@ -78,6 +78,7 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
 
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }
     override fun isOnline() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    override fun hasNetwork() = caps() != null
     override fun isUnmetered() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
 
     override val downloadsDir: File

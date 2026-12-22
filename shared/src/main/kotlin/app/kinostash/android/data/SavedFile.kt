@@ -38,11 +38,16 @@ class SavedFile(private val file: File) {
 
     private fun keepCopy(text: String) {
         if (text.trim().length <= 2 || System.currentTimeMillis() - copy.lastModified() < DAY_MS) return // empty, or copied today
-        Core.appScope.launch { runCatching { copy.writeAtomic(text) } }
+        // (By then the file can be gone: a profile that was removed. Nothing of it should come back.)
+        Core.appScope.launch { runCatching { withoutCopying { if (file.isFile) copy.writeAtomic(text) } } }
     }
 
     companion object {
         private const val DAY_MS = 20 * 3600_000L
+        private val copying = Any()
+
+        /** Runs [block] while no safety copies are being written: a folder it deletes stays deleted. */
+        fun <T> withoutCopying(block: () -> T): T = synchronized(copying, block)
 
         /** The entries of a JSON list that [read] makes sense of. Throws when there are some but none can be read. */
         fun <T : Any> list(text: String, read: (JSONArray, Int) -> T?): List<T> {

@@ -3,6 +3,7 @@ package app.kinostash.android
 import android.app.Application
 import android.app.Notification
 import android.app.Service
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -118,6 +119,20 @@ class DownloadServiceTest {
         assertTrue(stopped); assertFalse(PhoneDownloader.running)
         assertEquals("now, not in 20 minutes", 0, planned()!!.initialDelayMillis)
         assertFalse("the job does it itself for now", PhoneDownloader.startService(app))
+    }
+
+    @Test fun afterAndroidStoppedTheAppItGoesOnRightAway() {
+        add()
+        assertEquals("Android starts it again by itself", Service.START_STICKY, service.create().get().onStartCommand(Intent(), 0, 1))
+        waitsForWifi()
+        service.destroy(); until("let go") { !PhoneDownloader.running }
+        // The app was stopped, and Android starts the service again, without saying what for. Kinostash
+        // isn't open, so it doesn't let it into the foreground.
+        StrictAndroid.refuses = true
+        val again = Robolectric.buildService(DownloadService::class.java).create()
+        assertEquals("not over and over", Service.START_NOT_STICKY, again.get().onStartCommand(null, 0, 2))
+        assertTrue(shadowOf(again.get()).isStoppedBySelf)
+        assertEquals("a job goes on now, not in 20 minutes", 0, planned()!!.initialDelayMillis)
     }
 
     @Test fun nothingLeftToDoAndItsGone() {

@@ -56,4 +56,18 @@ class ProfilesTest {
         assertFalse(dir.exists())
         assertTrue(profiles.inProgressElsewhere().isEmpty())
     }
+
+    /** Reading someone's history keeps a safety copy of it, a moment later: not once they're gone. */
+    @Test fun nothingComesBackAfterRemoving() {
+        val device = TestPlatform("profiles3")
+        val profiles = Profiles(device)
+        repeat(60) {
+            val bo = profiles.add("Bo")
+            WatchHistory(profiles.platformFor(bo)).update(entry("tt9", 2_000_000), force = true)
+            assertEquals(setOf("tt9"), profiles.inProgressElsewhere())
+            profiles.remove(bo.id)
+        }
+        Thread.sleep(500)
+        assertEquals(emptyList<String>(), File(device.filesDir, "profiles").list().orEmpty().toList())
+    }
 }

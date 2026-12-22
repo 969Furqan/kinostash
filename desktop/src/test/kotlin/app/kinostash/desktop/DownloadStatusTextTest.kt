@@ -50,6 +50,7 @@ class DownloadStatusTextTest {
         assertEquals(0.1f, o.progress, 0.001f)
         assertEquals("15 min left", o.timeLeft) // 900 MB at 1 MB/s
         assertEquals("2 downloading · 1.0 MB/s · about 15 min left", o.line)
+        assertEquals("1 downloading · 1.0 MB/s · under a minute left", DownloadStatusText.overall(listOf(a.copy(bytesDone = 580 * mb)))!!.line)
         assertNull(DownloadStatusText.overall(listOf(c)))
     }
 

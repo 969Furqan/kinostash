@@ -58,6 +58,8 @@ interface Platform {
     /** Plugged in (always true where there's no battery to save). */
     fun isCharging(): Boolean = true
     fun isOnline(): Boolean
+    /** On some network, even one without the internet (at home, say). */
+    fun hasNetwork(): Boolean = isOnline()
     /** Wi-Fi/Ethernet (not metered mobile data). */
     fun isUnmetered(): Boolean
     /** Where downloaded videos are stored. */

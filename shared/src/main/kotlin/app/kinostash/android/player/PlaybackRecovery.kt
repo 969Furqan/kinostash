@@ -17,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
  *    shared copy, then switch to it (or, with none better, to any other) if still stuck;
  *  - a direct link stuck buffering: reconnect it, then switch;
  *  - a copy that keeps buffering though data comes ([RebufferWatch]): switch to a lighter one;
- *  - no internet: none of that helps, so nothing is tried or used up. The film waits for it.
+ *  - no internet: none of that helps, so nothing is tried or used up. The film waits for it (unless
+ *    it comes from your own network).
  *
  * Switches resume at the same moment (the player keeps the position), never go back to a copy
  * already tried, and stop after [SourceFallback.MAX_SWITCHES] per video. Downloaded files are left
@@ -36,8 +37,8 @@ class PlaybackRecovery(
     private val pref: () -> QualityPref,
     /** Called once another copy has been found, just before switching to it, to say so. */
     private val looking: (Reason) -> Unit = {},
-    /** Whether the internet works at this moment (asked before giving up on a copy). */
-    private val reachable: suspend () -> Boolean = { true },
+    /** Whether the internet works at this moment, if a copy from [url] needs it at all (asked before giving up on a copy). */
+    private val internet: suspend (url: String?) -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
     ranker: CopyRanker = CopyRanker.Picker,
 ) {
@@ -73,7 +74,7 @@ class PlaybackRecovery(
 
     private val lock = Mutex()
 
-    private var current: StreamItem? = null
+    @Volatile private var current: StreamItem? = null
     private var online = false
     private val torrent get() = current?.isTorrent == true
     private var switching = false
@@ -116,6 +117,9 @@ class PlaybackRecovery(
         offer = null; suggestedAt = 0; stallSwitchTried = false
         linkStuckSince = 0
     }
+
+    /** Whether there's a network this copy can come through, at this moment. */
+    suspend fun reachable(): Boolean = internet(current?.url)
 
     private fun offline(restartSwarm: Boolean): Action {
         waiting = true

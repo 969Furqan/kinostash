@@ -43,7 +43,7 @@ object DownloadStatusText {
         val line: String get() = listOfNotNull(
             if (waiting) "$count waiting" else "$count downloading",
             speed.takeIf { it > 0 }?.let { "${formatBytes(it)}/s" },
-            timeLeft?.let { "about $it" },
+            timeLeft?.let { if (it.startsWith("under")) it else "about $it" },
             doneBy?.let { "done by $it" },
         ).joinToString(" · ")
     }
