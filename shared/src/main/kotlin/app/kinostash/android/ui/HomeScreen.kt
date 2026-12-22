@@ -98,6 +98,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val recentSearches by Core.searches.items.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
+    val shownRows = rememberShownRows(rows, tab)
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -300,7 +301,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 rows.isEmpty() -> item(key = "empty") {
                     Box(Modifier.fillMaxWidth().height(200.dp)) { Message("No rows here. Switch some on in Settings → Home rows.") }
                 }
-                else -> items(HomeRows.shown(rows, tab), key = { it.key }, contentType = { "row" }) { row ->
+                else -> items(shownRows, key = { it.key }, contentType = { "row" }) { row ->
                     HomeRowView(row, tab, poster, onSeeAll = { onCatalog(catalogLink(HomeTabs.rowKey(row.addon!!, row.catalog!!), row.seeAllFilter(tab)), row.genre) })
                 }
             }
@@ -459,10 +460,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.upcomingItems(
 private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (MetaPreview) -> Unit, onSeeAll: () -> Unit) {
     val content = rememberRowContent(row, tab)
     if (content != null && content.items.isEmpty()) { // empty or failed: hide the row, and leave it out from now on
-        androidx.compose.runtime.SideEffect { HomeRows.markEmpty(tab, row.key) }
+        androidx.compose.runtime.SideEffect { HomeRows.markEmpty(tab, row) }
         return
     }
-    if (content != null) androidx.compose.runtime.SideEffect { HomeRows.markFilled(tab, row.key) }
+    if (content != null) androidx.compose.runtime.SideEffect { HomeRows.markFilled(tab, row) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(content?.title ?: row.title(tab), Modifier.weight(1f))
         if (row.browsable) TextButton(onClick = onSeeAll) { Text("See all", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }

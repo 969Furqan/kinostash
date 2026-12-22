@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,8 +29,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -50,9 +55,12 @@ import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.HomeRows
+import app.kinostash.android.ui.KeepTop
 import app.kinostash.android.ui.MetaCache
 import app.kinostash.android.ui.Muted
 import app.kinostash.android.ui.rememberNoAddons
+import app.kinostash.android.ui.rememberRowContent
+import app.kinostash.android.ui.rememberShownRows
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,7 +77,7 @@ private val TV_KINDS = setOf(
  * Home, laid out like Crunchyroll's TV app: the top half is a large header for one title (its
  * backdrop, name, facts and summary), and rows of cards fill the bottom. The header first shows a
  * featured title with Play and My List; once you move into the rows it follows the card in focus.
- * The row in use always sits in the same place, just under the header.
+ * The row in use always sits in the same place, just under the header, with its name above it.
  */
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -77,6 +85,8 @@ fun TvHome(nav: TvNav) {
     val addons by Core.addons.addons.collectAsState()
     val history by Core.history.entries.collectAsState()
     val rows = remember(addons, HomeRows.version) { HomeRows.forTab(addons, "").filter { it.kind in TV_KINDS } }
+    val listState = rememberLazyListState()
+    val shownRows = rememberRowsAhead(rememberShownRows(rows, ""), listState)
     val continueList = remember(history) { Core.history.continueWatching().take(20) }
 
     var featured by remember { mutableStateOf<Spot?>(null) }
@@ -100,7 +110,7 @@ fun TvHome(nav: TvNav) {
         Backdrop(shown?.background ?: shown?.poster, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             // The header.
-            Column(Modifier.fillMaxWidth().height(HEADER).padding(start = 48.dp, top = 32.dp, end = 48.dp)) {
+            Column(Modifier.fillMaxWidth().height(HEADER).padding(start = 48.dp, top = 24.dp, end = 48.dp)) {
                 if (spot != null) {
                     TitleArt(shown?.logo, spot.name, logoHeight = 72.dp, textSize = 36.sp, width = 620.dp)
                     Spacer(Modifier.height(10.dp))
@@ -112,7 +122,7 @@ fun TvHome(nav: TvNav) {
                     Text(shown?.description.orEmpty(), color = Muted, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(620.dp))
                     // Play, My List and Details for the title shown (Crunchyroll's "Start watching" banner):
                     // the featured one, or the card you were on (press Up from the rows to get here).
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
                     FeaturedButtons(spot, shown, nav, playFocus)
                 } else if (nothing) {
                     if (none == null) Row(Modifier.padding(top = 40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,14 +135,14 @@ fun TvHome(nav: TvNav) {
                 }
             }
             // The rows.
-            val density = LocalDensity.current
-            val lead = with(density) { 8.dp.toPx() }
+            val lead = rowLead()
             val outer = LocalBringIntoViewSpec.current
-            val listState = rememberLazyListState()
+            var inRows by remember { mutableStateOf(false) }
+            if (!inRows) KeepTop(listState, continueList.isEmpty(), shownRows)
             CompositionLocalProvider(LocalBringIntoViewSpec provides PinnedScroll(lead)) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onFocusChanged { inRows = it.hasFocus },
                     contentPadding = PaddingValues(bottom = 200.dp),
                     verticalArrangement = Arrangement.spacedBy(26.dp),
                 ) {
@@ -141,7 +151,7 @@ fun TvHome(nav: TvNav) {
                             ContinueRow(continueList, nav) { focusedCard = it }
                         }
                     }
-                    items(rows, key = { it.key }) { row ->
+                    items(shownRows, key = { it.key }) { row ->
                         CompositionLocalProvider(LocalBringIntoViewSpec provides outer) {
                             CatalogRow(row, nav, onFirst = { if (featured == null) featured = it }) { focusedCard = it }
                         }
@@ -161,7 +171,7 @@ fun TvHome(nav: TvNav) {
     }
 }
 
-private val HEADER = 296.dp
+private val HEADER = 262.dp
 
 @Composable
 private fun FeaturedButtons(s: Spot, meta: MetaDetail?, nav: TvNav, playFocus: FocusRequester) {
@@ -185,6 +195,39 @@ private fun FeaturedButtons(s: Spot, meta: MetaDetail?, nav: TvNav, playFocus: F
         }
         TvButton("Details", icon = Icons.Outlined.Info) { nav.open(TitleRef(s.type, s.id, s.name, s.poster)) }
     }
+}
+
+/** This many rows, from the one in use on, are fetched, though only one fits on the screen: Down has somewhere to go then. */
+private const val AHEAD = 6
+/** A row that takes longer than this steps aside until it's there. */
+private const val PATIENCE_MS = 2_500L
+
+/**
+ * Fetches the rows you'll come to next, and leaves out those that take long (an addon that's asleep
+ * or gone) until they've come: with a remote you can't get past a row that has nothing to stand on.
+ */
+@Composable
+private fun rememberRowsAhead(rows: List<HomeRows.Row>, list: LazyListState): List<HomeRows.Row> {
+    val late = remember { mutableStateListOf<String>() }
+    val since = remember { HashMap<String, Long>() }
+    val first by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.firstOrNull()?.key } }
+    LaunchedEffect(rows, first, HomeRows.refreshTick) {
+        val at = rows.indexOfFirst { it.key == first }.coerceAtLeast(0)
+        rows.forEachIndexed { i, row ->
+            if (i in at until at + AHEAD || row.key in late) launch {
+                val waiting = if (row.key in late || HomeRows.initial(row) != null || HomeRows.lastKnown(row) != null) null else launch {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    delay(PATIENCE_MS - (now - since.getOrPut(row.key) { now }))
+                    late += row.key
+                }
+                val content = HomeRows.load(row)
+                waiting?.cancel()
+                since -= row.key; late -= row.key
+                if (content.items.isEmpty()) HomeRows.markEmpty("", row)
+            }
+        }
+    }
+    return rows.filter { it.key !in late }
 }
 
 /** Add to or remove from your library (synced with Stremio when signed in). */
@@ -230,19 +273,28 @@ private fun ContinueRow(list: List<WatchEntry>, nav: TvNav, onFocus: (Spot?) -> 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun CatalogRow(row: HomeRows.Row, nav: TvNav, onFirst: (Spot) -> Unit, onFocus: (Spot?) -> Unit) {
-    var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
-    LaunchedEffect(row.key, HomeRows.refreshTick) {
-        if (loaded == null) HomeRows.lastKnown(row)?.let { loaded = it }
-        val fresh = runCatching { HomeRows.load(row) }.getOrNull()
-        if (fresh != null && (fresh.items.isNotEmpty() || loaded == null)) loaded = fresh
+    val content = rememberRowContent(row, "")
+    if (content != null && content.items.isEmpty()) { // empty or failed: left out from now on (as on the phone)
+        SideEffect { HomeRows.markEmpty("", row) }
+        return
     }
-    val items = loaded?.items ?: return
-    if (items.isEmpty()) return
+    if (content == null) {
+        // As tall as the row will be, so the ones below stay where they are when it comes.
+        Column {
+            RowTitle(row.title(""), Modifier.padding(start = 48.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), userScrollEnabled = false) {
+                items(7) { PosterPlaceholder(124.dp) }
+            }
+        }
+        return
+    }
+    SideEffect { HomeRows.markFilled("", row) }
+    val items = content.items
     LaunchedEffect(items.first().id) { items.first().let { onFirst(Spot(it.type, it.id, it.name, it.poster)) } }
     val watched by Core.history.watchedIds.collectAsState()
     val lead = with(LocalDensity.current) { 48.dp.toPx() }
     Column {
-        RowTitle(loaded?.title ?: row.title(""), Modifier.padding(start = 48.dp))
+        RowTitle(content.title ?: row.title(""), Modifier.padding(start = 48.dp))
         CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
             LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(items, key = { it.type + it.id }) { it ->

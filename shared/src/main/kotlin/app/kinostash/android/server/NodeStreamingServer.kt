@@ -15,10 +15,11 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Runs Stremio's streaming server (`server.js`, the one the official Stremio app uses) on Node as a
- * separate process listening on 127.0.0.1:11470. `server.js` is downloaded from Stremio's own
+ * separate process listening on 127.0.0.1 (see [ServerUrls.base]). `server.js` is downloaded from Stremio's own
  * download server and kept up to date by [ServerUpdater]. Each platform says how to start Node.
  */
 abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
@@ -55,10 +56,11 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 val order = withContext(Dispatchers.IO) { updater.launchOrder() }
                 var lastError = "no server version available"
                 for ((version, script) in order) {
-                    val p = withContext(Dispatchers.IO) { launch(script) }
+                    val at = AtomicReference<String?>()
+                    val p = withContext(Dispatchers.IO) { launch(script, at) }
                     process = p
                     watch(p)
-                    if (waitReady(p, 30_000)) {
+                    if (waitReady(p, at, 30_000)) {
                         // Before any torrent starts: the server reads these when it creates one.
                         withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() } }
                         updater.markGood(version)
@@ -85,7 +87,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     fun applyTorrentProfile() {
         val body = org.json.JSONObject()
         Core.settings.torrentProfile.values.forEach { (k, v) -> body.put(k, v) }
-        val c = URL("${ServerUrls.BASE_URL}/settings").openConnection() as HttpURLConnection
+        val c = URL("${ServerUrls.base}/settings").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 3_000; c.readTimeout = 5_000
         c.setRequestProperty("Content-Type", "application/json")
         c.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -120,7 +122,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                     .any { it.infoHash?.lowercase() == hash && it.status.isActive }
                 if (!inUse) {
                     runCatching {
-                        (URL("${ServerUrls.BASE_URL}/$hash/remove").openConnection() as HttpURLConnection).run {
+                        (URL("${ServerUrls.base}/$hash/remove").openConnection() as HttpURLConnection).run {
                             connectTimeout = 2_000; readTimeout = 5_000
                             try { inputStream.use { it.readBytes() } } finally { disconnect() }
                         }
@@ -147,7 +149,8 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
 
     // --- process ---------------------------------------------------------------------------
 
-    private fun launch(script: File): Process {
+    /** Start [script]. [at] is set to the address it says it's at, once it does. */
+    private fun launch(script: File, at: AtomicReference<String?>): Process {
         val pb = ProcessBuilder(nodeCommand(script) + script.absolutePath).directory(dir).redirectErrorStream(true)
         pb.environment().apply {
             put("APP_PATH", dir.absolutePath) // server settings + torrent cache
@@ -164,6 +167,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 logFile.bufferedWriter().use { log ->
                     p.inputStream.bufferedReader().forEachLine { line ->
                         log(line)
+                        ADDRESS.find(line)?.let { at.compareAndSet(null, it.groupValues[1]) }
                         if (logFile.length() < 2_000_000) { log.write(line); log.newLine(); log.flush() }
                     }
                 }
@@ -198,25 +202,46 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     private fun pidOf(p: Process): Int? = runCatching { (Process::class.java.getMethod("pid").invoke(p) as Long).toInt() }.getOrNull()
         ?: runCatching { p.javaClass.getDeclaredField("pid").apply { isAccessible = true }.getInt(p) }.getOrNull()
 
-    private suspend fun waitReady(p: Process, timeoutMs: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
+    /**
+     * Wait until [p] answers where it says it is. The usual port alone proves nothing: Stremio's own
+     * server may be the one there, or a program Android has put to sleep, which never answers.
+     */
+    private suspend fun waitReady(p: Process, at: AtomicReference<String?>, timeoutMs: Long): Boolean {
+        val started = System.currentTimeMillis()
+        fun waited() = System.currentTimeMillis() - started
+        while (waited() < timeoutMs) {
             if (!p.isAlive) return false
-            if (reachable()) return true
+            // (A later version may put it in other words: then it's looked for.)
+            val address = at.get() ?: if (waited() > 5_000) withContext(Dispatchers.IO) { PORTS.map { "http://127.0.0.1:$it" }.firstOrNull(::isOurs) } else null
+            if (address != null) {
+                ServerUrls.base = address
+                if (reachable()) return true
+            }
             delay(250)
         }
         return false
     }
 
+    /** Is it this app's server that answers at [address]? It says which folder it was given. */
+    private fun isOurs(address: String): Boolean = runCatching {
+        val c = URL("$address/settings").openConnection() as HttpURLConnection
+        c.connectTimeout = 500; c.readTimeout = 1_500
+        val said = try { c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() }
+        org.json.JSONObject(said).getJSONObject("values").getString("appPath") == dir.absolutePath
+    }.getOrDefault(false)
+
     private suspend fun reachable(): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val c = URL("$BASE_URL/settings").openConnection() as HttpURLConnection
+            val c = URL("${ServerUrls.base}/settings").openConnection() as HttpURLConnection
             c.connectTimeout = 500; c.readTimeout = 1_500
             try { c.responseCode in 200..499 } finally { c.disconnect() }
         }.getOrDefault(false)
     }
 
     companion object {
-        const val BASE_URL = ServerUrls.BASE_URL
+        /** What it prints when it's there: "EngineFS server started at http://127.0.0.1:11470". */
+        private val ADDRESS = Regex("""started at (http://127\.0\.0\.1:\d+)""")
+        /** The ones it tries, in this order. */
+        private val PORTS = 11470..11474
     }
 }

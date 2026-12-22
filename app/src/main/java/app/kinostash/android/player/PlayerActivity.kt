@@ -200,6 +200,8 @@ open class PlayerActivity : ComponentActivity() {
                 TrackMemory.speed(req.metaId)?.let { speed.floatValue = it; p.setPlaybackSpeed(it) }
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(e: PlaybackException) {
+                        // Paused for longer than a live channel can be wound back: go on with what's on now.
+                        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { p.seekToDefaultPosition(); p.prepare(); return }
                         // A subtitle the player can't handle shouldn't stop the video: retry once without subtitles.
                         if (!ownSubtitlesFailed && (e.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK || app.kinostash.android.player.SubtitleCrash.isSubtitleCrash(e))) {
                             retryWithoutSubtitles()
@@ -210,7 +212,15 @@ open class PlayerActivity : ComponentActivity() {
                         // A dropped connection mid-film is reconnected once in a while; otherwise try another copy.
                         val network = e.errorCode in 2000..2999
                         val started = sourceStarted
+                        val here = starts
                         lifecycleScope.launch {
+                            // Not what its address looks like, maybe: a film in pieces without ".m3u8", or the other way round.
+                            val uri = currentUri
+                            if (!started && e.errorCode in 3000..3999 && kind == null && uri?.scheme?.startsWith("http") == true && req.stream?.infoHash == null) {
+                                val found = app.kinostash.android.data.StreamKind.of(uri.toString())
+                                if (starts != here) return@launch // you've gone on to something else meanwhile
+                                if (found != null) { kind = found; return@launch load(uri, startResume) }
+                            }
                             act(recovery.onError(started, network)) { showProblem(e.errorCodeName, http, e) }
                         }
                     }
@@ -244,8 +254,9 @@ open class PlayerActivity : ComponentActivity() {
                 lastOpenAt = SystemClock.elapsedRealtime()
                 player?.let { p ->
                     positionMs.longValue = p.currentPosition
-                    upNext.onProgress(p.currentPosition, p.duration.coerceAtLeast(0), p.playWhenReady)
-                    skip.value?.onProgress(p.currentPosition, p.duration.coerceAtLeast(0))
+                    live.value = p.isCurrentMediaItemLive
+                    upNext.onProgress(p.currentPosition, p.length, p.playWhenReady)
+                    skip.value?.onProgress(p.currentPosition, p.length)
                     if (p.isPlaying) { stayAwake(); sound.afterCall() }
                     if (SleepTimer.consumeIfDue() && wantsPlay.value) {
                         pause()
@@ -253,7 +264,7 @@ open class PlayerActivity : ComponentActivity() {
                         Core.platform.toast("Sleep timer: paused")
                     }
                     // (Not known while another copy loads: then it's still as long as the one before.)
-                    p.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { durationMs.longValue = it }
+                    if (p.length > 0 || live.value) durationMs.longValue = p.length
                     bufferedMs.longValue = p.bufferedPosition
                     tellButtons()
                 }
@@ -310,6 +321,7 @@ open class PlayerActivity : ComponentActivity() {
             s?.url != null -> Uri.parse(s.url)
             else -> { error.value = "Nothing to play"; return }
         }
+        if (uri != currentUri) { kind = null; live.value = false }
         currentUri = uri
         val resume = resumeAt ?: ResumePoint.of(req.videoId, req.downloadId, settings.autoResume)
 
@@ -445,10 +457,24 @@ open class PlayerActivity : ComponentActivity() {
 
     fun attachedAddonCount(lang: String) = addonTracks.count { it.sub.lang == lang }
 
+    /** What [currentUri] is (see [app.kinostash.android.data.StreamKind]), when its address doesn't say so. */
+    private var kind: String? = null
+    /** A live channel: it has no length, and nothing to come back to. */
+    val live = mutableStateOf(false)
+    /** How long the film is; 0 while that's not known, and for a live channel (what it has is only how far it can be wound back). */
+    private val Player.length get() = if (isCurrentMediaItemLive || duration == C.TIME_UNSET) 0L else duration.coerceAtLeast(0)
+
     /** (Re)load [uri] at [positionMs]. Plays only if that's what you want: a paused film stays paused. */
     private fun load(uri: Uri, positionMs: Long) {
         val p = player ?: return
-        p.setMediaItem(MediaItem.fromUri(uri), positionMs)
+        val item = MediaItem.Builder().setUri(uri).setMimeType(kind).build()
+        try {
+            // (A live channel starts at what's on now; that's not its beginning.)
+            p.setMediaItem(item, if (positionMs <= 0 || live.value) C.TIME_UNSET else positionMs)
+        } catch (e: IllegalStateException) { // a kind of address that nothing here can play
+            lifecycleScope.launch { act(recovery.onError(started = false, network = false)) { showProblem("CONTAINER_UNSUPPORTED", null, e) } }
+            return
+        }
         p.prepare()
         if (wantsPlay.value && visible) sound.take(asked = false)
         applyPlay()
@@ -621,8 +647,9 @@ open class PlayerActivity : ComponentActivity() {
         override fun isAway() = !visible
         override fun play() { wantsPlay.value = true; if (visible) sound.take(asked = false); applyPlay() }
         override fun pause() { this@PlayerActivity.pause() }
-        override fun seekTo(ms: Long) { skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }
-        override fun setRate(rate: Float) { player?.setPlaybackSpeed(rate) }
+        // (A live channel is where it is: everyone's counts from another moment.)
+        override fun seekTo(ms: Long) { if (live.value) return; skip.value?.appSeek(); player?.seekTo(ms.coerceAtLeast(0)) }
+        override fun setRate(rate: Float) { player?.setPlaybackSpeed(if (live.value) 1f else rate) }
     }
 
     private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
@@ -788,7 +815,7 @@ open class PlayerActivity : ComponentActivity() {
 
     private fun saveProgress(force: Boolean = false) {
         val p = player ?: return
-        val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        val dur = p.length.takeIf { it > 0 } ?: return
         val pos = p.currentPosition
         Core.history.update(
             WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, pos, dur, System.currentTimeMillis()),

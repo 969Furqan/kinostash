@@ -328,6 +328,7 @@ private fun SeekBar(a: PlayerActivity, onSeek: (Boolean) -> Unit) {
             }
             .focusable(interactionSource = source),
     ) {
+        if (a.live.value) return@Column app.kinostash.android.player.LiveMark(Modifier.padding(vertical = 8.dp))
         ProgressLine(a.positionMs.longValue, a.durationMs.longValue, a.bufferedMs.longValue, focused)
         TimeRow(a.positionMs.longValue, a.durationMs.longValue)
     }

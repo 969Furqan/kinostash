@@ -64,10 +64,11 @@ object StreamPicker {
     /**
      * The stream to use. "Most peers" takes the best-seeded stream outright; otherwise the first quality
      * in [ladder] that exists, and within it the one with the most seeders. Only playable streams count.
-     * For downloads with [maxBytes], only files known to fit (or of unknown size); if none fit, the smallest.
+     * For downloads: not ones that come in pieces (those can only be streamed), and with [maxBytes] only
+     * files known to fit (or of unknown size); if none fit, the smallest.
      */
     fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null): StreamItem? {
-        val playable = streams.filter { it.isPlayable }
+        val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
         val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
             else playable.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty {
                 listOfNotNull(playable.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! })

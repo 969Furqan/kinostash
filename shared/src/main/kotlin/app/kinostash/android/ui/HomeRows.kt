@@ -3,6 +3,7 @@ package app.kinostash.android.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,8 @@ import app.kinostash.android.downloads.OfflineDownloads
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -245,17 +248,32 @@ object HomeRows {
      * otherwise each one, scrolled back into view, shows a full-height placeholder, asks its addon
      * again and collapses, which eats the scroll ("stuck" scrolling back up with many addons).
      */
-    private val emptyRows = appState { androidx.compose.runtime.mutableStateMapOf<String, Long>() }
+    private val emptyRows = appState { androidx.compose.runtime.mutableStateMapOf<String, Empty>() }
     internal const val EMPTY_RETRY_MS = 10 * 60_000L
 
-    fun markEmpty(tab: String, rowKey: String, now: Long = System.currentTimeMillis()) {
-        if (emptyRows["$tab|$rowKey"] == null) emptyRows["$tab|$rowKey"] = now
+    /** Since when a row is empty, and what it was made from then (see [madeFrom]). */
+    private class Empty(val at: Long, val from: Any?)
+
+    /** Rows of your own things: when what they're made from changes, an empty one may have something. */
+    private fun madeFrom(row: Row): Any? = when (row.kind) {
+        Kind.UP_NEXT -> upNextKey()
+        Kind.BECAUSE -> becauseSeed(row.type)?.metaId
+        Kind.LIBRARY -> Core.library.items.value.size
+        Kind.NEW_EPISODES -> Core.upcoming.releases.value.hashCode()
+        Kind.DOWNLOADED -> OfflineDownloads.store.items.value.count { it.status == DownloadStatus.COMPLETED }
+        else -> null
     }
-    fun markFilled(tab: String, rowKey: String) { emptyRows.remove("$tab|$rowKey") }
+
+    fun markEmpty(tab: String, row: Row, now: Long = System.currentTimeMillis()) {
+        val from = madeFrom(row)
+        val e = emptyRows["$tab|${row.key}"]
+        if (e == null || e.from != from || now - e.at >= EMPTY_RETRY_MS) emptyRows["$tab|${row.key}"] = Empty(now, from)
+    }
+    fun markFilled(tab: String, row: Row) { emptyRows.remove("$tab|${row.key}") }
 
     /** The rows worth showing on [tab]: those not known to be empty (tried again after [EMPTY_RETRY_MS]). */
     fun shown(rows: List<Row>, tab: String, now: Long = System.currentTimeMillis()): List<Row> =
-        rows.filter { r -> emptyRows["$tab|${r.key}"]?.let { now - it >= EMPTY_RETRY_MS } ?: true }
+        rows.filter { r -> emptyRows["$tab|${r.key}"]?.let { now - it.at >= EMPTY_RETRY_MS || it.from != madeFrom(r) } ?: true }
 
     fun refresh() {
         // Answers kept on disk before now aren't reused either: everything really reloads.
@@ -275,6 +293,9 @@ object HomeRows {
         return v
     }
 
+    /** What [lastKnown] found on disk, until the row has loaded. */
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
+
     /**
      * What a row shows the moment it appears, without waiting: the last result, or nothing when it's
      * certain to be empty. Null means "still loading". Rows scroll in and out of the list all the
@@ -291,17 +312,18 @@ object HomeRows {
         }
         Kind.UP_NEXT -> if (upNextShows().isEmpty()) Loaded(emptyList()) else cached(upNextKey())
         else -> null
-    }
+    } ?: known[row.key]
 
     /**
      * What a catalog row held the last time it loaded (kept on disk, any age), shown while it
      * loads again: on opening the app, rows from a slow addon (Kitsu) show their last posters at
      * once instead of a placeholder. Null for rows Kinostash builds itself.
      */
-    suspend fun lastKnown(row: Row): Loaded? = when (row.kind) {
+    suspend fun lastKnown(row: Row): Loaded? = known[row.key] ?: when (row.kind) {
         Kind.CATALOG, Kind.GENRE, Kind.LATEST ->
             AddonClient.cachedCatalog(row.addon!!, row.catalog!!, genre = row.genre)
                 ?.distinctBy { it.type + it.id }?.takeIf { it.isNotEmpty() }?.let { l -> Loaded(l.map { it.item() }) }
+                ?.also { known[row.key] = it }
         else -> null
     }
 
@@ -310,8 +332,19 @@ object HomeRows {
     private suspend fun meta(type: String, id: String): MetaDetail? =
         MetaCache.load(type, id)
 
-    /** Contents of a row that comes from the network (catalogs, because-you-watched, up next). */
-    suspend fun load(row: Row): Loaded = when (row.kind) {
+    /**
+     * Contents of a row that comes from the network (catalogs, because-you-watched, up next). When its
+     * addon fails or is down, that's what it had the last time rather than nothing.
+     */
+    suspend fun load(row: Row): Loaded {
+        val fresh = loadNow(row)
+        currentCoroutineContext().ensureActive() // (called off half way, by a refresh: then this isn't an answer)
+        if (fresh.items.isEmpty()) return known[row.key] ?: fresh
+        known.remove(row.key)
+        return fresh
+    }
+
+    private suspend fun loadNow(row: Row): Loaded = when (row.kind) {
         Kind.CATALOG -> Loaded(HomeTabs.loadRow(row.addon!!, row.catalog!!).map { it.item() })
         Kind.GENRE, Kind.LATEST -> cachedLoad("${rowKey(row.addon!!, row.catalog!!)}|${row.genre}") {
             Loaded(AddonClient.catalog(row.addon, row.catalog, genre = row.genre).distinctBy { it.type + it.id }.map { it.item() })
@@ -412,6 +445,16 @@ object HomeRows {
     }
 }
 
+/** [HomeRows.shown], looked at again when something of yours changes that an empty row might be made from. */
+@Composable
+fun rememberShownRows(rows: List<HomeRows.Row>, tab: String): List<HomeRows.Row> {
+    val watched by Core.history.watchedIds.collectAsState()
+    val library by Core.library.items.collectDerived { it.size }
+    val releases by Core.upcoming.releases.collectAsState()
+    val downloaded by OfflineDownloads.store.items.collectDerived { all -> all.count { it.status == DownloadStatus.COMPLETED } }
+    return remember(rows, tab, watched, library, releases, downloaded) { derivedStateOf { HomeRows.shown(rows, tab) } }.value
+}
+
 /**
  * The contents of a Home row for a tab, or null while loading. Rows built from data on this device
  * update straight away; the others load once and are cached for a while. On the Movies and Series
@@ -471,10 +514,8 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }
             LaunchedEffect(row.key, dep, HomeRows.refreshTick) {
                 // Nothing in memory yet (just opened): show the last posters kept on disk while it loads.
-                val lastKnown = if (loaded == null) HomeRows.lastKnown(row)?.also { loaded = it } else null
-                val fresh = HomeRows.load(row)
-                // The addon failed or is down: keep showing what it had rather than dropping the row.
-                if (lastKnown == null || fresh.items.isNotEmpty()) loaded = fresh
+                if (loaded == null) HomeRows.lastKnown(row)?.let { loaded = it }
+                loaded = HomeRows.load(row)
             }
             return loaded
         }

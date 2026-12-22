@@ -4,7 +4,12 @@ import java.net.URLEncoder
 
 /** Addresses on the local streaming server (Stremio's server.js), the same on every platform. */
 object ServerUrls {
+    /** Where the server usually is. A torrent's download is written down with this address, wherever the server was at the time. */
     const val BASE_URL = "http://127.0.0.1:11470"
+
+    /** Where it is now. When another program has the usual port (Stremio itself has the same server) it takes one of the next. */
+    @Volatile var base = BASE_URL
+        internal set
 
     /**
      * Big public trackers, added to every torrent. Most addon streams carry no trackers of their own
@@ -35,11 +40,11 @@ object ServerUrls {
             if (download) add("download=1")
             peerSources(infoHash, trackers).forEach { add("tr=" + URLEncoder.encode(it, "UTF-8")) }
         }
-        return "$BASE_URL/$infoHash/${fileIdx ?: -1}" + params.joinToString("&", prefix = "?")
+        return "$base/$infoHash/${fileIdx ?: -1}" + params.joinToString("&", prefix = "?")
     }
 
     /** Stremio's own "start this torrent now" call: metadata and peers before the player asks for data. */
-    fun createUrl(infoHash: String) = "$BASE_URL/${infoHash.lowercase()}/create"
+    fun createUrl(infoHash: String) = "$base/${infoHash.lowercase()}/create"
 
     /** [minPeers]/[maxPeers]: how many peers to look for; downloads ask for more than streaming. */
     fun createBody(infoHash: String, trackers: List<String>, minPeers: Int = 40, maxPeers: Int = 200): String {

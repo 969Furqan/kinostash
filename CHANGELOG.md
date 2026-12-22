@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.2
+- **Phone and TV: copies that come in pieces (.m3u8 links) play now.** Opening one used to close the app. Jumping and carrying on where you stopped work as with any other copy.
+- **Live channels** say "Live" instead of showing a time bar that meant nothing. They go on with what's on now after a long pause, and don't end up in Continue watching.
+- **Torrents play while Stremio is open or asleep on the same phone, TV or computer.** Kinostash said "The streaming engine didn't start", or used Stremio's own engine and changed its settings. Now each keeps to its own.
+- **Home on the TV**:
+  - The name of the row you're in stays in sight. It used to slide away as soon as you went down.
+  - Rows with nothing in them no longer leave a gap, and the next rows are fetched ahead.
+  - An addon that's slow or asleep doesn't hold up the rows below its own. Its row takes its place once it's there.
+- **Home everywhere**: Up next, Because you watched and Unwatched in your library appear as soon as there's something for them. After being empty they could take ten minutes. Refreshing while rows still load no longer hides them.
+- **Downloads** pass over copies that can only be streamed. If you pick one yourself, it says so.
+- **"Resumed at … Start over"**: on the phone it stays until the film has been on for ten seconds; with a slow copy it was gone before the film began. On Windows it goes away by itself now.
+- **Windows**: after you've paused with the space bar or the mouse, the keyboard's play key is free for other apps right away.
+
 ## 1.10.1
 - **Windows: Kinostash no longer closes just as a film opens.** Now and then its window went away with a short "Error", while the film played on unseen until you ended it in the Task Manager. If anything ever goes wrong like that again, the film stops, your place is kept, and Kinostash offers to start again.
 - **Windows: nothing covers a film by itself.** The question about a new version and "What's new" wait until you've closed the film.

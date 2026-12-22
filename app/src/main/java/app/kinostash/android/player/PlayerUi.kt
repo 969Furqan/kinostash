@@ -150,7 +150,8 @@ fun PlayerUi(a: PlayerActivity) {
     LaunchedEffect(lastSeekAt) { if (lastSeekAt > 0) { delay(900); seekSide = 0; seekTotal = 0 } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(unlockHint) { if (unlockHint) { delay(2_500); unlockHint = false } }
-    LaunchedEffect(a.resumedFrom.longValue) { if (a.resumedFrom.longValue > 0) { delay(8_000); a.resumedFrom.longValue = 0 } }
+    // "Resumed at … Start over": while the film has only just started (not while it's loading: that can take longer).
+    LaunchedEffect(a.resumedFrom.longValue, a.firstFrame.value) { if (a.resumedFrom.longValue > 0 && a.firstFrame.value) { delay(10_000); a.resumedFrom.longValue = 0 } }
     // Paused by something else than a tap here (a call, headphones unplugged or their button): show where things are.
     val going = a.wantsPlay.value && !a.held.value
     LaunchedEffect(going) { if (!going && a.firstFrame.value && a.party.value == null) { controls = true; touch() } }
@@ -526,6 +527,7 @@ private fun RoundButton(icon: ImageVector, desc: String, big: Boolean = false, o
 @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekBar(a: PlayerActivity, onTouch: () -> Unit) {
+    if (a.live.value) return LiveMark(Modifier.padding(vertical = 14.dp))
     val dur = a.durationMs.longValue.coerceAtLeast(1)
     var scrubbing by remember { mutableStateOf(false) }
     var scrub by remember { mutableFloatStateOf(0f) }

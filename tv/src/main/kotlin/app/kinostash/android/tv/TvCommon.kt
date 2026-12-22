@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -223,8 +224,17 @@ fun TvButton(
 /** A row heading over a row of cards. */
 @Composable
 fun RowTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(start = 4.dp, bottom = 10.dp), maxLines = 1)
+    Text(text, color = Color.White, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(start = 4.dp, bottom = 10.dp), maxLines = 1)
 }
+
+/**
+ * For [PinnedScroll]: how far down the cards of the row in use are, so that its [RowTitle] stays in
+ * sight above them. (The one in focus is drawn a little bigger: its top is up to 5.6 dp higher than the
+ * others'. And one more, so the row starts just above the list's edge: it's then the one the list holds
+ * on to when rows come in above it.)
+ */
+@Composable
+fun rowLead(): Float = with(LocalDensity.current) { 24.sp.toPx() + (10.dp + 8.dp - 6.6.dp).toPx() }
 
 /** A portrait poster with its name underneath. */
 @Composable
@@ -252,6 +262,16 @@ fun PosterCard(
         Spacer(Modifier.height(8.dp))
         Text(name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         caption?.let { Text(it, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** Where a [PosterCard] will be. */
+@Composable
+fun PosterPlaceholder(width: Dp) {
+    Column(Modifier.width(width)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(CardBg, RoundedCornerShape(10.dp)))
+        Spacer(Modifier.height(8.dp))
+        Text(" \n ", fontSize = 14.sp)
     }
 }
 

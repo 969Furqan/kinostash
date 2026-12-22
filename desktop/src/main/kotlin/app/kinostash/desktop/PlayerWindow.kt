@@ -176,6 +176,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
     var scrub by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     val focus = remember { FocusRequester() }
     fun touch() { lastMove = System.currentTimeMillis(); controls = true }
+    /** Back or forward by [ms], and say so. (Not in a live channel: that's always now.) */
+    fun jump(ms: Long) { if (!s.live.value) { s.seekBy(ms); seekBubble = "${if (ms < 0) "−" else "+"}${abs(ms) / 1000}s" } }
 
     LaunchedEffect(lastMove, s.isPlaying.value, sheet) {
         if (s.isPlaying.value && sheet == Sheet.NONE) { delay(3_000); controls = false }
@@ -205,8 +207,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 touch()
                 when (e.key) {
                     Key.Spacebar, Key.K -> { s.togglePlay(); true }
-                    Key.DirectionLeft, Key.J -> { s.seekBy(if (e.isCtrlPressed) -60_000 else -step); seekBubble = "−${(if (e.isCtrlPressed) 60_000 else step) / 1000}s"; true }
-                    Key.DirectionRight, Key.L -> { s.seekBy(if (e.isCtrlPressed) 60_000 else step); seekBubble = "+${(if (e.isCtrlPressed) 60_000 else step) / 1000}s"; true }
+                    Key.DirectionLeft, Key.J -> { jump(if (e.isCtrlPressed) -60_000 else -step); true }
+                    Key.DirectionRight, Key.L -> { jump(if (e.isCtrlPressed) 60_000 else step); true }
                     Key.DirectionUp -> { s.setVolume(s.volume.intValue + 5); hud = Icons.AutoMirrored.Outlined.VolumeUp to s.volume.intValue / 200f; true }
                     Key.DirectionDown -> { s.setVolume(s.volume.intValue - 5); hud = Icons.AutoMirrored.Outlined.VolumeUp to s.volume.intValue / 200f; true }
                     Key.F, Key.F11 -> { onToggleFullscreen(); true }
@@ -249,6 +251,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         // The frame is read while drawing, so a new frame only redraws this canvas instead of
         // recomposing the whole player (controls, subtitles, overlays) 30–60 times a second.
         val hasFrame by remember(s) { derivedStateOf { s.frame.value != null } }
+        // "Resumed at … Start over": while the film has only just started.
+        LaunchedEffect(s.resumedFrom.longValue, hasFrame) { if (s.resumedFrom.longValue > 0 && hasFrame) { delay(15_000); s.resumedFrom.longValue = 0 } }
         Canvas(Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE") val v = s.frameVersion.intValue
             val img = s.frame.value ?: return@Canvas
@@ -282,8 +286,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         // (A double click doesn't count as a click too: it leaves playing or paused as it is.)
                         onDoubleTap = { o ->
                             when {
-                                o.x < size.width / 3 -> { s.seekBy(-step); seekBubble = "−${step / 1000}s" }
-                                o.x > size.width * 2 / 3 -> { s.seekBy(step); seekBubble = "+${step / 1000}s" }
+                                o.x < size.width / 3 -> jump(-step)
+                                o.x > size.width * 2 / 3 -> jump(step)
                                 else -> onToggleFullscreen()
                             }
                         },
@@ -302,7 +306,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                                 startVal = if (mode == 2) 1f - dim / 0.85f else s.volume.intValue / 200f
                             }
                             when (mode) {
-                                1 -> if (settings.swipeSeek) {
+                                1 -> if (settings.swipeSeek && !s.live.value) {
                                     val frac = d.x / size.width
                                     val delta = (frac * 120_000 * (1 + abs(frac))).toLong()
                                     val dur = s.durationMs.longValue.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -371,9 +375,9 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 }
             }
             controls && sheet != Sheet.STYLE -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                Round(Icons.Outlined.Replay10, "Back") { s.seekBy(-step) }
+                if (!s.live.value) Round(Icons.Outlined.Replay10, "Back") { s.seekBy(-step) }
                 Round(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { s.togglePlay() }
-                Round(Icons.Outlined.Forward10, "Forward") { s.seekBy(step) }
+                if (!s.live.value) Round(Icons.Outlined.Forward10, "Forward") { s.seekBy(step) }
             }
         }
 
@@ -423,6 +427,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     var dragging by remember { mutableStateOf<Float?>(null) }
                     val dur = s.durationMs.longValue
+                    if (s.live.value) app.kinostash.android.player.LiveMark(Modifier.weight(1f)) else {
                     Text(fmt(dragging?.let { (it * dur).toLong() } ?: s.positionMs.longValue), color = Color.White, fontSize = 13.sp)
                     Slider(
                         value = dragging ?: if (dur > 0) (s.positionMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
@@ -437,6 +442,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                         color = Color.White, fontSize = 13.sp,
                         modifier = Modifier.clickable { app.kinostash.android.player.TimeLabel.next(); touch() },
                     )
+                    }
                     Spacer(Modifier.width(8.dp))
                     SleepButton(series = s.req.metaType == "series", onTouch = { touch() })
                     IconButton(onClick = { showKeys = !showKeys; touch() }) { Icon(Icons.Outlined.Keyboard, "Keyboard shortcuts (H)", tint = Color.White) }

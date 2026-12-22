@@ -12,7 +12,8 @@ object MediaKeys {
     enum class Key(internal val code: Int) { PLAY_PAUSE(0xB3), NEXT(0xB0), PREVIOUS(0xB1), STOP(0xB2) }
 
     private val isWindows = System.getProperty("os.name").lowercase().contains("win")
-    @Volatile private var wanted = false
+    @Volatile internal var wanted = false
+        private set
     private var listening: Thread? = null
 
     /** Take the keys, or give them back. Called again and again while a player is open. */

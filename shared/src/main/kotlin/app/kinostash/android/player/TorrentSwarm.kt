@@ -15,7 +15,7 @@ object TorrentSwarm {
     /** Peers and download speed (bytes/s), or null when the server doesn't answer quickly. */
     suspend fun stats(infoHash: String): SwarmStats? = withContext(Dispatchers.IO) {
         runCatching {
-            val c = URL("${ServerUrls.BASE_URL}/$infoHash/stats.json").openConnection() as HttpURLConnection
+            val c = URL("${ServerUrls.base}/$infoHash/stats.json").openConnection() as HttpURLConnection
             c.connectTimeout = 1_000; c.readTimeout = 2_000
             val json = try { JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
             SwarmStats(json.optInt("peers"), json.optDouble("downloadSpeed").toLong())
@@ -32,7 +32,7 @@ object TorrentSwarm {
             .any { it.infoHash?.lowercase() == hash && it.status.isActive }
         if (downloading) return@withContext false
         runCatching {
-            (URL("${ServerUrls.BASE_URL}/$hash/remove").openConnection() as HttpURLConnection).run {
+            (URL("${ServerUrls.base}/$hash/remove").openConnection() as HttpURLConnection).run {
                 connectTimeout = 2_000; readTimeout = 5_000
                 try { inputStream.use { it.readBytes() } } finally { disconnect() }
             }

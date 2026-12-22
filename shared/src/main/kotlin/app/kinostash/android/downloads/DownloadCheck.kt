@@ -1,5 +1,6 @@
 package app.kinostash.android.downloads
 
+import app.kinostash.android.data.StreamKind
 import java.io.File
 
 /**
@@ -10,15 +11,17 @@ import java.io.File
 object DownloadCheck {
     /** Smaller than this can't be an episode or a film. */
     const val MIN_BYTES = 64L * 1024
+    /** The link leads to a list of many small pieces (HLS). */
+    const val PIECES = "This copy comes in pieces and can only be streamed. Pick another one to download."
 
     fun problem(file: File, expected: Long = 0): String? {
         val size = file.length()
+        val head = ByteArray(512).let { b -> b.copyOf(runCatching { file.inputStream().use { it.read(b) } }.getOrDefault(-1).coerceAtLeast(0)) }
+        if (StreamKind.read(head).let { it == StreamKind.HLS || it == StreamKind.DASH }) return PIECES
         if (size < MIN_BYTES) return "The file was too small to be a video (${formatBytes(size)})"
         if (expected > 0 && size < expected) return "The file was cut short (${formatBytes(size)} of ${formatBytes(expected)})"
-        val head = ByteArray(512)
-        val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(-1)
-        if (n <= 0) return "The file couldn't be read"
-        return problem(head.copyOf(n))
+        if (head.isEmpty()) return "The file couldn't be read"
+        return problem(head)
     }
 
     /** Judges the first bytes of a file. */
@@ -43,6 +46,6 @@ object DownloadCheck {
     /** HTTP answers that won't change on a retry: a dead link. */
     fun isPermanent(message: String?): Boolean {
         val m = message.orEmpty()
-        return Regex("""HTTP (401|403|404|410|451)\b""").containsMatchIn(m) || m.startsWith("The source sent") || m.startsWith("The file was too small")
+        return m == PIECES || Regex("""HTTP (401|403|404|410|451)\b""").containsMatchIn(m) || m.startsWith("The source sent") || m.startsWith("The file was too small")
     }
 }

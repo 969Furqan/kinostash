@@ -47,6 +47,7 @@ class DesktopPlayerLiveTest {
     private val troubled = java.util.concurrent.atomic.AtomicBoolean(true)
     private val internet = java.util.concurrent.atomic.AtomicBoolean(true)
     private val opened = java.util.concurrent.atomic.AtomicInteger()
+    private val began = System.currentTimeMillis()
     private val base get() = "http://127.0.0.1:${server.address.port}"
 
     @Before fun setUp() {
@@ -69,6 +70,10 @@ class DesktopPlayerLiveTest {
                 }
             }
             createContext("/breaks/") { it.film { _, at -> !(troubled.get() && at in MIDDLE) } }
+            createContext("/channel") { x -> // what's on right now: its last four pieces of two seconds each
+                val on = ((System.currentTimeMillis() - began) / 2_000).toInt() + 4
+                x.reply("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:${on - 4}\n" + (on - 4 until on).joinToString("") { "#EXTINF:2.0,\n/video/part${it % 100}.ts\n" })
+            }
             createContext("/hiccup/") { // breaks off three seconds in, the first time it's opened
                 if (it.from() == 0L) opened.incrementAndGet()
                 it.film { _, at -> opened.get() > 1 || at !in 0.01..0.98 }
@@ -188,6 +193,39 @@ class DesktopPlayerLiveTest {
         assertNull(s.error.value)
     }
 
+    @Test fun aFilmInPieces() {
+        val s = play("video/pieces.m3u8")
+        until("it plays") { s.state() == State.PLAYING && s.at > 0.5 }
+        assertEquals(200_000.0, s.durationMs.longValue.toDouble(), 2_000.0)
+        s.seekTo(100_000)
+        until("it's there") { s.at in 100.5..110.0 }
+        assertTrue(!s.live.value)
+        s.close()
+        assertTrue("${Core.history.positionFor("tt1")}", Core.history.positionFor("tt1") in 100_000..110_000)
+    }
+
+    @Test fun aLiveChannel() {
+        val s = play("channel", id = "channel")
+        until("it plays, and it's known to be live") { s.state() == State.PLAYING && s.at > 0.5 && s.live.value }
+        val began = s.at
+        s.seekTo(1_000); s.seekBy(-10_000) // it's always now
+        until("it goes on") { s.at > began + 10 } // (VLC says that it's eight seconds long)
+        assertEquals(0, s.durationMs.longValue)
+        s.pause(); until("paused") { s.state() == State.PAUSED }
+        Thread.sleep(2_000); s.play()
+        val then = s.at
+        until("it goes on after a pause") { s.at > then + 2 }
+        assertNull(s.error.value)
+        System.getenv("KS_SHOTS")?.let { dir ->
+            val scene = ImageComposeScene(1000, 560, Density(1f)) { KinostashTheme { PlayerOverlay(s) {} } }
+            val from = System.nanoTime(); var picture = scene.render(0)
+            repeat(20) { Thread.sleep(20); picture = scene.render(System.nanoTime() - from) }
+            File(dir).mkdirs(); File(dir, "live.png").writeBytes(picture.encodeToData()!!.bytes); scene.close()
+        }
+        s.close()
+        assertTrue("nothing to come back to", Core.history.entries.value.none { it.videoId == "channel" })
+    }
+
     @Test fun aBreakRightAtTheStartIsPickedUpAgain() {
         val s = play("hiccup/long.mkv")
         until("it plays on", 30) { s.at > 6 || s.error.value != null }
@@ -258,6 +296,12 @@ class DesktopPlayerLiveTest {
         s.pressed(MediaKeys.Key.STOP)
         until("paused by Stop") { s.state() == State.PAUSED }
         assertTrue(!s.wantsPlay)
+        Thread.sleep(500)
+        assertTrue("paused with a key: the key plays it again", MediaKeys.wanted)
+        s.pressed(MediaKeys.Key.PLAY_PAUSE)
+        until("playing again") { s.state() == State.PLAYING }
+        s.pause()
+        until("paused by hand: the keys go back to the other apps") { !MediaKeys.wanted }
     }
 
     /** The keys stay with the player in front, from one episode to the next. */
@@ -347,6 +391,8 @@ class DesktopPlayerLiveTest {
                 "-metadata:s:s:0 language=spa -metadata:s:s:1 language=eng -disposition:s:0 default -disposition:s:1 0 both.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -map 0:s:0 -c copy -disposition:s:0 default spanish.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -c copy nosubs.mkv")
+            ffmpeg("-f lavfi -i testsrc=s=160x90:r=10:d=200 -f lavfi -i sine=440:d=200 -c:v libx264 -preset ultrafast -g 20 -keyint_min 20 -sc_threshold 0 -c:a aac -b:a 48k " +
+                "-f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename part%d.ts pieces.m3u8")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
         }
     }

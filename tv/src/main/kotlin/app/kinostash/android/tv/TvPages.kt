@@ -120,7 +120,7 @@ fun TvSearch(nav: TvNav) {
         )
         keeper.Place(ready = !search.stale && !top.pending && !(search.searching && search.results.isEmpty()))
         Spacer(Modifier.height(20.dp))
-        val lead = with(LocalDensity.current) { 8.dp.toPx() }
+        val lead = rowLead()
         val outer = LocalBringIntoViewSpec.current
         CompositionLocalProvider(LocalBringIntoViewSpec provides PinnedScroll(lead)) {
             LazyColumn(

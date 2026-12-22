@@ -166,7 +166,7 @@ abstract class DownloadEngine {
         kotlinx.coroutines.withContext(Dispatchers.IO) {
             restoreServerSpeed()
             if (!OfflineDownloads.streaming.value) torrents.forEach { h ->
-                runCatching { local.newCall(Request.Builder().url("${ServerUrls.BASE_URL}/$h/remove").build()).execute().close() }
+                runCatching { local.newCall(Request.Builder().url("${ServerUrls.base}/$h/remove").build()).execute().close() }
             }
         }
     }
@@ -302,7 +302,7 @@ abstract class DownloadEngine {
         if (!item.sourceUrl.startsWith(ServerUrls.BASE_URL)) return item.sourceUrl
         // Torrent: make sure Stremio's streaming server is up, then read the whole file from it.
         Core.server.ensureRunning()
-        boostServerSpeed(ServerUrls.BASE_URL)
+        boostServerSpeed(ServerUrls.base)
         val hash = item.infoHash ?: throw IOException("missing info hash")
         startTorrent(hash, item.trackers)
         return ServerUrls.torrentUrl(hash, item.fileIdx, item.trackers, download = true)
@@ -684,7 +684,7 @@ abstract class DownloadEngine {
         val hash = item.infoHash ?: return
         if (store.items.value.any { it.infoHash == hash && it.id != item.id && it.status.isActive }) return
         runCatching {
-            http.newCall(Request.Builder().url("${ServerUrls.BASE_URL}/$hash/remove").build()).execute().close()
+            http.newCall(Request.Builder().url("${ServerUrls.base}/$hash/remove").build()).execute().close()
         }.onFailure { System.err.println("DownloadEngine: couldn't release torrent $hash: $it") }
     }
 

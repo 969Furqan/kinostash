@@ -105,6 +105,7 @@ fun BoardPage(nav: DesktopNav) {
     val addons by Core.addons.addons.collectAsState()
     val tab = HomeTabs.current
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
+    val shownRows = app.kinostash.android.ui.rememberShownRows(rows, tab)
     val allCatalogs = remember(addons) { Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) } }
     val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
@@ -197,7 +198,7 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
             rows.isEmpty() -> item { Text("No rows here. Switch some on in Settings → Home rows.", color = Muted, modifier = Modifier.padding(32.dp)) }
-            else -> items(HomeRows.shown(rows, tab), key = { it.key }) { row -> HomeRowView(row, tab, nav) }
+            else -> items(shownRows, key = { it.key }) { row -> HomeRowView(row, tab, nav) }
         }
     }
     BackToTop(boardList)
@@ -230,10 +231,10 @@ fun HomeTabBar() {
 private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
     val content = rememberRowContent(row, tab)
     if (content != null && content.items.isEmpty()) { // empty or failed: hide the row, and leave it out from now on
-        androidx.compose.runtime.SideEffect { HomeRows.markEmpty(tab, row.key) }
+        androidx.compose.runtime.SideEffect { HomeRows.markEmpty(tab, row) }
         return
     }
-    if (content != null) androidx.compose.runtime.SideEffect { HomeRows.markFilled(tab, row.key) }
+    if (content != null) androidx.compose.runtime.SideEffect { HomeRows.markFilled(tab, row) }
     ScrollRow(
         content?.title ?: row.title(tab),
         action = if (!row.browsable) null else ({

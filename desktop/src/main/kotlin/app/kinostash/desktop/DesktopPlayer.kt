@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.asComposeImageBitmap
 import app.kinostash.android.Core
 import app.kinostash.android.data.PlayerChoice
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.StreamKind
 import app.kinostash.android.data.SubtitleItem
 import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.DownloadItem
@@ -253,6 +254,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val fit = mutableStateOf(Fit.entries.firstOrNull { it.kept == app.kinostash.android.player.TrackMemory.fit(initial.metaId) } ?: Fit.FIT)
     val speed = mutableFloatStateOf(1f)
     val resumedFrom = mutableLongStateOf(0)
+    /** A live channel: it has no length (VLC gives how far it can be wound back), and nothing to come back to. */
+    val live = mutableStateOf(false)
     val subtitleDelayMs = mutableIntStateOf(0)
     val tracksVersion = mutableIntStateOf(0)
     val subStyleVersion = mutableIntStateOf(0)
@@ -371,7 +374,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false }
             override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false }
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { isBuffering.value = newCache < 100f }
-            override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = newLength }
+            override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) { durationMs.longValue = if (live.value) 0 else newLength }
             override fun elementaryStreamAdded(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) { tracksVersion.intValue++ }
             override fun elementaryStreamSelected(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) {
                 // VLC turns on a file's default subtitles by itself, once it finds them: not when
@@ -390,7 +393,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 val at = where(); val length = durationMs.longValue
                 saveProgress(force = true)
                 // VLC also says this when the connection breaks off for good: that's not the end of the film.
-                if (online && length - at > maxOf(60_000, length / 30)) {
+                if (online && (live.value || length - at > maxOf(60_000, length / 30))) {
                     // At the same place again: then the file itself stops there, and another copy is needed.
                     val again = endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
                     endedEarlyAt = at
@@ -414,8 +417,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val url = DesktopPlayer.resolveUrl(req) ?: run { error.value = "Nothing to play"; return }
         // Closed while the streaming server was starting: don't hold downloads back for a closed player.
         if (closed) return
+        if (url != currentUrl) live.value = false
         currentUrl = url
         online = local == null
+        if (online && req.stream?.infoHash == null) askIfLive(url)
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
@@ -438,11 +443,20 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         scope.launch { if (resumeAt == null) fetchAddonSubtitles(); pickSubtitles() }
     }
 
-    /** Open [url] at [at]: paused, if that's what you want. */
-    private fun open(url: String, at: Long) {
+    /** Open [url] at [resume]: paused, if that's what you want. */
+    private fun open(url: String, resume: Long) {
+        val at = if (live.value) 0 else resume
         opened = false; copy++; startAt = at
         positionMs.longValue = at
         mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray())
+    }
+
+    /** VLC plays a live channel like a film a few seconds long: ask what it is. */
+    private fun askIfLive(url: String) {
+        scope.launch {
+            if (!StreamKind.isLive(url) || currentUrl != url) return@launch
+            live.value = true; durationMs.longValue = 0
+        }
     }
 
     /**
@@ -712,11 +726,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         handedOver = false
         mp?.controls()?.setPause(false)
     }
-    fun pause() { wantsPlay = false; mp?.controls()?.setPause(true) }
+    fun pause() { wantsPlay = false; keyPausedAt = 0; mp?.controls()?.setPause(true) }
     fun togglePlay() { if (wantsPlay && error.value == null) pause() else play() }
 
     /** The player's window is the one in front. */
     @Volatile var inFront = false
+    /** When it was paused with a media key; 0 when it was paused by anything else. */
     @Volatile private var keyPausedAt = 0L
 
     /** A media key of the keyboard or headset (see [MediaKeys]). */
@@ -740,11 +755,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         override fun positionMs() = where()
         override fun isPlaying() = wantsPlay
         override fun isBuffering() = isBuffering.value
-        override fun isLoaded() = mp != null && durationMs.longValue > 0
+        override fun isLoaded() = mp != null && (durationMs.longValue > 0 || live.value)
         override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
         override fun pause() { this@PlayerSession.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); this@PlayerSession.seekTo(ms) }
-        override fun setRate(rate: Float) { mp?.controls()?.setRate(rate) }
+        // (A live channel is where it is: everyone's counts from another moment.)
+        override fun setRate(rate: Float) { mp?.controls()?.setRate(if (live.value) 1f else rate) }
     }
 
     private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
@@ -780,6 +796,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     }
 
     fun seekTo(ms: Long) {
+        if (live.value) return
         val d = durationMs.longValue
         val to = if (d > 1_000) ms.coerceIn(0, d - 1_000) else ms.coerceAtLeast(0)
         if (!arrived) startAt = to
@@ -834,7 +851,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     }
 
     private fun saveProgress(force: Boolean = false) {
-        if (!opened) return
+        if (!opened || live.value) return
         val dur = mp?.status()?.length()?.takeIf { it > 0 } ?: durationMs.longValue.takeIf { it > 0 } ?: return
         val pos = where()
         Core.history.update(
