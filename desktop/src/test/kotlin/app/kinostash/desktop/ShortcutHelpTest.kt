@@ -11,5 +11,6 @@ class ShortcutHelpTest {
         assertEquals("Home", help["Ctrl+1"])
         assertEquals("Settings", help["Ctrl+${DesktopShortcuts.sections.size}"])
         assertTrue(help.keys.any { "F1" in it })
+        assertTrue("Ctrl+V" in help)
     }
 }

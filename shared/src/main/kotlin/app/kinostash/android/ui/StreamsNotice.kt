@@ -1,5 +1,7 @@
 package app.kinostash.android.ui
 
+import app.kinostash.android.data.TitleFinder
+
 /** What a stream list says when some addons didn't answer (shared by phone and desktop). */
 object StreamsNotice {
     /** Heading and text for a list with no streams, given the addons that [failed] to answer. */
@@ -27,6 +29,17 @@ object StreamsNotice {
         failed.isEmpty() -> "Nothing found for “$query”" to "Check the spelling, or try the original title."
         else -> "Couldn't reach ${names(failed)}" to
             "${if (failed.size == 1) "It" else "They"} didn't answer, so “$query” may be there after all. Check your connection and try again."
+    }
+
+    /** Heading and text for a link, or something sent by another app, that led to no title. */
+    fun noTitle(none: TitleFinder.None, online: Boolean = true): Pair<String, String> = when (none.why) {
+        TitleFinder.Why.NO_ANSWER -> if (online) "Couldn't look that up" to "There was no answer. Check your connection and try again, or search for the name."
+            else "You're offline" to "Finding the title needs the internet. It carries on by itself once you're back online."
+        TitleFinder.Why.ONE_EPISODE -> "That looks like one episode" to
+            "The link is for ${none.name?.let { "“$it”" } ?: "an episode"}, but doesn't say of which series. Search for the series by name."
+        TitleFinder.Why.UNKNOWN -> "That title isn't known here" to "None of your addons has it. Search for the name instead."
+        TitleFinder.Why.ADDON -> "That's an addon" to "Add it to Kinostash to use its catalogs, streams or subtitles."
+        TitleFinder.Why.NO_TITLE -> "No title found in that" to "It doesn't say which movie or series it's about. Search for the name instead."
     }
 
     /** A line under search results that may be missing some addons' titles, or null when every addon answered. */

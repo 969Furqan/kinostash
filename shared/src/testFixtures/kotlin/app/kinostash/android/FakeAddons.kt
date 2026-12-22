@@ -73,6 +73,13 @@ class FakeAddons : AutoCloseable {
                 .put("popularity", 1.5).put("popularities", JSONObject().put("trakt", watchers))).toString(), afterMs,
         )
 
+        /** A film's details as Cinemeta has them: with a poster, a cast and genres (an episode's id gets an answer too, without those). */
+        fun film(id: String, name: String, year: String, afterMs: Long = 0) = answer(
+            "/meta/movie/$id.json",
+            JSONObject().put("meta", JSONObject().put("id", id).put("type", "movie").put("name", name).put("releaseInfo", year)
+                .put("poster", "https://example.org/$id.jpg").put("cast", JSONArray(listOf("Somebody"))).put("genres", JSONArray(listOf("Drama")))).toString(), afterMs,
+        )
+
         /** Streams for a film or an episode: names with a quality in them ("Quick 480p"), and how many people share each. */
         fun has(type: String, id: String, vararg streams: Pair<String, Int>, afterMs: Long = 0) = answer(
             "/stream/$type/$id.json",

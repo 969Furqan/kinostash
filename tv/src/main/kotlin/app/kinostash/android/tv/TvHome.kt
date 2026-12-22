@@ -97,7 +97,7 @@ fun TvHome(nav: TvNav) {
                     TitleArt(shown?.logo, spot.name, logoHeight = 72.dp, textSize = 36.sp, width = 620.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        spot.caption ?: factsLine(shown?.releaseInfo, shown?.imdbRating?.let { "★ $it" }, HomeRows.typeLabel(spot.type), shown?.genres?.take(3)?.joinToString(", ")),
+                        spot.caption ?: factsLine(shown?.releaseInfo, shown?.imdbRating?.let { "★ $it" }, if (spot.type == "movie") "Movie" else "Series", shown?.genres?.take(3)?.joinToString(", ")),
                         color = Color(0xFFCFD2D9), fontSize = 15.sp, maxLines = 1,
                     )
                     Spacer(Modifier.height(10.dp))

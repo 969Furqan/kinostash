@@ -312,6 +312,7 @@ object AddonClient {
             // Cinemeta: people watching now on Trakt, which compares films with series; its own figure
             // (higher for series across the board) decides where Trakt has nothing.
             popularity = (m.optJSONObject("popularities")?.optDouble("trakt", 0.0) ?: 0.0) + m.optDouble("popularity", 0.0),
+            imdbId = m.optStr("imdb_id")?.takeIf { it.startsWith("tt") },
         )
     }
 

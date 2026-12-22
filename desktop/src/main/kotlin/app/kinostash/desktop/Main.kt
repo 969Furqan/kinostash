@@ -110,6 +110,8 @@ fun main(args: Array<String>) {
                     e.key == Key.Escape -> BackDispatcher.back()
                     // Ctrl+F / Ctrl+K: search; Ctrl+1…8: the sidebar's sections, then Settings.
                     e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { app.kinostash.desktop.ui.DesktopShortcuts.focusSearch(); true }
+                    // Ctrl+V (a text box has its own): open the title of a copied link.
+                    e.isCtrlPressed && e.key == Key.V && DesktopPlayer.session.value == null -> app.kinostash.desktop.ui.DesktopShortcuts.openCopied()
                     // F1 / Ctrl+/: the list of these shortcuts (the player has its own, on H).
                     e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> {
                         val h = app.kinostash.desktop.ui.DesktopShortcuts.helpOpen; h.value = !h.value; true

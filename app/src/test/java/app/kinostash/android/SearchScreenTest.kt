@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -147,6 +148,78 @@ class SearchScreenTest {
         assertTrue("left the app", !rule.activity.isFinishing)
         rule.onNode(hasSetTextAction()).assertExists()
         until("Home") { !there("1995 · Movie") }
+    }
+
+    @Test fun aSearchFromTheLibrarysHistoryRunsOnHome() {
+        val a = addons.catalogs("Cine", "movie/films")
+        a.finds("movie/films", "heat", film("tt30", "Heat", "1995"))
+        a.finds("movie/films", "ronin", film("tt31", "Ronin", "1998"))
+        install()
+        Core.searches.add("heat")
+        showApp()
+        until("Home") { there("heat") }
+        type("ronin")
+        until("the results") { there("1998 · Movie") }
+        rule.onAllNodesWithText("Library").onLast().performClick()
+        until("the library") { there("History") }
+        first("History").performClick()
+        until("the searches") { there("heat") }
+        first("heat").performClick()
+        until("the search from before") { there("1995 · Movie") }
+        assertTrue(!there("1998 · Movie"))
+    }
+
+    @Test fun aPastedLinkBringsUpItsTitle() {
+        val a = addons.catalogs("Cine", "movie/films", "series/shows")
+        a.film("tt0116282", "Fargo", "1996", afterMs = 300)
+        a.finds("movie/films", "heat", film("tt30", "Heat", "1995"))
+        install()
+        showApp()
+        type("https://www.imdb.com/title/tt0116282/?ref_=ext_shr_lnk")
+        until("its place") { there("Top result") }
+        assertTrue("it's no search", !there("Nothing found") && !there("No results"))
+        until("the title") { there("1996 · Movie") }
+        first("Open").performClick()
+        until("its page") { there("Add to library") }
+        // The search to come back to is the title's name.
+        assertEquals(listOf("Fargo"), Core.searches.items.value)
+        back()
+        until("the title again") { there("1996 · Movie") }
+        // Words are searched for as always.
+        type("heat")
+        until("the results") { there("1995 · Movie") && !there("1996 · Movie") }
+        assertTrue("the link was searched for", a.asked.none { "imdb.com" in it })
+    }
+
+    @Test fun aLinkThatOnlyHasANameIsSearchedFor() {
+        val a = addons.catalogs("Cine", "movie/films")
+        a.finds("movie/films", "spartan", film("tt65", "Spartan", "2004"))
+        install()
+        showApp()
+        type("https://www.justwatch.com/us/movie/spartan")
+        until("the results") { there("2004 · Movie") }
+        rule.onNode(hasSetTextAction() and hasText("spartan")).assertExists()
+    }
+
+    @Test fun aLinkThatLeadsNowhereSaysWhy() {
+        val a = addons.catalogs("Cine", "movie/films", "series/shows")
+        a.answer("/meta/movie/tt0116283.json", "{}"); a.answer("/meta/series/tt0116283.json", "{}")
+        install()
+        showApp()
+        type("tt0116283")
+        until("the message") { there("That title isn't known here") }
+        // Nobody answers: it can be asked again.
+        a.film("tt0116284", "Ronin", "1998")
+        a.answer("/meta/series/tt0116284.json", "{}")
+        a.down = true
+        type("https://m.imdb.com/title/tt0116284/")
+        until("the message") { there("Couldn't look that up") }
+        a.down = false
+        app.kinostash.android.data.AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
+        rule.onNodeWithText("Try again").performClick()
+        until("the title") { there("1998 · Movie") }
+        type("https://example.org/some/manifest.json")
+        until("the addon") { there("That's an addon") && there("Add it") }
     }
 
     @Test fun anAddonThatDoesntAnswerIsNamedAndAskedAgain() {

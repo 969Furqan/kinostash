@@ -55,7 +55,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Core.addons.ensureDefaults() }
         lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }
         OfflineDownloads.kick() // continue unfinished downloads
-        handle(intent)
+        // Once: not again when the screen turns, nor when the app is opened from the recent apps later.
+        if (savedInstanceState == null) {
+            Incoming.restore()
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
+        }
         val lastCrash = app.kinostash.android.CrashReporter.takeLastCrash()
         setContent {
             KinostashTheme {
@@ -81,17 +85,20 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    private fun handle(intent: Intent?) {
-        if (intent?.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false) == true) openDownloads.intValue++
-        if (intent?.getBooleanExtra(EXTRA_OPEN_LIBRARY, false) == true) openLibrary.intValue++
-        if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) openSettings.intValue++
-        // stremio://…/manifest.json links install addons.
-        val data = intent?.data
-        if (data?.scheme == "stremio" && data.toString().endsWith("manifest.json")) {
-            lifecycleScope.launch {
-                val ok = runCatching { Core.addons.install(data.toString()) }.isSuccess
-                Core.platform.toast(if (ok) "Addon installed" else "Couldn't install addon")
-            }
+    private fun handle(intent: Intent) {
+        if (intent.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false)) openDownloads.intValue++
+        if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) openLibrary.intValue++
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings.intValue++
+        when (intent.action) {
+            // Shared from another app: a link or a message, and often the page's name with it.
+            Intent.ACTION_SEND -> Incoming.open(
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(),
+                intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString() ?: intent.getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString(),
+            )
+            // Words selected in another app.
+            Intent.ACTION_PROCESS_TEXT -> Incoming.open(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty())
+            // stremio:// links: a title, or an addon to add.
+            Intent.ACTION_VIEW -> intent.dataString?.let { Incoming.open(it) }
         }
     }
 

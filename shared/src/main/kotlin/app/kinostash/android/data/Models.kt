@@ -85,6 +85,8 @@ data class MetaDetail(
     val trailerYt: String? = null,
     /** How many people watch it, for comparing two titles (0: not known). */
     val popularity: Double = 0.0,
+    /** Its IMDb id, where [id] is another site's (Kitsu, TMDB). */
+    val imdbId: String? = null,
 )
 
 /** A stream from a stream addon: a torrent ([infoHash]) or a direct link ([url]). */

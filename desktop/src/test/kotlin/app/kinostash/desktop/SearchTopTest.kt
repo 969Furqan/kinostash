@@ -41,6 +41,44 @@ class SearchTopTest {
         )).map { it.id })
     }
 
+    @Test fun apostrophesAndAndMayBeLeftOut() {
+        fun found(typed: String, name: String) = pick(typed, listOf(SearchSection("a", "A", listOf(m("tt9", "Something else"), m("tt1", name)))))?.id
+        for ((typed, name) in listOf(
+            "oceans eleven" to "Ocean's Eleven", "ocean’s eleven" to "Ocean's Eleven", "schindlers list" to "Schindler's List", "dont look up" to "Don't Look Up",
+            "deadpool and wolverine" to "Deadpool & Wolverine", "deadpool wolverine" to "Deadpool & Wolverine", "sense & sensibility" to "Sense and Sensibility",
+            "l'avventura" to "L'Avventura", "avventura" to "L’Avventura", "and" to "And",
+        )) assertEquals(typed, if (typed == "avventura") null else "tt1", found(typed, name))
+        val mine = listOf(LibraryItem("a", "movie", "Ocean's Eleven", null, 1), LibraryItem("b", "movie", "Deadpool & Wolverine", null, 2), LibraryItem("c", "movie", "L'Avventura", null, 3))
+        fun inLibrary(typed: String) = SearchTop.libraryMatches(typed, mine).map { it.id }
+        assertEquals(listOf("a"), inLibrary("oceans"))
+        assertEquals(listOf("a"), inLibrary("ocean's el"))
+        for (typed in listOf("deadpool a", "deadpool and", "deadpool and wolv", "deadpool & w")) assertEquals(typed, listOf("b"), inLibrary(typed))
+        assertEquals(listOf("c"), inLibrary("avventura"))
+    }
+
+    @Test fun aYearTypedAfterTheNamePicksThatOne() {
+        fun title(id: String, name: String, years: String?, type: String = "movie") = MetaPreview(id, type, name, null, years)
+        val dunes = listOf(SearchSection("a", "Films", listOf(title("tt84", "Dune", "1984"), title("tt21", "Dune", "2021"), title("ttw", "Dune World", "2021"))),
+            SearchSection("b", "Series", listOf(title("tts", "Dune", "2000", "series"))))
+        assertEquals(listOf("tt21"), SearchTop.candidates("dune 2021", dunes).map { it.id })
+        assertEquals("tt84", pick("Dune (1984)", dunes)?.id)
+        assertEquals("tts", pick("dune 2000", dunes)?.id)
+        assertNull("no Dune came out in 1950", pick("dune 1950", dunes))
+        // A year that belongs to the name stays with it.
+        val runner = listOf(SearchSection("a", "Films", listOf(title("tt1", "Blade Runner", "1982"), title("tt2", "Blade Runner 2049", "2017"))))
+        assertEquals("tt2", pick("blade runner 2049", runner)?.id)
+        assertEquals("tt2", pick("blade runner 2049 2017", runner)?.id)
+        // A series counts for every year it ran.
+        val shows = listOf(SearchSection("a", "Series", listOf(title("tt3", "Fargo", "2014–", "series"), title("tt4", "Lost", "2004–2010", "series"))))
+        assertEquals("tt3", pick("fargo 2020", shows)?.id)
+        assertEquals("tt4", pick("lost 2010", shows)?.id)
+        assertNull(pick("lost 2011", shows))
+        // Your library knows no years: the name finds it.
+        val mine = listOf(LibraryItem("a", "movie", "Dune", null, 1), LibraryItem("b", "movie", "Blade Runner 2049", null, 2), LibraryItem("c", "movie", "Blade Runner", null, 3))
+        assertEquals(listOf("a"), SearchTop.libraryMatches("dune 2021", mine).map { it.id })
+        assertEquals(listOf("b"), SearchTop.libraryMatches("blade runner 2049", mine).map { it.id })
+    }
+
     @Test fun noCloseMatchMeansNoTopResult() {
         assertNull(pick("matrix", listOf(SearchSection("a", "A", listOf(m("tt1", "The Animatrix"))))))
         assertNull(pick("x", listOf(SearchSection("a", "A", listOf(m("tt1", "X"))))))

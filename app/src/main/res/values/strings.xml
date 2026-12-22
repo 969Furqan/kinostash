@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Kinostash</string>
+    <string name="find_in_app">Find in Kinostash</string>
 </resources>

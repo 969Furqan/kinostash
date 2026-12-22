@@ -69,6 +69,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -98,9 +100,20 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
-    var query by rememberSaveable { mutableStateOf(PendingSearch.query.also { PendingSearch.query = null } ?: "") }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchBox = remember { FocusRequester() }
+    LaunchedEffect(PendingSearch.query) {
+        val asked = PendingSearch.query ?: return@LaunchedEffect
+        PendingSearch.query = null
+        HomeTabs.current = "" // it may be for a movie as well as a series
+        query = asked
+        if (asked.isEmpty()) runCatching { searchBox.requestFocus() }
+    }
+    // A pasted link brings up its title; words are searched for.
+    val link = rememberLinkSearch(query, pauseMs = 400) { query = it }
+    val words = if (link == null) query else ""
     val searchType = HomeTabs.searchType(tab)
-    val search = rememberSearch(query, searchType, pauseMs = 150)
+    val search = rememberSearch(words, searchType, pauseMs = 150)
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
     var dismissCw by remember { mutableStateOf<app.kinostash.android.data.WatchEntry?>(null) }
     val focus = LocalFocusManager.current
@@ -121,11 +134,12 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
     val releases by Core.upcoming.releases.collectAsState()
     val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
-    val mine = remember(query, tab, libraryItems) {
-        app.kinostash.android.data.SearchTop.libraryMatches(query, libraryItems) { HomeTabs.accepts(tab, it.type, it.id) }
+    val mine = remember(words, tab, libraryItems) {
+        app.kinostash.android.data.SearchTop.libraryMatches(words, libraryItems) { HomeTabs.accepts(tab, it.type, it.id) }
     }
-    val suggestions = remember(query, recentSearches) { app.kinostash.android.data.SearchTop.recentMatches(query, recentSearches) }
-    val top = rememberTopResult(query.trim(), search.results, search.searching, searchType)
+    val suggestions = remember(words, recentSearches) { app.kinostash.android.data.SearchTop.recentMatches(words, recentSearches) }
+    val best = rememberTopResult(words.trim(), search.results, search.searching, searchType)
+    val top = link?.top ?: best
     // Opening something from a search keeps the search, however soon it's opened.
     val open: (String, String, String) -> Unit = { type, id, name ->
         if (query.isNotBlank()) Core.searches.addOpened(query, name)
@@ -159,7 +173,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         OfflineBanner(onOpenDownloads)
         OutlinedTextField(
             value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp)
+            modifier = Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 2.dp).focusRequester(searchBox)
                 .onFocusChanged { if (it.isFocused) Core.addons.warmSearch() },
             placeholder = {
                 // Too long for a narrow screen with large text: just "Search" rather than a cut-off hint.
@@ -174,7 +188,11 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
             singleLine = true,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); Core.searches.add(query) }),
+            keyboardActions = KeyboardActions(onSearch = {
+                focus.clearFocus()
+                val linked = link?.title
+                if (linked != null) open(linked.type, linked.id, linked.name) else Core.searches.add(query)
+            }),
         )
         // Narrow phones can't fit every tab: the row scrolls, towards whichever end the selected tab is at.
         val tabScroll = rememberScrollState()
@@ -204,7 +222,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
         onRefresh = {
             refreshing = true
             scope.launch {
-                if (query.isNotBlank()) search.again()
+                if (link != null) link.again() else if (query.isNotBlank()) search.again()
                 HomeRows.refresh()
                 runCatching { Core.upcoming.refresh(force = true) }
                 delay(600) // long enough to see that it happened
@@ -308,6 +326,8 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onCatalog: (catalogKe
                 androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
             }
             when {
+                // A link is for one title: that's all there is, or a word about why there's none.
+                link != null -> if (link.none != null) item(key = "link-none") { LinkNotice(link, onDone = { query = "" }) }
                 // Searching: rows shaped like the results, so they land in place.
                 r.isEmpty() && searching -> items(2, key = { "search-ph-$it" }, contentType = { "row-placeholder" }) {
                     Box(Modifier.padding(16.dp, 12.dp).width(160.dp).height(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Surface2))

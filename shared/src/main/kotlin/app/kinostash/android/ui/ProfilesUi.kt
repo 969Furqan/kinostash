@@ -89,7 +89,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 profiles.all.forEach { p ->
                     Column(
                         Modifier.width(96.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                            .clickable { if (p.id == current.id) onDone() else profiles.switchTo(p.id) }.padding(8.dp),
+                            .clickable { if (p.id == current.id) onDone() else { Incoming.keepForRestart(); profiles.switchTo(p.id) } }.padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ProfileAvatar(p, 72.dp)

@@ -39,8 +39,8 @@ import app.kinostash.android.Core
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-/** A search to run when Home opens (e.g. tapped in search history). */
-object PendingSearch { @Volatile var query: String? = null }
+/** A search for Home to run, asked for elsewhere: tapped in the Library's history, or sent by another app. "" is an empty box to type in. */
+object PendingSearch { var query by mutableStateOf<String?>(null) }
 
 /** One screen in the navigation stack. Stored as a string so it survives rotation. */
 data class Screen(val kind: String, val type: String = "", val id: String = "", val videoId: String = "") {
@@ -90,6 +90,15 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
         offlineStartDone = true
     }
     PlatformBackHandler(enabled = stack.isNotEmpty() || tab != start) { if (stack.isNotEmpty()) pop() else tab = start }
+    fun search(q: String) { PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME }
+    IncomingHost(
+        onTitle = { f ->
+            val page = Screen(Screen.DETAIL, f.item.type, f.item.id)
+            if (current != page) push(page) // (the same link shared twice)
+            f.videoId?.let { push(Screen(Screen.STREAMS, page.type, page.id, it)) }
+        },
+        onWords = ::search,
+    )
 
     Scaffold(
         containerColor = Bg,
@@ -150,7 +159,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
                             Screen.CATALOG -> CatalogScreen(shown.type, shown.id.ifEmpty { null }, onBack = { pop() }, onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) })
                             Screen.LIBRARY -> LibraryScreen(
                                 onOpen = { t, id -> push(Screen(Screen.DETAIL, t, id)) },
-                                onSearch = { q -> PendingSearch.query = q; stacks = stacks - Screen.HOME; tab = Screen.HOME },
+                                onSearch = ::search,
                             )
                             Screen.DOWNLOADS -> DownloadsScreen()
                             Screen.SETTINGS -> SettingsScreen()

@@ -50,4 +50,13 @@ class SearchHistoryTest {
         // Kept for next time.
         assertEquals(history.items.value, SearchHistory(platform).items.value)
     }
+
+    @Test fun aLinkIsKeptByItsTitlesName() {
+        history.add("https://www.imdb.com/title/tt1375666/"); wait(5)
+        history.addTyped("Check this out https://boxd.it/29qU"); wait(5)
+        history.add("tt1375666"); wait(5)
+        assertEquals(emptyList<String>(), history.items.value)
+        history.addOpened("https://www.imdb.com/title/tt1375666/", "Inception")
+        assertEquals(listOf("Inception"), history.items.value)
+    }
 }

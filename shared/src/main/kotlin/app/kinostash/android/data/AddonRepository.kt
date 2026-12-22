@@ -192,10 +192,18 @@ class AddonRepository(platform: Platform) {
      * or broken addon doesn't hold up the title page; an earlier addon's answer still wins when it
      * comes in time. Addons currently being skipped (not responding) go last.
      */
-    suspend fun meta(type: String, id: String): MetaDetail? {
+    suspend fun meta(type: String, id: String): MetaDetail? = look(type, id).meta
+
+    /** A title's details, or none. [answered]: false when that's only because no addon answered. */
+    class Looked(val meta: MetaDetail?, val answered: Boolean)
+
+    /** [meta], for when it matters whether there's no such title or just nobody to ask. */
+    suspend fun look(type: String, id: String): Looked {
         val candidates = _addons.value.filter { it.supports("meta", type, id) }
             .sortedBy { if (AddonClient.health.statusOf(it.baseUrl)?.state == AddonHealth.State.DOWN) 1 else 0 }
-        return firstInOrder(candidates, META_HEDGE_MS) { a -> AddonClient.meta(a, type, id) }
+        val answers = java.util.concurrent.atomic.AtomicInteger()
+        val found = firstInOrder(candidates, META_HEDGE_MS) { a -> AddonClient.meta(a, type, id).also { answers.incrementAndGet() } }
+        return Looked(found, candidates.isEmpty() || answers.get() > 0)
     }
 
     /** Every addon's streams for one video, arriving as each addon answers (and kept a few minutes). */

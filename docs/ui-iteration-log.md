@@ -872,3 +872,5 @@ QA cycle 12: Up next, sleep timer, auto-delete, smart downloads and offline subt
 QA cycle 13 (1.7.13): streamed subtitles, saved files, search, title pages, lists of copies and the TV app's focus reviewed, with tests that drive the real screens against fake addons on phone and TV; Play no longer waits for an addon that hangs. Fixes on phone, desktop and TV.
 
 1.8.0: new episodes of a show download by themselves (per show from its download menu, or with Smart downloads), also with the phone app closed; downloads carry on in background jobs when the foreground service may not run. SmartDownloads and FollowedShows (what to fetch and when), PhoneDownloader (one engine, kept alive by DownloadService or DownloadWorker). Tests run the jobs with work-testing.
+
+1.9.0: a link or message opens its title: shared to the phone (SEND, PROCESS_TEXT, stremio:), pasted into search on all three, Ctrl+V on Windows. TitleLinks reads the text without the network, TitleFinder looks it up (id, page, name and year), LinkSearch and Incoming show it. Search recognises names without apostrophes, with "and" for "&", or with a year. TitleFinderLiveCheck (KS_LIVE=1) tries real links.

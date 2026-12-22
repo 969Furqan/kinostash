@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+- **Open a movie or series from a link**:
+  - Phone: share a link or message with Kinostash and its title opens. It knows IMDb, Letterboxd, TMDB, Trakt, JustWatch, Rotten Tomatoes, Netflix, Prime Video, Disney+, Apple TV, YouTube trailers, Wikipedia, MyAnimeList, AniList and many more, reviews in the news, and what friends share from Kinostash.
+  - Phone: select a name in another app and choose "Find in Kinostash".
+  - Phone, Windows and TV: paste such a link, or an IMDb number, into search. On Windows, Ctrl+V opens a copied link from anywhere in the app.
+  - When a link only says what the title is called, Kinostash searches for that name. When it leads nowhere, it says why.
+  - Phone: Stremio's own links open their movie, series or episode too, not just addons.
+- **Search**:
+  - Names are recognised without their apostrophe ("oceans eleven"), with "and" for "&" ("deadpool and wolverine") and with the year after them ("dune 2021"), in your library too.
+  - Phone: tapping a search in the Library's history runs that search. It could show the one from before instead.
+- **Phone**: turning the phone after opening Kinostash from a notification no longer jumps back to Downloads or the Library.
+
 ## 1.8.0
 - **New episodes download by themselves**:
   - For one show: open it, tap the download button and choose "New episodes automatically". Each new episode downloads in your quality once it's out, and the one you're at is kept ready too.

@@ -95,6 +95,15 @@ class DesktopNav {
     fun go(section: Page.Kind) { stack = listOf(Page(section)) }
     fun open(p: Page) { stack = if (current.kind == Page.Kind.SEARCH && p.kind == Page.Kind.SEARCH) stack.dropLast(1) + p else stack + p }
     fun openTitle(type: String, id: String) = open(Page(Page.Kind.DETAIL, type, id))
+    /** [page] turned out to be about [p]: show that instead (unless you've gone elsewhere since). */
+    fun replace(page: Page, p: Page) { if (current == page) stack = stack.dropLast(1).let { if (it.lastOrNull() == p) it else it + p } }
+    /** Search for [text], or open what it leads to when it's a link. */
+    fun search(text: String, type: String = "") {
+        val q = text.trim()
+        if (q.isEmpty()) return
+        Core.searches.add(q)
+        open(Page(Page.Kind.SEARCH, type = type, query = q))
+    }
     fun back(): Boolean { if (stack.size <= 1) return false; stack = stack.dropLast(1); return true }
 
     private fun startPage() = when (Core.settings.startPage) {
@@ -112,12 +121,20 @@ object DesktopShortcuts {
     val sections: List<Page.Kind> get() = NAV.map { it.kind } + Page.Kind.SETTINGS
     fun focusSearch() { runCatching { search.requestFocus() } }
     fun goTo(index: Int) { sections.getOrNull(index)?.let { nav?.go(it) } }
+    /** Ctrl+V outside a text box: the title of the copied link. (Only links: nothing else you copied is anyone's business.) */
+    fun openCopied(): Boolean {
+        val nav = nav ?: return false
+        val copied = runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String }.getOrNull() ?: return false
+        if (app.kinostash.android.data.TitleLinks.inSearch(copied) == null) return false
+        nav.search(copied)
+        return true
+    }
     /** The app-wide shortcut list (F1 or Ctrl+/). */
     val helpOpen = androidx.compose.runtime.mutableStateOf(false)
 
     /** What the app's own keys do (the player shows its own list with H). */
     fun help(): List<Pair<String, String>> =
-        listOf("Ctrl+F  /  Ctrl+K" to "Search", "Esc" to "Back, or clear the search box") +
+        listOf("Ctrl+F  /  Ctrl+K" to "Search", "Ctrl+V" to "Open a copied IMDb, Letterboxd… link", "Esc" to "Back, or clear the search box") +
             sections.mapIndexed { i, k -> "Ctrl+${i + 1}" to sectionName(k) } +
             listOf("F5  /  Ctrl+R" to "Refresh Home and episode dates", "F1  /  Ctrl+/" to "Show or hide this list", "H  (in the player)" to "Player shortcuts")
 
@@ -346,7 +363,7 @@ internal fun TopBar(nav: DesktopNav) {
                             // Esc: clear what's typed first, then leave the box (then Esc goes back as usual).
                             if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && query.isNotEmpty()) { query = ""; true } else false
                         }
-                        .onEnter { if (query.isNotBlank()) { Core.searches.add(query.trim()); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = query.trim())) } },
+                        .onEnter { nav.search(query, searchType) },
                 )
             }
             if (query.isNotEmpty()) Icon(Icons.Outlined.Clear, "Clear", tint = Muted, modifier = Modifier.size(20.dp).clickable { query = "" })
@@ -370,7 +387,7 @@ internal fun TopBar(nav: DesktopNav) {
                     listed.forEach { q ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
-                                overRecent = false; Core.searches.add(q); nav.open(Page(Page.Kind.SEARCH, type = searchType, query = q))
+                                overRecent = false; nav.search(q, searchType)
                             }.padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

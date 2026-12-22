@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -72,8 +73,8 @@ class TvSearchTest {
         try { rule.waitUntil(ms) { runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
     }
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-    /** The card, row or button with this text has focus. */
-    private fun focused(text: String) = rule.onAllNodes(isFocused() and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    /** The card, row or button with this text (or a poster of this name) has focus. */
+    private fun focused(text: String) = rule.onAllNodes(isFocused() and (hasText(text, substring = true) or hasContentDescription(text, substring = true))).fetchSemanticsNodes().isNotEmpty()
     private fun first(text: String) = rule.onAllNodesWithText(text, substring = true).onFirst()
     private fun press(key: Key) { rule.onRoot().performKeyInput { pressKey(key) }; rule.waitForIdle() }
     private fun film(id: String, name: String, year: String) = Triple(id, name, year)
@@ -152,6 +153,41 @@ class TvSearchTest {
         first("Try again").assertIsFocused()
         press(Key.DirectionCenter)
         until("the results, with focus on the first") { focused("Heat") }
+    }
+
+    @Test fun aLinkBringsUpItsTitle() {
+        val a = addons.catalogs("Cine", "movie/films", "series/shows")
+        a.film("tt0116282", "Fargo", "1996", afterMs = 300)
+        a.finds("movie/films", "spartan", film("tt66", "Spartan", "2004"))
+        addons.install()
+        rule.setContent { KinostashTheme { TvSearch(nav) } }
+        val box = rule.onNode(hasSetTextAction())
+        box.requestFocus()
+        box.performTextReplacement("https://www.imdb.com/title/tt0116282/")
+        box.performImeAction()
+        until("focus on the title") { focused("Fargo") }
+        assertTrue(!there("Nothing found"))
+        rule.onAllNodesWithText("1996 · Movie").onFirst().assertIsDisplayed()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("movie" to "tt0116282"), nav.stack.map { it.type to it.id })
+        assertEquals(listOf("Fargo"), Core.searches.items.value)
+        // One that only has a name is a search for it.
+        box.requestFocus()
+        box.performTextReplacement("https://www.justwatch.com/us/movie/spartan")
+        box.performImeAction()
+        until("focus on the result") { focused("Spartan") }
+        // One that can't be looked up can be tried again.
+        a.down = true
+        box.requestFocus()
+        box.performTextReplacement("https://www.imdb.com/title/tt0116285/")
+        until("the message") { there("Couldn't look that up") }
+        a.down = false
+        app.kinostash.android.data.AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
+        a.film("tt0116285", "Ronin", "1998"); a.answer("/meta/series/tt0116285.json", "{}")
+        press(Key.DirectionDown)
+        first("Try again").assertIsFocused()
+        press(Key.DirectionCenter)
+        until("focus on the title") { focused("Ronin") }
     }
 
     @Test fun aRecentSearchGoesStraightToItsResults() {

@@ -1,0 +1,91 @@
+package app.kinostash.desktop
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.kinostash.android.Core
+import app.kinostash.android.FakeAddons
+import app.kinostash.android.data.AddonClient
+import app.kinostash.android.ui.KinostashTheme
+import app.kinostash.desktop.ui.DesktopNav
+import app.kinostash.desktop.ui.Page
+import app.kinostash.desktop.ui.SearchPage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/** Links in the Windows app's search box: Enter opens their title, or searches for the name they have. */
+class LinkSearchTest {
+    @get:Rule val rule = createComposeRule()
+    private val addons = FakeAddons()
+    private val a = addons.catalogs("Cine", "movie/films", "series/shows")
+    private lateinit var nav: DesktopNav
+
+    @Before fun setUp() {
+        Core.init(TestPlatform("linksearch"))
+        app.kinostash.android.downloads.OfflineDownloads.init()
+        Core.searches.clear()
+        addons.install()
+        AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
+        nav = DesktopNav()
+        rule.setContent { KinostashTheme { nav.current.let { p -> if (p.kind == Page.Kind.SEARCH) SearchPage(nav, p.query, p.type) } } }
+    }
+    @After fun tearDown() { addons.close() }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        try { rule.waitUntil(15_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+    }
+    private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun aLinkOpensItsTitle() {
+        a.film("tt0116282", "Fargo", "1996", afterMs = 400)
+        rule.runOnIdle { nav.search(" https://www.imdb.com/title/tt0116282/ ") }
+        until("that it's looked up") { there("Finding the title…") }
+        until("its page") { nav.current == Page(Page.Kind.DETAIL, "movie", "tt0116282") }
+        // Back goes to where you were, not to the link, and the title is the search to come back to.
+        assertEquals(listOf(Page.Kind.HOME, Page.Kind.DETAIL), nav.stack.map { it.kind })
+        assertEquals(listOf("Fargo"), Core.searches.items.value)
+        // The link of the page you're on: you stay on it.
+        rule.runOnIdle { nav.search("https://m.imdb.com/title/tt0116282/") }
+        until("its page again") { nav.current == Page(Page.Kind.DETAIL, "movie", "tt0116282") }
+        assertEquals(listOf(Page.Kind.HOME, Page.Kind.DETAIL), nav.stack.map { it.kind })
+    }
+
+    @Test fun aLinkWithOnlyANameIsASearch() {
+        a.finds("movie/films", "spartan", Triple("tt65", "Spartan", "2004"))
+        rule.runOnIdle { nav.search("https://www.justwatch.com/us/movie/spartan", type = "series") }
+        until("the results") { nav.current.query == "spartan" && there("2004 · Movie") }
+        assertEquals(2, nav.stack.size)
+        assertEquals(listOf("spartan"), Core.searches.items.value)
+    }
+
+    @Test fun whatWentWrongIsSaid() {
+        a.film("tt0116285", "Ronin", "1998"); a.answer("/meta/series/tt0116285.json", "{}")
+        a.down = true
+        rule.runOnIdle { nav.search("https://www.imdb.com/title/tt0116285/") }
+        until("the message") { there("Couldn't look that up") }
+        // Gone elsewhere meanwhile: it doesn't take you away from there.
+        a.down = false
+        AddonClient.health.reset(a.url.removeSuffix("/manifest.json"))
+        rule.onNodeWithText("Try again").performClick()
+        until("its page") { nav.current == Page(Page.Kind.DETAIL, "movie", "tt0116285") }
+        a.film("tt0116286", "Heat", "1995", afterMs = 600)
+        rule.runOnIdle { nav.search("https://www.imdb.com/title/tt0116286/") }
+        until("that it's looked up") { there("Finding the title…") }
+        rule.runOnIdle { nav.go(Page.Kind.LIBRARY) }
+        Thread.sleep(1_200); rule.waitForIdle()
+        assertEquals(listOf(Page(Page.Kind.LIBRARY)), nav.stack)
+    }
+
+    @Test fun ordinaryWordsAreSearchedForAsBefore() {
+        a.finds("movie/films", "heat", Triple("tt30", "Heat", "1995"))
+        rule.runOnIdle { nav.search("heat", type = "movie") }
+        until("the results") { there("Results for “heat”") && there("1995 · Movie") }
+        assertTrue(nav.current == Page(Page.Kind.SEARCH, type = "movie", query = "heat"))
+        assertEquals(listOf("heat"), Core.searches.items.value)
+    }
+}

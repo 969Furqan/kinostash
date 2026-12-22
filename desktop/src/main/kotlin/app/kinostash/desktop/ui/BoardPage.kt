@@ -338,6 +338,23 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
 @Composable
 fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
     var type by remember(query) { mutableStateOf(initialType) }
+    // A link opens its title in place of this page, or becomes a search for the name it has.
+    val here = Page(Page.Kind.SEARCH, type = initialType, query = query)
+    val link = app.kinostash.android.ui.rememberLinkSearch(query) { name -> Core.searches.add(name); nav.replace(here, Page(Page.Kind.SEARCH, query = name)) }
+    if (link != null) {
+        LaunchedEffect(link.title) {
+            val t = link.title ?: return@LaunchedEffect
+            if (nav.current == here) Core.searches.addOpened(query, t.name)
+            nav.replace(here, Page(Page.Kind.DETAIL, t.type, t.id))
+        }
+        Column(Modifier.fillMaxSize()) {
+            if (link.none == null) {
+                PageTitle("Finding the title…")
+                SearchTopCard(null, inLibrary = false) {}
+            } else Box(Modifier.padding(top = 40.dp)) { app.kinostash.android.ui.LinkNotice(link, onDone = { nav.back() }) }
+        }
+        return
+    }
     // Cached results show at once; otherwise sections appear as each catalog answers.
     val search = app.kinostash.android.ui.rememberSearch(query, type.ifEmpty { null })
     val r = search.results

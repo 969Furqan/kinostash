@@ -23,7 +23,7 @@ class SearchHistory(platform: Platform, private val now: () -> Long = System::cu
     /** Remember a search that was asked for: Enter, or a tap on a recent one. */
     @Synchronized fun add(query: String) {
         val q = query.trim()
-        if (q.length < 2) return
+        if (q.length < 2 || TitleLinks.inSearch(q) != null) return // a pasted link isn't a search to come back to: its title is
         val half = halfTyped()?.takeIf { SearchTop.norm(q).startsWith(SearchTop.norm(it)) }
         typing = null
         commit((listOf(q) + _items.value.filterNot { it.equals(q, ignoreCase = true) || it == half }).take(50))
@@ -35,7 +35,7 @@ class SearchHistory(platform: Platform, private val now: () -> Long = System::cu
      */
     @Synchronized fun addTyped(query: String) {
         val q = query.trim()
-        if (q.length < 2) return
+        if (q.length < 2 || TitleLinks.inSearch(q) != null) return
         val before = halfTyped()
         if (before != null && before.length > q.length && before.startsWith(q, ignoreCase = true)) { typingAt = now(); return }
         // Searched for earlier as well: that one stays when more is typed.
@@ -45,9 +45,9 @@ class SearchHistory(platform: Platform, private val now: () -> Long = System::cu
         typingAt = now()
     }
 
-    /** A result was opened: remember what it's called when that's what was being typed ("breaki" → "Breaking Bad"). */
+    /** A result was opened: remember what it's called when that's what was being typed ("breaki" → "Breaking Bad"), or when it was found by a link. */
     @Synchronized fun addOpened(query: String, title: String) =
-        add(if (SearchTop.norm(query).let { it.isNotEmpty() && SearchTop.norm(title).startsWith(it) }) title else query)
+        add(if (TitleLinks.inSearch(query) != null || SearchTop.norm(query).let { it.isNotEmpty() && SearchTop.norm(title).startsWith(it) }) title else query)
 
     private fun halfTyped() = typing?.takeIf { now() - typingAt in 0..TYPING_MS }
 

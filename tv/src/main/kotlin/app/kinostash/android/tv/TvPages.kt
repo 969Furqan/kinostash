@@ -58,11 +58,13 @@ import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.SearchTop
+import app.kinostash.android.data.TitleFinder
 import app.kinostash.android.ui.Accent
-import app.kinostash.android.ui.HomeRows
 import app.kinostash.android.ui.KeepTop
 import app.kinostash.android.ui.Muted
 import app.kinostash.android.ui.StreamsNotice
+import app.kinostash.android.ui.installFromLink
+import app.kinostash.android.ui.rememberLinkSearch
 import app.kinostash.android.ui.rememberSearch
 import app.kinostash.android.ui.rememberTopResult
 import kotlinx.coroutines.delay
@@ -84,9 +86,14 @@ fun TvSearch(nav: TvNav) {
     val keeper = remember { FocusKeeper() }
     var typing by remember { mutableStateOf(true) }
     val list = rememberLazyListState()
-    val search = rememberSearch(q, pauseMs = if (typing) 450 else 0) // pauses are long with a remote
-    val top = rememberTopResult(q, search.results, search.searching)
-    val mine = remember(q, library) { SearchTop.libraryMatches(q, library).take(12) }
+    val pause = if (typing) 450L else 0L // pauses are long with a remote
+    // A link (sent from the phone's keyboard, say) brings up its title; words are searched for.
+    val link = rememberLinkSearch(q, pause) { typing = false; query = it }
+    val words = if (link == null) q else ""
+    val search = rememberSearch(words, pauseMs = pause)
+    val likely = rememberTopResult(words, search.results, search.searching)
+    val top = link?.top ?: likely
+    val mine = remember(words, library) { SearchTop.libraryMatches(words, library).take(12) }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(q) { list.scrollToItem(0) }
     KeepTop(list, q, top, mine, search.searching)
@@ -134,7 +141,7 @@ fun TvSearch(nav: TvNav) {
                     return@LazyColumn
                 }
                 val best = top.title
-                val firstRow = listOfNotNull(best?.let { TitleRef(it.type, it.id, it.name, it.poster) to listOfNotNull(it.releaseInfo, HomeRows.typeLabel(it.type)).joinToString(" · ") }) +
+                val firstRow = listOfNotNull(best?.let { TitleRef(it.type, it.id, it.name, it.poster) to listOfNotNull(it.releaseInfo, if (it.type == "movie") "Movie" else "Series").joinToString(" · ") }) +
                     mine.filter { it.id != best?.id }.map { TitleRef(it.type, it.id, it.name, it.poster) to "In My List" }
                 if (firstRow.isNotEmpty() || top.pending) item(key = "top") {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides outer) {
@@ -144,7 +151,16 @@ fun TvSearch(nav: TvNav) {
                         )
                     }
                 }
-                if (search.results.isEmpty()) {
+                val none = link?.none
+                if (none != null) item(key = "link-none") {
+                    val (head, body) = StreamsNotice.noTitle(none, online)
+                    Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        EmptyNote(head, body)
+                        if (link.addon != null) TvButton("Add it", primary = true) { installFromLink(link.addon); query = "" }
+                        else if (none.why == TitleFinder.Why.NO_ANSWER) TvButton("Try again", primary = true) { keeper.hold(); link.again() }
+                    }
+                }
+                if (link == null && search.results.isEmpty()) {
                     if (search.searching) item(key = "wait") {
                         Row(Modifier.padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(color = Accent, modifier = Modifier.width(22.dp).height(22.dp)); Spacer(Modifier.width(12.dp)); Text("Searching…", color = Muted)
@@ -216,7 +232,7 @@ fun TvMyList(nav: TvNav) {
         }
         Spacer(Modifier.height(24.dp))
         val cards: List<Pair<TitleRef, String?>> = if (tab == 0) {
-            library.sortedByDescending { it.addedAt }.map { TitleRef(it.type, it.id, it.name, it.poster) to app.kinostash.android.ui.HomeRows.typeLabel(it.type) }
+            library.sortedByDescending { it.addedAt }.map { TitleRef(it.type, it.id, it.name, it.poster) to if (it.type == "movie") "Movie" else "Series" }
         } else {
             history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.map { e ->
                 TitleRef(e.type, e.metaId, e.name, e.poster) to (if (e.finished) e.label ?: "Watched" else listOfNotNull(e.label?.substringBefore(" · "), timeLeft(e.positionMs, e.durationMs)).joinToString(" · "))

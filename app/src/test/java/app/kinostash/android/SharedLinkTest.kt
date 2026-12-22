@@ -1,0 +1,192 @@
+package app.kinostash.android
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.Connectivity
+import app.kinostash.android.downloads.DownloadService
+import app.kinostash.android.ui.FirstRun
+import app.kinostash.android.ui.HomeTabs
+import app.kinostash.android.ui.Incoming
+import app.kinostash.android.ui.MainActivity
+import app.kinostash.android.ui.ProfileGate
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+
+/** What other apps send: links and messages shared with Kinostash, selected words, Stremio links. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+class SharedLinkTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+    private val addons = FakeAddons()
+    private val cine = addons.catalogs("Cine", "movie/films", "series/shows")
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Suppress("UNCHECKED_CAST")
+    @Before fun setUp() {
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).run { addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET); addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        (Connectivity::class.java.getDeclaredField("_online").apply { isAccessible = true }.get(Connectivity) as MutableStateFlow<Boolean>).value = true
+        FirstRun.done()
+        HomeTabs.current = ""
+        Core.searches.clear()
+        Incoming.done()
+        ProfileGate.show = false
+        addons.install()
+        AddonClient.health.reset(cine.url.removeSuffix("/manifest.json"))
+    }
+    @After fun tearDown() { scenario?.close(); addons.close(); Incoming.done(); ProfileGate.show = false }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        try { rule.waitUntil(20_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+    }
+    private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun onTab(name: String) = rule.onAllNodes(hasText(name) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+    private fun start(intent: Intent) { scenario = ActivityScenario.launch(intent.setClass(app, MainActivity::class.java)) }
+    /** To the app as it is, already open. */
+    private fun send(intent: Intent) = scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
+    private fun back() = scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    private fun share(text: String, subject: String? = null) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject)
+    private fun settle(ms: Long) { val end = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < end) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(30) } }
+
+    @Test fun aSharedLinkOpensItsTitleOnce() {
+        cine.film("tt0116282", "Fargo", "1996")
+        start(share("Fargo (1996) ⭐ 8.1 | Crime, Thriller\nhttps://www.imdb.com/title/tt0116282/"))
+        until("its page") { there("Add to library") && there("Fargo") }
+        back()
+        until("Home") { !there("Add to library") && onTab("Home") }
+        // Turning the phone, or coming back to the app later, doesn't open it again.
+        scenario!!.recreate()
+        settle(1_500)
+        assertTrue(!there("Add to library"))
+        // Another one, with the app open.
+        cine.details("series", "tt2802850", "Fargo, the series", videos = listOf(FakeAddons.episode("tt2802850", 1, 1), FakeAddons.episode("tt2802850", 1, 2)))
+        send(share("https://www.imdb.com/title/tt2802850/"))
+        until("the other page") { there("Fargo, the series") }
+        // The same again: Back still leaves it with one press.
+        send(share("https://www.imdb.com/title/tt2802850/"))
+        until("that it's done") { Incoming.item == null }
+        back()
+        until("Home") { !there("Fargo, the series") && onTab("Home") }
+    }
+
+    @Test fun selectedWordsAreSearchedFor() {
+        cine.finds("movie/films", "Past Lives", Triple("tt13238346", "Past Lives", "2023"))
+        HomeTabs.current = "series"
+        start(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, "Past Lives"))
+        until("the results") { there("2023 · Movie") }
+        rule.onNode(hasSetTextAction() and hasText("Past Lives")).assertExists()
+        // With something else searched for since, on another tab.
+        cine.finds("movie/films", "Ronin", Triple("tt0122690", "Ronin", "1998"))
+        rule.onAllNodesWithText("Library").onLast().performClick()
+        until("the library") { onTab("Library") }
+        send(share("Seen “Ronin” on Netflix yet?"))
+        until("the results") { there("1998 · Movie") && !there("2023 · Movie") }
+    }
+
+    @Test fun aStremioLinkOpensTheEpisode() {
+        cine.details("series", "tt2802850", "Fargo", videos = listOf(FakeAddons.episode("tt2802850", 1, 1), FakeAddons.episode("tt2802850", 1, 2)))
+        addons.streams("Quick").has("series", "tt2802850:1:2", "Quick 720p" to 5)
+        addons.install()
+        start(Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/series/tt2802850/tt2802850:1:2")))
+        until("the episode's streams") { there("Quick 720p") }
+        back()
+        until("the series' page") { there("Add to library") && !there("Quick 720p") }
+        back()
+        until("Home") { onTab("Home") }
+    }
+
+    @Test fun anAddonsLinkAddsIt() {
+        val other = addons.catalogs("Other", "movie/more")
+        start(share(other.url))
+        until("the addon") { Core.addons.addons.value.any { it.name == "Other" } }
+        assertNull(Incoming.item)
+    }
+
+    @Test fun nothingToOpenIsSaidSo() {
+        start(share("Dinner at eight? I could bring something, or we go out, whatever you two would like best. Let me know by five please."))
+        until("the message") { there("No title found in that") }
+        rule.onNodeWithText("Search").performClick()
+        until("an empty search box to type in") { rule.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        // Nobody answers: asked again with a tap.
+        cine.film("tt0116287", "Heat", "1995"); cine.answer("/meta/series/tt0116287.json", "{}")
+        cine.down = true
+        send(share("https://www.imdb.com/title/tt0116287/"))
+        until("the message") { there("Couldn't look that up") }
+        cine.down = false
+        AddonClient.health.reset(cine.url.removeSuffix("/manifest.json"))
+        rule.onNodeWithText("Try again").performClick()
+        until("its page") { there("Add to library") && there("Heat") }
+    }
+
+    @Test fun whosWatchingComesFirst() {
+        cine.film("tt0116288", "Brazil", "1985")
+        ProfileGate.show = true
+        start(share("https://www.imdb.com/title/tt0116288/"))
+        until("the question") { there("Who's watching?") }
+        settle(1_000)
+        assertTrue("it didn't wait", !there("Add to library"))
+        // Someone else restarts the app: it's kept for them.
+        Incoming.keepForRestart()
+        Incoming.done()
+        Incoming.restore()
+        assertEquals("https://www.imdb.com/title/tt0116288/", Incoming.item?.text)
+        ProfileGate.show = false
+        until("its page") { there("Add to library") && there("Brazil") }
+        Incoming.restore()
+        assertNull("only once", Incoming.item)
+    }
+
+    @Test fun turningThePhoneKeepsThePageYouWentTo() {
+        start(Intent(Intent.ACTION_MAIN).putExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, true)) // the notification of a download
+        until("Downloads") { onTab("Downloads") }
+        rule.onAllNodesWithText("Library").onLast().performClick()
+        until("the library") { onTab("Library") }
+        scenario!!.recreate()
+        settle(800)
+        assertTrue(onTab("Library"))
+    }
+
+    @Test fun otherAppsFindIt() {
+        fun offered(i: Intent) = app.packageManager.queryIntentActivities(i, 0).filter { it.activityInfo.packageName == app.packageName }
+        assertEquals(MainActivity::class.java.name, offered(Intent(Intent.ACTION_SEND).setType("text/plain")).single().activityInfo.name)
+        assertEquals(1, offered(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")).size)
+        assertEquals(1, offered(Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/movie/tt0116282")).addCategory(Intent.CATEGORY_BROWSABLE)).size)
+        assertEquals(0, offered(Intent(Intent.ACTION_SEND).setType("image/jpeg")).size)
+        // Sharing from Kinostash doesn't offer Kinostash.
+        Core.platform.shareText("Share", "Fargo (1996)")
+        val chooser = shadowOf(app).nextStartedActivity
+        @Suppress("DEPRECATION")
+        assertEquals(listOf(ComponentName(app, MainActivity::class.java)), chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!.toList())
+    }
+}
