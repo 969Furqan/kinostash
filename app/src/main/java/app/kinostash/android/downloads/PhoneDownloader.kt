@@ -132,6 +132,7 @@ object PhoneDownloader {
     fun describe(active: List<DownloadItem>): String = when {
         active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
         active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
+        active.all { it.error == DownloadEngine.STREAMING_NOTE } -> "Paused while you're streaming (${active.size})"
         active.all { it.error == DownloadEngine.WINDOW_NOTE } -> "Scheduled for ${DownloadWindow.clock(Core.settings.downloadFrom)} (${active.size})"
         active.all { StorageGuard.isNote(it.error) } -> "Waiting for free space (${active.size})"
         active.none { it.status == DownloadStatus.DOWNLOADING } -> "Preparing ${active.size} download(s)…"

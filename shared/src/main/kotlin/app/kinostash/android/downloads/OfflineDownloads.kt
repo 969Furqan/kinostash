@@ -54,10 +54,14 @@ object OfflineDownloads {
     /** True while an online stream plays: downloads step aside so playback gets the bandwidth. */
     val streaming: StateFlow<Boolean> = _streaming
 
-    fun setStreaming(value: Boolean) {
-        if (_streaming.value == value) return
-        _streaming.value = value
-        if (!value) kick()
+    private val streamers = HashSet<Any>()
+
+    /** [player] streams something now, or no longer. (The next episode's player opens before the last one's is gone.) */
+    fun setStreaming(player: Any, value: Boolean) {
+        val any = synchronized(streamers) { if (value) streamers += player else streamers -= player; streamers.isNotEmpty() }
+        if (_streaming.value == any) return
+        _streaming.value = any
+        if (!any) kick()
     }
 
     /** How many download at once by default; slow ones can still borrow a little extra (see Slots). */

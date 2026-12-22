@@ -62,7 +62,9 @@ open class PlayerActivity : ComponentActivity() {
         private set
     /** Series: the next episode, offered at the end (created once [req] is known). */
     val upNext by lazy { app.kinostash.android.player.UpNext(req, lifecycleScope) { finish() } }
+    /** It streams (rather than playing a downloaded file). */
     private var online = false
+    private val makeWay = MakeWay(this, SystemClock::elapsedRealtime)
     /** Watches this copy each second and rescues it when it stalls (see [app.kinostash.android.player.PlaybackRecovery]). */
     private var recoveryWatch: Job? = null
     /** An addon subtitle, read. We draw these ourselves, so adding or choosing one never touches the video. */
@@ -254,6 +256,7 @@ open class PlayerActivity : ComponentActivity() {
                     tellButtons()
                 }
                 keepScreenOn()
+                makeWay.update(online, wantsPlay.value, visible)
                 delay(250)
             }
         }
@@ -291,18 +294,18 @@ open class PlayerActivity : ComponentActivity() {
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, lifecycleScope)
         val s = req.stream
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
+        online = local == null && s != null
+        makeWay.update(online, wantsPlay.value, visible)
         val uri: Uri = when {
             local != null -> Uri.fromFile(local)
             s?.infoHash != null -> {
-                online = true
-                OfflineDownloads.setStreaming(true) // downloads step aside while you watch
                 status.value = "Starting streaming server…"
                 val ok = runCatching { Core.server.ensureRunning() }
                 if (ok.isFailure) { showProblem("STREAM_SERVER", null, ok.exceptionOrNull()); return }
                 status.value = "Finding peers…"
                 Uri.parse((Core.server as app.kinostash.android.server.NodeStreamingServer).torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
-            s?.url != null -> { online = true; OfflineDownloads.setStreaming(true); Uri.parse(s.url) }
+            s?.url != null -> Uri.parse(s.url)
             else -> { error.value = "Nothing to play"; return }
         }
         currentUri = uri
@@ -810,6 +813,7 @@ open class PlayerActivity : ComponentActivity() {
         // covering it now, starts then.
         if (sourceStarted && !held.value && !isChangingConfigurations) wantsPlay.value = false
         applyPlay()
+        makeWay.update(online, wantsPlay.value, visible)
         if (!held.value) sound.letGo()
         buttons?.on(false)
     }
@@ -832,7 +836,7 @@ open class PlayerActivity : ComponentActivity() {
         app.kinostash.android.downloads.AutoClean.run(excludeVideoId = if (isFinishing) null else req.videoId)
         player?.release()
         player = null
-        if (online) OfflineDownloads.setStreaming(false)
+        makeWay.end()
         super.onDestroy()
     }
 

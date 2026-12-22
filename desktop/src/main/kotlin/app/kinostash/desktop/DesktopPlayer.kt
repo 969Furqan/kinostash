@@ -262,6 +262,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val cues = mutableStateOf<List<Cue>>(emptyList())
 
     private var online = false
+    private val makeWay = app.kinostash.android.player.MakeWay(this) { System.nanoTime() / 1_000_000 }
     private var currentUrl: String? = null
     /** Reconnects or swaps a copy that fails, won't start, stalls or keeps buffering (Settings → Player). */
     private val recovery = app.kinostash.android.player.PlaybackRecovery(
@@ -412,7 +413,6 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (closed) return
         currentUrl = url
         online = local == null
-        if (online) OfflineDownloads.setStreaming(true) // downloads step aside while you watch
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
@@ -834,11 +834,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         req.downloadId?.let { OfflineDownloads.savePosition(it, if (dur - pos < 60_000) 0 else pos) }
     }
 
-    /** What this film needs from the computer: the screen kept on, the media keys. Nothing more once it's closed. */
+    /** What this film needs for itself: the screen kept on, the media keys, the connection when it streams. Nothing more once it's closed. */
     @Synchronized
     private fun claim(screen: Boolean, keys: Boolean) {
         KeepAwake.set(screen && !closed)
         MediaKeys.hold(keys && !closed)
+        if (closed) makeWay.end() else makeWay.update(online, wantsPlay)
     }
 
     fun close() {
@@ -851,7 +852,6 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         runCatching { OfflineDownloads.store.flush(force = true) }
         recoveryWatch?.cancel()
         scope.cancel()
-        if (online) OfflineDownloads.setStreaming(false)
         // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
         if (engineReady) releaseEngine()
         app.kinostash.android.downloads.AutoClean.run()

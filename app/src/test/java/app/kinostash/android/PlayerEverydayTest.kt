@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.WindowManager
 import androidx.media3.common.Player
 import app.kinostash.android.data.Connectivity
+import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.MediaButtons
 import app.kinostash.android.player.PlaybackRecovery
 import app.kinostash.android.player.SleepTimer
@@ -153,13 +154,28 @@ class PlayerEverydayTest : PlayerRig() {
 
     @Test fun aFilmYouLeftWaitsForYou() {
         play(film); playing()
+        assertTrue("downloads make way", OfflineDownloads.streaming.value)
         controller!!.pause().stop(); pass(300)
         assertFalse(going)
         assertNotNull("others can have the sound", shadowOf(audio).lastAbandonedAudioFocusRequest)
+        assertFalse("downloads go on", OfflineDownloads.streaming.value)
         controller!!.restart().start().resume(); pass(500)
         assertFalse("paused, as before", going)
         player.togglePlay()
         playing()
+        assertTrue(OfflineDownloads.streaming.value)
+    }
+
+    @Test fun downloadsStayAsideDuringTheNextEpisodeToo() {
+        play(film); playing()
+        val last = controller!!
+        last.pause()
+        hand(request("own-subtitles.mkv", id = "tt1")); open(null) // the next one opens…
+        playing()
+        last.stop().destroy(); pass(300) // …before the last one's gone
+        assertTrue(OfflineDownloads.streaming.value)
+        player.finish(); controller!!.pause().stop().destroy(); pass(300)
+        assertFalse(OfflineDownloads.streaming.value)
     }
 
     @Test fun afterAndroidClosedTheAppTheFilmIsStillThere() {
