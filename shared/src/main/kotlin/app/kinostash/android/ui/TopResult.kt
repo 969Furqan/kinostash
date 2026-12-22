@@ -48,9 +48,11 @@ fun rememberTopResult(query: String, results: List<AddonRepository.SearchSection
     return if (settled == null || early) TopResult(null, pending = options.isNotEmpty()) else TopResult(settled, pending = false)
 }
 
-/** The more watched of [options]. Null when a title's details aren't here yet, unless that's been waited for ([wait]). */
-private fun settle(options: List<MetaPreview>, wait: Boolean): MetaPreview? {
+/**
+ * The more watched of [options]. Null when a title's details aren't here yet, unless that's been waited
+ * for ([wait]): then it's one of those that are. (What few people look up takes a catalog the longest.)
+ */
+internal fun settle(options: List<MetaPreview>, wait: Boolean): MetaPreview? {
     val details = options.associateWith { MetaCache.get(it.type, it.id) }
-    if (details.values.all { it != null }) return SearchTop.settle(options) { details[it]?.popularity ?: 0.0 }
-    return if (wait) options.firstOrNull() else null
+    return if (wait || details.values.all { it != null }) SearchTop.settle(options) { details[it]?.popularity ?: -1.0 } else null
 }

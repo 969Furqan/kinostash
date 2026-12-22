@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.10.0
+- **When the internet drops out**: the film stays where it is, says "No internet", and carries on from the same moment once you're back online. Before, it tried one copy after another and gave up. A broken connection is picked up again with "Switch copies automatically" off, too.
+- **Calls, headphones and other apps (phone and TV)**:
+  - The film waits while the phone rings, during a call, for an alarm or the assistant, and goes on by itself afterwards. On a call with a friend you're watching with? Press play and it plays along, without touching the call.
+  - Music or a video started in another app pauses the film, and so does unplugging your headphones.
+  - The buttons on headphones, a watch, a car or the TV's remote work: play, pause, back, and next, which skips the intro or credits, or goes to the next episode when it's offered.
+- **Coming back to a film (phone and TV)**:
+  - Leaving a film with the Home button and opening Kinostash again brings you back to it. Tapping the app's icon used to close it.
+  - If Android closed Kinostash meanwhile, the film is still there at the same moment. Before, it was gone.
+  - Dark mode, another text size, or connecting a keyboard or gamepad no longer starts the film over.
+  - Leaving while a film still loads no longer lets it start talking in the background.
+- **Pause means pause**: you can pause while a film loads, and it stays paused when its copy is reconnected or replaced. Picking another copy yourself plays it. On the phone and TV the screen may go off five minutes after pausing, and right away after the sleep timer.
+- **Your player settings stay**: whether the picture fits, fills or stretches is remembered per show, and the brightness you set (phone) stays for the next episode.
+- **Phone**: with the screen locked, Back shows "Tap to unlock" instead of closing the film, and pulling down the notifications no longer changes the brightness or volume.
+- **Windows**:
+  - The volume you set is kept. It went back to 100% with every film and episode.
+  - Play, pause, next and stop keys on the keyboard or a headset work, with another window in front as well.
+  - Double-clicking for full screen no longer pauses the film.
+  - Your place is safe: a copy that hangs while it opens no longer sets it back to the start, and another copy carries on where the first one stopped.
+  - A connection that breaks for good no longer counts as the end of the film, which closed it or went on to the next episode. A file that itself ends halfway makes room for another copy, or says so.
+- **Downloads**:
+  - They make way only while you really watch: they go on when you leave a film open in another app or pause it for more than a minute, and no longer compete with the next episode when it starts by itself.
+  - Phone: when Android stops Kinostash halfway through a download, it goes on by itself within seconds. Before, it could take 20 minutes.
+- **Notifications (phone)**: tapping "New episode" opens the show. It could open Downloads instead.
+- **Emulators and Chromebooks**: torrents play there now. The streaming server couldn't start.
+- **Watch parties**:
+  - When the host's film stops to load, everyone waits for it, for up to half a minute, instead of being pulled back every 20 seconds.
+  - If you go to another app, the others can carry on without you, and you join them where they are when you're back. Your film no longer plays along in the background.
+- **Search**:
+  - Coming back from a title finds the results where you left them, also when an addon was still answering or you'd added the title to your library.
+  - "Top result" no longer shows a forgotten title because its details were slow to load: "Past Lives" brought up an unknown series from 2003 instead of the film.
+
 ## 1.9.1
 - **Links and messages**:
   - Two kinds of links could close the app: Wikipedia's front page, and pages whose name is nothing but a dash. An endlessly long shared text could freeze it. All three are fixed.

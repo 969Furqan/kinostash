@@ -2,8 +2,11 @@ package app.kinostash.desktop
 
 import app.kinostash.android.data.AddonRepository.SearchSection
 import app.kinostash.android.data.LibraryItem
+import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.MetaPreview
 import app.kinostash.android.data.SearchTop
+import app.kinostash.android.ui.MetaCache
+import app.kinostash.android.ui.settle
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -39,6 +42,17 @@ class SearchTopTest {
         assertEquals(listOf("tt1"), SearchTop.candidates("fargo", listOf(
             SearchSection("a", "Movies", listOf(film)), SearchSection("b", "Series", listOf(title("tt8", "series", "X"), title("tt9", "series", "Y"), series)),
         )).map { it.id })
+    }
+
+    /** "Past Lives": the catalog has the film's details at hand, but looks up the forgotten series of that name slowly. */
+    @Test fun anUnknownTitleDoesntWinBecauseItsDetailsAreLate() {
+        val film = MetaPreview("tt7700001", "movie", "Past Lives Again", null, "2023"); val series = MetaPreview("tt7700002", "series", "Past Lives Again", null, "2003")
+        val both = listOf(series, film)
+        assertNull(settle(both, wait = false))
+        assertEquals("tt7700002", settle(both, wait = true)?.id) // nothing is known of either
+        MetaCache.put(MetaDetail(film.id, "movie", film.name, null, null, null, null, "2023", null, emptyList(), null, emptyList(), popularity = 0.4))
+        assertNull(settle(both, wait = false))
+        assertEquals("tt7700001", settle(both, wait = true)?.id)
     }
 
     @Test fun apostrophesAndAndMayBeLeftOut() {

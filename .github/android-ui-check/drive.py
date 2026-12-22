@@ -164,7 +164,7 @@ def nodes(focused=False):
             words = [n.get("text") or "", n.get("content-desc") or ""]
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
             if focused:
-                if n.get("focused") == "true": out.append((" ".join(m.get(k) for m in n.iter("node") for k in ("text", "content-desc") if m.get(k)), 0, 0, 0, 0))
+                if n.get("focused") == "true": out.append((" ".join(m.get(k) for m in n.iter("node") for k in ("text", "content-desc") if m.get(k)), (x1 + x2) // 2, (y1 + y2) // 2, x2 - x1, y2 - y1))
             elif any(words): out.append((" ".join(w for w in words if w), (x1 + x2) // 2, (y1 + y2) // 2, x2 - x1, y2 - y1))
     except (ValueError, ET.ParseError):
         pass
@@ -463,7 +463,8 @@ def sleeping():
     """The screen stays on during the film, and goes off by itself elsewhere."""
     awake = lambda: "mWakefulness=Awake" in sh("dumpsys power")
     play_again()
-    sh("settings put system screen_off_timeout 10000")
+    stays = sh("settings get global stay_on_while_plugged_in").strip()  # (an emulator is always plugged in)
+    sh("settings put global stay_on_while_plugged_in 0; settings put system screen_off_timeout 10000")
     try:
         time.sleep(30)
         check("the screen stays on during the film", awake() and playing(), f"{film()}")
@@ -471,8 +472,9 @@ def sleeping():
         check("and for a while after pausing", awake(), f"{film()}")
         key("KEYCODE_BACK"); time.sleep(2)
         check("on the film's page it goes off as usual", wait(lambda: not awake(), 60, 2), front())
+        if awake(): log(sh("dumpsys power | grep -iE 'wakefulness|stay|screen off|SCREEN_BRIGHT|timeout|holding' | head -40"))
     finally:
-        sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+        sh(f"settings put global stay_on_while_plugged_in {stays or 0}; settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
         time.sleep(2)
 
 
@@ -543,10 +545,11 @@ def download():
 
 
 def go_to(text, presses=25):
-    """Down with the remote until it's on something called that."""
+    """Down with the remote until it's on something called that. (This is a touch phone: the first key only brings the focus out, in the menu on the left.)"""
     for _ in range(presses):
-        if any(text in n[0] for n in nodes(focused=True)): return True
-        key("KEYCODE_DPAD_DOWN"); time.sleep(0.8)
+        on = nodes(focused=True)
+        if any(text in n[0] for n in on): return True
+        key("KEYCODE_DPAD_DOWN" if any(n[1] > 260 for n in on) else "KEYCODE_DPAD_RIGHT"); time.sleep(0.8)
     log(f"!! the remote didn't get to '{text}'; it's on {nodes(focused=True)}")
     return False
 
@@ -560,7 +563,7 @@ def tv():
     log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); mkdir -p /data/data/{TV}/shared_prefs
 cp /data/data/{PHONE}/shared_prefs/addon_repo.xml /data/data/{TV}/shared_prefs/ && chown -R $o /data/data/{TV}/shared_prefs && restorecon -R /data/data/{TV}/shared_prefs && echo copied""").strip()[:200])
     icon(TV, ".tv.TvActivity"); time.sleep(12)
-    check("the remote gets to the film", go_to("Check film"), front())
+    check("the remote gets to the film", go_to("Check film", 40), front())
     shot("tv-on-the-film")
     key("KEYCODE_DPAD_CENTER")
     wait(lambda: any("Play" in n[0] for n in nodes(focused=True)), 20)
