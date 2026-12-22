@@ -16,21 +16,17 @@ import app.kinostash.android.App
 import app.kinostash.android.ui.MainActivity
 import java.util.concurrent.TimeUnit
 
-/**
- * Twice a day: refresh the release schedules of library series and notify about episodes that
- * came out since the last check.
- */
+/** Twice a day: refresh the release schedules of library series and notify about episodes that came out. */
 class EpisodeNotifier(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val app = Core
-        if (!app.settings.episodeNotifications) return Result.success()
-        runCatching { app.upcoming.refresh() }
-        val prefs = applicationContext.getSharedPreferences("episode_notifier", Context.MODE_PRIVATE)
+        val on = app.settings.episodeNotifications
+        if (on) runCatching { app.upcoming.refresh() }
+        val prefs = app.platform.prefs("episode_notifier")
         val now = System.currentTimeMillis()
-        val since = prefs.getLong("last_check", now - 24 * 60 * 60 * 1000L)
-        val fresh = app.upcoming.releases.value.filter { it.releasedAt in (since + 1)..now }
-        prefs.edit().putLong("last_check", now).apply()
-        if (fresh.isEmpty()) return Result.success()
+        val (fresh, told) = app.upcoming.news(prefs.getStringSet("told", null), prefs.getLong("last_check", now - Upcoming.DAY), now)
+        prefs.edit().putLong("last_check", now).putStringSet("told", told).apply()
+        if (!on || fresh.isEmpty()) return Result.success() // (turned on again later: no pile of old ones)
 
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "New episodes", NotificationManager.IMPORTANCE_DEFAULT))

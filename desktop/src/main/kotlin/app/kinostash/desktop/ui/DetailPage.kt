@@ -391,6 +391,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                     DropdownMenuItem(text = { Text("Whole $label (${aired(seasonEps).size})") }, onClick = { dlMenu = false; TitleActions.queueDownloads(m, aired(seasonEps)) })
                     DropdownMenuItem(text = { Text("All seasons") }, onClick = { dlMenu = false; TitleActions.queueDownloads(m, TitleActions.aired(m)) })
                     DropdownMenuItem(text = { Text("Select episodes…") }, onClick = { dlMenu = false; selected = aired(seasonEps).take(1).map { it.id }.toSet() })
+                    app.kinostash.android.ui.NewEpisodesItem(m) { dlMenu = false }
                     if (Core.groups.hostedGroups().isNotEmpty()) {
                         DropdownMenuItem(text = { Text("For a group: unwatched in $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps).filter { !watched(it) }, gid) } })
                         DropdownMenuItem(text = { Text("For a group: whole $label", color = Accent) }, onClick = { dlMenu = false; forGroup = { gid -> TitleActions.queueDownloads(m, aired(seasonEps), gid) } })

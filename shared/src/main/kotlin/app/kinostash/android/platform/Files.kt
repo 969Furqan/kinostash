@@ -3,6 +3,7 @@ package app.kinostash.android.platform
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.StandardCopyOption
 
 /**
@@ -16,7 +17,7 @@ fun replaceFile(from: File, to: File): Boolean = runCatching {
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
     true
-}.getOrDefault(false)
+}.getOrElse { it is InvalidPathException && from.renameTo(to) } // (a name with letters this system isn't set up for)
 
 /**
  * Write [text] to this file all at once: into a temporary file next to it, then moved over it. If

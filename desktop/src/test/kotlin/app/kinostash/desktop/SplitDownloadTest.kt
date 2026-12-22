@@ -90,7 +90,7 @@ class SplitDownloadTest {
             val last = OfflineDownloads.store.get("d1")!!
             if (last.status != DownloadStatus.COMPLETED && last.status != DownloadStatus.FAILED) throw AssertionError(stuckReport(last, requests))
             return last to parallel.get()
-        } finally { engine.shutdown(); srv.stop(0) }
+        } finally { kotlinx.coroutines.runBlocking { engine.standDown() }; srv.stop(0) }
     }
 
     /** Why a download didn't finish in time: where it got to, and what each download and server thread was doing. */
@@ -136,6 +136,36 @@ class SplitDownloadTest {
         assertEquals("status (error: ${done.error})", DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(bytes, File(done.filePath!!).readBytes())
         assertTrue("still used several connections ($parallel)", parallel > 1)
+    }
+
+    /** The finished file can't be moved into place (on Windows: something has it open). It isn't downloaded again for that. */
+    @Test fun aFileThatCantBeSavedYetIsntDownloadedAgain() {
+        val requests = AtomicInteger()
+        val srv = server(AtomicInteger(), requests = requests)
+        val engine = Engine()
+        try {
+            Core.init(TestPlatform("split-locked")); OfflineDownloads.init()
+            val inTheWay = File(OfflineDownloads.itemDir("d1"), "Film · 1.mkv").apply { mkdirs(); File(this, "x").writeText("x") }
+            OfflineDownloads.store.add(DownloadItem("d1", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:${srv.address.port}/video.mkv", null, null, "Film · 1.mkv"))
+            fun until(what: String, ok: (DownloadItem) -> Boolean) {
+                val end = System.currentTimeMillis() + 30_000
+                while (!ok(OfflineDownloads.store.get("d1")!!)) { if (System.currentTimeMillis() > end) throw AssertionError("Never: $what ${OfflineDownloads.store.get("d1")}"); Thread.sleep(50) }
+            }
+            engine.ensureRunning()
+            until("can't save it") { it.error == "Retrying… (Couldn't save file)" }
+            assertEquals("all of it is there", bytes.size.toLong(), OfflineDownloads.store.get("d1")!!.bytesDone)
+            val before = requests.get()
+            inTheWay.deleteRecursively()
+            // Asked to go on: right away, not in ten seconds.
+            val t = System.currentTimeMillis()
+            OfflineDownloads.pause("d1"); OfflineDownloads.resume("d1")
+            until("saved") { it.status == DownloadStatus.COMPLETED }
+            assertTrue("took ${System.currentTimeMillis() - t} ms", System.currentTimeMillis() - t < 5_000)
+            assertEquals("only a look at the file's size", before + 1, requests.get())
+            val done = OfflineDownloads.store.get("d1")!!
+            assertArrayEquals(bytes, File(done.filePath!!).readBytes())
+            assertEquals(1, OfflineDownloads.itemDir("d1").listFiles()!!.count { it.extension != "vtt" && it.isFile })
+        } finally { kotlinx.coroutines.runBlocking { engine.standDown() }; srv.stop(0) }
     }
 
     @Test fun segmentsPlanCoversTheFileAndResumes() {

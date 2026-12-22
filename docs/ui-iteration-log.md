@@ -870,3 +870,5 @@ QA cycle 11: TV title/player pages, watch-party ready check and watch history re
 QA cycle 12: Up next, sleep timer, auto-delete, smart downloads and offline subtitles reviewed; fixes on phone, desktop and TV.
 
 QA cycle 13 (1.7.13): streamed subtitles, saved files, search, title pages, lists of copies and the TV app's focus reviewed, with tests that drive the real screens against fake addons on phone and TV; Play no longer waits for an addon that hangs. Fixes on phone, desktop and TV.
+
+1.8.0: new episodes of a show download by themselves (per show from its download menu, or with Smart downloads), also with the phone app closed; downloads carry on in background jobs when the foreground service may not run. SmartDownloads and FollowedShows (what to fetch and when), PhoneDownloader (one engine, kept alive by DownloadService or DownloadWorker). Tests run the jobs with work-testing.

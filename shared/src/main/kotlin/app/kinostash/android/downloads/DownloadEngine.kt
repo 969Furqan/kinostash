@@ -7,7 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -39,13 +38,19 @@ abstract class DownloadEngine {
     protected abstract fun onFinished(title: String)
 
     private var loop: Job? = null
+    /** [ensureRunning] was called since the loop last looked: it mustn't end without looking again. */
+    private var asked = false
 
     /** Start working through the queue (no-op if already running). Safe from any thread. */
     @Synchronized
     fun ensureRunning() {
         current = this
+        asked = true
         if (loop?.isActive != true) loop = scope.launch { runLoop() }
     }
+
+    /** You asked for [id] again: it needn't wait for its next try, and earlier failures don't count. */
+    fun tryNow(id: String) { retryAt.remove(id); failures.remove(id) }
 
     /** Stop [id]'s transfer and wait (briefly) for it to wind down, e.g. before deleting its files. */
     suspend fun stopAndWait(id: String) {
@@ -87,6 +92,8 @@ abstract class DownloadEngine {
         .readTimeout(120, TimeUnit.SECONDS) // the server may wait a while for torrent pieces
         .retryOnConnectionFailure(true)
         .build()
+    /** For a quick word with the streaming server on this device. */
+    private val local = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
 
     // --- Server speed caps --------------------------------------------------------------------
     // Stremio's server caps torrent speed by default (soft ~1.6 MB/s, hard ~2.5 MB/s) and keeps
@@ -136,20 +143,37 @@ abstract class DownloadEngine {
         val req = Request.Builder().url("$base/settings")
             .post(body.toString().toRequestBody("application/json".toMediaTypeOrNull()))
             .build()
-        http.newCall(req).execute().close()
+        local.newCall(req).execute().close()
     }
 
-    /** Stop all transfers (the app/service is going away). */
-    fun shutdown() {
-        calls.values.forEach { runCatching { it.cancel() } }
-        rangeCalls.values.flatten().forEach { runCatching { it.cancel() } }
-        scope.cancel()
-        if (savedCaps != null) kotlin.concurrent.thread(name = "restore-speed-caps") { restoreServerSpeed() }
+    /**
+     * Stop working for now: transfers stop where they are and go back in line. [ensureRunning]
+     * carries on from there. Returns once they've let go of their files (or after a few seconds).
+     */
+    suspend fun standDown() {
+        val l = synchronized(this) { loop.also { loop = null } }
+        l?.cancel(); l?.join() // no new transfer starts from here on
+        val running = jobs.values.toList()
+        val torrents = jobs.keys.mapNotNull { store.get(it)?.infoHash }.toSet()
+        jobs.keys.forEach { stopJob(it) }
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { running.forEach { it.join() } }
+        store.items.value.filter { it.status == DownloadStatus.DOWNLOADING }.forEach { item ->
+            store.update(item.id, persist = false) { if (it.status == DownloadStatus.DOWNLOADING) it.copy(status = DownloadStatus.QUEUED, speed = 0) else it }
+        }
         store.flush(force = true)
+        // Before anyone carries on: the streaming server goes back to its own speeds, and needn't stay
+        // connected to the torrents' peers (what's downloaded is kept).
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            restoreServerSpeed()
+            if (!OfflineDownloads.streaming.value) torrents.forEach { h ->
+                runCatching { local.newCall(Request.Builder().url("${ServerUrls.BASE_URL}/$h/remove").build()).execute().close() }
+            }
+        }
     }
 
     private suspend fun runLoop() {
         while (scope.isActive) {
+            synchronized(this) { asked = false }
             runCatching { schedule() }.onFailure { System.err.println("DownloadEngine: download schedule failed ${it}") }
             val now = System.currentTimeMillis()
             if (now - lastFlush > 5_000) { store.flush(); lastFlush = now }
@@ -160,7 +184,7 @@ abstract class DownloadEngine {
                 restoreServerSpeed()
                 // Leave only if nothing was added meanwhile; a kick from now on starts a new loop.
                 if (onIdle()) synchronized(this) {
-                    if (store.items.value.none { it.status.isActive }) { loop = null; return }
+                    if (!asked && store.items.value.none { it.status.isActive }) { loop = null; return }
                 }
             } else {
                 onActive(active)
@@ -170,10 +194,10 @@ abstract class DownloadEngine {
     }
 
     private fun stopJob(id: String) {
+        jobs.remove(id)?.cancel() // first, so the transfer knows it was stopped rather than cut off
         statsJobs.remove(id)?.cancel()
         calls.remove(id)?.let { runCatching { it.cancel() } }
         rangeCalls.remove(id)?.forEach { runCatching { it.cancel() } }
-        jobs.remove(id)?.cancel()
     }
 
     private var lastSpaceToast = 0L
@@ -370,8 +394,8 @@ abstract class DownloadEngine {
             if (superseded()) return // the newer transfer owns the item now
             val current = store.get(id) ?: return
             if (!current.status.isActive) return // cancelled because it was paused/deleted
-            // Stopped on purpose (streaming started / Wi-Fi lost): not a failure, no retry backoff.
-            if (OfflineDownloads.streaming.value || !networkAllowed()) {
+            // Stopped on purpose (you're streaming, Wi-Fi went, unplugged, out of hours…): not a failure, no retry backoff.
+            if (me?.isCancelled == true || OfflineDownloads.streaming.value || !networkAllowed()) {
                 store.update(id, persist = false) { it.copy(bytesDone = Segments.progressOf(part, segFile), speed = 0) }
                 return
             }
@@ -563,7 +587,6 @@ abstract class DownloadEngine {
         }
         if (!seg.complete) throw IOException("Connection ended early (${seg.doneBytes}/$total)")
         partRefusals.remove(id)
-        segFile.delete()
         finish(id, part, total, contentType)
     }
 
@@ -635,7 +658,14 @@ abstract class DownloadEngine {
         val base = (item.filename?.substringBeforeLast('.') ?: item.title)
             .replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(120).ifBlank { "video" }
         val target = File(part.parentFile, "$base.$ext")
-        if (!app.kinostash.android.platform.replaceFile(part, target)) throw IOException("Couldn't save file")
+        // On Windows a virus scanner may be looking at the new file: it lets go in a moment. If not, what's
+        // downloaded stays, with the note that it's complete: the next try only has this left to do.
+        var tries = 0
+        while (!app.kinostash.android.platform.replaceFile(part, target)) {
+            if (++tries == 5) throw IOException("Couldn't save file")
+            Thread.sleep(300L * tries)
+        }
+        File(part.parentFile, "download.segments").delete()
         store.update(id) {
             it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null)
         }
@@ -692,8 +722,6 @@ abstract class DownloadEngine {
         const val WINDOW_NOTE = "Waiting for download hours"
         const val OFFLINE_NOTE = "Waiting for the internet to come back"
         const val REPLACING_NOTE = "Looking for another copy…"
-        /** Android's daily allowance for background downloads ran out (set by the phone's service). */
-        const val LIMIT_NOTE = "Android's daily background limit reached"
     }
 }
 

@@ -96,10 +96,13 @@ object StreamPicker {
      */
     fun patienceMs(s: StreamItem?, pref: QualityPref): Long? = when {
         s == null -> null
-        (pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) &&
-            (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS) -> SHORT_WAIT_MS
+        isRight(s, pref) -> SHORT_WAIT_MS
         else -> LONG_WAIT_MS
     }
+
+    /** [s] is just what was asked for: that quality, and well shared (or a direct link). */
+    fun isRight(s: StreamItem, pref: QualityPref): Boolean =
+        (pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) && (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS)
 
     const val SHORT_WAIT_MS = 3_000L
     const val LONG_WAIT_MS = 8_000L

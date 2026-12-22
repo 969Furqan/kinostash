@@ -38,7 +38,8 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class SearchScreenTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 0) val screen = EmptyScreen()
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val addons = FakeAddons()
 

@@ -62,6 +62,12 @@ interface Platform {
     fun isUnmetered(): Boolean
     /** Where downloaded videos are stored. */
     val downloadsDir: File
-    /** Make sure the background downloader is running (a foreground service on Android). */
+    /** Make sure the downloader is running (on Android: a foreground service, or a background job while the app is closed). */
     fun startDownloads()
+    /** Can fetch things while the app isn't open (Android). */
+    val runsWhenClosed: Boolean get() = false
+    /** Where [runsWhenClosed]: have SmartDownloads look for new episodes around then, even if the app is closed (null: no need to). */
+    fun lookForEpisodesAt(at: Long?) {}
+    /** The app is on screen, so a short message about something it did by itself is welcome. */
+    fun inFront(): Boolean = true
 }

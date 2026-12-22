@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import app.kinostash.android.downloads.DownloadWorker
+import app.kinostash.android.downloads.PhoneDownloader
+import app.kinostash.android.downloads.SmartDownloadsWorker
 import app.kinostash.android.platform.Platform
 import app.kinostash.android.platform.Prefs
 import java.io.File
@@ -79,8 +82,20 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
         get() = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")
 
     override fun startDownloads() {
-        androidx.core.content.ContextCompat.startForegroundService(ctx, Intent(ctx, app.kinostash.android.downloads.DownloadService::class.java))
+        if (PhoneDownloader.startService(ctx)) return
+        // Not open: in the background, then (unless that's going already: it takes up what's new by itself).
+        if (!PhoneDownloader.running) DownloadWorker.schedule(ctx)
     }
+
+    override val runsWhenClosed get() = true
+    override fun lookForEpisodesAt(at: Long?) = SmartDownloadsWorker.schedule(ctx, at)
+
+    // An activity of ours is on screen (the download service alone doesn't count).
+    override fun inFront(): Boolean = runCatching {
+        val me = android.app.ActivityManager.RunningAppProcessInfo().also { android.app.ActivityManager.getMyMemoryState(it) }
+        me.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
+            me.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    }.getOrDefault(true)
 }
 
 /**

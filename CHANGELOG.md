@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.8.0
+- **New episodes download by themselves**:
+  - For one show: open it, tap the download button and choose "New episodes automatically". Each new episode downloads in your quality once it's out, and the one you're at is kept ready too.
+  - Smart downloads (Settings → Downloads) now keep up with a weekly show: an episode that isn't out yet downloads when it is. Episodes you watched on another device count, and one you deleted isn't fetched again.
+  - Soon after an episode is out there are often only poor copies: for half a day it waits for one in your quality. With no copy at all yet, it tries again by itself.
+  - Settings → Downloads lists these shows, what's next for each, and a switch to stop one.
+  - On the phone this works with Kinostash closed too. On Windows it has to be open.
+- **Downloads go on in the background (phone)**:
+  - With Kinostash closed, or after the phone restarts, unfinished downloads carry on a bit at a time: once there's Wi-Fi, or the phone is plugged in, or your download hours begin, whichever you asked for. Before, they waited until you opened the app.
+  - When Android ends the app's download time for the day (it allows about six hours since Android 15), they go on that way too.
+  - While nothing can download, the "Downloads" notification goes away after ten minutes instead of staying.
+- **Downloads**:
+  - A finished file that can't be saved right away (on Windows a virus scanner may have it open) is no longer downloaded all over again.
+  - Resume, Start now and Retry start straight away, without waiting out the pause after a failed try.
+  - Making way for something you're watching, download hours or unplugging the charger no longer counts as a failed try.
+- **New episode notifications (phone)**: an episode that's listed days late is announced after all, and one you've already watched isn't.
+
 ## 1.7.13
 - **Play and copies**:
   - Play no longer waits for every addon. With a good copy in the quality you asked for, one that's slow or down holds the film up for 3 seconds at most, counted from when you opened the title, so mostly not at all (it could take 30). Carrying on with a video still waits a little longer for the copy you were watching.

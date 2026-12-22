@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -286,6 +287,20 @@ fun TitleMenu(type: String, id: String, name: String, poster: String?, onDismiss
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+    )
+}
+
+/** In a show's download menu: its new episodes download by themselves, ticked while they do. Not for a show that's over. */
+@Composable
+fun NewEpisodesItem(meta: MetaDetail, onDone: () -> Unit) {
+    val smart = app.kinostash.android.downloads.SmartDownloads
+    val shows by smart.followed.shows.collectAsState()
+    val on = smart.looksAfter(shows.firstOrNull { it.metaId == meta.id })
+    if (!on && meta.status.equals("Ended", true)) return
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text("New episodes automatically") },
+        trailingIcon = if (on) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, "On", tint = Accent) } } else null,
+        onClick = { onDone(); smart.follow(meta, !on) },
     )
 }
 

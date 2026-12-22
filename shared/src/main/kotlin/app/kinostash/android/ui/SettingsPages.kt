@@ -456,16 +456,22 @@ private fun SizeLimitSection() {
 
 @Composable
 private fun SmartDownloadsSection() {
-    var ahead by remember { mutableStateOf(app.kinostash.android.downloads.SmartDownloads.ahead) }
+    val smart = app.kinostash.android.downloads.SmartDownloads
+    var ahead by remember { mutableStateOf(smart.ahead) }
+    val shows by smart.followed.shows.collectAsState()
     Section("Smart downloads") {
         Text(
             "When you finish watching a downloaded episode, the next ones download by themselves, so there's always " +
-                "something ready to watch offline. Pairs well with Auto-delete watched below.",
+                "something ready to watch offline. One that isn't out yet downloads once it is" +
+                (if (Core.platform.runsWhenClosed) ", even while Kinostash is closed" else ", while Kinostash is open") +
+                ". Pairs well with Auto-delete watched below.",
             color = Muted, fontSize = 12.sp,
         )
-        ChoiceChips(listOf(0 to "Off", 1 to "Next episode", 2 to "Next 2", 3 to "Next 3"), ahead) {
-            ahead = it; app.kinostash.android.downloads.SmartDownloads.ahead = it
-        }
+        ChoiceChips(listOf(0 to "Off", 1 to "Next episode", 2 to "Next 2", 3 to "Next 3"), ahead) { ahead = it; smart.ahead = it }
+        // With it off, only the shows asked for on their own page are left.
+        val listed = shows.filter { ahead > 0 || it.since > 0 }.sortedBy { it.name.lowercase() }
+        listed.forEach { s -> ToggleRow(s.name, smart.status(s), smart.looksAfter(s)) { smart.turn(s.metaId, it) } }
+        Text("For one show only: open it, tap the download button and choose New episodes automatically.", color = Muted, fontSize = 12.sp)
     }
 }
 

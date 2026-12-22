@@ -80,6 +80,16 @@ class ScreenshotTest {
             override suspend fun ensureRunning() {}
         }
         OfflineDownloads.init()
+        // Shows whose next episodes download by themselves: one coming up, one without a good copy yet, one off.
+        platform.prefs("downloads").edit().putInt("smart_ahead", 1).apply()
+        app.kinostash.android.downloads.SmartDownloads.followed.run {
+            val now = System.currentTimeMillis(); val day = 24 * 3600_000L
+            fun add(id: String, name: String, next: String?, at: Long, off: Boolean = false) {
+                finished(id, "series", name, "$id:1:1", now); update(id) { it.copy(next = next, nextAt = at, checkAt = now + 9 * day, off = off) }
+            }
+            add("s1", "Severance", "S3E4", now + 3 * day); add("s2", "The Last of Us", "S3E1", now - 3 * 3600_000L)
+            add("s3", "Slow Horses", null, 0); add("s4", "The Bear", "S5E2", now + day, off = true)
+        }
         kotlinx.coroutines.runBlocking { runCatching { Core.addons.ensureDefaults() } }
 
         shot("home", 12) { app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
@@ -103,6 +113,7 @@ class ScreenshotTest {
         shot("narrow-settings-server", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.SERVER) } }
         shot("narrow-settings-about", 4, widthDp = 320, heightDp = 1500, textSize = app.kinostash.android.ui.TextSize.LARGEST) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.ABOUT) } }
         shot("downloads", 4) { app.kinostash.android.ui.DownloadsScreen() }
+        shot("settings-downloads", 2, heightDp = 1900) { androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) { app.kinostash.android.ui.SettingsPageContent(app.kinostash.android.ui.SettingsPage.DOWNLOADS) } }
         shot("welcome", 2, heightDp = 860) { app.kinostash.android.ui.Welcome(preview = true) }
         shot("problem", 2, heightDp = 420) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black), contentAlignment = androidx.compose.ui.Alignment.Center) {

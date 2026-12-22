@@ -57,6 +57,7 @@ fun main(args: Array<String>) {
         }
     }
     OfflineDownloads.kick() // continue unfinished downloads
+    app.kinostash.android.downloads.SmartDownloads.start()
     // "Open with Kinostash" / command line: play a local video file.
     args.firstOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { url ->
         Core.player.play(app.kinostash.android.player.PlayRequest(app.kinostash.android.data.StreamItem("Link", url, "", null, null, url, emptyList(), null), url.substringAfterLast('/'), "movie", "url:$url", "url:$url", url.substringAfterLast('/'), null, null))

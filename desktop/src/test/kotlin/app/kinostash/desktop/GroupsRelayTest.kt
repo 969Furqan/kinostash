@@ -277,7 +277,7 @@ class GuestSession(private val groups: Groups, ref: PartyRef, player: PartyPlaye
     fun start() = session.start()
 }
 
-class TestPlatform(name: String) : Platform {
+open class TestPlatform(name: String) : Platform {
     private val root = Files.createTempDirectory("ks-$name").toFile()
     override val filesDir = File(root, "files").apply { mkdirs() }
     override val cacheDir = File(root, "cache").apply { mkdirs() }

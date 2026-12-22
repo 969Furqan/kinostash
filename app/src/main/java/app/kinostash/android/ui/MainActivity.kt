@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Back in front: carry on downloads Android stopped, and catch up with Stremio.
+        app.kinostash.android.downloads.PhoneDownloader.appOpened()
         OfflineDownloads.kick()
         Core.stremioSync.request()
     }

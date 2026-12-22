@@ -103,7 +103,7 @@ class Profiles(private val device: Platform) {
         val COLORS = listOf(0xFFF5A623, 0xFF4FC3F7, 0xFFEF5350, 0xFF66BB6A, 0xFFAB47BC, 0xFFFFCA28, 0xFF26A69A, 0xFFEC407A)
 
         /** Settings stores that belong to a person rather than the device. */
-        val PERSONAL_PREFS = setOf("stremio_account", "stremio_sync", "watch_sync", "track_memory", "library_view")
+        val PERSONAL_PREFS = setOf("stremio_account", "stremio_sync", "watch_sync", "track_memory", "library_view", "episode_notifier")
 
         fun prefsName(profileId: String, name: String) = if (profileId == MAIN) name else "p_${profileId}_$name"
     }

@@ -439,6 +439,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                                 text = { Text("Select episodes…") },
                                 onClick = { downloadMenu = false; selected = airedOf(seasonEpisodes).take(1).map { it.id }.toSet() },
                             )
+                            NewEpisodesItem(m) { downloadMenu = false }
                         }
                     }
                     IconButton(onClick = { seasonMenu = true }) { Icon(Icons.Outlined.MoreVert, "Season options") }

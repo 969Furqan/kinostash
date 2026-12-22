@@ -125,6 +125,7 @@ object OfflineDownloads {
     }
 
     fun resume(id: String) {
+        DownloadEngine.current?.tryNow(id)
         store.update(id) { it.copy(status = DownloadStatus.QUEUED, error = null) }
         kick()
     }
@@ -135,6 +136,7 @@ object OfflineDownloads {
     /** Start this one now despite download hours or charging, ahead of the queue. */
     fun startNow(id: String) {
         startNowIds.value = startNowIds.value + id
+        DownloadEngine.current?.tryNow(id)
         // (Clear the waiting note first: with it, it wouldn't count as movable to the front.)
         store.update(id) { it.copy(error = null) }
         if (canMoveToFront(store.get(id) ?: return, store.items.value)) moveToFront(id)
@@ -144,7 +146,7 @@ object OfflineDownloads {
     /** Puts every failed download back in the queue; returns how many. */
     fun retryFailed(): Int {
         val failed = store.items.value.filter { it.status == DownloadStatus.FAILED }
-        failed.forEach { f -> store.update(f.id) { it.copy(status = DownloadStatus.QUEUED, error = null) } }
+        failed.forEach { f -> DownloadEngine.current?.tryNow(f.id); store.update(f.id) { it.copy(status = DownloadStatus.QUEUED, error = null) } }
         if (failed.isNotEmpty()) kick()
         return failed.size
     }

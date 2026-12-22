@@ -30,6 +30,7 @@ object Connectivity {
         startedOffline = !first
         Core.appScope.launch {
             var offlineChecks = 0
+            var unmetered = runCatching { Core.platform.isUnmetered() }.getOrDefault(true)
             while (isActive) {
                 delay(if (_online.value) 10_000 else 3_000)
                 val now = runCatching { Core.platform.isOnline() }.getOrDefault(true)
@@ -39,6 +40,10 @@ object Connectivity {
                     now && !_online.value -> { _online.value = true; catchUp() }
                     !now && _online.value && offlineChecks >= 2 -> _online.value = false
                 }
+                // From mobile data to Wi-Fi: downloads that waited for it go on.
+                val free = runCatching { Core.platform.isUnmetered() }.getOrDefault(true)
+                if (free && !unmetered) runCatching { app.kinostash.android.downloads.OfflineDownloads.kick() }
+                unmetered = free
             }
         }
     }

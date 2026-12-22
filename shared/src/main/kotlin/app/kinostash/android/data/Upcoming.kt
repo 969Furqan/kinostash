@@ -52,6 +52,22 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
     fun nextFor(metaId: String, now: Long = System.currentTimeMillis()) =
         _releases.value.firstOrNull { it.metaId == metaId && it.releasedAt > now }
 
+    /**
+     * Episodes that came out and weren't [told] about yet, for a notification. An episode can turn up
+     * in the addons' lists (or get its date) days after it was out, so it goes by which were told
+     * rather than by when they came out; only before the first time (null) by [since], the last look.
+     * One that was out before you added its show isn't news. The second list is what to remember as told.
+     */
+    fun news(told: Set<String>?, since: Long, now: Long = System.currentTimeMillis()): Pair<List<EpisodeRelease>, Set<String>> {
+        val added = library.items.value.associate { it.id to it.addedAt }
+        val recent = _releases.value.filter { it.releasedAt in (since - LATE_MS)..now }
+        val fresh = recent.filter { r ->
+            (if (told == null) r.releasedAt > since else r.videoId !in told) && r.releasedAt > (added[r.metaId] ?: 0) &&
+                !app.kinostash.android.Core.history.isWatched(r.videoId)
+        }
+        return fresh to recent.map { it.videoId }.toSet()
+    }
+
     /** Refresh schedules of library series (skips fresh cache entries and ended shows unless [force]). */
     suspend fun refresh(force: Boolean = false): Unit = refreshing.withLock { coroutineScope {
         val now = System.currentTimeMillis()
@@ -126,5 +142,7 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
     companion object {
         const val DAY = 24L * 60 * 60 * 1000
         const val MAX_AGE_MS = 12L * 60 * 60 * 1000
+        /** How late an episode can turn up in the lists and still be news. */
+        private const val LATE_MS = 3 * DAY
     }
 }

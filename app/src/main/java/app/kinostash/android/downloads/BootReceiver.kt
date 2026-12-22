@@ -10,14 +10,18 @@ import androidx.core.app.NotificationCompat
 import app.kinostash.android.ui.MainActivity
 
 /**
- * After the phone restarts (or Kinostash is updated) with downloads unfinished, say so: one tap
- * opens the app and they carry on. (Android doesn't let an app restart downloads by itself at boot.)
+ * After the phone restarts (or Kinostash is updated) with downloads unfinished, they carry on in the
+ * background. Where the phone doesn't let Kinostash do anything there, a notification says so: one
+ * tap opens the app and they go on.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val waiting = runCatching { OfflineDownloads.store.items.value.count { it.status.isActive } }.getOrDefault(0)
         if (waiting == 0) return
+        DownloadWorker.schedule(context)
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT < 28 || !am.isBackgroundRestricted) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
