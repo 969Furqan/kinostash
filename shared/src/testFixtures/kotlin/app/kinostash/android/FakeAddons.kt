@@ -73,6 +73,8 @@ class FakeAddons : AutoCloseable {
         @Volatile var down = false
         /** How long it takes to introduce itself. */
         @Volatile var manifestAfterMs = 0L
+        /** It introduces itself once this is open. */
+        @Volatile var manifestGate: java.util.concurrent.CountDownLatch? = null
 
         fun answer(path: String, body: String, afterMs: Long = 0) { answers[path] = afterMs to body }
 
@@ -109,6 +111,7 @@ class FakeAddons : AutoCloseable {
         internal fun reply(path: String): MockResponse {
             asked += path
             if (down) return MockResponse().setResponseCode(500)
+            if (path == "/manifest.json") manifestGate?.await(30, TimeUnit.SECONDS)
             val (wait, body) = if (path == "/manifest.json") manifestAfterMs to manifest.toString() else answers[path] ?: return MockResponse().setResponseCode(404)
             return MockResponse().setBody(body).addHeader("Content-Type", "application/json").addHeader("Cache-Control", "no-store")
                 .setBodyDelay(wait, TimeUnit.MILLISECONDS)

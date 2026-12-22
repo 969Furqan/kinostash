@@ -54,7 +54,7 @@ class FirstLaunchTest {
     @After fun tearDown() { scenario?.close(); addons.close() }
 
     private fun until(what: String, ok: () -> Boolean) {
-        try { rule.waitUntil(20_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+        try { rule.waitUntil(20_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what (showing: ${rule.shown()})", e) }
     }
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun start(intent: Intent = Intent(Intent.ACTION_MAIN)) { scenario = ActivityScenario.launch(intent.setClass(app, MainActivity::class.java)) }
@@ -95,9 +95,11 @@ class FirstLaunchTest {
 
     @Test fun aLinkOpenedFirstWaitsForThem() {
         cine.film("tt0116292", "Fargo", "1996"); cine.answer("/meta/series/tt0116292.json", "{}")
-        cine.manifestAfterMs = 5_000 // (the page itself takes a while to come up in a test)
+        val gate = java.util.concurrent.CountDownLatch(1) // (the page itself can take a while to come up in a test)
+        cine.manifestGate = gate
         start(sentOn(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://www.imdb.com/title/tt0116292/")))
         until("that it's looked up") { there("Finding the title…") }
+        gate.countDown()
         until("its page") { there("Add to library") && there("Fargo") }
         assertEquals("Cine", names().first())
     }

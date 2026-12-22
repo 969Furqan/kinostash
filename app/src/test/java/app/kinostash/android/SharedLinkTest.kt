@@ -81,7 +81,7 @@ class SharedLinkTest {
     @After fun tearDown() { scenario?.close(); addons.close(); Incoming.done(); ProfileGate.show = false }
 
     private fun until(what: String, ok: () -> Boolean) {
-        try { rule.waitUntil(20_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+        try { rule.waitUntil(20_000) { rule.waitForIdle(); runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what (showing: ${rule.shown()})", e) }
     }
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun onTab(name: String) = rule.onAllNodes(hasText(name) and isSelected()).fetchSemanticsNodes().isNotEmpty()
