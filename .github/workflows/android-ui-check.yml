@@ -5,6 +5,8 @@ name: Android UI check
 # .github/android-ui-check/drive.py). Pictures and a log of every step are kept as "android-ui-shots".
 # It only runs when it's started by hand, and no release waits for it. Quickest with a "version"
 # (nothing to build), and with "only" for what a change is about.
+# "party" (a watch party with a friend, friend.mjs) needs a build of its own, which knows a relay on the
+# test machine instead of the real one: start it with only "party" and without a version.
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +30,7 @@ jobs:
         if: "!inputs.version"
         with:
           path: apps
-          key: apps-${{ hashFiles('app/src/main/**', 'tv/src/main/**', 'shared/src/main/**', '**/*.gradle.kts', 'gradle/**', 'VERSION') }}
+          key: apps-${{ contains(inputs.only, 'party') && 'own-relay-' || '' }}${{ hashFiles('app/src/main/**', 'tv/src/main/**', 'shared/src/main/**', '**/*.gradle.kts', 'gradle/**', 'VERSION') }}
       - uses: actions/setup-java@v4
         if: "!inputs.version && steps.built.outputs.cache-hit != 'true'"
         with:
@@ -39,6 +41,10 @@ jobs:
       - name: Build this branch, signed with a key made for this
         if: "!inputs.version && steps.built.outputs.cache-hit != 'true'"
         run: |
+          if ${{ contains(inputs.only, 'party') }}; then
+            sed -i 's#^const val DEFAULT_RELAY = .*#const val DEFAULT_RELAY = "http://10.0.2.2:8787"#' shared/src/main/kotlin/app/kinostash/android/data/AppSettings.kt
+            grep DEFAULT_RELAY shared/src/main/kotlin/app/kinostash/android/data/AppSettings.kt
+          fi
           ./gradlew :app:assembleRelease :tv:assembleRelease --no-daemon
           keytool -genkeypair -keystore check.jks -storepass android -alias check -keyalg RSA -validity 30 -dname CN=check
           mkdir -p apps
@@ -117,6 +123,13 @@ jobs:
           done
           adb shell wm size 720x1600; adb shell wm density 280
           sleep 20
+      - name: A relay, and a friend to watch with
+        if: contains(matrix.parts, 'party') && !inputs.version
+        run: |
+          (cd relay && npm ci --omit=dev --silent)
+          PORT=8787 DATA_DIR="$RUNNER_TEMP/relay" nohup node relay/server.mjs > relay.log 2>&1 &
+          nohup node .github/android-ui-check/friend.mjs http://127.0.0.1:8787 8790 > friend.log 2>&1 &
+          sleep 3; cat relay.log friend.log; curl -s http://127.0.0.1:8790/state; echo "RELAY=1" >> "$GITHUB_ENV"
       - name: Use the apps
         env:
           ONLY: ${{ matrix.parts }}

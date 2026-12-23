@@ -7,7 +7,7 @@ day does to a film: calls, headphone buttons, dark mode, leaving and coming back
 app, no internet, a download with the app gone. Writes shots/*.png and shots/log.txt; lines starting
 with CHECK are asserted. Usage: drive.py phone.apk film.mkv [tv.apk]
 """
-import hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, traceback, urllib.request
+import hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
 PORT = 8765
@@ -32,7 +32,7 @@ asked = []  # (time, path, first byte)
 speed = 0  # bytes a second for the film (0: as fast as it goes)
 
 MANIFEST = {"id": "check.addon", "name": "Check addon", "version": "1.0.0", "description": "One film, for testing.",
-            "resources": ["catalog", "meta", "stream"], "types": ["movie"], "idPrefixes": ["kscheck"],
+            "resources": ["catalog", "meta", "stream"], "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow"],
             "catalogs": [{"type": "movie", "id": "check", "name": "New check films"}]}  # ("new" ones come near the top of Home)
 TITLE = {"id": "kscheck1", "type": "movie", "name": "Check film", "description": "Ten minutes of colours and a clock.", "releaseInfo": "2026"}
 SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "The same film, as a torrent."}
@@ -46,6 +46,8 @@ LEAVING = {**TITLE, "id": "kscheck9", "name": "Check leaving", "description": "T
 NOBODY = {**TITLE, "id": "kscheck10", "name": "Check nobody", "description": "The same film; its best shared copy is one that nobody has."}
 HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The same film, with five gigabytes of nothing after it."}
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
+SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
+        "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
 TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD)}
 
 
@@ -110,7 +112,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
         if path.endswith(".mkv"): return self.film(body)
         asked.append((time.time(), path, 0))
-        id = path.split("/")[-1].removesuffix(".json")
+        id = urllib.parse.unquote(path.split("/")[-1].removesuffix(".json"))
         if path.startswith("/pieces/"):
             file = os.path.join(os.path.dirname(FILM), "pieces", os.path.basename(path))
             data = channel().encode() if path == "/pieces/channel" else open(file, "rb").read() if os.path.isfile(file) else None
@@ -119,6 +121,8 @@ class Server(http.server.BaseHTTPRequestHandler):
             data, kind = bencode({"interval": 60, "complete": 1, "incomplete": 0, "peers": bytes([10, 0, 2, 2]) + PEER_PORT.to_bytes(2, "big")}), "text/plain"
         else:
             data = (MANIFEST if path == "/manifest.json" else {"metas": list(TITLES.values())} if path == "/catalog/movie/check.json"
+                    else {"meta": SHOW} if path == "/meta/series/ksshow1.json"
+                    else {"streams": [{"name": "Check addon", "title": f"Check show {id[-3:]} 720p", "url": f"{HOST}/show/{id[-1]}/film.mkv"}]} if path.startswith("/stream/series/ksshow1")
                     else {"meta": TITLES[id]} if path.startswith("/meta/movie/") and id in STREAMS
                     else {"streams": STREAMS[id] if isinstance(STREAMS[id], list) else [STREAMS[id]]} if path.startswith("/stream/movie/") and id in STREAMS else None)
             kind = "application/json"
@@ -241,7 +245,7 @@ def tap(text, secs=25, exact=False, needed=True):
 
 def play_button(secs=30):
     """The page's own button: "Play", "Play downloaded", or "Resume · 8m left"."""
-    n = wait(lambda: next((n for n in nodes() if re.match(r"(Play( downloaded)?$|Resume\b)", n[0])), None), secs)
+    n = wait(lambda: next((n for n in nodes() if re.match(r"(Play( downloaded| S\d+.*)?$|Resume\b)", n[0])), None), secs)
     if not n:
         shot("no-play-button")
         raise RuntimeError(f"no Play button: {texts()[:400]}")
@@ -346,8 +350,8 @@ def first_start():
     wait(lambda: any(p.startswith("/catalog/") for _, p, _ in asked), 20)  # (it's in: some parts close the app right away)
 
 
-def page(id="kscheck1", name="Check film"):
-    log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/movie/{id}' -p {PHONE}").strip().replace("\n", " ")[:300])
+def page(id="kscheck1", name="Check film", type="movie"):
+    log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/{type}/{id}' -p {PHONE}").strip().replace("\n", " ")[:300])
     wait(lambda: "MainActivity" in front() and find(name), 40)
 
 
@@ -912,6 +916,65 @@ cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data
         tv_leave()
 
 
+def friend(what="state"):
+    """What the friend does (friend.mjs), and how the party looks to them then."""
+    return json.load(urllib.request.urlopen(f"http://127.0.0.1:8790/{what}", timeout=15))
+
+
+def together(): return friend()["party"] or {}
+
+
+def party():
+    """A watch party with a friend: both start at once, and what one of them does happens to the other. Then the next episode, for both."""
+    def apart(): f, p = film(), together(); return abs(f[1] / 1000 - p["at"]) if f and p else 999
+    def in_step(): return playing() and together().get("playing") and apart() < 2.5
+    def seconds(fn, most):
+        since = time.time(); ok = wait(fn, most, 0.2)
+        return ok, f"after {time.time() - since:.1f} s: {film()}, friend {together()}"
+
+    icon(); time.sleep(2)
+    tap("Groups", 20, exact=True); tap("Create a group", 20)
+    for field, text in (("Group username", "check-party"), ("Password", "correct-horse"), ("Repeat password", "correct-horse")):
+        tap(field, 10, exact=True); time.sleep(1); sh(f"input text {text}"); time.sleep(0.5)
+    shot("create-a-group"); key("KEYCODE_BACK"); time.sleep(1)  # (the keyboard covers the button)
+    tap("Create", 10, exact=True)
+    check("the group is there", wait(lambda: find("connected"), 30), texts()[:200])
+    friend("join?group=check-party&password=correct-horse")
+    check("the friend is in it", wait(lambda: find("Ben"), 15) is not None and friend()["members"] == 2, friend()); shot("the-group")
+
+    page("ksshow1", "Check show", "series"); play_button()
+    check("the episode plays", wait(lambda: playing() and where() > 2, 90), f"{film()}")
+    headset("pause"); time.sleep(1); controls(); tap("Watch party", 5); tap("check-party", 10)
+    check("the ready check, then both start", *seconds(lambda: in_step() and not together()["lobby"], 60)); shot("started-together")
+    check("no Start over in a party", not find("Start over"))
+
+    friend("pause"); check("the friend pauses", *seconds(paused, 6))
+    friend("play"); check("the friend plays", *seconds(in_step, 8))
+    friend("jump?to=300000"); check("the friend jumps", *seconds(lambda: where() > 299 and in_step(), 20))
+    headset("pause"); check("you pause", *seconds(lambda: together()["playing"] is False, 6))
+    headset("play"); check("you play", *seconds(in_step, 8))
+    before = together()["at"]; controls(); tap("Forward", 5)
+    check("you jump", *seconds(lambda: together()["at"] > before + 9.5 and in_step(), 12))
+    friend("stall?ms=7000"); check("everyone waits for the friend", *seconds(lambda: paused() and together()["hold"] == "Ben", 6)); shot("waiting-for-ben")
+    check("and goes on", *seconds(in_step, 15))
+    rev = together()["rev"]; time.sleep(10)
+    check("nothing is said when nothing happens", together()["rev"] == rev and in_step(), f"{rev} -> {together()['rev']}, {apart():.1f} s apart")
+
+    key("KEYCODE_HOME"); check("leaving the player pauses it for both", *seconds(lambda: together()["playing"] is False, 6))
+    friend("play"); time.sleep(6); icon(); check("and coming back catches up", *seconds(in_step, 25))
+    sh("svc wifi disable; svc data disable"); time.sleep(12); friend("jump?to=120000"); time.sleep(3); sh("svc wifi enable; svc data enable")
+    check("no internet for a while: it finds the others again", *seconds(lambda: where() < 200 and in_step(), 60)); shot("back-again")
+
+    # The next episode: the host's card, near the end, counts for both.
+    old = together()["title"]; friend(f"jump?to={575_000}")
+    card = wait(lambda: find("for everyone"), 40, 0.3); check("the card says it's for everyone", card, card and card[0]); shot("up-next")
+    check("the next episode starts for both", *seconds(lambda: together().get("title") not in (None, old) and in_step() and not together()["lobby"], 90)); shot("the-next-episode")
+    check("from its beginning", where() < 60, f"{old} -> {together().get('title')} at {where():.0f} s")
+    key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    check("you leave, and the friend goes on", *seconds(lambda: together().get("mine") and together()["playing"], 10))
+
+
 def crashes():
     """Nothing crashed."""
     out = adb("logcat", "-b", "crash", "-d")
@@ -927,8 +990,8 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, memory_card, download, tv):
-    if step is tv and len(sys.argv) < 4: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, memory_card, download, tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY"): continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
