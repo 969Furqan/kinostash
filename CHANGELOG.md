@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.24.0
+- **Go on watching without opening Kinostash first.** What you left off in, and the next episode of your shows, is now one step away from playing, right where it stopped:
+  - **Phone:** hold Kinostash's icon. The last three titles are there with their posters, and your downloads. You can also drag one of them to your home screen.
+  - **Windows:** right-click Kinostash in the taskbar (or in the Start menu). If you pin it there, this works while Kinostash is closed, too.
+  - **TV:** Kinostash puts what you're watching in the TV's own "Continue watching" or "Play next" row, with a picture and how far you are. (Some TVs only show certain apps in that row.)
+- **It's always up to date:** if you watched on since then, here or on another device with the same Stremio account, it plays the episode you're at now.
+- **Take something off that row on the TV,** and it stays off until you watch it again.
+- **Rather not have your titles there?** Settings → General → "Go on from…" turns it off, and they're gone from those places at once.
+- **Windows: Kinostash could freeze when a film or episode ended,** now and then, mostly on a computer that's busy with something else. That can't happen any more.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.23.0
 - **Watch parties go on with the next episode.** Near the end of an episode the host gets the "Up next" card, and it counts for everyone: all players open the next one, wait until everybody is ready, and start together. The chat goes on, too. (On Windows, N starts it for everyone right away.)
 - **You play a download, and your friends don't have it?** Now they can watch along: their players stream it from where your download came from. Before, they got "Nothing to play". That goes for movie nights as well.
