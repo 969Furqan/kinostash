@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,links,uninstall,update]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,links,uninstall,update]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -182,6 +182,37 @@ $parts = [ordered]@{
       Hover $c; Shot "in-pieces-$what-later"
     }
     $web | Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+
+  # A download that's done while another program is in front: Windows says so, and a click on that leads to it.
+  notices = {
+    Stop-App
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    Copy-Item "$env:RUNNER_TEMP\part.mkv" "$env:RUNNER_TEMP\pieces\waiting.mkv"
+    $web = Start-Process python -ArgumentList ".github\windows-ui-check\pieces.py `"$env:RUNNER_TEMP\pieces`" 8766" -WindowStyle Hidden -PassThru
+    $list = "$env:APPDATA\Kinostash\offline_downloads.json"
+    # (Left from last time: it goes on as Kinostash starts.)
+    '[{"id":"n1","title":"Check film","subtitle":"720P","metaType":"movie","metaId":"tt0000001","videoId":"tt0000001","showName":"Check film","sourceUrl":"http://127.0.0.1:8766/waiting.mkv","filename":"waiting.mkv","status":"QUEUED"}]' | Set-Content $list -NoNewline
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 5
+    if ([W]::FindLike("OtherWindow") -eq $none) { Start-Process cmd.exe -ArgumentList "/k title OtherWindow" -WorkingDirectory $env:RUNNER_TEMP; Start-Sleep 3 }
+    [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null
+    Result "the download is done" (Until 90 { (Get-Content $list -Raw) -match '"status":"COMPLETED"' }) (Get-Content $list -Raw)
+    # Windows' notification: a window of its own at the bottom right.
+    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "New notification"
+    $script:toast = $null
+    $there = Until 10 { $script:toast = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $named); $null -ne $script:toast }
+    Shot "windows-says-its-ready"
+    $says = $(if ($there) { ($script:toast.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join " / " })
+    Result "Windows says it's ready" ($says -match "Ready to watch: Check film") $says
+    Get-ChildItem "HKCU:\Control Panel\NotifyIconSettings" -ErrorAction SilentlyContinue | ForEach-Object { "Icon by the clock: $((Get-ItemProperty $_.PSPath).ExecutablePath) $((Get-ItemProperty $_.PSPath).InitialTooltip)" } | Log
+    if ($there) {
+      $r = $script:toast.Current.BoundingRectangle; "It's at $r" | Log
+      [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height * 0.6)); Start-Sleep 4
+      Shot "after-a-click-on-it"
+      Result "a click brings Kinostash to the front" ([W]::Title([W]::GetForegroundWindow()) -like "Kinostash*") "in front: $([W]::Title([W]::GetForegroundWindow()))"
+    }
+    $web | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-App
   }
 
   # Links and films opened from elsewhere, and Kinostash started again while it runs: always the one Kinostash, in front.

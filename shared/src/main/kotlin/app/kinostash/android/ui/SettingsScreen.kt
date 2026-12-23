@@ -484,18 +484,32 @@ fun StreamSources() {
 @Composable
 private fun NotificationsCard() {
     var on by remember { mutableStateOf(Core.settings.episodeNotifications) }
+    val phone = Core.platform.runsWhenClosed
     Section("New episodes") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Notify me about new episodes", fontSize = 14.sp)
-                Text("For series in your library, checked twice a day.", color = Muted, fontSize = 12.sp)
+                Text(if (phone) "For series in your library, checked twice a day." else "For series in your library, while Kinostash is open in the background.", color = Muted, fontSize = 12.sp)
             }
             androidx.compose.material3.Switch(
                 checked = on,
-                onCheckedChange = { on = it; Core.settings.episodeNotifications = it },
+                onCheckedChange = { on = it; Core.settings.episodeNotifications = it; if (it && !Core.platform.mayNotify()) Core.platform.allowNotifications() },
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent),
             )
         }
+        if (on) NotificationsBlocked()
+    }
+}
+
+/** When the phone doesn't let Kinostash show notifications: that, and the way to change it. */
+@Composable
+internal fun NotificationsBlocked() {
+    // (It's changed on a page of the system's, or in its own question: Kinostash has the focus again after either.)
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    if (remember(focused) { Core.platform.mayNotify() }) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Your phone doesn't let Kinostash show notifications.", color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { Core.platform.allowNotifications() }) { Text("Allow", color = Accent, maxLines = 1) }
     }
 }
 
@@ -613,7 +627,9 @@ private fun UpdatesCard() {
             }
             ToggleRow("Notify me about updates", "A notification when a new version is found, even if the app is closed.", notify) {
                 notify = it; settings.notifyUpdates = it
+                if (it && !Core.platform.mayNotify()) Core.platform.allowNotifications()
             }
+            if (notify) NotificationsBlocked()
             ToggleRow("Download updates automatically on Wi‑Fi", "Ready to install with one tap. Never uses mobile data.", autoDownload) {
                 autoDownload = it; settings.autoDownloadUpdates = it
             }
@@ -712,8 +728,7 @@ fun SettingsPageContent(p: SettingsPage) {
                 SettingsPage.SUBTITLES -> SubtitleSettings()
                 SettingsPage.DOWNLOADS -> DownloadSettings()
                 SettingsPage.LIBRARY -> {
-                    // New-episode alerts come from the phone's background checks; Windows has none.
-                    if (System.getProperty("java.vm.name").orEmpty().contains("Dalvik", ignoreCase = true)) NotificationsCard()
+                    NotificationsCard()
                     ListImportSection(); BackupSection()
                 }
                 SettingsPage.UPDATES -> UpdatesCard()

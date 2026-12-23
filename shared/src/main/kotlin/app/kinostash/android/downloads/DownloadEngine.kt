@@ -36,7 +36,7 @@ abstract class DownloadEngine {
     /** Progress update for the active downloads (notification, tray…). */
     protected abstract fun onActive(active: List<DownloadItem>)
     /** A download completed. */
-    protected abstract fun onFinished(title: String)
+    protected abstract fun onFinished(item: DownloadItem)
 
     private var loop: Job? = null
     /** [ensureRunning] was called since the loop last looked: it mustn't end without looking again. */
@@ -680,7 +680,7 @@ abstract class DownloadEngine {
         failures.remove(id)
         // Now that the file is here: subtitles timed for this exact copy (by its hash) replace the ones saved at the start.
         store.get(id)?.let { done -> scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(done, replace = true) } } }
-        onFinished(item.title)
+        onFinished(store.get(id) ?: item)
         releaseTorrent(item)
     }
 

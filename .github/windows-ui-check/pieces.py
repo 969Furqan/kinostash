@@ -2,7 +2,7 @@
 """Serves a film in pieces and a live channel for the Windows check. Usage: pieces.py folder port
 
 /film.m3u8 and its pieces come from the folder as they are; /channel is a list that never ends: the
-last four pieces of the same film, over and over.
+last four pieces of the same film, over and over; /waiting.mkv comes slowly, in about 25 seconds.
 """
 import http.server, os, re, sys, time
 
@@ -34,10 +34,13 @@ class Server(http.server.BaseHTTPRequestHandler):
         file = os.path.join(FOLDER, name)
         data = channel().encode() if name == "channel" else open(file, "rb").read() if os.path.isfile(file) else None
         self.send_response(404 if data is None else 200)
-        self.send_header("Content-Type", "video/mp2t" if name.endswith(".ts") else "application/vnd.apple.mpegurl")
+        self.send_header("Content-Type", "video/mp2t" if name.endswith(".ts") else "video/x-matroska" if name.endswith(".mkv") else "application/vnd.apple.mpegurl")
         self.send_header("Content-Length", str(len(data or b"")))
         self.end_headers()
-        if body and data: self.wfile.write(data)
+        step = len(data or b"") // 100 + 1 if name == "waiting.mkv" else len(data or b"")
+        for i in range(0, len(data or b"") if body else 0, step):
+            self.wfile.write(data[i:i + step])
+            if name == "waiting.mkv": time.sleep(0.25)
 
 
 http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server).serve_forever()

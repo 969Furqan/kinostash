@@ -40,7 +40,8 @@ PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED)}
+READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY)}
 
 
 def bencode(v):
@@ -68,6 +69,7 @@ STREAMS = {
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
+    "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("1080p", "720p")]
                 + [{"name": "Check 480p", "title": "Check qualities 480p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]}],
 }
@@ -628,6 +630,41 @@ def in_pieces():
     check("there's nothing to resume", bool(find("Play", exact=True)) and not find("Resume"), texts()[:300])
 
 
+def download_button():
+    # The phone can still be on its side from the last film, with the button below the edge. (Turning it upright by hand crashes the emulator.)
+    for _ in range(4):
+        if wait(lambda: find("Download best quality"), 10): break
+        size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
+        sh(f"input swipe {size[0] // 2} {size[1] * 7 // 10} {size[0] // 2} {size[1] * 3 // 10} 300"); time.sleep(1)
+    tap("Download best quality", 10)
+
+
+def notices():
+    """Android asks whether it may notify when there's something to tell, and what's ready plays from its notification."""
+    told = lambda: sh("dumpsys notification --noredact").split("mArchive")[0]
+    # (It was installed with everything allowed. This closes it, too.)
+    sh(f"pm revoke {PHONE} android.permission.POST_NOTIFICATIONS; pm clear-permission-flags {PHONE} android.permission.POST_NOTIFICATIONS user-set user-fixed"); time.sleep(2)
+    icon(); time.sleep(8)
+    check("nothing is asked at the start", "kinostash" in front() and not find("Allow", exact=True), f"{front()} {texts()[:200]}")
+    page("kscheck7", "Check ready")
+    download_button()
+    asks = wait(lambda: find("Allow", exact=True), 20)
+    check("Android asks when a download starts", bool(asks), texts()[:200]); shot("android-asks")
+    if asks: tap("Allow", 5, exact=True)
+    time.sleep(1); key("KEYCODE_HOME")
+    check("it says when it's ready", bool(wait(lambda: "Ready to watch: Check ready" in told(), 180, 2)), "; ".join(re.findall(r"android\.(?:title|text)=\S+ \(([^)]*)\)", told())[:8]))
+    sh("cmd statusbar expand-notifications"); time.sleep(3)
+    if not find("Watch", exact=True): tap("Expand", 5, needed=False); time.sleep(2)
+    shot("ready-to-watch")
+    since = time.time()
+    tap("Watch", 10, exact=True)
+    check("Watch plays it", wait(lambda: playing() and where() > 1, 60), f"{film()} {front()}")
+    check("the copy that's on the phone", not any(t > since and p.endswith(".mkv") for t, p, _ in asked))
+    check("and it's not said any more", "Ready to watch" not in told())
+    shot("watching-it")
+    key("KEYCODE_BACK"); time.sleep(3)
+
+
 def download():
     """A download goes on with the app closed, and finishes."""
     global speed
@@ -636,12 +673,7 @@ def download():
     log(f"the film has {size} bytes: about {size / speed:.0f} s on one connection")
     page()
     since = time.time()
-    # The phone can still be on its side from the last film, with the button below the edge. (Turning it upright by hand crashes the emulator.)
-    for _ in range(4):
-        if wait(lambda: find("Download best quality"), 10): break
-        size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
-        sh(f"input swipe {size[0] // 2} {size[1] * 7 // 10} {size[0] // 2} {size[1] * 3 // 10} 300"); time.sleep(1)
-    tap("Download best quality", 10)
+    download_button()
     check("the download starts", bool(wait(lambda: any(t > since and p.endswith(".mkv") for t, p, _ in asked), 40)))
     time.sleep(8)
     key("KEYCODE_HOME"); time.sleep(4)
@@ -761,7 +793,7 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

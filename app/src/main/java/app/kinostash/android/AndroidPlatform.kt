@@ -15,6 +15,7 @@ import app.kinostash.android.downloads.PhoneDownloader
 import app.kinostash.android.downloads.SmartDownloadsWorker
 import app.kinostash.android.platform.Platform
 import app.kinostash.android.platform.Prefs
+import app.kinostash.android.ui.MainActivity
 import java.io.File
 
 /** [Platform] on Android: the same files and SharedPreferences the app has always used. */
@@ -70,6 +71,11 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
     }
 
     override fun restartApp() = RestartActivity.restart(ctx)
+
+    override fun tell(n: app.kinostash.android.data.Notice) = PhoneNotices.show(ctx, n)
+    override fun mayNotify() = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    override fun askToNotify(why: String) { MainActivity.front?.askToNotify(why) }
+    override fun allowNotifications() { MainActivity.front?.allowNotifications() }
 
     override fun hasBattery() = true
     override fun isCharging(): Boolean = runCatching {

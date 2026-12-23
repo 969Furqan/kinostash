@@ -22,5 +22,5 @@ object DesktopDownloader : DownloadEngine() {
         summary.value = if (downloading.isEmpty()) "${active.size} queued" else "${downloading.size} downloading · $pct%"
     }
 
-    override fun onFinished(title: String) = Core.platform.toast("Downloaded: $title")
+    override fun onFinished(item: DownloadItem) = DesktopNotices.downloaded(item)
 }

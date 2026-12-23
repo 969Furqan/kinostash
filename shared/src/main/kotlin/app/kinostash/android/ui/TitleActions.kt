@@ -90,6 +90,15 @@ object TitleActions {
         return true
     }
 
+    /** "Watch" on a notification: the downloaded copy, else the best stream. Returns a message when nothing could play. */
+    suspend fun watch(type: String, metaId: String, videoId: String): String? {
+        if (playIfDownloaded(videoId)) return null
+        val meta = runCatching { MetaCache.soon(type, metaId) }.getOrNull() ?: return "Couldn't load it. Check your internet and try again."
+        val video = meta.videos.firstOrNull { it.id == videoId }
+        Core.platform.toast("Starting ${video?.let { label(it).substringBefore(" · ") } ?: meta.name}…")
+        return playBest(meta, video)
+    }
+
     /** Episodes whose stream is being looked up before they join the download queue. */
     val preparing = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 

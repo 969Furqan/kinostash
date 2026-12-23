@@ -104,7 +104,7 @@ object Opening {
         return PlayRequest(StreamItem("Link", url, "", null, null, url, emptyList(), null), name, "movie", "url:$url", "url:$url", name, null, null)
     }
 
-    private fun comeForward() {
+    internal fun comeForward() {
         val w = DesktopPlayer.mainWindow as? Frame ?: return
         w.extendedState = w.extendedState and Frame.ICONIFIED.inv()
         // Full screen is a window of its own, over that one.

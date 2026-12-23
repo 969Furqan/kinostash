@@ -73,7 +73,7 @@ jobs:
           ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '[
           "open_film calls buttons changes leaving closed_by_android",
           "another_quality links_with_a_film_open sleeping",
-          "in_pieces guarded shared_film no_internet",
+          "in_pieces guarded shared_film no_internet notices",
           "download",
           "tv"]') }}
     steps:

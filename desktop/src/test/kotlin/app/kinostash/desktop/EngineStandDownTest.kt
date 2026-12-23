@@ -45,7 +45,7 @@ class EngineStandDownTest {
         override fun networkAllowed() = true
         override fun onIdle(): Boolean { idle.incrementAndGet(); whenIdle(); return true }
         override fun onActive(active: List<DownloadItem>) {}
-        override fun onFinished(title: String) {}
+        override fun onFinished(item: DownloadItem) {}
     }
 
     @Before fun setUp() { Core.init(TestPlatform("standdown")); OfflineDownloads.init() }

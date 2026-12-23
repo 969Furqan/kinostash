@@ -125,7 +125,7 @@ class LinkHeadersTest {
             override fun networkAllowed() = true
             override fun onIdle() = false
             override fun onActive(active: List<DownloadItem>) {}
-            override fun onFinished(title: String) {}
+            override fun onFinished(item: DownloadItem) {}
         }
         val item = OfflineDownloads.enqueue(link, DownloadMeta("Film", null, "movie", "tt8202", "tt8202", "Film", null, null, null))!!
         fun now() = OfflineDownloads.store.get(item.id)!!

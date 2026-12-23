@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
       only:
-        description: "Only these parts: open, player, pieces, links, uninstall, update (comma separated)"
+        description: "Only these parts: open, player, pieces, notices, links, uninstall, update (comma separated)"
         required: false
         default: ""
 

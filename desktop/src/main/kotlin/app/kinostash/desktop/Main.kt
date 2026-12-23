@@ -76,6 +76,14 @@ fun main(args: Array<String>) {
             kotlinx.coroutines.delay(6 * 3600_000L)
         }
     }
+    // New episodes of your shows, while it's open behind other windows.
+    Core.appScope.launch {
+        kotlinx.coroutines.delay(2 * 60_000L)
+        while (true) {
+            runCatching { app.kinostash.android.data.EpisodeNews.look().forEach(platform::tell) }
+            kotlinx.coroutines.delay(6 * 3600_000L)
+        }
+    }
     OfflineDownloads.kick() // continue unfinished downloads
     app.kinostash.android.downloads.SmartDownloads.start()
     // "Open with Kinostash", a link in the browser, or the command line.
@@ -164,7 +172,7 @@ private fun ApplicationScope.Windows(platform: DesktopPlatform) {
         // Back to Kinostash: catch up with Stremio (at most once a minute).
         androidx.compose.runtime.DisposableEffect(window) {
             val focus = object : java.awt.event.WindowAdapter() {
-                override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { Core.stremioSync.request() }
+                override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { Core.stremioSync.request(); DesktopNotices.seen() }
             }
             window.addWindowFocusListener(focus)
             onDispose { window.removeWindowFocusListener(focus) }

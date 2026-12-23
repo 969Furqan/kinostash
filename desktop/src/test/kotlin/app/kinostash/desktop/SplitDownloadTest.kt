@@ -68,7 +68,7 @@ class SplitDownloadTest {
         override fun networkAllowed() = true
         override fun onIdle() = false
         override fun onActive(active: List<DownloadItem>) {}
-        override fun onFinished(title: String) {}
+        override fun onFinished(item: DownloadItem) {}
     }
 
     private fun run(name: String, refuseParts: Boolean, slowFirst: Boolean = false, requests: AtomicInteger = AtomicInteger(), busyFor: AtomicInteger = AtomicInteger()): Pair<DownloadItem, Int> {

@@ -42,7 +42,7 @@ object SettingsIndex {
         Entry("Download speed", SettingsPage.DOWNLOADS, "limit cap throttle bandwidth slow down"),
         Entry("Downloads at once", SettingsPage.DOWNLOADS, "concurrent parallel simultaneous queue how many same time"),
         Entry("Auto-delete watched downloads", SettingsPage.DOWNLOADS, "clean up free space remove"),
-        Entry("New-episode notifications", SettingsPage.LIBRARY, "alerts notify episodes"),
+        Entry("New-episode notifications", SettingsPage.LIBRARY, "alerts notify episodes allow permission blocked"),
         Entry("Check for updates", SettingsPage.UPDATES, "version update automatically"),
         Entry("Stremio account", SettingsPage.ACCOUNT, "sign in login import library sync"),
         Entry("Addons", SettingsPage.ADDONS, "install remove torrentio catalogs sources"),

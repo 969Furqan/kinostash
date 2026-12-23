@@ -117,6 +117,7 @@ object OfflineDownloads {
         )
         store.add(item)
         kick()
+        Core.platform.askToNotify("downloads") // (how it's going, and that it's ready)
         return item
     }
 

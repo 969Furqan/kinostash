@@ -107,6 +107,9 @@
         </provider>
 
         <receiver
+            android:name=".NoticeReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
 

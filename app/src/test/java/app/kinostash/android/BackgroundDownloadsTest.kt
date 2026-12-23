@@ -220,7 +220,7 @@ class BackgroundDownloadsTest {
         assertEquals("tt950:1:2", new.videoId); assertEquals("(${new.error})", DownloadStatus.COMPLETED, new.status)
         assertArrayEquals(bytes, File(new.filePath!!).readBytes())
         val told = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { it.extras.getString("android.title") to it.extras.getString("android.text") }
-        assertTrue("$told", "Download complete" to "Show · S1E2 · Episode 2" in told)
+        assertTrue("$told", "Ready to watch: Show" to "S1E2 Episode 2" in told)
     }
 
     @Test fun aLookForNewEpisodesIsPlannedForWhenOneIsDue() {

@@ -52,6 +52,13 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
     fun nextFor(metaId: String, now: Long = System.currentTimeMillis()) =
         _releases.value.firstOrNull { it.metaId == metaId && it.releasedAt > now }
 
+    /** Where you are in a show: the first episode that's out after the last one you've watched. Null when you haven't begun, or have seen them all. */
+    fun upTo(metaId: String, now: Long = System.currentTimeMillis()): EpisodeRelease? {
+        val out = _releases.value.filter { it.metaId == metaId && it.releasedAt <= now }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+        val last = out.indexOfLast { app.kinostash.android.Core.history.isWatched(it.videoId) }
+        return if (last < 0) null else out.getOrNull(last + 1)
+    }
+
     /**
      * Episodes that came out and weren't [told] about yet, for a notification. An episode can turn up
      * in the addons' lists (or get its date) days after it was out, so it goes by which were told

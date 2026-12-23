@@ -72,4 +72,12 @@ interface Platform {
     fun lookForEpisodesAt(at: Long?) {}
     /** The app is on screen, so a short message about something it did by itself is welcome. */
     fun inFront(): Boolean = true
+    /** Tells about [n] by a notification of the system. */
+    fun tell(n: app.kinostash.android.data.Notice) { toast("${n.title}: ${n.text}") }
+    /** The system lets the app show notifications. */
+    fun mayNotify(): Boolean = true
+    /** You've just asked for something it will tell you about: a good moment for the system to ask whether it may ([why]: once for each reason). */
+    fun askToNotify(why: String) {}
+    /** Have the system ask now, or open its page for it when it doesn't ask any more. */
+    fun allowNotifications() {}
 }

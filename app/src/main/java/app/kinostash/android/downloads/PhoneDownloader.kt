@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.kinostash.android.App
 import app.kinostash.android.Core
+import app.kinostash.android.PhoneNotices
 import app.kinostash.android.ui.MainActivity
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,7 +56,7 @@ object PhoneDownloader {
             host?.onActive(active)
         }
 
-        override fun onFinished(title: String) = notifyDone(title)
+        override fun onFinished(item: DownloadItem) = PhoneNotices.downloaded(app, item)
     }
 
     val running: Boolean get() = host != null
@@ -156,17 +157,6 @@ object PhoneDownloader {
 
     fun show(n: Notification) { runCatching { notifications.notify(NOTIFICATION_ID, n) } }
     fun hide() { runCatching { notifications.cancel(NOTIFICATION_ID) } }
-
-    private fun notifyDone(title: String) {
-        val n = NotificationCompat.Builder(app, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Download complete")
-            .setContentText(title)
-            .setAutoCancel(true)
-            .setContentIntent(openDownloads())
-            .build()
-        runCatching { createChannel(); notifications.notify(title.hashCode(), n) }
-    }
 
     private const val CHANNEL_ID = "offline_downloads"
     const val NOTIFICATION_ID = 11471

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,13 +50,42 @@ class MainActivity : ComponentActivity() {
     private val openDownloads = mutableIntStateOf(0)
     private val openLibrary = mutableIntStateOf(0)
     private val openSettings = mutableIntStateOf(0)
-    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Android doesn't ask any more once it was refused twice (it just says no): then its own page is the only way.
+        if (!granted && allowing && !couldAsk && !mayAskAgain() && SystemClock.elapsedRealtime() - askedAt < 2_000) openNotificationSettings()
+        allowing = false
+    }
+    private var askedAt = 0L
+    private var couldAsk = false
+    private var allowing = false
+    private fun mayAskAgain() = Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+
+    /** Once for each reason ([why]), and not before there is one: right after the app was installed nobody knows what for. */
+    fun askToNotify(why: String) {
+        if (Build.VERSION.SDK_INT < 33 || Core.platform.mayNotify()) return
+        val prefs = Core.device.prefs("notifications")
+        val asked = prefs.getStringSet("asked", null).orEmpty()
+        if (why in asked) return
+        prefs.edit().putStringSet("asked", asked + why).apply()
+        runOnUiThread { ask() }
+    }
+
+    fun allowNotifications() = runOnUiThread { if (Build.VERSION.SDK_INT < 33) openNotificationSettings() else { allowing = true; ask() } }
+
+    @androidx.annotation.RequiresApi(33)
+    private fun ask() {
+        askedAt = SystemClock.elapsedRealtime(); couldAsk = mayAskAgain()
+        runCatching { notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
+    private fun openNotificationSettings() {
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (openedTwice()) return finish()
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }
         OfflineDownloads.kick() // continue unfinished downloads
@@ -76,8 +106,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        if (front === this) front = null
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        front = this
         // Back in front: carry on downloads Android stopped, and catch up with Stremio.
         app.kinostash.android.downloads.PhoneDownloader.appOpened()
         OfflineDownloads.kick()
@@ -94,6 +130,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) openLibrary.intValue++
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings.intValue++
         intent.getStringExtra(EXTRA_OPEN_TITLE)?.let { Incoming.openTitle(it.substringBefore('|'), it.substringAfter('|')) }
+        intent.getStringExtra(EXTRA_WATCH)?.split('|', limit = 3)?.takeIf { it.size == 3 }?.let { (type, id, video) ->
+            app.kinostash.android.PhoneNotices.clear(this, id) // (a button on a notification leaves it there)
+            Incoming.openTitle(type, id, watch = video)
+        }
     }
 
     companion object {
@@ -101,6 +141,11 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_SETTINGS = "app.kinostash.android.OPEN_SETTINGS"
         /** A title's page: "series|tt0903747". */
         const val EXTRA_OPEN_TITLE = "app.kinostash.android.OPEN_TITLE"
+        /** The same, and this of it starts right away: "series|tt0903747|tt0903747:1:3". */
+        const val EXTRA_WATCH = "app.kinostash.android.WATCH"
+        /** The app's page while it's on screen. */
+        var front: MainActivity? = null
+            private set
         internal const val EXTRA_FROM_US = "app.kinostash.android.FROM_US"
 
         /** To this page, closing what's open on top of it, like a film. */

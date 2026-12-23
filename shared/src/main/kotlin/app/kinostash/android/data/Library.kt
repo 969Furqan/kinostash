@@ -67,7 +67,11 @@ class Library(platform: Platform) {
         if (contains(item.id)) return
         commit(listOf(item) + _items.value)
         onChange?.invoke(item, true)
+        if (item.type == "series") newShow()
     }
+
+    /** From now on there can be new episodes to tell you about. */
+    private fun newShow() { runCatching { app.kinostash.android.Core.run { if (settings.episodeNotifications) platform.askToNotify("episodes") } } }
 
     @Synchronized
     fun remove(id: String) {
@@ -92,7 +96,7 @@ class Library(platform: Platform) {
     fun merge(items: List<LibraryItem>): Int {
         val have = _items.value.map { it.id }.toSet()
         val new = items.filter { it.id !in have }
-        if (new.isNotEmpty()) commit(_items.value + new)
+        if (new.isNotEmpty()) { commit(_items.value + new); if (new.any { it.type == "series" }) newShow() }
         return new.size
     }
 
