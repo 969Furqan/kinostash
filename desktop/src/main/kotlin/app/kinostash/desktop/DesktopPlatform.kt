@@ -1,6 +1,7 @@
 package app.kinostash.desktop
 
 import app.kinostash.android.Core
+import app.kinostash.android.downloads.Place
 import app.kinostash.android.platform.Platform
 import app.kinostash.android.platform.Prefs
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -71,7 +72,7 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     }
 
     /** Shows [dir] in Explorer without holding up the window. */
-    fun openFolder(dir: File) = background("open-folder") {
+    override fun openFolder(dir: File) = background("open-folder") {
         runCatching { Desktop.getDesktop().open(dir.apply { mkdirs() }) }.onFailure {
             runCatching { ProcessBuilder("explorer", dir.absolutePath).start() }
         }
@@ -150,8 +151,28 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     override fun hasBattery(): Boolean { refreshBattery(); return battery != null }
     override fun isCharging(): Boolean { refreshBattery(); return !batteryKnown || battery != 1 }
 
-    override val downloadsDir: File
-        get() = File(prefs("desktop").getString("downloads_dir", null) ?: File(home, "Videos/Kinostash").path).apply { mkdirs() }
+    private val usualDir = File(home, "Videos/Kinostash")
+    private val chosenDir: File? get() = prefs("desktop").getString("downloads_dir", null)?.let(::File)
+
+    override val downloadsDir: File get() = (chosenDir?.takeIf(::isThere) ?: usualDir).apply { mkdirs() }
+    override fun awayDownloadsDir(): File? = chosenDir?.takeIf { !isThere(it) }
+    override fun keepDownloadsIn(dir: File) { prefs("desktop").edit().putString("downloads_dir", dir.absolutePath).apply() }
+    override fun downloadPlaces(): List<Place> = listOf(usualDir, downloadsDir).distinct().map(::placeAt)
+
+    override fun placeAt(dir: File): Place {
+        val at = generateSequence(dir.absoluteFile) { it.parentFile }.firstOrNull { it.exists() }
+        val format = runCatching { java.nio.file.Files.getFileStore(at!!.toPath()).type().lowercase() }.getOrDefault("")
+        return Place(dir, dir.path, card = "fat" in format, mostPerFile = if (format == "fat32" || format == "fat") Place.FAT32_MOST else Long.MAX_VALUE)
+    }
+
+    /** (The drive is there: whether the folder still is, is another matter.) */
+    override fun isThere(dir: File): Boolean = runCatching { dir.absoluteFile.toPath().root?.let { java.nio.file.Files.exists(it) } ?: true }.getOrDefault(true)
+
+    override val picksFolders get() = true
+    override fun pickFolder(title: String, start: File, onPicked: (File) -> Unit) = javax.swing.SwingUtilities.invokeLater {
+        val ch = javax.swing.JFileChooser(start).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = title }
+        if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) onPicked(ch.selectedFile)
+    }
 
     override fun startDownloads() = DesktopDownloader.ensureRunning()
 

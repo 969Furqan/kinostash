@@ -44,7 +44,8 @@ READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The s
 DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The same film, big and small."}
 LEAVING = {**TITLE, "id": "kscheck9", "name": "Check leaving", "description": "The same film, big and small, for leaving Wi-Fi with it on."}
 NOBODY = {**TITLE, "id": "kscheck10", "name": "Check nobody", "description": "The same film; its best shared copy is one that nobody has."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY)}
+HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The same film, with five gigabytes of nothing after it."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE)}
 
 
 def bencode(v):
@@ -72,6 +73,7 @@ STREAMS = {
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
+    "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
     **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
@@ -126,7 +128,8 @@ class Server(http.server.BaseHTTPRequestHandler):
         if body: self.wfile.write(out)
 
     def film(self, body):
-        size = os.path.getsize(FILM)
+        real = os.path.getsize(FILM)
+        size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else real
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
         start = int(m[1]) if m else 0
         end = int(m[2]) if m and m[2] else size - 1
@@ -145,7 +148,7 @@ class Server(http.server.BaseHTTPRequestHandler):
                 f.seek(start)
                 left = end - start + 1
                 while left > 0:
-                    part = f.read(min(65536, left))
+                    part = f.read(min(65536, left)) or bytes(min(65536, left))
                     self.wfile.write(part)
                     left -= len(part)
                     if speed: time.sleep(len(part) / speed)
@@ -769,35 +772,58 @@ def download():
     check("it's finished", bool(done), texts()[:400])
 
 
-def card_facts():
-    """What Android does with a memory card (to find out, not to check)."""
-    log(sh("sm list-volumes all; ls -la /storage; df -h | grep -iE 'storage|media|/data'"))
+def memory_card():
+    """Downloads on a FAT32 memory card: the ones there are move along, one goes on after the card was out, and one is too big for it."""
+    global speed
     card = next((v for v in sh("ls /storage").split() if "-" in v), None)
-    p = pid(); uid = sh(f"stat -c %u /data/data/{PHONE}").strip()
-    log("card", card, "app", p, "uid", uid)
-    log("what the app sees mounted:\n" + sh(f"grep -iE 'storage|media_rw|vold' /proc/{p}/mounts"))
-    at = f"/storage/{card}/Android/data/{PHONE}/files/Movies"
-    def inside(cmd, timeout=300):
-        since = time.time()
-        out = adb("shell", f"nsenter -t {p} -m -- su {uid},{uid},9997,1078 sh -c '{cmd}' 2>&1", timeout=timeout).strip()
-        log(f"[{time.time() - since:.1f} s] {cmd}\n    " + out.replace("\n", "\n    ")[:900])
-        return out
-    inside(f"id; ls -la /storage/{card}/Android/data /storage/emulated/0/Android/data; mkdir -p {at}; ls -la {at}; stat -f {at}; stat -f /storage/emulated/0/Android/data/{PHONE}")
-    inside(f"cd {at}; truncate -s 4294967296 big; echo $?; ls -ls big; rm big")
-    inside(f"cd {at}; time truncate -s 2000000000 a; ls -ls a")
-    inside(f"cd {at}; time rm a")
-    inside(f"cd {at}; time dd if=/dev/zero of=b bs=1048576 count=300; time sync; ls -ls b")
-    inside(f"cd {at}; time dd if=/dev/zero of=f bs=4096 count=1 seek=200000; ls -ls f; rm f b; df .")
-    vol = next((l.split()[0] for l in sh("sm list-volumes public").splitlines() if l.strip()), None)
-    log("volume", vol)
-    adb("shell", f"nsenter -t {p} -m -- su {uid},{uid},9997,1078 sh -c 'cd {at}; (exec 3>held; echo $$ > pid; sleep 300) > /dev/null 2>&1 &'")
-    time.sleep(1); log("held open by", sh("pgrep -af 'sleep 300'"))
-    log(sh(f"sm unmount {vol}")); time.sleep(4)
-    log("taken out:", sh("sm list-volumes all; ls -la /storage"), "app", p, "->", pid(), "holder", sh("pgrep -af 'sleep 300'"))
-    log(sh(f"ls -la /storage/{card}; mkdir -p {at}; echo $?"))
-    log(sh(f"sm mount {vol}")); time.sleep(4)
-    log("back in:", sh("sm list-volumes all; ls -la /storage"), "app", pid())
-    log(adb("logcat", "-d", "-v", "time", "-s", "vold:*", "StorageManagerService:*", "ActivityManager:I", timeout=60)[-6000:])
+    if not card: return log("(there's no memory card in this phone)")
+    volume = sh("sm list-volumes public").split()[0]
+    places = {"card": f"/mnt/media_rw/{card}/Android/data/{PHONE}/files/Movies", "phone": f"/data/media/0/Android/data/{PHONE}/files/Movies"}
+    def files(place):  # name -> size
+        out = sh(f"find {places[place]} -type f -exec stat -c '%s %n' {{}} + 2>/dev/null")
+        return {l.split(" ", 1)[1].replace(places[place] + "/", ""): int(l.split(" ", 1)[0]) for l in out.splitlines() if l[:1].isdigit()}
+    films = lambda place: [n for n, size in files(place).items() if n.endswith(".mkv") and size == os.path.getsize(FILM)]
+    speed = 0
+    page("kscheck7", "Check ready"); download_button()
+    if not check("one is on the phone", bool(wait(lambda: films("phone"), 120, 2)), f"{files('phone')}"): return
+    key("KEYCODE_BACK"); time.sleep(2); tap("Downloads", 20, exact=True, needed=False); time.sleep(2)
+    tap("Download options", 15); time.sleep(3); shot("where-to-save"); log(texts()[:300])
+    name = next((n[0] for n in nodes() if re.search(r"SD ?card.* free", n[0], re.I)), None)
+    if not check("the card is offered", bool(name), texts()[:300]): return
+    tap(name, 10)
+    check("it asks about the ones there are", bool(wait(lambda: find("Move your downloads there, too?"), 10)), texts()[:300]); shot("move-them-too")
+    tap("Move them", 10, exact=True)
+    check("it moves to the card", bool(wait(lambda: films("card") and not files("phone"), 90, 1)), f"card {files('card')}, phone {files('phone')}")
+    since = time.time(); shot("moved")
+    tap("Check ready", 15); time.sleep(1); tap("Play", 15, exact=True)
+    check("it plays from the card", wait(lambda: playing() and where() > 1, 40), f"{film()}")
+    check("(not from the internet)", not any(t > since and p.endswith(".mkv") for t, p, _ in asked))
+    key("KEYCODE_BACK"); time.sleep(3)
+    # The next one goes there straight away, from start to end; the card comes out halfway.
+    speed = 1_200_000; page(); since = time.time(); download_button()
+    part = lambda: next((size for n, size in files("card").items() if n.endswith("download.part")), 0)
+    check("the next one is written to the card", bool(wait(lambda: part() > 15_000_000, 90, 1)), f"{files('card')}")
+    check("only as much as has come in", part() < os.path.getsize(FILM), f"{part()}"); check("over several connections", sum(1 for t, p, b in asked if t > since and p == "/film.mkv") > 4)
+    old, had = pid(), part(); out = time.time()
+    log("card out:", sh(f"sm unmount {volume}").strip()); time.sleep(7)
+    log(f"the app: {old} -> {pid() or 'none'}, {had} bytes were there")
+    check("nothing more is fetched", not any(t > out + 5 and p.endswith(".mkv") for t, p, _ in asked)); shot("card-out")
+    icon(); time.sleep(5); tap("Downloads", 20, exact=True, needed=False); time.sleep(2); log(texts()[:500]); shot("the-list-without-the-card")
+    check("it says that the card is out", "ard is out" in texts(), texts()[:400])
+    speed = 0; back = time.time(); log("card in:", sh(f"sm mount {volume}").strip())
+    check("it goes on by itself, and finishes", bool(wait(lambda: len(films("card")) == 2, 90, 2)), f"{files('card')}")
+    first = [(round(t - back), b) for t, p, b in asked if t > back and p == "/film.mkv"][:6]
+    check("from where it was", bool(first) and min(b for _, b in first if b > 0) > had / 2 and sum(1 for _, b in first if b == 0) <= 1, f"{first}")  # (0: only a look at its size)
+    with open(FILM, "rb") as f: right = hashlib.sha1(f.read()).hexdigest()
+    sums = [sh(f"sha1sum '{places['card']}/{n}'", 120).split()[0] for n in films("card")]
+    check("byte for byte", sums == [right] * 2, f"{sums} {right}")
+    # Five gigabytes: more than such a card takes in one file.
+    page("kscheck11", "Check huge"); since = time.time(); download_button(); time.sleep(8)
+    key("KEYCODE_BACK"); time.sleep(2); tap("Downloads", 20, exact=True, needed=False); time.sleep(2); tap("Check huge", 15, needed=False); time.sleep(2); shot("too-big"); log(texts()[:500])
+    huge = [n for n in files("card") if "/" in n and n not in films("card") and not n.endswith((".srt", ".json"))]
+    check("one that's too big isn't begun on the card", not huge, f"{huge}")
+    check("and it's said, or it's on the phone", "takes in one file" in texts() or bool(files("phone")), texts()[:400])
+    key("KEYCODE_BACK"); time.sleep(1)
 
 
 def go_to(text, way="KEYCODE_DPAD_DOWN", presses=12):
@@ -890,7 +916,7 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, card_facts, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, memory_card, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

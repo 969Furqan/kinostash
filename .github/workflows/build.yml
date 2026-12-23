@@ -5,12 +5,44 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_tests:
+        description: "Instead of building: run these desktop tests on a real Windows (e.g. *Places*)"
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  # Files in use, drives that come and go: Windows has its own ways with them.
+  windows-tests:
+    if: inputs.windows_tests
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Plug in a USB stick (a FAT32 disk in a file)
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\stick.vhd"
+          "create vdisk file=`"$file`" maximum=600 type=expandable", "select vdisk file=`"$file`"", "attach vdisk", "create partition primary", "format fs=fat32 quick label=STICK", "assign letter=R" | Set-Content "$env:RUNNER_TEMP\stick.txt"
+          diskpart /s "$env:RUNNER_TEMP\stick.txt"
+          if (Test-Path R:\) { "KS_STICK=R:\", "KS_STICK_FILE=$file" | Add-Content $env:GITHUB_ENV }
+      - run: ./gradlew.bat :desktop:test --tests "${{ inputs.windows_tests }}" --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-tests
+          path: desktop/build/test-results/test/*.xml
+          retention-days: 7
+
   apk:
+    if: "!inputs.windows_tests"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

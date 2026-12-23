@@ -21,7 +21,9 @@ object AutoClean {
     fun watchedDownloads(): List<DownloadItem> =
         OfflineDownloads.store.items.value.filter { it.status == DownloadStatus.COMPLETED && watchedAt(it.videoId) != null }
 
-    fun freeBytes(): Long = runCatching { OfflineDownloads.rootDir().apply { mkdirs() }.usableSpace }.getOrDefault(Long.MAX_VALUE)
+    /** Free where [d] is, or where new ones go. */
+    fun freeBytes(d: DownloadItem? = null): Long =
+        runCatching { (d?.folder?.let(::File) ?: OfflineDownloads.rootDir().apply { mkdirs() }).usableSpace }.getOrDefault(Long.MAX_VALUE)
 
     fun sizeOf(d: DownloadItem) = d.filePath?.let { File(it).length() } ?: d.bytesTotal
 
@@ -30,11 +32,11 @@ object AutoClean {
         val s = Core.settings
         val delay = s.autoDeleteDelay
         if (delay == AutoDeleteDelay.OFF) return emptyList()
-        if (s.autoDeleteOnlyWhenLow && freeBytes() >= LOW_STORAGE_BYTES) return emptyList()
         val now = System.currentTimeMillis()
         // Someone else on this device is partway through it: keep it for them.
         val othersWatching = runCatching { Core.profiles.inProgressElsewhere() }.getOrDefault(emptySet())
         return watchedDownloads().filter { d ->
+            !OfflineDownloads.isAway(d) && (!s.autoDeleteOnlyWhenLow || freeBytes(d) < LOW_STORAGE_BYTES) &&
             d.videoId != excludeVideoId && d.videoId !in othersWatching &&
                 (s.autoDeleteMovies || d.metaType != "movie") &&
                 now - (watchedAt(d.videoId) ?: now) >= delay.ms

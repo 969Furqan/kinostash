@@ -15,14 +15,26 @@ object DownloadStatusText {
             i.error == DownloadEngine.WINDOW_NOTE -> "Scheduled" to Tone.WAITING
             i.error == DownloadEngine.OFFLINE_NOTE -> "Offline" to Tone.WAITING
             i.error == DownloadEngine.REPLACING_NOTE -> "Switching copy" to Tone.WAITING
+            i.error == DownloadEngine.MOVING_NOTE -> "Moving" to Tone.WAITING
+            i.error == DownloadEngine.AWAY_NOTE -> app.kinostash.android.Core.platform.awayTag to Tone.WAITING
             i.error?.startsWith("Retrying") == true -> "Retrying" to Tone.WAITING
             else -> "Queued" to Tone.WAITING
         }
         DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi‑Fi" to Tone.WAITING
         DownloadStatus.PAUSED -> "Paused" to Tone.PAUSED
-        DownloadStatus.COMPLETED -> "Ready" to Tone.READY
+        DownloadStatus.COMPLETED -> if (OfflineDownloads.isAway(i)) app.kinostash.android.Core.platform.awayTag to Tone.WAITING else "Ready" to Tone.READY
         DownloadStatus.FAILED -> "Failed" to Tone.FAILED
     }
+
+    /** "Moving to SD card · 45%", for one that's on its way to another place, or waits for it. */
+    fun moving(i: DownloadItem, now: DownloadMover.Now?): String? = when {
+        now?.id == i.id -> "Moving to ${now.to.name} · ${now.percent}%"
+        i.moveTo != null -> "Will be moved"
+        else -> null
+    }
+
+    /** "Moving 3 downloads to SD card · 45%" */
+    fun moving(now: DownloadMover.Now): String = "Moving ${if (now.left == 0) "a download" else "${now.left + 1} downloads"} to ${now.to.name} · ${now.percent}%"
 
     /** "12 min left", "1 h 5 min left", or null without a steady speed. */
     fun timeLeft(i: DownloadItem): String? {
@@ -125,6 +137,8 @@ object DownloadStatusText {
                 i.error == DownloadEngine.REFRESH_NOTE -> "Finding more people sharing this file… · $pct"
                 i.error == DownloadEngine.OFFLINE_NOTE -> "No internet right now; carries on when it's back" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.REPLACING_NOTE -> "This copy kept failing. Looking for another copy of the same video…"
+                i.error == DownloadEngine.MOVING_NOTE -> "Carries on in the new place" + if (i.bytesDone > 0) " · $pct" else ""
+                i.error == DownloadEngine.AWAY_NOTE -> OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() } + "; carries on when it's back" + if (i.bytesDone > 0) " · $pct" else ""
                 i.error == DownloadEngine.WINDOW_NOTE -> app.kinostash.android.Core.settings.let { s ->
                     "Downloads run ${DownloadWindow.label(s.downloadFrom, s.downloadUntil)} (Settings › Downloads); starts at ${DownloadWindow.clock(s.downloadFrom)}"
                 } + if (i.bytesDone > 0) " · $pct" else ""
@@ -136,7 +150,7 @@ object DownloadStatusText {
             }
             DownloadStatus.WAITING_FOR_WIFI -> "Wi‑Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
             DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
-            DownloadStatus.COMPLETED -> "Available offline · ${formatBytes(i.bytesTotal)}" +
+            DownloadStatus.COMPLETED -> (if (OfflineDownloads.isAway(i)) OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() } else "Available offline") + " · ${formatBytes(i.bytesTotal)}" +
                 if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
             DownloadStatus.FAILED -> (friendlyError(i.error) ?: "Something went wrong") + " · retry to try again"
         }

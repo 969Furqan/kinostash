@@ -74,7 +74,7 @@ jobs:
           "open_film calls buttons changes leaving closed_by_android",
           "another_quality links_with_a_film_open sleeping mobile_data slow_start",
           "in_pieces guarded shared_film no_internet notices",
-          "download",
+          "download memory_card",
           "tv"]') }}
     steps:
       - uses: actions/checkout@v4

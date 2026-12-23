@@ -98,18 +98,20 @@ object DesktopPlayer : PlayerLauncher {
     }
 
     override fun playDownload(d: DownloadItem) {
-        if (d.status == DownloadStatus.COMPLETED) return play(
+        val gone = if (d.status == DownloadStatus.COMPLETED) OfflineDownloads.missing(d) else "This hasn't finished downloading yet."
+        if (gone == null) return play(
             PlayRequest(
                 stream = null, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
                 videoId = d.videoId ?: d.id, metaName = d.showName ?: d.title, poster = d.poster,
                 label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
             ),
         )
-        // Still downloading: stream it from the very source being downloaded (needs internet).
+        // Still downloading, or its drive isn't connected: stream it from the very source it's from (needs internet).
         if (!Core.platform.isOnline()) {
-            Core.platform.toast("This hasn't finished downloading yet. Connect to the internet to watch it now.", long = true)
+            Core.platform.toast("$gone Connect to the internet to watch it now.", long = true)
             return
         }
+        if (d.status == DownloadStatus.COMPLETED) Core.platform.toast("$gone Streaming it instead.", long = true)
         play(
             PlayRequest(
                 stream = StreamItem("Download", d.subtitle, "", d.infoHash, d.fileIdx, if (d.infoHash == null) d.sourceUrl else null, d.trackers, d.filename),
@@ -436,6 +438,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
+        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null })
         if (resumeAt == null) {
             val saved = if (local != null && downloadId != null) OfflineSubtitles.saved(downloadId) else emptyList()
             subtitles.copyIs(req, saved)
@@ -970,7 +973,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Free VLC once, off the UI thread. */
     private fun releaseEngine() {
         if (!released.compareAndSet(false, true)) return
-        Thread { runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() } }.start()
+        // (Only then does it let go of its file, which may be waiting to be deleted or moved.)
+        Thread { runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null) }.start()
     }
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */

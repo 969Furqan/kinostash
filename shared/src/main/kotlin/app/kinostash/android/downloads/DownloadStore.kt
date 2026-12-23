@@ -55,6 +55,10 @@ data class DownloadItem(
     val error: String? = null,
     val positionMs: Long = 0,
     val addedAt: Long = System.currentTimeMillis(),
+    /** The [Place] it's kept in, from when it begins (null before that): it stays there, wherever new ones go by now. */
+    val folder: String? = null,
+    /** It's to be moved there (see [DownloadMover]). */
+    val moveTo: String? = null,
 ) {
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
     val isTorrent: Boolean get() = infoHash != null
@@ -75,6 +79,7 @@ data class DownloadItem(
         if (subs.isNotEmpty()) put("subs", app.kinostash.android.groups.subsJson(subs))
         put("status", status.name); put("bytesDone", bytesDone); put("bytesTotal", bytesTotal)
         put("filePath", filePath); put("error", error); put("positionMs", positionMs); put("addedAt", addedAt)
+        put("folder", folder); put("moveTo", moveTo)
     }
 
     companion object {
@@ -113,6 +118,8 @@ data class DownloadItem(
                 error = str("error"),
                 positionMs = o.optLong("positionMs"),
                 addedAt = o.optLong("addedAt", System.currentTimeMillis()),
+                folder = str("folder"),
+                moveTo = str("moveTo"),
             )
         }
     }

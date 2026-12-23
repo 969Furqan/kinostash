@@ -62,7 +62,7 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     override fun onActive(active: List<DownloadItem>) {
-        val now = active.sumOf { it.bytesDone }
+        val now = active.sumOf { it.bytesDone } + (OfflineDownloads.moving.value?.done ?: 0)
         if (now != bytes) { bytes = now; movedAt = SystemClock.elapsedRealtime(); moves++ }
         // (Goes away by itself if Android stops the app without a word.)
         PhoneDownloader.show(PhoneDownloader.progress(active).setTimeoutAfter(60_000).build())
@@ -83,7 +83,7 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         /** While the app itself is downloading: when to look whether it still is. */
         const val CHECK_BACK_MS = 20 * 60_000L
 
-        private fun waiting() = OfflineDownloads.store.items.value.count { it.status.isActive }
+        private fun waiting() = OfflineDownloads.store.items.value.count { it.status.isActive || it.moveTo != null }
 
         /** Carry on downloading in the background, [delayMs] from now at the earliest. */
         fun schedule(ctx: Context, delayMs: Long = 0, replace: Boolean = true) =

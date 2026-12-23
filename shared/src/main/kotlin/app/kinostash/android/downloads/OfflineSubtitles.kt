@@ -58,7 +58,10 @@ object OfflineSubtitles {
      * earlier for those. (Ones saved before 1.17.0 are looked up again: they were often made for another copy.)
      */
     suspend fun fetch(item: DownloadItem, replace: Boolean = false): Int =
-        locks.getOrPut(item.id) { kotlinx.coroutines.sync.Mutex() }.withLock { fetchLocked(item, replace) }
+        undisturbed(item.id) { fetchLocked(item, replace) }
+
+    /** [work] in the folder of the download [id] while nothing is saved there. */
+    internal suspend fun <T> undisturbed(id: String, work: suspend () -> T): T = locks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { work() }
 
     private suspend fun fetchLocked(item: DownloadItem, replace: Boolean): Int = withContext(Dispatchers.IO) {
         val lang = Core.settings.subtitleLanguage
@@ -100,13 +103,14 @@ object OfflineSubtitles {
             }.awaitAll().count { it }
         }
         if (saved > 0) runCatching { File(out, ABOUT).writeText(about.toString()) }
-        val target = dir(item.id)
+        val target = dir(item.id) // (it may have gone to another place meanwhile: too big for the card)
         when {
             // Deleted meanwhile: take everything back out.
             OfflineDownloads.store.get(item.id) == null -> { fresh.deleteRecursively(); OfflineDownloads.itemDir(item.id).let { if (it.list().isNullOrEmpty()) it.delete() } }
             saved == 0 -> fresh.deleteRecursively() // keep what was saved before
             else -> { target.deleteRecursively(); if (!fresh.renameTo(target)) { fresh.copyRecursively(target, overwrite = true); fresh.deleteRecursively() } }
         }
+        fresh.parentFile?.let { if (it != target.parentFile && it.list()?.isEmpty() == true) it.delete() }
         if (OfflineDownloads.store.get(item.id) == null) 0 else saved
     }
 }

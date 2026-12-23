@@ -421,10 +421,7 @@ fun DownloadSettings() {
     SmartDownloadsSection()
     SpeedLimitSection()
     AutoDeleteSection()
-    Section("Storage") {
-        Text(OfflineDownloads.rootDir().absolutePath, color = Muted, fontSize = 12.sp)
-        Text("Downloads are stored in Kinostash's own folder and are removed if you uninstall the app.", color = Muted, fontSize = 12.sp)
-    }
+    DownloadPlaceSection()
 }
 
 @Composable

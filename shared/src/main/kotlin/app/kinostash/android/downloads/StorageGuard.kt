@@ -27,6 +27,9 @@ object StorageGuard {
     fun note(missing: Long) = NOTE_PREFIX + formatBytes(missing) + NOTE_SUFFIX
     fun isNote(error: String?) = error != null && error.startsWith(NOTE_PREFIX) && error.endsWith(NOTE_SUFFIX)
 
+    /** An error from a file getting bigger than its card takes (see [Place.mostPerFile]). */
+    fun isTooBig(t: Throwable?): Boolean = generateSequence(t) { it.cause }.any { e -> e.message?.let { "EFBIG" in it || "file too large" in it.lowercase() } == true }
+
     /** An error from the disk being full (Linux/Android ENOSPC, Windows "not enough space"). */
     fun isDiskFull(t: Throwable?): Boolean {
         var e = t

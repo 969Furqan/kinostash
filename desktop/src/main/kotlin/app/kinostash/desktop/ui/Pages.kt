@@ -455,10 +455,14 @@ fun DownloadsPage() {
         // Title, one status line, and a ⋮ menu for the folder and how many at once: Pause/Resume floats bottom-right.
         var menu by remember { mutableStateOf(false) }
         val atOnce by OfflineDownloads.maxActive.collectAsState()
+        val moving by OfflineDownloads.moving.collectAsState()
+        val change = remember { app.kinostash.android.ui.PlaceChange() }
+        change.Ask()
         Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             PageTitle("Downloads")
             Text(
-                app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line
+                app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeUnless { it.waiting && moving != null }?.line
+                    ?: moving?.let { app.kinostash.android.downloads.DownloadStatusText.moving(it) }
                     ?: if (done.isNotEmpty()) "${done.size} ready to watch offline" else "",
                 color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp, bottom = 6.dp),
@@ -469,11 +473,7 @@ fun DownloadsPage() {
                     DropdownMenuItem(text = { Text("Open folder") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) }, onClick = { menu = false; (Core.device as? DesktopPlatform)?.openFolder(dir) })
                     DropdownMenuItem(text = { Text("Change folder…") }, onClick = {
                         menu = false
-                        val ch = javax.swing.JFileChooser(dir).apply { fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; dialogTitle = "Where should new downloads go?" }
-                        if (ch.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                            Core.platform.prefs("desktop").edit().putString("downloads_dir", ch.selectedFile.absolutePath).apply()
-                            Core.platform.toast("New downloads will be saved to ${ch.selectedFile.absolutePath}")
-                        }
+                        Core.platform.pickFolder("Where should new downloads go?", dir) { change.choose(Core.platform.placeAt(it)) }
                     })
                     androidx.compose.material3.HorizontalDivider()
                     Text("Downloads at once", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 2.dp))
@@ -571,6 +571,7 @@ private fun DownloadLine(d: DownloadItem) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val done = d.status == DownloadStatus.COMPLETED
+    val moving by OfflineDownloads.moving.collectAsState()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (hovered) Surface2 else Color.Transparent).hoverable(hover)
             .clickable(enabled = d.status != DownloadStatus.FAILED) { Core.player.playDownload(d) }.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -590,7 +591,10 @@ private fun DownloadLine(d: DownloadItem) {
                     Surface2, Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
                 )
             }
-            Text(if (done) listOf(formatBytes(d.bytesTotal), app.kinostash.android.downloads.DownloadStatusText.subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else app.kinostash.android.downloads.DownloadStatusText.detail(d), fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = app.kinostash.android.downloads.DownloadStatusText.run {
+                moving(d, moving) ?: if (done && !OfflineDownloads.isAway(d)) listOf(formatBytes(d.bytesTotal), subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else detail(d)
+            }
+            Text(line, fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             app.kinostash.android.ui.FasterCopyButton(d)
             app.kinostash.android.ui.StartNowButton(d)
         }

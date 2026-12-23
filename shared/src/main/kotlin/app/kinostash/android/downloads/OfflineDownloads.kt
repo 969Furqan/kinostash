@@ -1,5 +1,8 @@
 package app.kinostash.android.downloads
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.Core
 import app.kinostash.android.platform.Prefs
@@ -37,6 +40,8 @@ object OfflineDownloads {
         prefs = Core.platform.prefs("downloads")
         _wifiOnly.value = prefs.getBoolean("wifi_only", true)
         _maxActive.value = prefs.getInt("max_active", DEFAULT_ACTIVE).coerceIn(1, CONCURRENT_CHOICES.last())
+        locate()
+        thread(name = "downloads-places") { runCatching { lookForPlaces(); Leftovers.tidy() } }
     }
 
     val store: DownloadStore get() = storeRef ?: error("OfflineDownloads.init() not called")
@@ -79,8 +84,79 @@ object OfflineDownloads {
         kick()
     }
 
+    // --- Where they are ----------------------------------------------------------------------
+
+    /** Where new ones go. */
     fun rootDir(): File = Core.platform.downloadsDir
-    fun itemDir(id: String) = File(rootDir(), id)
+
+    /** A download's own folder. It stays where it was begun, also when new ones go somewhere else by now. */
+    fun itemDir(id: String): File = File(storeRef?.get(id)?.folder?.let(::File) ?: rootDir(), id)
+
+    /** Ones from before 1.22.0 don't say where they are: it's where their file is, or whichever folder has something of them. */
+    private fun locate() {
+        val lost = store.items.value.filter { it.folder == null }.ifEmpty { return }
+        fun own(d: DownloadItem) = d.filePath?.let { File(it).parentFile }?.takeIf { it.name == d.id }?.parentFile
+        val known = (Core.platform.downloadPlaces().map { it.dir } + store.items.value.mapNotNull(::own)).distinct()
+        lost.forEach { d -> (own(d) ?: known.firstOrNull { File(it, d.id).isDirectory })?.let { at -> store.update(d.id, persist = false) { it.copy(folder = at.path) } } }
+        store.flush()
+    }
+
+    /** Folders with downloads whose card or drive isn't there right now. */
+    var away: Set<String> by mutableStateOf(emptySet())
+        private set
+    fun isAway(d: DownloadItem) = d.folder != null && d.folder in away
+
+    /** A card or a drive may have come or gone. (Looks at the disks: not from the main thread.) */
+    @Synchronized fun lookForPlaces() {
+        val now = store.items.value.mapNotNullTo(HashSet()) { it.folder }.apply { retainAll { !Core.platform.isThere(File(it)) } }
+        val changed = now != away
+        if (changed) away = now
+        Leftovers.tidy()
+        if (changed) kick()
+    }
+
+    /** New ones go to [dir] from now on. False: nothing can be saved there. */
+    fun keepIn(dir: File): Boolean {
+        val ok = runCatching { dir.mkdirs(); File.createTempFile("kinostash", null, dir).delete() }.getOrDefault(false)
+        if (ok) Core.platform.keepDownloadsIn(dir) else Core.platform.toast("Kinostash can't save anything there. Pick another place.", long = true)
+        return ok
+    }
+
+    /** Those that are kept somewhere else than in [place] (and could be moved there). */
+    fun elsewhere(place: File, all: List<DownloadItem> = store.items.value) = all.filter { it.folder != null && it.folder != place.path && !isAway(it) }
+
+    /** Moves [list] to [place], one after the other in the background (see [DownloadMover]). */
+    fun move(list: List<DownloadItem>, place: File) {
+        list.forEach { d -> store.update(d.id, persist = false) { if (it.folder == null || it.folder == place.path) it else it.copy(moveTo = place.path) } }
+        store.flush(force = true); kick()
+    }
+
+    /** What isn't moved yet stays where it is. */
+    fun stopMoving() {
+        store.items.value.filter { it.moveTo != null }.forEach { d -> store.update(d.id, persist = false) { it.copy(moveTo = null) } }
+        store.flush(force = true)
+    }
+
+    private val _moving = MutableStateFlow<DownloadMover.Now?>(null)
+    val moving: StateFlow<DownloadMover.Now?> = _moving
+    internal fun movingNow(now: DownloadMover.Now?) { _moving.value = now }
+
+    private val watched = HashMap<Any, String>()
+    /** [player] shows the file of the download [id], or (null) no longer: until then it's left where it is. */
+    fun setWatching(player: Any, id: String?) {
+        val before = synchronized(watched) { if (id != null) watched.put(player, id) else watched.remove(player) }
+        if (id == null && before != null) thread(name = "downloads-tidy") { runCatching { Leftovers.tidy() } }
+    }
+    fun isWatched(id: String) = synchronized(watched) { id in watched.values }
+
+    /** Why [d], which is finished, can't be played from its file: null when it can. */
+    fun missing(d: DownloadItem): String? {
+        val f = d.filePath?.let(::File) ?: return "Its file is gone."
+        return when { f.exists() -> null; !Core.platform.isThere(f) -> "It's ${awayWords(d)}."; else -> "Its file isn't there any more." }
+    }
+
+    /** "on the memory card, which isn't in the phone" */
+    fun awayWords(d: DownloadItem): String = Core.platform.awayWords(File(d.folder ?: rootDir().path))
 
     internal fun sourceUrlOf(s: StreamItem): String? = when {
         s.infoHash != null -> "${ServerUrls.BASE_URL}/${s.infoHash}/${s.fileIdx ?: -1}"
@@ -175,16 +251,17 @@ object OfflineDownloads {
     fun savePosition(id: String, positionMs: Long) = store.update(id, persist = false) { it.copy(positionMs = positionMs) }
 
     fun delete(id: String) {
+        val dir = itemDir(id)
         store.remove(id)
         // Stop its transfer first: an open file can't be deleted on Windows, and a transfer winding
         // down could write its files back into the folder after it's gone.
         thread(name = "delete-download") {
             runCatching { kotlinx.coroutines.runBlocking { DownloadEngine.current?.stopAndWait(id) } }
-            itemDir(id).deleteRecursively()
+            Leftovers.remove(dir)
         }
     }
 
     fun kick() {
-        if (store.items.value.any { it.status.isActive }) runCatching { Core.platform.startDownloads() }
+        if (store.items.value.any { it.status.isActive || it.moveTo != null }) runCatching { Core.platform.startDownloads() }
     }
 }

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-files-path name="downloads" path="." />
+    <!-- The memory card has no name of its own here: /storage/<card>/Android/data/… -->
+    <root-path name="card" path="storage/" />
 </paths>

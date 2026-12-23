@@ -56,22 +56,27 @@ fun StorageCard(modifier: Modifier = Modifier, compact: Boolean = false) {
     // Recount when a download finishes or goes, or something is watched; not on progress ticks.
     val done by OfflineDownloads.store.items.collectDerived { all -> all.filter { it.status == DownloadStatus.COMPLETED }.map { it.id }.toSet() }
     val watchedIds by Core.history.watchedIds.collectAsState()
-    val all = remember(done) { OfflineDownloads.store.items.value.filter { it.id in done } }
+    // (The numbers are for where new ones go; the bar is about the room there.)
+    val here = remember(done, OfflineDownloads.away) { OfflineDownloads.rootDir().path }
+    val every = remember(done) { OfflineDownloads.store.items.value.filter { it.id in done } }
+    val all = remember(every, here) { every.filter { it.folder == null || it.folder == here } }
     val used = remember(all) { all.sumOf { AutoClean.sizeOf(it) } }
+    val elsewhere = remember(every, here, OfflineDownloads.away) { (every - all.toSet()).filter { !OfflineDownloads.isAway(it) }.sumOf { AutoClean.sizeOf(it) } }
     val watched = remember(done, watchedIds) { AutoClean.watchedDownloads() }
     val watchedSize = remember(watched) { watched.sumOf { AutoClean.sizeOf(it) } }
-    val free = remember(done) { AutoClean.freeBytes() }
+    val watchedHere = remember(watched, here) { watched.filter { it.folder == null || it.folder == here }.sumOf { AutoClean.sizeOf(it) } }
+    val free = remember(done, here) { AutoClean.freeBytes() }
     var confirm by remember { mutableStateOf(false) }
-    if (all.isEmpty() || free == Long.MAX_VALUE) return
-
     val low = free < LOW_STORAGE_BYTES
-    val (fw, fo) = StorageSplit.fractions(watchedSize, used, free)
+    if (every.isEmpty() || free == Long.MAX_VALUE) return RoomElsewhere(low = false, modifier)
+
+    val (fw, fo) = StorageSplit.fractions(watchedHere, used, free)
     if (compact) {
         // One quiet line and a thin bar, like a file manager's footer: the numbers, not a card about them.
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MainWithAction(minMain = 140.dp, main = {
                 Text(
-                    "${formatBytes(used)} used · " + (if (low) "only ${formatBytes(free)} free" else "${formatBytes(free)} free"),
+                    "${formatBytes(used)} used · " + (if (low) "only ${formatBytes(free)} free" else "${formatBytes(free)} free") + (if (elsewhere > 0) " · ${formatBytes(elsewhere)} elsewhere" else ""),
                     color = if (low) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }) {
@@ -85,6 +90,7 @@ fun StorageCard(modifier: Modifier = Modifier, compact: Boolean = false) {
                 val rest = 1f - fo - fw
                 if (rest > 0f) Box(Modifier.fillMaxHeight().weight(rest))
             }
+            RoomElsewhere(low)
         }
     } else Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface1).padding(14.dp),

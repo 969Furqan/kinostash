@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -55,9 +56,19 @@ abstract class DownloadEngine {
 
     /** Stop [id]'s transfer and wait (briefly) for it to wind down, e.g. before deleting its files. */
     suspend fun stopAndWait(id: String) {
-        val job = jobs[id]
         stopJob(id)
-        job?.let { kotlinx.coroutines.withTimeoutOrNull(5_000) { it.join() } }
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { alone(id) {} }
+    }
+
+    /**
+     * One at a time per download: a transfer that was told to stop may still be writing its last when the next one starts, or
+     * when its files are to be moved. ([jobs] doesn't know it any more by then.)
+     */
+    private val turns = ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    private suspend fun <T> alone(id: String, work: suspend () -> T): T {
+        val turn = turns.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }
+        turn.lock()
+        try { return work() } finally { turn.unlock() }
     }
 
     private val scope = CoroutineScope(
@@ -83,6 +94,8 @@ abstract class DownloadEngine {
     /** Downloads being restarted on purpose to find fresh peers (not a failure). */
     private val refreshing = ConcurrentHashMap.newKeySet<String>()
     private var lastFlush = 0L
+    private var lastLook = 0L
+    private val mover = DownloadMover(scope) { id, move -> stopJob(id); alone(id, move) }
     /** When each running download dropped below [SLOW_SPEED] (cleared once it speeds up). */
     private val slowSince = ConcurrentHashMap<String, Long>()
     /** Torrents already started ahead of their turn. */
@@ -158,6 +171,7 @@ abstract class DownloadEngine {
     suspend fun standDown() {
         val l = synchronized(this) { loop.also { loop = null } }
         l?.cancel(); l?.join() // no new transfer starts from here on
+        mover.standDown()
         val running = jobs.values.toList()
         val torrents = jobs.keys.mapNotNull { store.get(it)?.infoHash }.toSet()
         jobs.keys.forEach { stopJob(it) }
@@ -183,13 +197,16 @@ abstract class DownloadEngine {
             val now = System.currentTimeMillis()
             if (now - lastFlush > 5_000) { store.flush(); lastFlush = now }
 
+            val moving = mover.goOn()
+            if (now - lastLook > 5_000) { lastLook = now; scope.launch(Dispatchers.IO) { OfflineDownloads.lookForPlaces() } }
+
             val active = store.items.value.filter { it.status.isActive }
-            if (active.isEmpty() && jobs.values.none { it.isActive }) {
+            if (active.isEmpty() && !moving && jobs.values.none { it.isActive }) {
                 store.flush(force = true)
                 restoreServerSpeed()
                 // Leave only if nothing was added meanwhile; a kick from now on starts a new loop.
                 if (onIdle()) synchronized(this) {
-                    if (!asked && store.items.value.none { it.status.isActive }) { loop = null; return }
+                    if (!asked && store.items.value.none { it.status.isActive || it.moveTo != null }) { loop = null; return }
                 }
             } else {
                 onActive(active)
@@ -203,6 +220,12 @@ abstract class DownloadEngine {
         statsJobs.remove(id)?.cancel()
         calls.remove(id)?.let { runCatching { it.cancel() } }
         rangeCalls.remove(id)?.forEach { runCatching { it.cancel() } }
+    }
+
+    /** It waits, and says what for. */
+    private fun hold(item: DownloadItem, note: String) {
+        stopJob(item.id)
+        if (item.status != DownloadStatus.QUEUED || item.error != note) store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = note) }
     }
 
     private var lastSpaceToast = 0L
@@ -223,7 +246,7 @@ abstract class DownloadEngine {
         slowSince.keys.retainAll(running.map { it.id }.toSet())
         running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
         val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
-        val free = AutoClean.freeBytes()
+        val freeAt = HashMap<String?, Long>()
         val powerOk = !Core.settings.downloadWhileCharging || Core.platform.isCharging()
         val hoursOk = DownloadWindow.open()
         val startNow = OfflineDownloads.startNowIds.value.let { ids -> ids.filterTo(HashSet()) { id -> active.any { it.id == id } } }
@@ -234,9 +257,12 @@ abstract class DownloadEngine {
         active.forEach { item ->
             val index = slotIndex[item.id] ?: Int.MAX_VALUE
             val isRunning = jobs[item.id]?.isActive == true
+            val free = freeAt.getOrPut(item.folder) { AutoClean.freeBytes(item) }
             val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
                 else StorageGuard.shortfall(item, free, File(OfflineDownloads.itemDir(item.id), "download.part").length())
             when {
+                item.moveTo != null -> hold(item, MOVING_NOTE)
+                OfflineDownloads.isAway(item) -> hold(item, AWAY_NOTE)
                 // Not enough room: wait (no failed retries), carry on by itself once space is freed.
                 !streaming && netOk && missing != null -> {
                     stopJob(item.id)
@@ -249,13 +275,8 @@ abstract class DownloadEngine {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = note) }
                     }
                 }
-                streaming -> {
-                    // Give the video being watched all the bandwidth; resume when the player closes.
-                    stopJob(item.id)
-                    if (item.status != DownloadStatus.QUEUED || item.error != STREAMING_NOTE) {
-                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = STREAMING_NOTE) }
-                    }
-                }
+                // Give the video being watched all the bandwidth; resume when the player closes.
+                streaming -> hold(item, STREAMING_NOTE)
                 !netOk -> {
                     stopJob(item.id)
                     if (item.status != DownloadStatus.WAITING_FOR_WIFI) {
@@ -263,39 +284,31 @@ abstract class DownloadEngine {
                     }
                 }
                 // "Only while charging" and not plugged in: wait, carry on when it's plugged in.
-                !powerOk && item.id !in startNow -> {
-                    stopJob(item.id)
-                    if (item.status != DownloadStatus.QUEUED || item.error != CHARGING_NOTE) {
-                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = CHARGING_NOTE) }
-                    }
-                }
+                !powerOk && item.id !in startNow -> hold(item, CHARGING_NOTE)
                 // Outside the download hours: wait, start by itself when they begin.
-                !hoursOk && item.id !in startNow -> {
-                    stopJob(item.id)
-                    if (item.status != DownloadStatus.QUEUED || item.error != WINDOW_NOTE) {
-                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = WINDOW_NOTE) }
-                    }
-                }
+                !hoursOk && item.id !in startNow -> hold(item, WINDOW_NOTE)
                 // Waiting before trying again: keep its note, don't hold a slot.
                 !isRunning && (retryAt[item.id] ?: 0L) > now -> Unit
                 // Over the limit: wait (one already running is left to finish, no stop-start churn).
                 index >= slots && jobs[item.id]?.isActive != true -> {
                     stopJob(item.id)
-                    if (item.status != DownloadStatus.QUEUED) {
-                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0) }
+                    // (What it was waiting for before is over: now it's only its turn.)
+                    val over = item.error in WAITS || StorageGuard.isNote(item.error)
+                    if (item.status != DownloadStatus.QUEUED || over) {
+                        store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = if (over) null else it.error) }
                     }
                 }
                 jobs[item.id]?.isActive == true -> Unit
                 (retryAt[item.id] ?: 0L) > System.currentTimeMillis() -> Unit
                 else -> {
-                    val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { download(item.id) }
+                    val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { alone(item.id) { download(item.id) } }
                     jobs[item.id] = job
                     job.start()
                 }
             }
         }
         // The next torrent in line finds its peers now, so it starts at speed when its turn comes.
-        if (netOk && powerOk && hoursOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null }?.let { next ->
+        if (netOk && powerOk && hoursOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null && it.moveTo == null && !OfflineDownloads.isAway(it) }?.let { next ->
             val hash = next.infoHash!!
             if (warmed.add(hash)) scope.launch(Dispatchers.IO) {
                 runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(hash, next.trackers) }
@@ -320,7 +333,10 @@ abstract class DownloadEngine {
         val me = kotlin.coroutines.coroutineContext[Job]
         /** A newer transfer of the same download has taken over (pause and resume in quick succession). */
         fun superseded() = jobs[id].let { it != null && it !== me }
+        // Where new ones go now is where this one stays.
+        if (store.get(id)?.folder == null) store.update(id) { it.copy(folder = OfflineDownloads.rootDir().path) }
         val start = store.get(id) ?: return
+        val place = Place.of(File(start.folder ?: return))
         val dir = OfflineDownloads.itemDir(id).apply { mkdirs() }
         val part = File(dir, "download.part")
         val segFile = File(dir, "download.segments")
@@ -336,10 +352,15 @@ abstract class DownloadEngine {
                 myStats = scope.launch(Dispatchers.IO) { pollTorrentStats(id, url, hash) }
                 statsJobs[id] = myStats!!
             }
+            if (place.card && id !in noSplit && !segFile.exists()) {
+                val total = probeRanges(url)
+                if (total != null && total > place.mostPerFile) return tooBigFor(place, id, total)
+                if (total != null && total >= Segments.MIN_SIZE) return downloadInOrder(id, url, part, total)
+            }
             // Several connections at once when the source allows it (big files only). For a torrent this
             // means reading four parts of the file at once, so the streaming server fetches pieces for all
             // four from different peers instead of crawling from start to end near one spot.
-            if (id !in noSplit && (segFile.exists() || !part.exists() || part.length() == 0L)) {
+            if (id !in noSplit && (segFile.exists() || !place.card && (!part.exists() || part.length() == 0L))) {
                 // (A probe that fails to get an answer throws: retried later, keeping what's downloaded.)
                 val total = probeRanges(url)
                 if (total != null && total >= Segments.MIN_SIZE) {
@@ -367,6 +388,7 @@ abstract class DownloadEngine {
                     resp.code == 206 -> resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: (done + body.contentLength())
                     else -> body.contentLength()
                 }
+                if (total > place.mostPerFile) return tooBigFor(place, id, total)
                 store.update(id) { it.copy(bytesTotal = if (total > 0) total else it.bytesTotal, bytesDone = done) }
 
                 val buf = ByteArray(256 * 1024)
@@ -411,12 +433,13 @@ abstract class DownloadEngine {
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
                 return
             }
+            if (StorageGuard.isTooBig(t)) return tooBigFor(place, id, maxOf(current.bytesTotal, Place.FAT32_MOST + 1)) // (it didn't say so before)
             if (StorageGuard.isDiskFull(t)) { // disk filled up: wait for space rather than counting a failure
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = StorageGuard.note(StorageGuard.RESERVE)) }
                 return
             }
             if (t is SplitRefused) { // not a failure: go again right away, over one connection
-                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = 0) }
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile)) }
                 return
             }
             // A torrent waiting a long time for its next piece isn't broken, just slow: try again soon,
@@ -424,6 +447,12 @@ abstract class DownloadEngine {
             if (current.infoHash != null && (t is java.net.SocketTimeoutException || t.cause is java.net.SocketTimeoutException)) {
                 retryAt[id] = System.currentTimeMillis() + 5_000L
                 store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = REFRESH_NOTE) }
+                return
+            }
+            // Its card was pulled out, or the drive unplugged: that's no failure either.
+            if (!Core.platform.isThere(place.dir)) {
+                OfflineDownloads.lookForPlaces()
+                store.update(id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = AWAY_NOTE) }
                 return
             }
             // The device went offline (the network check can lag behind): wait, don't count it.
@@ -655,11 +684,118 @@ abstract class DownloadEngine {
         } } finally { FasterCopy.mark(id, false) }
     }
 
+    /**
+     * Downloads [total] bytes over several connections like [downloadSplit], but written from start to end, for a memory card
+     * (see [Place.card]). How much of it is on the card for certain is noted now and then: it may be pulled out at any time.
+     */
+    private suspend fun downloadInOrder(id: String, url: String, part: File, total: Long) {
+        val sure = File(part.parentFile, "download.sure")
+        var done = minOf(part.length(), runCatching { sure.readText().trim().toLong() }.getOrDefault(Long.MAX_VALUE), total)
+        store.update(id) { it.copy(bytesTotal = total, bytesDone = done) }
+        val mine = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
+        rangeCalls[id] = mine
+        val got = java.util.concurrent.atomic.AtomicLong()
+        val size = java.util.concurrent.atomic.AtomicInteger(BLOCK_LEAST * 4)
+        val contentType = java.util.concurrent.atomic.AtomicReference<String?>()
+
+        /** [n] bytes from [from] on; a dropped connection goes on where it was, a few times. */
+        suspend fun block(from: Long, n: Int): ByteArray {
+            val b = ByteArray(n); var have = 0; var attempt = 0; val began = System.currentTimeMillis()
+            while (have < n) {
+                val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${from + have}-${from + n - 1}").build())
+                mine += call
+                try {
+                    call.execute().use { r ->
+                        if (r.code == 200) throw SplitRefused("The host sent the whole file for a part of it")
+                        if (r.code != 206) throw PartRefused(r.code)
+                        contentType.compareAndSet(null, r.header("Content-Type"))
+                        val input = r.body?.byteStream() ?: throw IOException("Empty response")
+                        while (have < n) {
+                            val more = input.read(b, have, minOf(64 * 1024, n - have))
+                            if (more < 0) throw IOException("Connection ended early")
+                            SpeedLimit.take(more); have += more; got.addAndGet(more.toLong())
+                        }
+                    }
+                } catch (e: IOException) {
+                    if (e is SplitRefused || call.isCanceled() || store.get(id)?.status?.isActive != true) throw e
+                    if (++attempt > PART_RETRIES) {
+                        // (Twice in a row: this host won't serve parts at all, so one connection it is.)
+                        if (e is PartRefused && partRefusals.merge(id, 1, Int::plus)!! >= 2) throw SplitRefused("The host keeps refusing parts of the file")
+                        throw e
+                    }
+                    delay(1_000L * attempt)
+                } finally { mine -= call }
+            }
+            // About a second each: what's under way is lost when it's paused.
+            val ms = System.currentTimeMillis() - began
+            if (ms < 600) size.updateAndGet { (it * 2).coerceAtMost(BLOCK_MOST) } else if (ms > 2_500) size.updateAndGet { (it / 2).coerceAtLeast(BLOCK_LEAST) }
+            return b
+        }
+
+        try {
+            java.io.RandomAccessFile(part, "rw").use { out ->
+                out.setLength(done); out.seek(done)
+                fun note() { out.fd.sync(); sure.writeText(done.toString()) }
+                kotlinx.coroutines.coroutineScope {
+                    // (One is being written, one waits to be let in: that many connections at once.)
+                    val blocks = kotlinx.coroutines.channels.Channel<kotlinx.coroutines.Deferred<ByteArray>>(Segments.CONNECTIONS - 2)
+                    launch {
+                        var at = done
+                        while (at < total) { val from = at; val n = minOf(size.get().toLong(), total - at).toInt(); blocks.send(async(Dispatchers.IO) { block(from, n) }); at += n }
+                        blocks.close()
+                    }
+                    val ticker = launch {
+                        var last = 0L; var lastAt = System.currentTimeMillis()
+                        while (true) {
+                            delay(1_000)
+                            val now = System.currentTimeMillis(); val g = got.get()
+                            if (g > last) failures.remove(id)
+                            store.update(id, persist = false) { it.copy(bytesDone = done, speed = smoothSpeed(it.speed, (g - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = null) }
+                            last = g; lastAt = now
+                            if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
+                        }
+                    }
+                    try {
+                        var noted = done
+                        for (b in blocks) {
+                            val bytes = b.await()
+                            out.write(bytes); done += bytes.size
+                            if (done - noted >= SURE_EVERY) { note(); noted = done }
+                        }
+                    } catch (t: Throwable) {
+                        // Stop the connections too (their blocking reads ignore coroutine cancellation).
+                        mine.forEach { runCatching { it.cancel() } }
+                        throw t
+                    } finally { ticker.cancel(); runCatching { note() } }
+                }
+            }
+        } catch (t: SplitRefused) {
+            noSplit += id; partRefusals.remove(id)
+            throw t
+        }
+        if (done < total) throw IOException("Connection ended early ($done/$total)")
+        partRefusals.remove(id)
+        finish(id, part, total, contentType.get())
+    }
+
+    /** [total] is more than [place] takes in one file: it goes where new ones went before, if there's room for it. */
+    private fun tooBigFor(place: Place, id: String, total: Long) {
+        val item = store.get(id) ?: return
+        val was = OfflineDownloads.itemDir(id)
+        val other = Core.platform.downloadPlaces().firstOrNull { it.mostPerFile >= total && it.free - total >= StorageGuard.RESERVE }
+        if (other == null) return store.update(id) {
+            it.copy(status = DownloadStatus.FAILED, speed = 0, bytesTotal = total, error = "${formatBytes(total)} is more than ${place.name} takes in one file (4 GB). Pick a smaller copy")
+        }
+        store.update(id) { it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = 0, bytesTotal = total, folder = other.dir.path) }
+        Leftovers.remove(was)
+        Core.platform.toast("\"${item.title}\" is ${formatBytes(total)}. ${place.name} takes files up to 4 GB, so this one goes to: ${other.name}.", long = true)
+    }
+
     private fun finish(id: String, part: File, size: Long, contentType: String?) {
         val item = store.get(id) ?: return
         // Not a video after all (an error page, a login page…): don't keep it, start this copy over.
         DownloadCheck.problem(part)?.let { problem ->
-            part.delete(); File(part.parentFile, "download.segments").delete()
+            part.delete(); File(part.parentFile, "download.segments").delete(); File(part.parentFile, "download.sure").delete()
             throw IOException(problem)
         }
         val ext = extensionFor(item, contentType)
@@ -673,7 +809,8 @@ abstract class DownloadEngine {
             if (++tries == 5) throw IOException("Couldn't save file")
             Thread.sleep(300L * tries)
         }
-        File(part.parentFile, "download.segments").delete()
+        // (Whatever was noted about its progress. A card that was pulled out can leave more than one of those.)
+        part.parentFile?.listFiles { f -> f.name.startsWith("download.") && f != target }?.forEach { it.delete() }
         store.update(id) {
             it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null)
         }
@@ -730,6 +867,15 @@ abstract class DownloadEngine {
         const val WINDOW_NOTE = "Waiting for download hours"
         const val OFFLINE_NOTE = "Waiting for the internet to come back"
         const val REPLACING_NOTE = "Looking for another copy…"
+        const val MOVING_NOTE = "Waiting to be moved"
+        const val AWAY_NOTE = "Its card or drive isn't there"
+        /** What one waits for by itself, whatever its turn. */
+        private val WAITS = setOf(STREAMING_NOTE, CHARGING_NOTE, WINDOW_NOTE, MOVING_NOTE, AWAY_NOTE)
+
+        /** What each connection fetches at a time where it's written in order: they're all in memory until it's their turn. */
+        private const val BLOCK_LEAST = 256 * 1024
+        private const val BLOCK_MOST = 2 * 1024 * 1024
+        private const val SURE_EVERY = 32L * 1024 * 1024
     }
 }
 

@@ -7,11 +7,15 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.storage.StorageManager
 import android.widget.Toast
 import app.kinostash.android.downloads.DownloadWorker
+import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.PhoneDownloader
+import app.kinostash.android.downloads.Place
 import app.kinostash.android.downloads.SmartDownloadsWorker
 import app.kinostash.android.platform.Platform
 import app.kinostash.android.platform.Prefs
@@ -105,8 +109,43 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
     }
     override val meteredName get() = if (caps()?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) "mobile data" else "a metered connection"
 
-    override val downloadsDir: File
-        get() = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")
+    private val phoneDir: File get() = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")
+    /** (In a store of its own: the downloads' settings go along with a backup, to other phones.) */
+    private val chosenDir: File? get() = prefs("places").getString("folder", null)?.let(::File)
+
+    override val downloadsDir: File get() = chosenDir?.takeIf(::isThere) ?: phoneDir
+    override fun awayDownloadsDir(): File? = chosenDir?.takeIf { !isThere(it) }
+    override fun keepDownloadsIn(dir: File) { prefs("places").edit().putString("folder", dir.path.takeIf { dir != phoneDir }).apply() }
+
+    override fun downloadPlaces(): List<Place> {
+        val volumes = ctx.getSystemService(StorageManager::class.java)
+        val cards = ctx.getExternalFilesDirs(Environment.DIRECTORY_MOVIES).filter { it != null && it != phoneDir && isThere(it) }
+        return listOf(Place(phoneDir, "Phone")) + cards.map { dir ->
+            val card = volumes.getStorageVolume(dir)
+            Place(dir, card?.getDescription(ctx)?.takeIf { it.isNotBlank() } ?: "Memory card", card = true, mostPerFile = if (isFat32(card?.uuid)) Place.FAT32_MOST else Long.MAX_VALUE)
+        }
+    }
+
+    /** How the card is formatted is in the list of what's mounted, under what Android itself puts over it. */
+    private fun isFat32(id: String?): Boolean = id != null && runCatching {
+        File("/proc/self/mounts").useLines { all -> all.map { it.split(' ') }.any { it.size > 3 && it[1].endsWith("/$id") && (it[2] == "vfat" || it[2] == "msdos" || "fs=vfat" in it[3]) } }
+    }.getOrDefault(false)
+
+    override fun isThere(dir: File): Boolean = dir.startsWith(phoneDir) || Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+    override fun awayWords(dir: File) = "on the memory card, which isn't in the phone"
+    override val awayTag get() = "Card is out"
+
+    /** A card put in or taken out: its downloads are there again, or aren't. */
+    fun watchCards() {
+        val look = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { kotlin.concurrent.thread(name = "cards") { runCatching { OfflineDownloads.lookForPlaces() } } }
+        }
+        val what = android.content.IntentFilter().apply {
+            listOf(Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL).forEach(::addAction)
+            addDataScheme("file")
+        }
+        runCatching { androidx.core.content.ContextCompat.registerReceiver(ctx, look, what, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
+    }
 
     override fun startDownloads() {
         if (PhoneDownloader.startService(ctx)) return

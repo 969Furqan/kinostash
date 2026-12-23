@@ -363,6 +363,7 @@ open class PlayerActivity : ComponentActivity() {
         val downloadId = req.downloadId ?: local?.let { f ->
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
+        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null })
         if (opened) {
             val saved = downloadId?.takeIf { local != null }?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
@@ -974,6 +975,7 @@ open class PlayerActivity : ComponentActivity() {
         player?.release()
         player = null
         makeWay.end()
+        OfflineDownloads.setWatching(this, null)
         super.onDestroy()
     }
 
@@ -1013,7 +1015,8 @@ open class PlayerActivity : ComponentActivity() {
         }
 
         fun startDownload(ctx: Context, d: DownloadItem) {
-            if (d.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED) return start(
+            val gone = if (d.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED) OfflineDownloads.missing(d) else "This hasn't finished downloading yet."
+            if (gone == null) return start(
                 ctx,
                 PlayRequest(
                     stream = null, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id,
@@ -1021,13 +1024,14 @@ open class PlayerActivity : ComponentActivity() {
                     label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
                 ),
             )
-            // Still downloading: stream from the very source being downloaded (the parts already
+            // Still downloading, or its card is out: stream from the very source it's from (the parts already
             // fetched are in the streaming server's cache, so they start instantly). Needs internet:
             // half a file can't be played reliably (no seeking past it, some MP4s won't start).
             if (!isOnline(ctx)) {
-                android.widget.Toast.makeText(ctx, "This hasn't finished downloading yet. Connect to the internet to watch it now.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(ctx, "$gone Connect to the internet to watch it now.", android.widget.Toast.LENGTH_LONG).show()
                 return
             }
+            if (d.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED) Core.platform.toast("$gone Streaming it instead.", long = true)
             val stream = StreamItem(
                 addonName = "Download", name = d.subtitle, description = "", infoHash = d.infoHash, fileIdx = d.fileIdx,
                 url = if (d.infoHash == null) d.sourceUrl else null, trackers = d.trackers, filename = d.filename,

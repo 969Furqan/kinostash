@@ -233,7 +233,10 @@ fun DownloadsScreen() {
 private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
     val completed = items.filter { it.status == DownloadStatus.COMPLETED }
     val atOnce by OfflineDownloads.maxActive.collectAsState()
+    val moving by OfflineDownloads.moving.collectAsState()
     var menu by remember { mutableStateOf(false) }
+    val change = remember { PlaceChange() }
+    val places = placesNow(change.times to menu)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -248,6 +251,18 @@ private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
                         trailingIcon = { androidx.compose.material3.Checkbox(wifiOnly, null, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Accent)) },
                         onClick = { OfflineDownloads.setWifiOnly(!wifiOnly) },
                     )
+                    // (With a memory card in the phone.)
+                    if (places != null && places.all.size > 1) {
+                        androidx.compose.material3.HorizontalDivider()
+                        Text("Save to", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 2.dp))
+                        places.all.forEach { p ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("${p.name} · ${formatBytes(places.free[p.dir] ?: 0)} free") },
+                                leadingIcon = { androidx.compose.material3.RadioButton(p.dir == places.here.dir, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Accent)) },
+                                onClick = { menu = false; if (p.dir != places.here.dir) change.choose(p) },
+                            )
+                        }
+                    }
                     androidx.compose.material3.HorizontalDivider()
                     Text("Downloads at once", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 2.dp))
                     OfflineDownloads.CONCURRENT_CHOICES.forEach { c ->
@@ -261,8 +276,10 @@ private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
             }
         }
         // One line: what's happening now, or what's ready.
-        val line = app.kinostash.android.downloads.DownloadStatusText.overall(items)?.line
+        val line = app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeUnless { it.waiting && moving != null }?.line
+            ?: moving?.let { app.kinostash.android.downloads.DownloadStatusText.moving(it) }
             ?: completed.size.takeIf { it > 0 }?.let { "$it ready to watch offline" }
+        change.Ask()
         if (line != null) Text(line, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         FailedBar(items, Modifier.padding(top = 10.dp))
     }
@@ -304,7 +321,8 @@ private fun Poster(url: String?, width: Int = 54, height: Int = 80) {
 
 @Composable
 private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
-    val ready = g.items.count { it.status == DownloadStatus.COMPLETED }
+    val out = g.items.count(OfflineDownloads::isAway)
+    val ready = g.items.count { it.status == DownloadStatus.COMPLETED && !OfflineDownloads.isAway(it) }
     val active = g.items.filter { it.status.isActive }
     val paused = g.items.filter { it.status == DownloadStatus.PAUSED }
     val failed = g.items.filter { it.status == DownloadStatus.FAILED }
@@ -321,6 +339,7 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
             paused.isNotEmpty() -> add(pct?.let { "paused at $it%" } ?: "paused")
         }
         if (failed.isNotEmpty()) add("${failed.size} failed")
+        if (out > 0) add(Core.platform.awayTag.replaceFirstChar { it.lowercase() })
     }.joinToString(" · ")
     val size = g.items.sumOf { it.onDisk }
 
@@ -332,7 +351,7 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
                 Text(g.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(summary, color = if (failed.isNotEmpty() && unfinished.isEmpty() && ready == 0) Color(0xFFFF8A80) else Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (size > 0) Text(formatBytes(size) + " on phone", color = Muted, fontSize = 12.sp)
+                if (size > 0) Text(formatBytes(size), color = Muted, fontSize = 12.sp)
                 if (unfinished.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     // Amber while downloading, grey while paused.
@@ -390,7 +409,7 @@ private fun GroupHeader(g: DownloadGroup, onBack: () -> Unit, onDeleteAll: () ->
             Text(g.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${g.items.size} download${if (g.items.size == 1) "" else "s"} · " +
-                    formatBytes(g.items.sumOf { it.onDisk }) + " on phone",
+                    formatBytes(g.items.sumOf { it.onDisk }),
                 color = Muted, fontSize = 12.sp,
             )
         }
@@ -413,6 +432,7 @@ private fun DownloadRow(
     onDelete: () -> Unit,
 ) {
     val done = item.status == DownloadStatus.COMPLETED
+    val moving by OfflineDownloads.moving.collectAsState()
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = item.status != DownloadStatus.FAILED, onClick = onPlay).padding(12.dp),
@@ -436,7 +456,7 @@ private fun DownloadRow(
                     Spacer(Modifier.height(4.dp))
                 }
                 Text(
-                    app.kinostash.android.downloads.DownloadStatusText.detail(item),
+                    app.kinostash.android.downloads.DownloadStatusText.run { moving(item, moving) ?: detail(item) },
                     color = if (item.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted,
                     fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )

@@ -35,7 +35,7 @@ object SettingsIndex {
         Entry("Subtitle style", SettingsPage.SUBTITLES, "size colour color background outline position"),
         Entry("Subtitle timing", SettingsPage.SUBTITLES, "delay sync offset"),
         Entry("Download on Wi-Fi only", SettingsPage.DOWNLOADS, "mobile data cellular network"),
-        Entry("Download storage", SettingsPage.DOWNLOADS, "space folder location"),
+        Entry("Where downloads are saved", SettingsPage.DOWNLOADS, "storage space folder location place path directory memory sd card external drive disk usb move phone full"),
         Entry("Smart downloads", SettingsPage.DOWNLOADS, "next new episodes automatically download ahead offline weekly show"),
         Entry("Backup and restore", SettingsPage.LIBRARY, "backup restore export import transfer move new phone save library history settings"),
         Entry("Problem reports", SettingsPage.ABOUT, "bug crash error log report send feedback problem"),

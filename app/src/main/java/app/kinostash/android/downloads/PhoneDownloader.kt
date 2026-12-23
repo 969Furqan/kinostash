@@ -52,7 +52,7 @@ object PhoneDownloader {
         }
 
         override fun onActive(active: List<DownloadItem>) {
-            holdLocks(active.any { it.status == DownloadStatus.DOWNLOADING })
+            holdLocks(active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.moving.value != null)
             host?.onActive(active)
         }
 
@@ -131,11 +131,14 @@ object PhoneDownloader {
 
     /** "2 downloading · 4.2 MB/s · about 18 min left", or what they're waiting for. */
     fun describe(active: List<DownloadItem>): String = when {
+        active.none { it.status == DownloadStatus.DOWNLOADING } && OfflineDownloads.moving.value != null -> DownloadStatusText.moving(OfflineDownloads.moving.value!!)
+        active.isEmpty() -> "Moving downloads…"
         active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
         active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
         active.all { it.error == DownloadEngine.STREAMING_NOTE } -> "Paused while you're streaming (${active.size})"
         active.all { it.error == DownloadEngine.WINDOW_NOTE } -> "Scheduled for ${DownloadWindow.clock(Core.settings.downloadFrom)} (${active.size})"
         active.all { StorageGuard.isNote(it.error) } -> "Waiting for free space (${active.size})"
+        active.all { it.error == DownloadEngine.AWAY_NOTE } -> "Waiting for the memory card (${active.size})"
         active.none { it.status == DownloadStatus.DOWNLOADING } -> "Preparing ${active.size} download(s)…"
         else -> DownloadStatusText.overall(active)?.line ?: "${active.size} downloading"
     }
@@ -152,7 +155,8 @@ object PhoneDownloader {
 
     fun progress(active: List<DownloadItem>): NotificationCompat.Builder {
         val total = active.sumOf { it.bytesTotal }
-        return progress(describe(active), if (total > 0) (active.sumOf { it.bytesDone } * 100 / total).toInt() else null)
+        val moving = OfflineDownloads.moving.value?.takeIf { active.none { it.status == DownloadStatus.DOWNLOADING } }
+        return progress(describe(active), moving?.percent ?: if (total > 0) (active.sumOf { it.bytesDone } * 100 / total).toInt() else null)
     }
 
     fun show(n: Notification) { runCatching { notifications.notify(NOTIFICATION_ID, n) } }

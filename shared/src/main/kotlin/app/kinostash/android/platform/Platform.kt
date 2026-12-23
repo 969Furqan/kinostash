@@ -66,8 +66,26 @@ interface Platform {
     fun isMetered(): Boolean = false
     /** What that's called: "On …". */
     val meteredName: String get() = "a metered connection"
-    /** Where downloaded videos are stored. */
+    /** Where new downloads go. (While the card or drive that was chosen isn't there: the usual place.) */
     val downloadsDir: File
+    /** Where they can be kept right now, the usual place first. (Looks at the disks: not while drawing.) */
+    fun downloadPlaces(): List<app.kinostash.android.downloads.Place> = listOf(app.kinostash.android.downloads.Place(downloadsDir, "This device"))
+    /** What [dir] is, when it isn't one of those (any more). */
+    fun placeAt(dir: File): app.kinostash.android.downloads.Place = app.kinostash.android.downloads.Place(dir, dir.path)
+    /** New downloads go to [dir] from now on. */
+    fun keepDownloadsIn(dir: File) {}
+    /** The one that was chosen, when its card or drive isn't there at the moment. */
+    fun awayDownloadsDir(): File? = null
+    /** The card or drive [dir] is on is there. */
+    fun isThere(dir: File): Boolean = true
+    /** Where something is that's in [dir] while [isThere] says no: "on …". */
+    fun awayWords(dir: File): String = "on a drive that isn't connected (${dir.path})"
+    /** The same in a word or two. */
+    val awayTag: String get() = "Not connected"
+    /** Any folder will do for downloads, and the system has a window to pick one (Windows). */
+    val picksFolders: Boolean get() = false
+    fun pickFolder(title: String, start: File, onPicked: (File) -> Unit) {}
+    fun openFolder(dir: File) {}
     /** Make sure the downloader is running (on Android: a foreground service, or a background job while the app is closed). */
     fun startDownloads()
     /** Can fetch things while the app isn't open (Android). */

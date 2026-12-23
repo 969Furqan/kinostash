@@ -19,7 +19,8 @@ class App : Application() {
         instance = this
         CrashReporter.install(this)
         Timber.plant(Timber.DebugTree())
-        Core.init(AndroidPlatform(this))
+        val platform = AndroidPlatform(this)
+        Core.init(platform)
         Core.player = object : app.kinostash.android.player.PlayerLauncher {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 // Peers are found while the player opens, not after.
@@ -37,6 +38,7 @@ class App : Application() {
         Core.server = server
         Core.updates = app.kinostash.android.update.AndroidUpdates(this)
         OfflineDownloads.init()
+        platform.watchCards()
         Core.groups.start()
         app.kinostash.android.downloads.AutoClean.run()
         app.kinostash.android.downloads.SmartDownloads.start()
