@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0
+- **Mobile data lasts longer.** The first time you play something without Wi-Fi, Kinostash asks how much it may take, and shows what each choice means for that film: as on Wi-Fi, up to 1 GB an hour (mostly 1080p), up to 500 MB an hour (mostly 720p), or as little as possible. From then on Play and the next episode choose a copy that fits. You can change it in Settings → General.
+- **Leaving Wi-Fi with a film on:** it goes on in a smaller copy by itself.
+- **Windows, on a phone's hotspot** (or any connection that Windows calls metered): the same choice. And a torrent now comes in about five minutes ahead of you instead of the whole film at once, so stopping halfway no longer costs the other half.
+- With a limit, nothing of a torrent is passed on to others while you're on mobile data.
+- **On the TV:** Settings → On a phone's hotspot.
+- **Downloads through a VPN:** with some VPNs "Download on Wi-Fi only" waited for Wi-Fi forever, although you were on it. Fixed.
+- **Small downloads are the right film.** The lists sometimes have another film's file of a few MB among the copies. With a size limit for downloads, that one could be picked. Not any more.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.19.0
 - **Notifications you can act on (phone).** When a download is done, "Ready to watch" has a **Watch** button that starts it right away. Episodes of one show are told together ("3 episodes: S1E4, S1E5, S1E6") instead of one notification each.
 - **New episodes: Watch or Download from the notification.** Watch starts the episode you're up to, even if you're a few behind. Download works for an episode that has only just come out: if nobody has a copy yet, Kinostash keeps looking for a day and a half.

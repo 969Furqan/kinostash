@@ -906,3 +906,12 @@ Notifications that lead somewhere, on the phone and on Windows (1.19.0).
 - Windows: an icon by the clock appears with the first notification and goes when you're back; only while no window of Kinostash is in use. New episodes are looked for two minutes after the start and every six hours.
 - An episode that's downloaded already isn't news. Starting a title in the app takes its notification away.
 - Checks on real machines: "notices" on Android and Windows.
+
+Watching on mobile data (1.20.0).
+
+- DataUse: as on Wi-Fi, 1 GB, 500 MB or 300 MB for an hour of film; MobileData.room() gives what a copy of this title may take (its running time, else 110 minutes for a film, 45 for an episode, 24 for animation). StreamPicker.within: what fits and is shared by five or more; with none, the smallest that is. Copies under 80 MB an hour are other films' files.
+- Measured on 104 titles: "most peers" takes 1 GB an hour in the middle and up to 4.6; 4K 3 to 39. With 1 GB an hour 80 of 104 play in 1080p; with 500 MB mostly 720p, both well shared.
+- The question comes once, at the first Play that would take more than 500 MB an hour, with this film's copy for each choice.
+- AheadOnly (Windows only: on Android the server keeps no cache, and is about 15 MB ahead by itself): the streaming server selects all of the file as soon as it's opened, whatever range is asked for. Its own throttle (growler pulse, -1 = ask for nothing) rests it once five minutes are there, and wakes it at two and a half; a new request from the player wakes it too. Tried with the real server, eight sharers and rests of three and a half minutes.
+- Without uploads when it's started on a metered connection.
+- Metered: Android's own word, except for a VPN over free Wi-Fi; Windows' INetworkCostManager.
