@@ -237,40 +237,24 @@ $parts = [ordered]@{
     Stop-App
   }
 
-  # Windows knows when the connection is metered, and Kinostash asks it.
+  # Windows knows when the connection is metered, and Kinostash asks it. (Not on a server edition: that one doesn't know.)
   metered = {
-    $jshell = "$env:JAVA_HOME\bin\jshell.exe"
-    "$((Get-CimInstance Win32_OperatingSystem).Caption), $(& "$env:JAVA_HOME\bin\java.exe" -version 2>&1 | Select-Object -First 1)" | Log
-    # (The app's own code, from where it's installed.)
     $jars = (Get-ChildItem "$(Split-Path $exe)\app\*.jar").FullName -join ";"
+    # The app's own code, from where it's installed.
     'var c = app.kinostash.desktop.NetworkCost.INSTANCE; var a = c.ask(); System.out.println("COST " + a + " " + c.counts(a));', '/exit' | Set-Content "$env:RUNNER_TEMP\cost.jsh"
-    function Cost { (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\cost.jsh" 2>&1 | Out-String).Trim() }
-    # PROBE
-    @'
-import com.sun.jna.*; import com.sun.jna.ptr.*; import com.sun.jna.platform.win32.*;
-var ole = Ole32.INSTANCE;
-System.out.println("init " + Integer.toHexString(ole.CoInitializeEx(null, 0).intValue()));
-var clsid = new Guid.CLSID("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}");
-for (String i : new String[]{"DCB00000", "DCB00008"}) { var ref = new PointerByReference(); var hr = ole.CoCreateInstance(clsid, null, 0x17, new Guid.IID("{" + i + "-570F-4A9B-8D69-199FDBA5723B}"), ref); System.out.println(i + " create " + Integer.toHexString(hr.intValue()) + " " + ref.getValue()); if (hr.intValue() == 0 && i.equals("DCB00008")) { var p = ref.getValue(); var cost = new IntByReference(-1); var f = com.sun.jna.Function.getFunction(p.getPointer(0).getPointer(3L * Native.POINTER_SIZE)); System.out.println("cost " + Integer.toHexString(f.invokeInt(new Object[]{p, cost, Pointer.NULL})) + " -> " + cost.getValue()); } }
-/exit
-'@ | Set-Content "$env:RUNNER_TEMP\probe.jsh"
-    (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\probe.jsh" 2>&1 | Out-String).Trim() | Log
-    "Services: " + ((Get-Service netprofm, NlaSvc, DusmSvc, Wcmsvc -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Status)" }) -join ", ") | Log
-    'WinRT: ' + (powershell.exe -NoProfile -Command '$p = [Windows.Networking.Connectivity.NetworkInformation, Windows, ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if ($p) { $c = $p.GetConnectionCost(); "$($p.ProfileName) $($c.NetworkCostType) roaming $($c.Roaming)" } else { "no profile" }' 2>&1 | Out-String).Trim() | Log
-    $before = Cost
-    Result "as it is, the connection costs nothing" ($before -match "COST 1 false") $before
+    function Cost { (& "$env:JAVA_HOME\bin\jshell.exe" --class-path $jars -s "$env:RUNNER_TEMP\cost.jsh" 2>&1 | Out-String).Trim() }
+    if (-not (Get-Service DusmSvc -ErrorAction SilentlyContinue)) { "$((Get-CimInstance Win32_OperatingSystem).Caption) doesn't know what a connection costs: $(Cost)" | Log; return }
     $card = Get-NetAdapter -InterfaceIndex (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
-    $key = "HKLM:\SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*"
-    "Setting $($card.Name) to metered: $key" | Log
-    New-Item -Force ([regex]::Replace($key, "\\\*$", "")) | Out-Null
-    [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*").SetValue("UserCost", 2, "DWord")
-    Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue; Start-Sleep 5
-    $now = Cost
-    (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\probe.jsh" 2>&1 | Out-String).Trim() | Log
-    'WinRT: ' + (powershell.exe -NoProfile -Command '$p = [Windows.Networking.Connectivity.NetworkInformation, Windows, ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if ($p) { $c = $p.GetConnectionCost(); "$($p.ProfileName) $($c.NetworkCostType) roaming $($c.Roaming)" } else { "no profile" }' 2>&1 | Out-String).Trim() | Log
-    Result "set to metered in Windows' settings: it counts" ($now -match "COST \d+ true") $now
-    [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*", $true).SetValue("UserCost", 0, "DWord")
-    Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue
+    # What the switch "Metered connection" in Windows' settings does.
+    function Set-Metered($on) {
+      [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*").SetValue("UserCost", $(if ($on) { 2 } else { 0 }), "DWord")
+      Restart-Service DusmSvc -Force; Start-Sleep 5
+    }
+    $says = Cost; Result "as it is, the connection costs nothing" ($says -match "COST \d+ false") $says
+    Set-Metered $true
+    $says = Cost; Result "set to metered in Windows' settings, it counts" ($says -match "COST \d+ true") $says
+    Set-Metered $false
+    $says = Cost; Result "and then not any more" ($says -match "COST \d+ false") $says
   }
 
   # Links and films opened from elsewhere, and Kinostash started again while it runs: always the one Kinostash, in front.

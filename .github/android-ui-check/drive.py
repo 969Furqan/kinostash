@@ -634,26 +634,25 @@ def in_pieces():
     check("there's nothing to resume", bool(find("Play", exact=True)) and not find("Resume"), texts()[:300])
 
 
-def wifi(on):
-    """Wi-Fi, or mobile data only (which the emulator has, too). True once it's that."""
-    sh(f"svc data enable; svc wifi {'enable' if on else 'disable'}")
-    def free():
+def metered(on):
+    """The Wi-Fi is another phone's hotspot, or not. (The emulator has a SIM, but never any mobile data.) True once it's that."""
+    said = sh(f"cmd netpolicy set metered-network AndroidWifi {'true' if on else 'false'}").strip()
+    def now():
         out = sh("dumpsys connectivity"); m = re.search(r"Active default network: (\d+)", out)
         # What's said about that one: a line of its own, with all it can do.
-        said = m and next((l for l in out.splitlines() if re.search(r"\b" + m[1] + r"\b", l) and "Capabilities:" in l), None)
-        return ("NOT_METERED" in said.split("Capabilities:")[1].split("]")[0]) if said else None
-    ok = wait(lambda: free() is on, 45, 1)
-    log(f"Wi-Fi {'on' if on else 'off'}: {({True: 'free', False: 'metered', None: 'no connection'})[free()]}")
-    if not ok: log("(it says:) " + " / ".join(l.strip()[:260] for l in sh("dumpsys connectivity").splitlines() if "Active default" in l or "Capabilities:" in l)[:1500])
+        line = m and next((l for l in out.splitlines() if re.search(r"\b" + m[1] + r"\b", l) and "Capabilities:" in l), None)
+        return ("NOT_METERED" not in line.split("Capabilities:")[1].split("]")[0]) if line else None
+    ok = wait(lambda: now() is on, 30, 1)
+    log(f"the connection is {({True: 'metered', False: 'free', None: 'not there'})[now()]} {said}")
     return bool(ok)
 
 
 def mobile_data():
-    """Without Wi-Fi: it's asked once how much a film may take, a copy that fits plays, and of a torrent only the next minutes come in. Leaving Wi-Fi changes over."""
-    if not check("(the phone is on mobile data)", wifi(False)): return
+    """On a hotspot: it's asked once how much a film may take, a copy that fits plays, and of a torrent only the next minutes come in. Leaving free Wi-Fi changes over."""
+    if not check("(the phone is on a hotspot)", metered(True)): return
     page("kscheck8", "Check data")
     since = time.time(); play_button()
-    asks = wait(lambda: find("You're on mobile data"), 30)
+    asks = wait(lambda: find("You're on"), 30)
     check("it asks how much it may take", bool(asks), texts()[:300]); shot("how-much")
     if asks: tap("Up to 1 GB an hour", 5)
     check("the copy that fits plays", wait(lambda: playing() and where() > 2, 60) and any(t > since and "/720p/" in p for t, p, _ in asked) and not any(t > since and "/1080p/" in p for t, p, _ in asked), f"{film()} {[p for t, p, _ in asked if t > since][:4]}")
@@ -670,13 +669,13 @@ def mobile_data():
         check("only the next minutes come in", 5 < one < all_ * 0.8 and two - one < 4, f"{one:.0f} MB after {where():.0f} s of the film, {two:.0f} MB a quarter of a minute later; all of it is {all_:.0f} MB")
         check("and it plays on", playing(), f"{film()}")
         key("KEYCODE_BACK"); time.sleep(3)
-    wifi(True)
+    metered(False)
     page("kscheck9", "Check leaving"); since = time.time(); play_button()
     check("on Wi-Fi the big one plays, without a question", wait(lambda: playing() and where() > 2, 60) and any(t > since and "/1080p/" in p for t, p, _ in asked), f"{film()}")
-    time.sleep(8); at, since = where(), time.time(); wifi(False)
+    time.sleep(8); at, since = where(), time.time(); metered(True)
     check("leaving Wi-Fi: on with the small one", wait(lambda: any(t > since and "/720p/" in p for t, p, _ in asked) and playing() and where() > at + 2, 90), f"{at:.0f} -> {where():.0f}, {film()} {[p for t, p, _ in asked if t > since][:4]}")
     shot("left-wifi")
-    key("KEYCODE_BACK"); time.sleep(2); wifi(True)
+    key("KEYCODE_BACK"); time.sleep(2); metered(False)
 
 
 def download_button():
