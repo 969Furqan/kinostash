@@ -35,6 +35,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -450,6 +451,38 @@ class DesktopPlayerLiveTest {
         assertSame("not closed as if it was over", s, DesktopPlayer.session.value)
         assertTrue("${s.at}", s.at in 100.0..125.0)
         assertTrue(Core.history.positionFor("tt1") >= 100_000)
+    }
+
+    /**
+     * At the end of a film VLC is told to stop, on a thread of vlcj's own, which waits there until everyone has heard of the
+     * end. Asking VLC something from in there (where are we?) had the two wait for each other for good, and with them
+     * everyone else who asked: the window froze, now and then, at the end of an episode.
+     */
+    @Test fun theEndNeverLocksUp() {
+        // The film's own end, after which it closes; and a connection that breaks off halfway, for good.
+        for ((path, from) in listOf("video/long.mkv" to 200, "breaks/long.mkv" to 100)) {
+            leftOffAt(from)
+            val s = play(path)
+            until("it plays") { s.isPlaying.value && s.at > from }
+            s.mp!!.stopComesFirst()
+            if (from == 200) s.seekTo(298_000)
+            val over = runCatching { until("$path is over", 40) { if (from == 200) DesktopPlayer.session.value == null else s.error.value != null } }
+            val closing = kotlin.concurrent.thread(isDaemon = true) { s.close() }.apply { join(5_000) }
+            if (closing.isAlive) session = null // (closing it once more would hang here for good)
+            assertFalse("the window hangs after the end of $path", closing.isAlive)
+            over.getOrThrow()
+            if (from == 200) assertTrue("it's watched", Core.history.isWatched("tt1")) else assertTrue(Core.history.positionFor("tt1") in 100_000..125_000)
+        }
+    }
+
+    /** The stop is there long before the app hears of the end. (Usually it's a matter of microseconds.) */
+    private fun uk.co.caprica.vlcj.player.base.MediaPlayer.stopComesFirst() {
+        fun of(o: Any, name: String): Any = generateSequence<Class<*>>(o.javaClass) { it.superclass }.firstNotNullOf { c -> c.declaredFields.firstOrNull { it.name == name } }.apply { isAccessible = true }.get(o)
+        @Suppress("UNCHECKED_CAST")
+        val all = of(of(events(), "eventManager"), "eventListenerList") as MutableList<uk.co.caprica.vlcj.player.base.MediaPlayerEventListener>
+        all.add(all.lastIndex, object : uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter() {
+            override fun finished(mediaPlayer: uk.co.caprica.vlcj.player.base.MediaPlayer) = Thread.sleep(500)
+        })
     }
 
     @Test fun pausedStaysPausedUnlessYouPickTheCopy() {

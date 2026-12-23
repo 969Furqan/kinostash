@@ -406,22 +406,27 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 }
             }
             override fun finished(mediaPlayer: MediaPlayer) {
-                val at = where(); val length = durationMs.longValue
-                saveProgress(force = true)
+                // vlcj has VLC stopped now, on another thread, and that waits for this one to be done here. So nothing in
+                // here may ask VLC anything: the two would wait for each other for good, and the window with them.
+                val at = lastSeen; val length = durationMs.longValue
                 // VLC also says this when the connection breaks off for good: that's not the end of the film.
-                if (online && (live.value || length - at > maxOf(60_000, length / 30))) {
-                    // At the same place again: then the file itself stops there, and another copy is needed.
-                    val again = endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
-                    endedEarlyAt = at
-                    isPlaying.value = false; isBuffering.value = true
-                    scope.launch { act(recovery.onError(started = true, network = !again)) { showProblem(if (again) "VLC_READ_POSITION_OUT_OF_RANGE" else "VLC_IO_ENDED_EARLY") } }
-                    return
+                val early = online && (live.value || length - at > maxOf(60_000, length / 30))
+                // At the same place again: then the file itself stops there, and another copy is needed.
+                val again = early && endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
+                if (early) { endedEarlyAt = at; isPlaying.value = false; isBuffering.value = true } else over = true
+                onceStopped(mediaPlayer) {
+                    saveProgress(force = true, pos = at)
+                    if (early) act(recovery.onError(started = true, network = !again)) { showProblem(if (again) "VLC_READ_POSITION_OUT_OF_RANGE" else "VLC_IO_ENDED_EARLY") }
+                    // A series goes on to the next episode (which replaces this window's video).
+                    else withContext(Dispatchers.Main) { if (!upNext.onEnded()) DesktopPlayer.closeAll() }
                 }
-                over = true
-                // A series goes on to the next episode (which replaces this window's video).
-                scope.launch(Dispatchers.Main) { if (!upNext.onEnded()) DesktopPlayer.closeAll() }
             }
         })
+    }
+
+    /** After the stop vlcj has asked for at the end of a film: it mustn't hit whatever plays next. */
+    private fun onceStopped(player: MediaPlayer, then: suspend () -> Unit) {
+        runCatching { player.submit { scope.launch { then() } } }.onFailure { scope.launch { then() } }
     }
 
     private suspend fun start(resumeAt: Long?) {
@@ -499,6 +504,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (t > 0 && open) arrivedIn = which
         return if (!arrived) startAt else if (t >= 0) t else positionMs.longValue
     }
+
+    /** The same as of a moment ago, without asking VLC: while that's busy stopping, whoever asks has to wait. */
+    private val lastSeen get() = if (arrived) positionMs.longValue else startAt
 
     private var soundJob: Job? = null
 
@@ -953,10 +961,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         else if (file != null) (Core.device as DesktopPlatform).openFile(file) else Core.platform.openUrl(url)
     }
 
-    private fun saveProgress(force: Boolean = false) {
-        if (!opened || live.value) return
-        val dur = mp?.status()?.length()?.takeIf { it > 0 } ?: durationMs.longValue.takeIf { it > 0 } ?: return
-        val pos = where()
+    private fun saveProgress(force: Boolean = false, pos: Long = lastSeen) {
+        val dur = durationMs.longValue
+        if (!opened || live.value || dur <= 0) return
         Core.history.update(
             WatchEntry(req.videoId, req.metaId, req.metaType, req.metaName, req.poster, req.label, pos, dur, System.currentTimeMillis()),
             force = force,

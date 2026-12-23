@@ -940,15 +940,47 @@ def icon_menu():
         headset("pause"); key("KEYCODE_BACK")
 
 
+def tv_menu(name):
+    """The TV app's menu on the left, and there down (or up) to that page. Then into the page."""
+    for _ in range(5):
+        if any(n[1] < 300 for n in nodes(focused=True)): break
+        key("KEYCODE_DPAD_LEFT"); time.sleep(1)
+    for way in ["KEYCODE_DPAD_DOWN"] * 4 + ["KEYCODE_DPAD_UP"] * 5:
+        if any(name in n[0] for n in nodes(focused=True)): break
+        key(way); time.sleep(1)
+    else: return False
+    key("KEYCODE_DPAD_RIGHT"); time.sleep(1.5)
+    return True
+
+
+def tv_addon():
+    """The addon, as a person adds it on a TV: its link typed in Settings. (This TV's own data can't be written from outside.)"""
+    ok = tv_menu("Settings") and go_to("Your addons", presses=25)
+    if ok:
+        key("KEYCODE_DPAD_CENTER"); time.sleep(2); shot("the-tvs-addons")
+        # The big catalog's many rows aren't needed: only the films made for this are left on Home.
+        if go_to("Cinemeta"): key("KEYCODE_DPAD_CENTER"); time.sleep(1); key("KEYCODE_DPAD_CENTER"); time.sleep(2)
+        ok = go_to("Add an addon", "KEYCODE_DPAD_UP") or go_to("Add an addon")
+    if ok:
+        key("KEYCODE_DPAD_CENTER"); time.sleep(2)
+        for _ in range(4):
+            if find("Addon link") and any(n[3] > 300 and "Add an addon" not in n[0] for n in nodes(focused=True)): break
+            key("KEYCODE_DPAD_DOWN"); time.sleep(1)
+        sh(f"input text '{HOST}/manifest.json'"); time.sleep(2); shot("the-addons-link")
+        for _ in range(4):
+            if any(n[0].strip() == "Add" for n in nodes(focused=True)): break
+            key("KEYCODE_DPAD_DOWN"); time.sleep(1)
+        key("KEYCODE_DPAD_CENTER"); time.sleep(6); shot("the-addon-is-added")
+        key("KEYCODE_BACK"); time.sleep(1.5)
+    return check("an addon is added with the remote", ok and tv_menu("Home") and wait(lambda: find("New check films"), 20, 1), f"{nodes(focused=True)} {texts()[:300]}")
+
+
 def tv_home():
     """A TV with a home screen of its own: what you're watching is in its row for that, and a press goes on with it."""
     log(adb("install", "-r", "-g", "tv-any.apk", timeout=180).strip())
-    icon(TV, ".tv.TvActivity"); time.sleep(15)
-    with open("addons.json", "w") as f: json.dump([{"transportUrl": HOST + "/manifest.json", "manifest": MANIFEST}], f)
-    adb("push", "addons.json", "/data/local/tmp/addons.json")
-    log(sh(f"am force-stop {TV}; cd /data/data/{TV}; o=$(stat -c %U:%G .); cp /data/local/tmp/addons.json files/ && chown $o files/* && restorecon -R files && ls -l files").strip()[:300])
-    icon(TV, ".tv.TvActivity"); time.sleep(12); shot("the-app-on-a-tv")
-    if not check("the remote gets to the film", go_to("Check film"), front()): return
+    icon(TV, ".tv.TvActivity"); time.sleep(20); shot("the-app-on-a-tv")
+    if not tv_addon(): return shot("without-the-addon")
+    if not check("the remote gets to the film", go_to("Check film"), front()): return shot("not-on-the-film")
     tv_play("film"); check("the film plays", wait(lambda: playing(TV) and where(TV) > 2, 90), f"{film(TV)} {front()}")
     for _ in range(5): headset("next"); time.sleep(1.5)
     at = where(TV); tv_leave()
