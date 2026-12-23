@@ -39,7 +39,8 @@ SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "Th
 PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The same film, in pieces."}
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES)}
+GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED)}
 
 
 def bencode(v):
@@ -66,6 +67,7 @@ STREAMS = {
     "kscheck2": {"name": "Check 720p", "title": "Check torrent 720p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]},
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
+    "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("1080p", "720p")]
                 + [{"name": "Check 480p", "title": "Check qualities 480p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]}],
 }
@@ -93,6 +95,8 @@ class Server(http.server.BaseHTTPRequestHandler):
 
     def answer(self, body):
         path = self.path.split("?")[0]
+        if path.startswith("/guarded/") and self.headers.get("Referer") != HOST + "/from":
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
         if path.endswith(".mkv"): return self.film(body)
         asked.append((time.time(), path, 0))
         id = path.split("/")[-1].removesuffix(".json")
@@ -524,6 +528,17 @@ def another_quality():
     check("the button says 480p", "480p" in said, said[:300])
 
 
+def guarded():
+    """A film from a site that only answers when it's told certain headers."""
+    page("kscheck6", "Check guarded")
+    play_button()
+    check("a film that wants headers plays", wait(lambda: playing() and where() > 2, 60), f"{film()}")
+    for _ in range(4): headset("next"); time.sleep(0.5)
+    at = where()
+    check("and goes on after jumping ahead in it", wait(lambda: playing() and where() > at + 3, 40), f"{at:.0f} -> {where():.0f}")
+    shot("guarded")
+
+
 def sleeping():
     """The screen stays on during the film, and goes off by itself elsewhere."""
     awake = lambda: "mWakefulness=Awake" in sh("dumpsys power")
@@ -746,7 +761,7 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, sleeping, in_pieces, shared_film, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

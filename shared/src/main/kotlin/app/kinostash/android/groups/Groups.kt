@@ -4,6 +4,7 @@ package app.kinostash.android.groups
 import app.kinostash.android.Core
 import app.kinostash.android.data.OwnLinks
 import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.SubtitleItem
 import app.kinostash.android.downloads.DownloadMeta
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
@@ -587,12 +588,19 @@ private fun sha(s: String) = b64(MessageDigest.getInstance("SHA-256").digest(s.t
 fun streamJson(s: StreamItem): JSONObject = JSONObject().put("addon", s.addonName).put("name", s.name).put("desc", s.description)
     .put("hash", s.infoHash).put("idx", s.fileIdx).put("url", s.url).put("tr", JSONArray(s.trackers)).put("file", s.filename)
     .apply { if (s.groups.isNotEmpty()) put("grp", JSONArray(s.groups)); if (s.videoSize != null) put("size", s.videoSize) }
+    .apply { if (s.headers.isNotEmpty()) put("hdr", JSONObject(s.headers)); if (s.subtitles.isNotEmpty()) put("subs", subsJson(s.subtitles)) }
+
+/** Subtitles with their addresses, written down. */
+fun subsJson(l: List<SubtitleItem>) = JSONArray(l.map { JSONObject().put("id", it.id).put("url", it.url).put("lang", it.lang) })
+fun subsFrom(a: JSONArray?): List<SubtitleItem> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map { SubtitleItem(it.optString("id"), it.optString("url"), it.optString("lang")) }
+fun headersFrom(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence().orEmpty().associateWith { o!!.optString(it) }
 
 fun streamFrom(o: JSONObject) = StreamItem(
     o.optString("addon"), o.optString("name"), o.optString("desc"), o.optString("hash").ifBlank { null }?.takeIf { it != "null" },
     if (o.has("idx") && !o.isNull("idx")) o.optInt("idx") else null, o.optString("url").ifBlank { null }?.takeIf { it != "null" },
     o.optJSONArray("tr")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.optString("file").ifBlank { null }?.takeIf { it != "null" },
     o.optJSONArray("grp")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.optLong("size").takeIf { it > 0 },
+    headersFrom(o.optJSONObject("hdr")), subsFrom(o.optJSONArray("subs")),
 )
 
 private fun metaJson(m: DownloadMeta) = JSONObject().put("title", m.title).put("poster", m.poster).put("type", m.metaType).put("metaId", m.metaId)

@@ -105,6 +105,10 @@ data class StreamItem(
     val groups: List<String> = emptyList(),
     /** The file's size in bytes, when the addon gives it apart from its description. */
     val videoSize: Long? = null,
+    /** What the link's server wants to be told before it hands out the video ("Referer: …"). */
+    val headers: Map<String, String> = emptyMap(),
+    /** Subtitles that come with this very copy. */
+    val subtitles: List<SubtitleItem> = emptyList(),
 ) {
     val isTorrent get() = infoHash != null
     val isPlayable get() = infoHash != null || (url?.startsWith("http") == true)

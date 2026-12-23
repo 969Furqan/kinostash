@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -87,7 +88,11 @@ abstract class DownloadEngine {
     /** Torrents already started ahead of their turn. */
     private val warmed = ConcurrentHashMap.newKeySet<String>()
 
+    /** Links whose server wants certain headers, and those. */
+    private val toTell = ConcurrentHashMap<okhttp3.HttpUrl, Map<String, String>>()
+
     private val http = OkHttpClient.Builder()
+        .addInterceptor { c -> c.proceed(c.request().let { r -> toTell[r.url]?.let { h -> r.newBuilder().apply { h.forEach { (k, v) -> header(k, v) } }.build() } ?: r }) }
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS) // the server may wait a while for torrent pieces
         .retryOnConnectionFailure(true)
@@ -299,7 +304,10 @@ abstract class DownloadEngine {
     }
 
     private suspend fun resolveUrl(item: DownloadItem): String {
-        if (!item.sourceUrl.startsWith(ServerUrls.BASE_URL)) return item.sourceUrl
+        if (!item.sourceUrl.startsWith(ServerUrls.BASE_URL)) {
+            item.sourceUrl.toHttpUrlOrNull()?.let { if (item.headers.isEmpty()) toTell.remove(it) else toTell[it] = item.headers }
+            return item.sourceUrl
+        }
         // Torrent: make sure Stremio's streaming server is up, then read the whole file from it.
         Core.server.ensureRunning()
         boostServerSpeed(ServerUrls.base)

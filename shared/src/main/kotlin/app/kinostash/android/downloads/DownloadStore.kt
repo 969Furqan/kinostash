@@ -33,6 +33,10 @@ data class DownloadItem(
     val trackers: List<String> = emptyList(),
     /** What the addon calls the release it's from (see [app.kinostash.android.data.Release]). */
     val groups: List<String> = emptyList(),
+    /** What the link's server wants to be told ("Referer: …"). */
+    val headers: Map<String, String> = emptyMap(),
+    /** Subtitles that came with it. */
+    val subs: List<app.kinostash.android.data.SubtitleItem> = emptyList(),
     /** Series/movie name and episode info, for grouping in the Downloads tab. */
     val showName: String? = null,
     val season: Int? = null,
@@ -64,6 +68,8 @@ data class DownloadItem(
         put("trackers", JSONArray(trackers)); put("showName", showName); put("season", season)
         put("episode", episode); put("episodeTitle", episodeTitle)
         if (groups.isNotEmpty()) put("groups", JSONArray(groups))
+        if (headers.isNotEmpty()) put("headers", JSONObject(headers))
+        if (subs.isNotEmpty()) put("subs", app.kinostash.android.groups.subsJson(subs))
         put("status", status.name); put("bytesDone", bytesDone); put("bytesTotal", bytesTotal)
         put("filePath", filePath); put("error", error); put("positionMs", positionMs); put("addedAt", addedAt)
     }
@@ -90,6 +96,8 @@ data class DownloadItem(
                 filename = str("filename"),
                 trackers = o.optJSONArray("trackers")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 groups = o.optJSONArray("groups")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                headers = app.kinostash.android.groups.headersFrom(o.optJSONObject("headers")),
+                subs = app.kinostash.android.groups.subsFrom(o.optJSONArray("subs")),
                 showName = str("showName"),
                 season = if (o.has("season") && !o.isNull("season")) o.getInt("season") else ep?.groupValues?.get(1)?.toIntOrNull(),
                 episode = if (o.has("episode") && !o.isNull("episode")) o.getInt("episode") else ep?.groupValues?.get(2)?.toIntOrNull(),

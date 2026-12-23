@@ -29,7 +29,9 @@ import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.SubtitleParser
 import app.kinostash.android.player.SubtitleFiles
 import app.kinostash.android.player.languageDisplayName
+import app.kinostash.android.player.with
 import app.kinostash.android.server.ServerUrls
+import app.kinostash.android.server.address
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -142,8 +144,7 @@ object DesktopPlayer : PlayerLauncher {
                 }
                 ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers)
             }
-            s?.url != null -> s.url
-            else -> null
+            else -> s?.address()
         }
     }
 
@@ -580,10 +581,11 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     private suspend fun fetchAddonSubtitles() {
         // The file's hash, size and name: subtitles timed for this exact copy come first.
+        availableSubs.value = availableSubs.value.with(req.stream)
         val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUrl, req.stream?.filename) }.getOrDefault("")
         val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
-        availableSubs.value = list
+        availableSubs.value = list.with(req.stream)
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.let { item -> Core.appScope.launch { runCatching { OfflineSubtitles.fetch(item) } } } }
     }
@@ -863,6 +865,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         mp?.controls()?.stop()
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
         endedEarlyAt = -1
+        availableSubs.value = availableSubs.value.with(stream, before = req.stream)
         req = req.copy(stream = stream, filePath = null, downloadId = null)
         app.kinostash.android.player.notePlayed(req, stream, byHand || stream.key == picked)
         isBuffering.value = true

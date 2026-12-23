@@ -34,8 +34,7 @@ object OfflineSubtitles {
     /** "en" == "eng" == "EN": settings use 2-letter codes, subtitle addons mostly 3-letter ones. */
     fun sameLanguage(a: String?, b: String?): Boolean {
         if (a.isNullOrBlank() || b.isNullOrBlank()) return false
-        fun norm(x: String) = runCatching { java.util.Locale.forLanguageTag(x).isO3Language }.getOrNull()?.ifBlank { null } ?: x.lowercase()
-        return a.equals(b, ignoreCase = true) || norm(a) == norm(b)
+        return a.equals(b, ignoreCase = true) || app.kinostash.android.player.iso3(a) == app.kinostash.android.player.iso3(b)
     }
 
     /** One fetch per download at a time (its start and its finish can both ask). */
@@ -59,7 +58,8 @@ object OfflineSubtitles {
         val extra = if (file != null) app.kinostash.android.data.VideoHash.extraFor(file.absolutePath, item.filename ?: file.name)
             else app.kinostash.android.data.VideoHash.extra(null, item.filename)
         val list = withTimeoutOrNull(15_000) { runCatching { Core.addons.subtitles(type, videoId, extra) }.getOrNull() }.orEmpty()
-        val picks = list.filter { sameLanguage(it.lang, lang) }.distinctBy { it.url }.take(PER_DOWNLOAD)
+        // Those that came with the copy fit it best.
+        val picks = (app.kinostash.android.server.ownSubtitles(item.sourceUrl, item.headers, item.subs) + list).filter { sameLanguage(it.lang, lang) }.distinctBy { it.url }.take(PER_DOWNLOAD)
         if (picks.isEmpty()) return@withContext 0
         // Written to a fresh folder, then swapped in whole: nothing old is left mixed in.
         val fresh = File(OfflineDownloads.itemDir(item.id), "subs.new").apply { deleteRecursively() }

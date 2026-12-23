@@ -2,10 +2,53 @@ package app.kinostash.android.player
 
 import java.nio.charset.Charset
 
+/**
+ * Languages with two codes of three letters: subtitle addons, and the tracks of an MKV, mostly say the first
+ * one, Java only knows the second. (And a few of OpenSubtitles' own.)
+ */
+private val OTHER_CODES = mapOf(
+    "fre" to "fra", "ger" to "deu", "dut" to "nld", "gre" to "ell", "cze" to "ces", "rum" to "ron", "per" to "fas", "chi" to "zho", "slo" to "slk",
+    "alb" to "sqi", "mac" to "mkd", "may" to "msa", "ice" to "isl", "geo" to "kat", "arm" to "hye", "baq" to "eus", "bur" to "mya", "wel" to "cym", "tib" to "bod",
+    "scc" to "srp", "scr" to "hrv", "zht" to "zho", "zhe" to "zho", "spl" to "spa", "spn" to "spa", "pob" to "por", "pb" to "por",
+)
+
+/** One code for a language, however it's written: "fra" for "fr", "fre", "fra" and "fr-CA". */
+fun iso3(code: String): String {
+    val c = code.trim().lowercase()
+    val own = runCatching { java.util.Locale.forLanguageTag(c).isO3Language }.getOrNull()?.ifBlank { null } ?: c
+    return OTHER_CODES[c] ?: OTHER_CODES[own] ?: own
+}
+
+/** Languages by their names, in English and in the language itself. */
+private val LANGUAGE_NAMES: Map<String, String> by lazy {
+    java.util.Locale.getISOLanguages().flatMap { c ->
+        val l = java.util.Locale.forLanguageTag(c)
+        val code = runCatching { l.isO3Language }.getOrNull()?.ifBlank { null } ?: c
+        listOf(l.getDisplayLanguage(java.util.Locale.ENGLISH), l.getDisplayLanguage(l)).map { it.lowercase() to code }
+    }.toMap()
+}
+
+/** The code of a language some addons write out: "eng" for "English", "English (SDH)" or "english 2". A code, or what's none we know, stays as it is. */
+fun languageCode(said: String): String {
+    val s = said.trim()
+    if (s.length <= 3 || Regex("[A-Za-z]{2,3}([-_][A-Za-z0-9]+)+").matches(s)) return s
+    if (s.contains("brazil", ignoreCase = true) || s.contains("brasil", ignoreCase = true)) return "pob"
+    val words = s.lowercase().split(Regex("[^\\p{L}\\p{M}]+")).filter { it.isNotEmpty() }
+    return LANGUAGE_NAMES[s.lowercase()] ?: words.firstNotNullOfOrNull { LANGUAGE_NAMES[it] } ?: s
+}
+
+/** The subtitles to choose from once [now] is on instead of [before]: the ones that come with it first, and no longer the other's. */
+fun List<app.kinostash.android.data.SubtitleItem>.with(now: app.kinostash.android.data.StreamItem?, before: app.kinostash.android.data.StreamItem? = null): List<app.kinostash.android.data.SubtitleItem> {
+    fun own(s: app.kinostash.android.data.StreamItem?) = s?.let { app.kinostash.android.server.ownSubtitles(it.url, it.headers, it.subtitles) }.orEmpty()
+    return (own(now) + (this - own(before).toSet())).distinctBy { it.url }
+}
+
 /** "eng"/"en" -> "English" (subtitle addons mostly use 3-letter codes). */
 fun languageDisplayName(code: String): String {
     val c = code.lowercase()
-    val locale = if (c.length == 3) java.util.Locale.getAvailableLocales().firstOrNull { runCatching { it.isO3Language == c }.getOrDefault(false) } else null
+    when (c) { "pob", "pb" -> return "Portuguese (Brazil)"; "spl" -> return "Spanish (Latin America)"; "zht" -> return "Chinese (traditional)" } // OpenSubtitles' own codes
+    val c3 = iso3(c)
+    val locale = if (c.length == 3) java.util.Locale.getAvailableLocales().firstOrNull { runCatching { it.isO3Language == c3 }.getOrDefault(false) } else null
     val name = (locale ?: java.util.Locale.forLanguageTag(c)).getDisplayLanguage(java.util.Locale.getDefault())
     return name.takeIf { it.isNotBlank() && it.lowercase() != c }?.replaceFirstChar { it.uppercase() } ?: code
 }
@@ -210,8 +253,7 @@ object SubtitleText {
 
     private fun codePage(lang: String?): Charset {
         val code = lang?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
-        val iso3 = runCatching { java.util.Locale.forLanguageTag(code).isO3Language }.getOrNull()?.ifBlank { null } ?: code
-        val page = OLD_CODE_PAGES[code] ?: OLD_CODE_PAGES[iso3] ?: "windows-1252"
+        val page = OLD_CODE_PAGES[code] ?: OLD_CODE_PAGES[iso3(code)] ?: "windows-1252"
         return listOf(page, "windows-1252").firstNotNullOfOrNull { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.ISO_8859_1
     }
 }

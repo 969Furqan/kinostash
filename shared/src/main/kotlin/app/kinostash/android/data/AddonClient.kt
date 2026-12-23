@@ -337,8 +337,21 @@ object AddonClient {
                 filename = hints?.optStr("filename"),
                 groups = listOfNotNull(hints?.optStr("bingeGroup")?.takeIf { it.isNotBlank() }),
                 videoSize = hints?.optLong("videoSize")?.takeIf { it > 0 },
+                headers = headers(hints?.optJSONObject("proxyHeaders")?.optJSONObject("request")),
+                subtitles = subtitles(s.optJSONArray("subtitles")),
             )
         }
+    }
+
+    /** (What can't be sent as a header is left out.) */
+    private fun headers(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence().orEmpty().mapNotNull { name ->
+        val value = o!!.optStr(name) ?: return@mapNotNull null
+        if (name.isNotEmpty() && name.all { it.isLetterOrDigit() && it.code < 128 || it in "-_" } && value.all { it.code in 32..126 }) name to value else null
+    }.toMap()
+
+    private fun subtitles(a: org.json.JSONArray?): List<SubtitleItem> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.mapNotNull { s ->
+        val url = s.optStr("url")?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+        SubtitleItem(s.optStr("id") ?: url, url, app.kinostash.android.player.languageCode(s.optStr("lang") ?: "und"))
     }
 
     /** [extra]: "videoHash=…&videoSize=…&filename=…" (see VideoHash), so subtitles timed for this exact file come first. */
@@ -348,7 +361,7 @@ object AddonClient {
         // OpenSubtitles marks how each one matched ("m": "h" = by the file's hash, i.e. timed for this copy): those first.
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedBy { if (it.optString("m") == "h") 0 else 1 }.mapNotNull { s ->
             val url = s.optStr("url") ?: return@mapNotNull null
-            SubtitleItem(s.optString("id", url), url, s.optString("lang", "und"))
+            SubtitleItem(s.optString("id", url), url, app.kinostash.android.player.languageCode(s.optString("lang", "und")))
         }
     }
 }

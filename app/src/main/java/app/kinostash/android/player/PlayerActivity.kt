@@ -1,6 +1,7 @@
 package app.kinostash.android.player
 
 import app.kinostash.android.Core
+import app.kinostash.android.server.address
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -296,10 +297,7 @@ open class PlayerActivity : ComponentActivity() {
     }
 
     /** Where the streaming server has [stream]'s video. */
-    private suspend fun torrentAddress(stream: StreamItem): String? {
-        if (runCatching { Core.server.ensureRunning() }.isFailure) return null
-        return app.kinostash.android.server.ServerUrls.torrentUrl(stream.infoHash ?: return stream.url, stream.fileIdx, stream.trackers)
-    }
+    private suspend fun torrentAddress(stream: StreamItem): String? = runCatching { stream.address() }.getOrNull()
 
     /** The player's screen: touch controls on phones (the TV app shows remote-control ones). */
     @androidx.compose.runtime.Composable
@@ -327,7 +325,7 @@ open class PlayerActivity : ComponentActivity() {
                 status.value = "Finding peers…"
                 Uri.parse(app.kinostash.android.server.ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
-            s?.url != null -> Uri.parse(s.url)
+            s?.url != null -> Uri.parse(s.address() ?: s.url)
             else -> { error.value = "Nothing to play"; return }
         }
         if (uri != currentUri) { kind = null; live.value = false }
@@ -371,10 +369,11 @@ open class PlayerActivity : ComponentActivity() {
     /** List the addons' subtitles, and load ones in your language if the video has none of its own. */
     private suspend fun fetchAddonSubtitles() {
         // The file's hash, size and name: subtitles timed for this exact copy come first.
+        availableSubs.value = availableSubs.value.with(req.stream)
         val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUri?.toString(), req.stream?.filename) }.getOrDefault("")
         val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
             .orEmpty().distinctBy { it.url }
-        availableSubs.value = list
+        availableSubs.value = list.with(req.stream)
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id ->
             app.kinostash.android.downloads.OfflineDownloads.store.get(id)?.let { item ->
@@ -784,6 +783,7 @@ open class PlayerActivity : ComponentActivity() {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
             }
         }
+        availableSubs.value = availableSubs.value.with(stream, before = req.stream)
         req = req.copy(stream = stream, filePath = null, downloadId = null)
         source.value = stream
         notePlayed(req, stream, byHand || stream.key == picked)
@@ -981,11 +981,6 @@ open class PlayerActivity : ComponentActivity() {
         }
 
         /** "eng"/"en" -> "English" (subtitle addons mostly use 3-letter codes). */
-        fun languageName(code: String): String {
-            val c = code.lowercase()
-            val locale = if (c.length == 3) java.util.Locale.getAvailableLocales().firstOrNull { runCatching { it.isO3Language == c }.getOrDefault(false) } else null
-            val name = (locale ?: java.util.Locale.forLanguageTag(c)).getDisplayLanguage(java.util.Locale.getDefault())
-            return name.takeIf { it.isNotBlank() && it.lowercase() != c }?.replaceFirstChar { it.uppercase() } ?: code
-        }
+        fun languageName(code: String): String = languageDisplayName(code)
     }
 }

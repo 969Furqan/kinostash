@@ -107,6 +107,8 @@ object OfflineDownloads {
             filename = stream.filename,
             trackers = stream.trackers,
             groups = stream.groups,
+            headers = stream.headers,
+            subs = stream.subtitles,
             showName = meta.showName,
             season = meta.season,
             episode = meta.episode,

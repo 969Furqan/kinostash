@@ -1,5 +1,7 @@
 package app.kinostash.android
 
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.data.SubtitleItem
 import android.os.SystemClock
 import app.kinostash.android.player.PlayerActivity
 import okhttp3.mockwebserver.MockResponse
@@ -74,5 +76,31 @@ class PlayerPiecesTest : PlayerRig() {
         assertNull(player.error.value); assertTrue(player.live.value)
         controller!!.pause().stop()
         assertEquals("nothing to come back to", emptyList<String>(), Core.history.entries.value.filter { it.videoId == title }.map { it.name })
+    }
+
+    /** A site that hands out nothing without the right "Referer", and a subtitle that comes with the copy. */
+    @Test fun aLinkThatWantsHeadersAndBringsItsSubtitles() {
+        Core.settings.subtitleLanguage = "fr"
+        val site = okhttp3.mockwebserver.MockWebServer().apply {
+            dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    if (path.endsWith(".srt")) return reply("1\n00:00:00,000 --> 00:01:00,000\nSOUS-TITRE\n")
+                    if (request.getHeader("Referer") != "https://site.example/") return MockResponse().setResponseCode(403)
+                    return video(path.substringAfterLast('/').substringBefore('?'), request.getHeader("Range"))
+                }
+            }
+            start()
+        }
+        val at = site.url("").toString().trimEnd('/')
+        for (file in listOf("spanish-only.mkv", "film.m3u8")) {
+            val copy = StreamItem("Test", file, "", null, null, "$at/$file?t=1", emptyList(), null,
+                headers = mapOf("Referer" to "https://site.example/"), subtitles = listOf(SubtitleItem("1", "$at/fr.srt", "fre")))
+            hand(request(file, "$title$file").copy(stream = copy)); open(null)
+            until("$file plays") { player.isPlaying.value && player.positionMs.longValue > 500 }
+            until("its subtitles") { "SOUS-TITRE" in shown() }
+            controller!!.pause().stop().destroy()
+        }
+        site.shutdown()
     }
 }

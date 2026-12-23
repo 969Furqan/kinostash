@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0
+- **Links that used to end in "This video couldn't be played" now play.** Some addons give links to sites that only answer when they're told where you come from (certain "headers"). Kinostash tells them now, on the phone, Windows and TV, for whole films and for ones that come in pieces, and in downloads.
+- **Subtitles that come with a stream** are in the list, at the top, and come on by themselves when they're in your language. Downloads save them, too.
+- **Subtitles in French, German, Dutch, Persian and Chinese come on by themselves.** OpenSubtitles writes these languages with other codes than Kinostash expected, so it didn't recognise them as yours, and didn't save them with downloads. The same goes for Greek, Czech, Romanian and others, and Brazilian Portuguese now counts as Portuguese.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.15.0
 - **The next episode comes from the same release.** Kinostash remembers which season pack or which group's release you're watching a show in, and takes the next episode from it: the same picture, the same audio and subtitles. From a season pack it also starts sooner, because the people who share it are connected already.
   - It only does that when the copy is in the quality you want and well shared; otherwise you get the best copy, as before.

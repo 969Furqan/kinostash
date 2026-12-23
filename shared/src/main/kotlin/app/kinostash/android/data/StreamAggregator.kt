@@ -55,6 +55,8 @@ object StreamAggregator {
             filename = best.filename ?: copies.firstNotNullOfOrNull { it.filename },
             groups = copies.flatMap { it.groups }.distinct(),
             videoSize = best.videoSize ?: copies.firstNotNullOfOrNull { it.videoSize },
+            headers = best.headers.ifEmpty { copies.firstOrNull { it.headers.isNotEmpty() }?.headers.orEmpty() },
+            subtitles = copies.flatMap { it.subtitles }.distinctBy { it.url },
         )
     }
 }
