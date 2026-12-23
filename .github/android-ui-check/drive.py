@@ -771,15 +771,15 @@ def download():
 
 def card_facts():
     """What Android does with a memory card (to find out, not to check)."""
-    log(sh("sm list-volumes all; ls -la /storage; df -h | grep -i 'storage\\|media\\|/data'"))
+    log(sh("sm list-volumes all; ls -la /storage; df -h | grep -iE 'storage|media|/data'"))
     card = next((v for v in sh("ls /storage").split() if "-" in v), None)
     p = pid(); uid = sh(f"stat -c %u /data/data/{PHONE}").strip()
     log("card", card, "app", p, "uid", uid)
-    log("what the app sees mounted:\n" + sh(f"grep -i 'storage\\|media_rw\\|vold' /proc/{p}/mounts"))
+    log("what the app sees mounted:\n" + sh(f"grep -iE 'storage|media_rw|vold' /proc/{p}/mounts"))
     at = f"/storage/{card}/Android/data/{PHONE}/files/Movies"
     def inside(cmd, timeout=300):
         since = time.time()
-        out = adb("shell", f"nsenter -t {p} -m -- su {uid} sh -c '{cmd}' 2>&1", timeout=timeout).strip()
+        out = adb("shell", f"nsenter -t {p} -m -- su {uid},{uid},9997,1078 sh -c '{cmd}' 2>&1", timeout=timeout).strip()
         log(f"[{time.time() - since:.1f} s] {cmd}\n    " + out.replace("\n", "\n    ")[:900])
         return out
     inside(f"id; ls -la /storage/{card}/Android/data /storage/emulated/0/Android/data; mkdir -p {at}; ls -la {at}; stat -f {at}; stat -f /storage/emulated/0/Android/data/{PHONE}")
@@ -790,7 +790,7 @@ def card_facts():
     inside(f"cd {at}; time dd if=/dev/zero of=f bs=4096 count=1 seek=200000; ls -ls f; rm f b; df .")
     vol = next((l.split()[0] for l in sh("sm list-volumes public").splitlines() if l.strip()), None)
     log("volume", vol)
-    adb("shell", f"nsenter -t {p} -m -- su {uid} sh -c 'cd {at}; (exec 3>held; echo $$ > pid; sleep 300) > /dev/null 2>&1 &'")
+    adb("shell", f"nsenter -t {p} -m -- su {uid},{uid},9997,1078 sh -c 'cd {at}; (exec 3>held; echo $$ > pid; sleep 300) > /dev/null 2>&1 &'")
     time.sleep(1); log("held open by", sh("pgrep -af 'sleep 300'"))
     log(sh(f"sm unmount {vol}")); time.sleep(4)
     log("taken out:", sh("sm list-volumes all; ls -la /storage"), "app", p, "->", pid(), "holder", sh("pgrep -af 'sleep 300'"))
