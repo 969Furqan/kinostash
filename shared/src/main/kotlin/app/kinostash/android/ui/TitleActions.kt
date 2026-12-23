@@ -129,10 +129,11 @@ object TitleActions {
     /**
      * One tap to watch: your downloaded copy if there is one, otherwise the best stream by your
      * quality setting (the same pick as Download). Returns a message when nothing could play.
+     * [party]: the watch party it's for.
      */
-    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true): String? {
+    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true, party: app.kinostash.android.groups.PartyRef? = null): String? {
         val videoId = video?.id ?: meta.id
-        if (playIfDownloaded(videoId)) return null
+        if (party == null && playIfDownloaded(videoId)) return null
         if (videoId in preparing.value) return null
         preparing.value = preparing.value + videoId
         try {
@@ -172,7 +173,7 @@ object TitleActions {
                 Core.player.play(
                     app.kinostash.android.player.PlayRequest(
                         stream = best, title = listOfNotNull(meta.name, label).joinToString(" · "), metaType = meta.type, metaId = meta.id,
-                        videoId = videoId, metaName = meta.name, poster = meta.poster, label = label,
+                        videoId = videoId, metaName = meta.name, poster = meta.poster, label = label, party = party,
                     ),
                 )
             }
@@ -251,9 +252,7 @@ object TitleActions {
             val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
             val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
             val existing = downloaded(videoId) ?: downloading(videoId)
-            val stream = existing?.let {
-                StreamItem("Download", it.subtitle, "", it.infoHash, it.fileIdx, if (it.infoHash == null) it.sourceUrl else null, it.trackers, it.filename)
-            } ?: allCopies(meta, videoId).let { all ->
+            val stream = existing?.source ?: allCopies(meta, videoId).let { all ->
                 StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, all.items)) ?: return nothing(all)
             }
             Core.groups.shareDownload(groupId, stream, dmeta)

@@ -33,6 +33,6 @@ object NavBadges {
     @Composable
     fun partyRunning(): Boolean {
         val live by Core.groups.live.collectAsState()
-        return live.values.any { it.party != null }
+        return live.values.any { it.partyOn(Core.groups.relayNow()) != null }
     }
 }

@@ -66,7 +66,12 @@ fun pressedNext(upNext: UpNext, skip: SkipSession?, positionMs: Long, durationMs
  * and then plays the next one (your download, or the best stream), unless you cancel. The next
  * episode's streams are fetched a couple of minutes early so it starts straight away.
  */
-class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, private val leave: () -> Unit = {}) {
+class UpNext(
+    private val req: PlayRequest, private val scope: CoroutineScope,
+    /** The watch party this player is in: its host's player goes on with the next episode, and everyone comes along. */
+    private val party: () -> app.kinostash.android.groups.PartySession? = { null },
+    private val leave: () -> Unit = {},
+) {
     val next = mutableStateOf<Pair<MetaDetail, Video>?>(null)
     /** Seconds until it plays while the card is up; null when it isn't. */
     val countdown = mutableStateOf<Int?>(null)
@@ -79,9 +84,12 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
     /** The next episode is being opened (by the countdown or "Play now"). */
     @Volatile private var starting = false
     @Volatile private var endedWhileStarting = false
+    /** The episode is over and the player still open. */
+    private var ended = false
+    private var waiting: Job? = null
 
     init {
-        if (req.metaType == "series" && req.party == null) scope.launch {
+        if (req.metaType == "series") scope.launch {
             val meta = runCatching { MetaCache.load(req.metaType, req.metaId) }.getOrNull() ?: return@launch
             next.value = TitleActions.nextEpisode(meta, req.videoId)?.let { meta to it }
         }
@@ -91,6 +99,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
     fun onProgress(positionMs: Long, durationMs: Long, isPlaying: Boolean = true) {
         playing = isPlaying
         val (meta, video) = next.value ?: return
+        if (party()?.isHost == false) { if (job != null) { job?.cancel(); job = null; countdown.value = null }; return }
         if (durationMs < 5 * 60_000 || positionMs <= 0) return // not for trailers, clips, or before playback starts
         val left = durationMs - positionMs
         if (left < 3 * 60_000 && !prefetched) {
@@ -127,20 +136,38 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         // Already opening the next one: don't close the player under it.
         if (starting) { endedWhileStarting = true; return true }
         if (next.value == null || dismissed) return false
-        playNow()
+        ended = true
+        if (party()?.isHost == false) waitForHost() else playNow()
         return true
+    }
+
+    /** In a watch party: the host's player opens the next episode, and this one comes along. If nothing comes, it's over here. */
+    private fun waitForHost() {
+        if (waiting?.isActive == true) return
+        waiting = scope.launch {
+            for (i in 1..80) {
+                delay(500)
+                val p = party() ?: break // you've left it
+                if (p.isHost) return@launch // the host has left, and it's up to you: the card is there
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { leave() }
+        }
     }
 
     fun playNow() {
         val (meta, video) = next.value ?: return
+        val together = party()
+        if (together != null && !together.isHost && !together.everyoneCanControl()) { Core.platform.toast("Only the host can go on to the next episode"); return }
         job?.cancel(); job = null; countdown.value = null
         dismissed = true
         if (starting) return
         starting = true
+        together?.let { app.kinostash.android.groups.WatchParties.goOnWith(it, video.id) }
         Core.appScope.launch {
             val problem = try { TitleActions.playBest(meta, video, ask = false) } finally { starting = false }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (problem != null) {
+                    together?.let(app.kinostash.android.groups.WatchParties::stay)
                     Core.platform.toast(problem)
                     if (endedWhileStarting) leave() // nothing more to show here
                 } else leave() // the next episode's player is open
@@ -152,7 +179,11 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         dismissed = true
         job?.cancel(); job = null
         countdown.value = null
+        if (ended) leave()
     }
+
+    /** The others in the watch party come along. */
+    val together get() = party() != null
 
     private companion object {
         const val CARD_MS = 30_000L
@@ -179,7 +210,7 @@ fun UpNextCard(u: UpNext, modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text("Up next", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(TitleActions.label(video), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Playing in ${seconds ?: 0}s", color = Muted, fontSize = 12.sp)
+                    Text("Playing in ${seconds ?: 0}s" + if (u.together) " for everyone" else "", color = Muted, fontSize = 12.sp)
                 }
             }
             // What the next episode is about, so you can decide before it starts.

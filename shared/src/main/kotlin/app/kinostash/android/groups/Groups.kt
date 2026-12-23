@@ -91,11 +91,40 @@ data class Party(
     val holdFor: String? = null,
     /** Ready check: everyone loads the video and waits; the host starts a countdown when all are ready. */
     val lobby: Boolean = false,
+    /** Counts the changes, to tell what was said knowing of another one from what was said at the same moment. (0: from before 1.23.0.) */
+    val rev: Int = 0,
+    /** A player said this by itself (it waits for someone, say), not a person. */
+    val auto: Boolean = false,
+    /** What a person did last (who, and which of theirs): what a player says by itself may not have known about it. */
+    val act: String? = null,
+    /** The party this one goes on from (the episode before). */
+    val after: String? = null,
 ) {
     /** Playing at relay time [now] (a start time in the future is the countdown). */
     fun playingAt(now: Long) = playing && now >= at
     /** Where playback should be at relay time [now]. */
     fun expectedAt(now: Long) = if (playingAt(now)) positionMs + ((now - at) * rate).toLong() else positionMs
+}
+
+/**
+ * The relay's clock, as it's known here. Each of its messages says when it was sent and gets here a
+ * little later, now and then seconds later: the quickest of the last minutes is nearest to the truth.
+ * (Counted on this device's own steady clock: the time of day can be set while a film plays.)
+ */
+class RelayClock(private val steady: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    /** When it was heard, and how far ahead of [steady] the relay seemed to be: only those that may still turn out to be the best. */
+    private val heard = ArrayDeque<Pair<Long, Long>>()
+    @Volatile private var ahead: Long? = null
+
+    @Synchronized fun heard(saidAt: Long) {
+        val now = steady(); val seems = saidAt - now
+        while (heard.isNotEmpty() && heard.last().second <= seems) heard.removeLast()
+        heard.addLast(now to seems)
+        while (now - heard.first().first > 5 * 60_000) heard.removeFirst()
+        ahead = heard.first().second
+    }
+
+    fun now(): Long = ahead?.let { steady() + it } ?: System.currentTimeMillis()
 }
 
 /** Live state of one group as seen through the relay. */
@@ -113,7 +142,13 @@ data class GroupLive(
     val watchlist: List<WatchItem> = emptyList(),
     /** Shows the group watches together, with where the group and each member are. */
     val together: List<TogetherShow> = emptyList(),
-)
+) {
+    /**
+     * The party that's on at relay time [now]. Not one whose host hasn't been heard of for minutes: their app was closed in
+     * the middle of it (with others there, one of them is the host within a minute).
+     */
+    fun partyOn(now: Long): Party? = party?.takeIf { p -> members.any { it.id == p.hostId && now - it.seen < 6 * 60_000 } }
+}
 
 /** A title someone put on the group's watchlist; [votes] holds member ids. */
 data class WatchItem(
@@ -122,7 +157,11 @@ data class WatchItem(
 )
 
 /** Chat / reactions / party signals: sent to whoever is connected, not stored. */
-data class GroupEvent(val groupId: String, val type: String, val from: String, val name: String, val data: JSONObject, val at: Long)
+data class GroupEvent(
+    val groupId: String, val type: String, val from: String, val name: String, val data: JSONObject, val at: Long,
+    /** With "party": what the relay has of the watch party from now on. ([Groups.live] only ever shows the latest.) */
+    val party: Party? = null,
+)
 
 /**
  * Groups and their connection to the relay. A person can be in several groups. Each group's data
@@ -131,15 +170,17 @@ data class GroupEvent(val groupId: String, val type: String, val from: String, v
  */
 class Groups(
     private val platform: Platform,
+    /** (Tests have one each, that they can hold up.) */
+    private val relay: () -> String = { Core.settings.relayUrl },
     /** The Stremio account this device is signed in to (a parameter so tests can be two people or one). */
     private val accountEmail: () -> String? = { Core.account.email.value },
-) {
+) : PartyLine {
     private val prefs = platform.prefs("groups")
     private val file = app.kinostash.android.data.SavedFile(File(platform.filesDir, "groups.json"))
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
 
     /** This device's member id (the same in every group). */
-    val myId: String = prefs.getString("member_id", null) ?: b64(random(12)).also { prefs.edit().putString("member_id", it).apply() }
+    override val myId: String = prefs.getString("member_id", null) ?: b64(random(12)).also { prefs.edit().putString("member_id", it).apply() }
 
     /**
      * Who owns this device: a hash of the Stremio account it's signed in to (null when signed out).
@@ -155,7 +196,7 @@ class Groups(
     /** True if [m] is another device signed in to the same account as this one. */
     fun isMyOtherDevice(m: Member) = m.id != myId && m.account != null && m.account == myAccount
 
-    var myName: String
+    override var myName: String
         get() = prefs.getString("name", null) ?: Core.account.email.value?.substringBefore('@') ?: "Me"
         set(v) { prefs.edit().putString("name", v.trim().take(40)).apply(); _groups.value.forEach { announce(it.id) } }
 
@@ -163,20 +204,19 @@ class Groups(
     val groups: StateFlow<List<Group>> = _groups
 
     private val _live = MutableStateFlow<Map<String, GroupLive>>(emptyMap())
-    val live: StateFlow<Map<String, GroupLive>> = _live
+    override val live: StateFlow<Map<String, GroupLive>> = _live
 
     private val _events = MutableSharedFlow<GroupEvent>(extraBufferCapacity = 64)
-    val events: SharedFlow<GroupEvent> = _events
+    override val events: SharedFlow<GroupEvent> = _events
 
-    /** Relay clock minus local clock, for watch-party timing. */
-    @Volatile var clockOffset = 0L
-        private set
-    fun relayNow() = System.currentTimeMillis() + clockOffset
+    private val clock = RelayClock()
+    override fun relayNow() = clock.now()
 
     private val conns = mutableMapOf<String, Conn>()
     private var started = false
+    private var chores: Job? = null
 
-    val relayUrl: String get() = Core.settings.relayUrl.trimEnd('/')
+    val relayUrl: String get() = relay().trimEnd('/')
 
     // --- membership ----------------------------------------------------------------------------
 
@@ -251,13 +291,11 @@ class Groups(
     /** Join the group's running party if auto-join is on (and we aren't in it or hosting it). */
     private fun maybeAutoJoin(groupId: String) {
         val g = _groups.value.firstOrNull { it.id == groupId } ?: return
-        val p = _live.value[groupId]?.party ?: return
-        if (!g.autoJoin || p.hostId == myId || WatchParties.current == p.id || p.id in autoJoined) return
-        autoJoined += p.id
+        val p = _live.value[groupId]?.partyOn(relayNow()) ?: return
+        if (!g.autoJoin || p.hostId == myId || !WatchParties.isNew(p)) return
         platform.toast("Joining ${p.hostName}'s watch party: ${p.title}")
         WatchParties.join(groupId)
     }
-    private val autoJoined = mutableSetOf<String>()
     fun isHost(groupId: String) = _live.value[groupId]?.hostId == myId
     fun hostedGroups() = _groups.value.filter { isHost(it.id) }
     /** The groups that this title can be brought to: none if it's the page of a link of yours, which would mean nothing to the others. */
@@ -293,7 +331,7 @@ class Groups(
 
     fun cancelNight(groupId: String, id: String) = del(groupId, "n:$id")
 
-    internal fun platformToast(text: String) = platform.toast(text)
+    override fun platformToast(text: String) = platform.toast(text)
 
     // --- shows watched together ------------------------------------------------------------------
 
@@ -388,11 +426,32 @@ class Groups(
 
     // --- watch party ---------------------------------------------------------------------------
 
-    fun putParty(groupId: String, p: Party) = put(groupId, "party", partyJson(p))
-    fun endParty(groupId: String) = del(groupId, "party")
+    /** (A play or pause that couldn't be sent for a while has lost its meaning; a new party hasn't.) */
+    override fun putParty(groupId: String, p: Party) = put(groupId, "party", partyJson(p), keepMs = if (p.rev == 0) 5 * 60_000 else 10_000)
+    override fun endParty(groupId: String) = del(groupId, "party")
+    override fun check(groupId: String) { conns[groupId]?.check() }
+    /** The internet is back: no need to wait until the next try. */
+    fun reconnect() = conns.values.toList().forEach { it.now() }
 
-    fun send(groupId: String, type: String, data: JSONObject = JSONObject()) =
-        conns[groupId]?.send(JSONObject().put("op", "msg").put("val", encrypt(groupId, data.put("type", type).put("from", myId).put("name", myName))))
+    override fun send(groupId: String, type: String, data: JSONObject) {
+        conns[groupId]?.say(encrypt(groupId, data.put("type", type).put("from", myId).put("name", myName)))
+    }
+
+    /** When the people in each group's party were last heard of here. */
+    private val partyHeardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Parties of this device's that it isn't in any more, and since when. */
+    private val left = HashMap<String, Long>()
+
+    /** The app was closed in the middle of a party: nobody ended that. (Were others watching, one of them is its host by now.) */
+    internal fun clearLeftParties(afterMs: Long = 60_000) {
+        val now = steady()
+        val mine = _live.value.filter { (_, l) -> l.connected && l.party?.let { it.hostId == myId && it.id != WatchParties.current } == true }.map { (g, l) -> g to l.party!!.id }
+        left.keys.retainAll { k -> mine.any { it.second == k } }
+        mine.forEach { (g, id) ->
+            val since = left.getOrPut(id) { now }
+            if (now - since >= afterMs && now - (partyHeardAt[g] ?: Long.MIN_VALUE / 2) >= afterMs) endParty(g)
+        }
+    }
 
     // --- connection ----------------------------------------------------------------------------
 
@@ -402,11 +461,13 @@ class Groups(
         conns.values.forEach { it.close() }; conns.clear()
         if (relayUrl.isBlank()) return
         _groups.value.forEach { connect(it) }
-        Core.appScope.launch {
+        chores?.cancel()
+        chores = Core.appScope.launch {
             var tick = 0
             while (true) {
                 delay(30_000)
                 runCatching { remindNights() }
+                runCatching { clearLeftParties() }
                 if (++tick % 4 == 0) _groups.value.forEach { announce(it.id) }
             }
         }
@@ -421,61 +482,129 @@ class Groups(
     private fun announce(groupId: String) =
         put(groupId, "m:$myId", JSONObject().put("name", myName).put("seen", relayNow()).put("device", System.getProperty("os.name") ?: "?").put("acct", myAccount))
 
-    private fun put(groupId: String, key: String, obj: JSONObject) =
-        conns[groupId]?.send(JSONObject().put("op", "put").put("key", key).put("val", encrypt(groupId, obj)))
+    private fun put(groupId: String, key: String, obj: JSONObject, keepMs: Long = Long.MAX_VALUE) {
+        val value = encrypt(groupId, obj)
+        // (A title that's only a link you opened, say: the relay wouldn't take it, and wouldn't say so.)
+        if (!KEY.matches(key) || value.length > MOST) { if (key.startsWith("w:") || key.startsWith("t:")) platform.toast("This title can't be shared with a group"); return }
+        conns[groupId]?.put(key, value, keepMs)
+    }
 
-    private fun del(groupId: String, key: String) = conns[groupId]?.send(JSONObject().put("op", "del").put("key", key))
+    private fun del(groupId: String, key: String) { conns[groupId]?.del(key) }
+
+    private fun steady() = System.nanoTime() / 1_000_000
+
+    /** Something for the relay. What it stores ([key]) it also sends back: until then it isn't known to have arrived. */
+    private class Letter(val key: String?, val value: String?, val text: String, val until: Long) {
+        var sentOn = 0
+        var sentAt = 0L
+        var tries = 0
+    }
 
     private inner class Conn(val g: Group) {
         @Volatile private var ws: WebSocket? = null
         @Volatile private var closed = false
-        /** True once the auth frame has gone out; anything sent earlier waits in [pending]. */
-        @Volatile private var ready = false
+        /** Which connection this is: what an earlier one still has to say doesn't count any more. */
+        @Volatile private var turn = 0
+        /** The relay has let us in; anything sent earlier waits in [outbox]. */
+        private var ready = false
         private var retry: Job? = null
         private var backoff = 2_000L
         val items = mutableMapOf<String, JSONObject>()
-        private val pending = ArrayDeque<String>()
+        private val outbox = ArrayList<Letter>()
+        private var pump: Job? = null
+        /** The relay takes 30 messages a second and drops the rest without a word. */
+        private val lately = ArrayDeque<Long>()
+        private var heardAt = 0L
 
         fun open() {
+            val mine = synchronized(outbox) { ready = false; ++turn }
             val url = relayUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/g/" + g.id
             ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    backoff = 2_000L
-                    synchronized(pending) {
-                        webSocket.send(JSONObject().put("op", "auth").put("token", g.token).toString())
-                        ready = true
-                        while (pending.isNotEmpty()) webSocket.send(pending.removeFirst())
-                    }
-                    announce(g.id)
-                }
-                override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost()
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = lost()
+                override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(JSONObject().put("op", "auth").put("token", g.token).toString()) }
+                override fun onMessage(webSocket: WebSocket, text: String) { if (mine == turn) handle(text) }
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); lost(mine) }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost(mine)
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = lost(mine)
             })
         }
 
-        fun send(obj: JSONObject) {
-            val s = obj.toString()
-            synchronized(pending) {
-                val w = ws
-                if (!ready || w == null || !w.send(s)) { if (pending.size < 200) pending.addLast(s) }
+        /** [keepMs]: how long it's worth sending, should there be no connection. */
+        fun put(key: String, value: String, keepMs: Long = Long.MAX_VALUE) =
+            post(Letter(key, value, JSONObject().put("op", "put").put("key", key).put("val", value).toString(), end(keepMs)))
+        fun del(key: String) = post(Letter(key, null, JSONObject().put("op", "del").put("key", key).toString(), Long.MAX_VALUE))
+        fun say(value: String) = post(Letter(null, null, JSONObject().put("op", "msg").put("val", value).toString(), end(10_000)))
+        private fun end(keepMs: Long) = if (keepMs == Long.MAX_VALUE) keepMs else steady() + keepMs
+
+        private fun post(l: Letter): Unit = synchronized(outbox) {
+            if (closed) return
+            if (l.key != null) outbox.removeAll { it.key == l.key } // the last word on each thing counts
+            outbox += l
+            deliver()
+            if (outbox.isEmpty() || pump != null) return
+            pump = Core.appScope.launch {
+                while (true) {
+                    delay(if (ready) 100 else 1_000)
+                    synchronized(outbox) { deliver(); if (outbox.isEmpty() || closed) { pump = null; return@launch } }
+                }
             }
         }
 
-        fun close() { closed = true; retry?.cancel(); ws?.close(1000, null); ws = null }
+        /** Sends what hasn't been sent on this connection, and once more what hasn't come back. */
+        private fun deliver() {
+            val now = steady()
+            outbox.removeAll { now > it.until || it.tries > 6 }
+            val w = ws?.takeIf { ready } ?: return
+            while (lately.isNotEmpty() && now - lately.first() > 1_100) lately.removeFirst()
+            val late = outbox.filter { it.sentOn == turn && now - it.sentAt > 4_000L * it.tries }
+            // Not a word since: the connection is gone, though nothing says so yet.
+            if (late.any { heardAt < it.sentAt }) return again()
+            for (l in outbox.filter { it.sentOn != turn } + late) {
+                if (lately.size >= PER_SECOND) return
+                if (!w.send(l.text)) return
+                lately.addLast(now); l.sentOn = turn; l.sentAt = now; l.tries++
+                if (l.key == null) outbox.remove(l) // (what's only said doesn't come back)
+            }
+        }
 
-        private fun lost() {
-            ready = false
+        /** The relay has it. */
+        private fun arrived(key: String, value: String?) = synchronized(outbox) { outbox.removeAll { it.key == key && it.value == value } }
+
+        /** A new connection, right away. */
+        private fun again() { if (closed) return; retry?.cancel(); ws?.cancel(); ws = null; open(); update { it.copy(connected = false) } }
+
+        private var asked = 0L
+        /** Nothing heard for a while: is anybody there? */
+        fun check() = synchronized(outbox) {
+            val now = steady(); val w = ws?.takeIf { ready }
+            if (w != null && asked > heardAt && now - asked > 4_000) again()
+            else if (w != null && asked <= heardAt && now - heardAt > 6_000) { asked = now; w.send(JSONObject().put("op", "ping").toString()) }
+        }
+
+        /** The internet is back: no need to wait for the next try. */
+        fun now() = synchronized(outbox) { if (!ready && !closed) { backoff = 2_000L; again() } }
+
+        fun close() {
+            synchronized(outbox) { closed = true; turn++; ready = false; retry?.cancel() }
+            ws?.close(1000, null); ws = null
+            update { it.copy(connected = false) }
+        }
+
+        private fun lost(which: Int): Unit = synchronized(outbox) {
+            if (which != turn || closed) return
+            ready = false; turn++
             ws = null
             update { it.copy(connected = false) }
-            if (closed) return
-            retry = Core.appScope.launch { delay(backoff); backoff = (backoff * 2).coerceAtMost(30_000); if (!closed) open() }
+            // (In the middle of a watch party nobody waits half a minute.)
+            val wait = if (WatchParties.currentGroup == g.id) backoff.coerceAtMost(3_000) else backoff
+            backoff = (backoff * 2).coerceAtMost(30_000)
+            retry = Core.appScope.launch { delay(wait); if (!closed) open() }
         }
 
         private fun handle(text: String) {
             val m = runCatching { JSONObject(text) }.getOrNull() ?: return
             val t = m.optLong("t")
-            if (t > 0) clockOffset = t - System.currentTimeMillis() // latency is small next to the sync tolerance
+            heardAt = steady()
+            if (t > 0) clock.heard(t)
             when (m.optString("op")) {
                 "hello" -> {
                     synchronized(items) {
@@ -483,11 +612,23 @@ class Groups(
                         m.optJSONObject("items")?.let { o -> o.keys().forEach { k -> decrypt(g.id, o.getString(k))?.let { items[k] = it } } }
                     }
                     rebuild(connected = true)
+                    synchronized(outbox) {
+                        ready = true; backoff = 2_000L
+                        // Meanwhile someone else has played, paused or jumped: that's newer than what couldn't be sent.
+                        val theirs = synchronized(items) { items["party"] }
+                        outbox.removeAll { it.key == "party" && it.value != null && theirs != null && olderParty(decrypt(g.id, it.value), theirs) }
+                        deliver()
+                    }
+                    announce(g.id)
                 }
                 "denied" -> { closed = true; update { it.copy(connected = false, error = "Wrong password: the group's password was changed or this device has an old one. Leave and join again.") } }
-                "put" -> { decrypt(g.id, m.optString("val"))?.let { synchronized(items) { items[m.getString("key")] = it } }; rebuild() }
-                "del" -> { synchronized(items) { items.remove(m.optString("key")) }; rebuild() }
+                "put" -> { arrived(m.optString("key"), m.optString("val")); decrypt(g.id, m.optString("val"))?.let { v ->
+                    synchronized(items) { items[m.getString("key")] = v }
+                    if (m.optString("key") == "party") partyFrom(v)?.let { _events.tryEmit(GroupEvent(g.id, "party", "", "", v, t, it)) }
+                }; rebuild() }
+                "del" -> { arrived(m.optString("key"), null); synchronized(items) { items.remove(m.optString("key")) }; rebuild() }
                 "msg" -> decrypt(g.id, m.optString("val"))?.let { e ->
+                    if (e.optString("type") in PARTY_WORDS) partyHeardAt[g.id] = steady()
                     _events.tryEmit(GroupEvent(g.id, e.optString("type"), e.optString("from"), e.optString("name"), e, t))
                 }
             }
@@ -614,7 +755,18 @@ private fun metaFrom(o: JSONObject) = DownloadMeta(
 private fun partyJson(p: Party) = JSONObject().put("id", p.id).put("host", p.hostId).put("hostName", p.hostName).put("title", p.title)
     .put("type", p.metaType).put("metaId", p.metaId).put("videoId", p.videoId).put("metaName", p.metaName).put("poster", p.poster).put("label", p.label)
     .put("stream", p.stream?.let(::streamJson)).put("playing", p.playing).put("pos", p.positionMs).put("at", p.at).put("rate", p.rate.toDouble())
-    .put("everyone", p.everyone).put("hold", p.holdFor).put("lobby", p.lobby)
+    .put("everyone", p.everyone).put("hold", p.holdFor).put("lobby", p.lobby).put("rev", p.rev).put("auto", p.auto).put("act", p.act).put("after", p.after)
+
+/** Whether someone has changed the party since [mine] was written. */
+private fun olderParty(mine: JSONObject?, theirs: JSONObject) = mine != null && mine.optString("id") == theirs.optString("id") && mine.optInt("rev") <= theirs.optInt("rev")
+
+/** What the people in a party say to each other. */
+private val PARTY_WORDS = setOf("here", "join", "ready", "buffer")
+/** Fewer than the relay takes ([Groups.Conn]). */
+private const val PER_SECOND = 20
+/** What the relay takes for a key, and how much under it (relay/src/room.js). */
+private val KEY = Regex("^[A-Za-z0-9:_.-]{1,120}$")
+private const val MOST = 64 * 1024
 
 private fun partyFrom(o: JSONObject) = runCatching {
     Party(
@@ -623,7 +775,7 @@ private fun partyFrom(o: JSONObject) = runCatching {
         o.optString("label").takeIf { it.isNotBlank() && it != "null" }, o.optJSONObject("stream")?.let(::streamFrom),
         o.optBoolean("playing"), o.optLong("pos"), o.optLong("at"), o.optDouble("rate", 1.0).toFloat(), o.optBoolean("everyone"),
         o.optString("hold").takeIf { it.isNotBlank() && it != "null" },
-        o.optBoolean("lobby"),
+        o.optBoolean("lobby"), o.optInt("rev"), o.optBoolean("auto"), o.optString("act").takeIf { it.isNotBlank() && it != "null" }, o.optString("after").takeIf { it.isNotBlank() && it != "null" },
     )
 }.getOrNull()
 

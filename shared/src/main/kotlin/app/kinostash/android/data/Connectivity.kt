@@ -116,6 +116,7 @@ object Connectivity {
         // Opened for the first time without internet: the first addons can come now.
         if (Core.addons.awaitsFirst) Core.appScope.launch { runCatching { Core.addons.installFirst() } }
         runCatching { app.kinostash.android.ui.HomeRows.refresh() }
+        runCatching { Core.groups.reconnect() }
         Core.appScope.launch { runCatching { Core.upcoming.refresh() } }
         runCatching { Core.stremioSync.request() }
         runCatching { app.kinostash.android.downloads.OfflineDownloads.kick() }

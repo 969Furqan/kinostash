@@ -93,14 +93,14 @@ class GroupsRelayTest {
         val req = app.kinostash.android.player.PlayRequest(stream, "Show · S1E1", "series", "tt1", "tt1:1:1", "Show", null, "S1E1")
         val ref = WatchParties.start(g.id, req, 0, playing = true)
         waitFor { b.live.value[g.id]?.party?.id == ref.partyId }
-        PartySession(ref, host, scope).start()
+        val hostSession = PartySession(ref, host, scope).apply { start() }
         // The guest uses its own Groups instance: wire it in through Core for the session.
         val guestSession = GuestSession(b, PartyRef(g.id, ref.partyId, host = false), guest, scope)
         guestSession.start()
         runCatching { waitFor(8_000) { guest.playing && abs(guest.pos - host.pos) < 800 } }.onFailure {
             error("guest playing=${guest.playing} pos=${guest.pos} host playing=${host.playing} pos=${host.pos} party=${b.live.value[g.id]?.party}")
         }
-        host.seekTo(600_000) // the host jumps ahead
+        host.seekTo(600_000); hostSession.jumped(600_000) // the host jumps ahead
         runCatching { waitFor(8_000) { abs(guest.pos - host.pos) < 2_500 } }.onFailure {
             error("after seek: guest playing=${guest.playing} pos=${guest.pos} host playing=${host.playing} pos=${host.pos} partyA=${a.live.value[g.id]?.party?.let { it.positionMs to it.at }} partyB=${b.live.value[g.id]?.party?.let { it.positionMs to it.at }}")
         }
@@ -257,14 +257,15 @@ class GroupsRelayTest {
         val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234568", 0, null, emptyList(), "m.mkv")
         val party = app.kinostash.android.groups.Party("p2", a.myId, a.myName, "Film", "movie", "tt9", "tt9", "Film", null, null, stream, true, 60_000, a.relayNow(), 1f, true, lobby = false)
         a.putParty(g.id, party)
-        val session = PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 4_000, refreshMs = 2_500).apply { start() }
+        val session = PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 4_000).apply { start() }
         waitFor { b.live.value[g.id]?.party?.id == party.id }
         val guestSession = PartySession(PartyRef(g.id, party.id, host = false), guest, scope, b).apply { start() }
         waitFor(8_000) { guest.playing && abs(guest.pos - host.positionMs()) < 1_000 }
 
         host.stick(true)
         // (All at once: it's over again after a moment, and this may get its turn late on a busy computer.)
-        waitFor(6_000) { !guest.playing && b.live.value[g.id]?.party?.holdFor == "Ann" && guestSession.status.value == "Waiting for Ann…" }
+        runCatching { waitFor(6_000) { !guest.playing && b.live.value[g.id]?.party?.holdFor == "Ann" && guestSession.status.value == "Waiting for Ann…" } }
+            .onFailure { error("guest ${guest.playing} at ${guest.pos}, host at ${host.positionMs()}, says ${guestSession.status.value} / ${session.status.value}, watching ${session.watching.value}/${guestSession.watching.value}, party ${b.live.value[g.id]?.party?.copy(stream = null)}") }
         assertNull("the host sees their own player's word for it", session.status.value)
         // It takes long: the others go on, and nothing takes them back to where the host is stuck.
         waitFor(8_000) { guest.playing }
@@ -306,7 +307,7 @@ class GroupsRelayTest {
         val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234569", 0, null, emptyList(), "m.mkv")
         val party = app.kinostash.android.groups.Party("p3", a.myId, a.myName, "Film", "movie", "tt9", "tt9", "Film", null, null, stream, true, 60_000, a.relayNow(), 1f, true, lobby = false)
         a.putParty(g.id, party)
-        PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 3_000, refreshMs = 1_500).start()
+        PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 3_000).start()
         waitFor { b.live.value[g.id]?.party?.id == party.id }
         PartySession(PartyRef(g.id, party.id, host = false), guest, scope, b).start()
         waitFor(8_000) { guest.playing && abs(guest.pos - host.positionMs()) < 1_000 }
@@ -342,7 +343,7 @@ class GroupsRelayTest {
         val laptop = Groups(TestPlatform("laptop")) { "me@example.com " }
         val friend = Groups(TestPlatform("friend")) { "friend@example.com" }
         phone.start(); laptop.start(); friend.start()
-        val g = (kotlinx.coroutines.runBlocking { phone.create("my-devices", "correct horse battery", "Mine") } as Groups.Access.Ok).group
+        val g = kotlinx.coroutines.runBlocking { phone.create("my-devices", "correct horse battery", "Mine") }.let { (it as? Groups.Access.Ok ?: error("$it")).group }
         assertTrue(kotlinx.coroutines.runBlocking { laptop.join("my-devices", "correct horse battery") } is Groups.Access.Ok)
         assertTrue(kotlinx.coroutines.runBlocking { friend.join("my-devices", "correct horse battery") } is Groups.Access.Ok)
         waitFor { (phone.live.value[g.id]?.members?.size ?: 0) == 3 && laptop.live.value[g.id]?.members?.size == 3 }

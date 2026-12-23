@@ -514,6 +514,28 @@ class DesktopPlayerLiveTest {
         until("paused by hand: the keys go back to the other apps") { !MediaKeys.wanted }
     }
 
+    /** In a watch party: what you do is said, what a friend does is done here too, and nothing else is said. */
+    @Test fun watchingTogether() {
+        val line = app.kinostash.android.FakeLine { System.currentTimeMillis() }; app.kinostash.android.groups.WatchParties.line = line
+        try {
+            line.begin("p", "me", 0)
+            val s = PlayerSession(PlayRequest(copy("video/long.mkv"), "Film", "movie", "tt1", "tt1", "Film", null, null, party = app.kinostash.android.groups.PartyRef("g", "p", true)))
+            session = s; DesktopPlayer.session.value = s
+            fun apart() = kotlin.math.abs(s.at * 1000 - line.party!!.expectedAt(line.relayNow()))
+            until("it plays with the others") { s.isPlaying.value && s.at > 0.5 && apart() < 2_000 }
+            s.seekTo(60_000); until("your jump is said") { line.said.any { !it.auto && it.positionMs in 59_000..64_000 } }
+            until("it's there") { s.at > 59 && s.isPlaying.value }
+            val mine = line.said.count { !it.auto }
+            line.friend(to = 150_000); until("a friend's jump") { s.at > 149 && apart() < 2_000 }
+            line.friend(playing = false); until("a friend's pause") { !s.isPlaying.value }
+            Thread.sleep(2_500); assertTrue("paused at ${s.at}", s.at in 149.0..156.0)
+            line.friend(playing = true); until("a friend's play") { s.isPlaying.value }
+            Thread.sleep(3_000)
+            assertEquals("said ${line.said.map { "${it.positionMs}${if (it.auto) " by itself" else ""}" }}", mine, line.said.count { !it.auto })
+            assertTrue("${apart()} ms apart", apart() < 2_000)
+        } finally { app.kinostash.android.groups.WatchParties.line = null; app.kinostash.android.groups.WatchParties.current = null; app.kinostash.android.groups.WatchParties.currentGroup = null }
+    }
+
     /** The keys stay with the player in front, from one episode to the next. */
     @Test fun theNextEpisodeIsInFrontToo() {
         val first = play("video/long.mkv")

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.23.0
+- **Watch parties go on with the next episode.** Near the end of an episode the host gets the "Up next" card, and it counts for everyone: all players open the next one, wait until everybody is ready, and start together. The chat goes on, too. (On Windows, N starts it for everyone right away.)
+- **You play a download, and your friends don't have it?** Now they can watch along: their players stream it from where your download came from. Before, they got "Nothing to play". That goes for movie nights as well.
+- **Everyone stays together.** Jumping to another place could take everyone back to the old one, a pause could get lost, and one slow connection could stop the film for everyone again and again. That's sorted out, also with connections that break off and phone calls in the middle of it.
+- **While everyone waits for someone,** you can still jump or pause, and Play goes on without them. They catch up by themselves.
+- **The host's app closed, or their battery is empty?** Within a minute someone else takes over, and the film goes on.
+- **Join late** and you start right where the others are. Nobody has to wait while your film loads for the first time.
+- **Parties that were left behind** no longer stay in the group for good, and opening the group doesn't start them any more.
+- **Groups on a bad connection:** what you share, vote or plan gets there, even if the connection broke off in that moment. Of more than 30 episodes shared at once, only the first 30 arrived before.
+- **Your friends can still have an older version:** you watch together all the same. (Only the next episode doesn't start for them by itself.)
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.22.1
 - **Windows: big downloads get going at once,** and the disk writes them once. Kinostash fetches a film in four parts at the same time, and Windows filled the space in front of each part with nothing first: for most of the film, written twice. In a test on a real Windows with a film of 1.5 GB, the first 100 MB were there after 1 second instead of 8, and the disk wrote 1.5 GB instead of 2.6.
 - **Not enough room is said before a download begins,** not when the disk is full halfway through it. It waits and carries on by itself once there's room.

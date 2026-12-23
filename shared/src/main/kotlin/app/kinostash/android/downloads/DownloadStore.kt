@@ -61,6 +61,12 @@ data class DownloadItem(
     val moveTo: String? = null,
 ) {
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
+
+    /** Where it's from, as a copy to stream: while it isn't here (yet), and for friends who don't have it. */
+    val source: app.kinostash.android.data.StreamItem? get() = if (infoHash == null && !sourceUrl.startsWith("http")) null else app.kinostash.android.data.StreamItem(
+        "Download", subtitle, about.orEmpty(), infoHash, fileIdx, sourceUrl.takeIf { infoHash == null }, trackers, filename,
+        groups = groups, videoSize = bytesTotal.takeIf { it > 0 }, headers = headers, subtitles = subs,
+    )
     val isTorrent: Boolean get() = infoHash != null
 
     /** Key used to group downloads of the same series/movie in the Downloads tab. */

@@ -94,7 +94,8 @@ object DesktopPlayer : PlayerLauncher {
         // The next episode goes on with the volume, the mute and the dimming of this one.
         val before = session.value
         before?.close()
-        session.value = PlayerSession(req, before)
+        // (The next episode, in a watch party: the party goes on in this player.)
+        session.value = PlayerSession(app.kinostash.android.groups.WatchParties.carryOn(req), before)
     }
 
     override fun playDownload(d: DownloadItem) {
@@ -114,8 +115,7 @@ object DesktopPlayer : PlayerLauncher {
         if (d.status == DownloadStatus.COMPLETED) Core.platform.toast("$gone Streaming it instead.", long = true)
         play(
             PlayRequest(
-                stream = StreamItem("Download", d.subtitle, "", d.infoHash, d.fileIdx, if (d.infoHash == null) d.sourceUrl else null, d.trackers, d.filename),
-                title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id, videoId = d.videoId ?: d.id,
+                stream = d.source, title = d.title, metaType = d.metaType ?: "movie", metaId = d.metaId ?: d.id, videoId = d.videoId ?: d.id,
                 metaName = d.showName ?: d.title, poster = d.poster, label = d.episodeTitle, downloadId = d.id,
             ),
         )
@@ -300,6 +300,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     @Volatile private var startAt = 0L
     /** How often something was started here: tells whether what was going on is still about the same copy. */
     @Volatile private var starts = 0
+    /** It has been watched to its end. */
+    @Volatile private var over = false
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
     /** Watches this copy each second and rescues it when it stalls. */
@@ -415,6 +417,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                     scope.launch { act(recovery.onError(started = true, network = !again)) { showProblem(if (again) "VLC_READ_POSITION_OUT_OF_RANGE" else "VLC_IO_ENDED_EARLY") } }
                     return
                 }
+                over = true
                 // A series goes on to the next episode (which replaces this window's video).
                 scope.launch(Dispatchers.Main) { if (!upNext.onEnded()) DesktopPlayer.closeAll() }
             }
@@ -423,6 +426,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     private suspend fun start(resumeAt: Long?) {
         starts++
+        party.value?.copyChanged()
         error.value = null; problem.value = null
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, scope)
         val p = mp ?: return
@@ -451,9 +455,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (resume > 0) skip.value?.resumingAt(resume)
         open(url, resume)
         // A new video starts at the speed you use for this show (normal speed otherwise).
-        if (resumeAt == null) speed.floatValue = app.kinostash.android.player.TrackMemory.speed(req.metaId) ?: 1f
+        // (A watch party has one speed for everyone.)
+        if (resumeAt == null) speed.floatValue = app.kinostash.android.player.TrackMemory.speed(req.metaId)?.takeIf { party.value == null && req.party == null } ?: 1f
         if (speed.floatValue != 1f) p.controls().setRate(speed.floatValue)
-        if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
+        if (resume > 0 && resumeAt == null && req.party == null) resumedFrom.longValue = resume // ("Start over" would take everyone along)
         watchPlayback(req.stream?.infoHash?.takeIf { local == null })
         scope.launch { applyRememberedAudio() }
         // One saved with the download (or already loaded) comes on right away; an addon subtitle that's
@@ -466,7 +471,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Open [url] at [resume]: paused, if that's what you want. */
     private fun open(url: String, resume: Long) {
         val at = if (live.value) 0 else resume
-        opened = false; copy++; startAt = at
+        opened = false; over = false; copy++; startAt = at
         positionMs.longValue = at
         // VLC reads up to 16 MB ahead, and before it goes anywhere else in the file it waits for what it's
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
@@ -800,24 +805,33 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     val party = mutableStateOf<app.kinostash.android.groups.PartySession?>(null)
     /** Series: the next episode, offered at the end. Playing it replaces this session. (Made right away: the window is drawn while the loop below already asks for it.) */
-    val upNext = app.kinostash.android.player.UpNext(initial, scope)
+    val upNext = app.kinostash.android.player.UpNext(initial, scope, { party.value }) { if (DesktopPlayer.session.value === this) DesktopPlayer.closeAll() }
 
     private val partyPlayer = object : app.kinostash.android.groups.PartyPlayer {
         override fun positionMs() = where()
         override fun isPlaying() = wantsPlay
-        override fun isBuffering() = isBuffering.value
-        override fun isLoaded() = mp != null && (durationMs.longValue > 0 || live.value)
+        // (A film that can't be played isn't something to wait for.)
+        override fun isBuffering() = error.value == null && (isBuffering.value || !opened || !arrived && wantsPlay)
+        override fun isLoaded() = mp != null && opened && error.value == null && (durationMs.longValue > 0 || live.value)
+        override fun isOver() = over
+        override fun isLive() = live.value
         override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
         override fun pause() { this@PlayerSession.pause() }
-        override fun seekTo(ms: Long) { skip.value?.appSeek(); this@PlayerSession.seekTo(ms) }
+        override fun seekTo(ms: Long) { skip.value?.appSeek(); goTo(ms) }
         // (A live channel is where it is: everyone's counts from another moment.)
         override fun setRate(rate: Float) { mp?.controls()?.setRate(if (live.value) 1f else rate) }
     }
 
     private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
         party.value?.stop()
-        party.value = app.kinostash.android.groups.PartySession(ref, partyPlayer, scope).also { it.start() }
+        if (speed.floatValue != 1f) { speed.floatValue = 1f; mp?.controls()?.setRate(1f) }
+        party.value = app.kinostash.android.groups.PartySession(
+            ref, partyPlayer, scope, // (Not when you're going to sleep after this episode.)
+            onNext = { if (!app.kinostash.android.player.SleepTimer.stopsAfterEpisode) Core.appScope.launch(Dispatchers.Main) { app.kinostash.android.groups.WatchParties.join(ref.groupId) } },
+        ).also { it.start() }
     }
+
+    private fun leaveParty() { party.value?.stop(); party.value = null }
 
     /** Turn what's playing into a watch party in [groupId] (you host it). */
     fun startParty(groupId: String) {
@@ -846,16 +860,23 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         scope.launch { start(resumeAt = pos.takeIf { it > 0 }) }
     }
 
-    fun seekTo(ms: Long) {
-        if (live.value) return
+    /** You jump there (and in a watch party everyone with you). */
+    fun seekTo(ms: Long) { goTo(ms)?.let { party.value?.jumped(it) } }
+
+    private fun goTo(ms: Long): Long? {
+        if (live.value) return null
         val d = durationMs.longValue
         val to = if (d > 1_000) ms.coerceIn(0, d - 1_000) else ms.coerceAtLeast(0)
         if (!arrived) startAt = to
         mp?.controls()?.setTime(to)
         positionMs.longValue = to
+        return to
     }
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
-    fun setSpeed(v: Float) { speed.floatValue = v; mp?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v) }
+    fun setSpeed(v: Float) {
+        if (party.value != null) { if (v != 1f) Core.platform.toast("In a watch party everyone watches at normal speed"); return }
+        speed.floatValue = v; mp?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v)
+    }
     private var volumeJob: Job? = null
 
     fun setVolume(v: Int) {
@@ -1018,6 +1039,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                     upNext.onProgress(t, durationMs.longValue, wantsPlay)
                     skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {
+                        leaveParty() // the others go on without you
                         withContext(Dispatchers.Main) { pause() }
                         Core.platform.toast("Sleep timer: paused")
                     }

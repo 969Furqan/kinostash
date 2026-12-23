@@ -160,7 +160,7 @@ fun GroupsScreen(wide: Boolean = false) {
                             }
                         }
                         // Under the details, so a long title doesn't squeeze them.
-                        l?.party?.let { p ->
+                        l?.partyOn(Core.groups.relayNow())?.let { p ->
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = { WatchParties.join(g.id) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
                                 Icon(Icons.Outlined.Celebration, null); Spacer(Modifier.width(6.dp))
@@ -195,8 +195,9 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
     val l = live[g.id]
     val host = l?.hostId == Core.groups.myId
     // A party is already running: opening the group joins it (once per party).
-    val runningParty = l?.party?.takeIf { it.hostId != Core.groups.myId }?.id
-    LaunchedEffect(runningParty) { if (runningParty != null && WatchParties.current != runningParty) WatchParties.join(g.id) }
+    val running = l?.partyOn(Core.groups.relayNow())
+    val runningParty = running?.takeIf { it.hostId != Core.groups.myId }
+    LaunchedEffect(runningParty?.id) { if (runningParty != null && WatchParties.isNew(runningParty)) WatchParties.join(g.id) }
     val clipboard = LocalClipboardManager.current
     var confirmLeave by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
@@ -208,7 +209,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
             Text(if (l?.connected == true) "● connected" else "○ connecting…", color = if (l?.connected == true) Accent else Muted, fontSize = 12.sp)
         }
         l?.error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
-        l?.party?.let { p ->
+        running?.let { p ->
             Card(colors = CardDefaults.cardColors(containerColor = AccentDim)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Celebration, null, tint = Color.White)
@@ -450,12 +451,14 @@ fun PickGroupDialog(title: String, onlyHosted: Boolean, onPick: (Group?) -> Unit
 
 /** "X started a watch party — Join" for parties you're not in yet. */
 @Composable
-fun PartyInvites(modifier: Modifier = Modifier, inPartyId: String? = null) {
+fun PartyInvites(modifier: Modifier = Modifier) {
     val live by Core.groups.live.collectAsState()
     val groups by Core.groups.groups.collectAsState()
     var dismissed by remember { mutableStateOf(setOf<String>()) }
     val invite = groups.firstNotNullOfOrNull { g ->
-        live[g.id]?.party?.takeIf { it.id !in dismissed && it.id != inPartyId && it.hostId != Core.groups.myId }?.let { g to it }
+        live[g.id]?.partyOn(Core.groups.relayNow())
+            // (While you're in one, your player goes on with the next episode by itself.)
+            ?.takeIf { it.id !in dismissed && WatchParties.isNew(it) && it.hostId != Core.groups.myId }?.let { g to it }
     } ?: return
     val (g, p) = invite
     Card(colors = CardDefaults.cardColors(containerColor = AccentDim), modifier = modifier.widthIn(max = 560.dp)) {
