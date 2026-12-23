@@ -27,6 +27,8 @@ class DownloadMover internal constructor(private val scope: CoroutineScope, /** 
     /** Why one stays where it is. */
     private enum class Stays { TOO_BIG, NO_ROOM, AWAY, TROUBLE }
     private class CantMove(val why: Stays) : IOException()
+    /** You've changed your mind (or deleted it). */
+    private class NotAnyMore : IOException()
 
     private val store get() = OfflineDownloads.store
     private var job: Job? = null
@@ -45,6 +47,7 @@ class DownloadMover internal constructor(private val scope: CoroutineScope, /** 
         job = scope.launch(Dispatchers.IO) {
             try { alone(next.id) { OfflineSubtitles.undisturbed(next.id) { move(next.id, to, all.size - 1) } }; moved++ }
             catch (e: CancellationException) { throw e }
+            catch (_: NotAnyMore) {}
             catch (e: Exception) {
                 if (e !is CantMove) System.err.println("DownloadMover: ${next.id}: $e")
                 stayed += when { e is CantMove -> e.why; !Core.platform.isThere(to.dir) -> Stays.AWAY; StorageGuard.isDiskFull(e) -> Stays.NO_ROOM; else -> Stays.TROUBLE }
@@ -76,16 +79,17 @@ class DownloadMover internal constructor(private val scope: CoroutineScope, /** 
         if (target.exists() || !from.renameTo(target)) {
             if (to.free - size < StorageGuard.RESERVE) throw CantMove(Stays.NO_ROOM)
             target.deleteRecursively() // (what was left of an earlier try)
-            try { copy(files, from, target) { OfflineDownloads.movingNow(Now(id, to, it, size, left)) } }
+            try { copy(files, from, target, { store.get(id)?.moveTo == to.dir.path }) { OfflineDownloads.movingNow(Now(id, to, it, size, left)) } }
             catch (e: Throwable) { target.deleteRecursively(); throw e }
         }
         // From here on it's the new one that counts, and only then the old one goes.
+        Leftovers.expect(from)
         store.update(id) { d -> d.copy(folder = to.dir.path, moveTo = null, filePath = d.filePath?.let { p -> File(target, File(p).toRelativeString(from)).path }) }
         if (store.get(id) == null) Leftovers.remove(target) // deleted meanwhile
         Leftovers.remove(from)
     }
 
-    private suspend fun copy(files: List<File>, from: File, target: File, onBytes: (Long) -> Unit) {
+    private suspend fun copy(files: List<File>, from: File, target: File, wanted: () -> Boolean, onBytes: (Long) -> Unit) {
         val me = kotlin.coroutines.coroutineContext.job
         val buf = ByteArray(1 shl 20); var done = 0L; var told = 0L
         for (f in files) {
@@ -93,7 +97,7 @@ class DownloadMover internal constructor(private val scope: CoroutineScope, /** 
             f.inputStream().use { i ->
                 FileOutputStream(to).use { o ->
                     while (true) {
-                        me.ensureActive()
+                        me.ensureActive(); if (!wanted()) throw NotAnyMore()
                         val n = i.read(buf); if (n < 0) break
                         o.write(buf, 0, n); done += n
                         val now = System.currentTimeMillis(); if (now - told > 300) { told = now; onBytes(done) }

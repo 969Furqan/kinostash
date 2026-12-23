@@ -100,7 +100,7 @@ class WindowsPlacesTest {
         assertTrue(place.card); assertEquals(Place.FAT32_MOST, place.mostPerFile)
         val f = finished("c"); assertTrue(OfflineDownloads.keepIn(films)); OfflineDownloads.move(OfflineDownloads.elsewhere(films), films)
         until("it's on the stick") { OfflineDownloads.store.get("c")!!.folder == films.path && !f.parentFile.exists() }
-        fun disk(what: String) { val s = File.createTempFile("ks", ".txt").apply { writeText("select vdisk file=\"${System.getenv("KS_STICK_FILE")}\"\n$what\n") }; println("RESULT $what: ${ProcessBuilder("diskpart", "/s", s.path).start().waitFor()}") }
+        fun disk(what: String) { val s = File.createTempFile("stick", ".txt").apply { writeText("select vdisk file=\"${System.getenv("KS_STICK_FILE")}\"\n$what\n") }; println("RESULT $what: ${ProcessBuilder("diskpart", "/s", s.path).start().waitFor()}") }
         disk("detach vdisk"); OfflineDownloads.lookForPlaces()
         assertTrue(OfflineDownloads.isAway(OfflineDownloads.store.get("c")!!)); println("RESULT ${OfflineDownloads.missing(OfflineDownloads.store.get("c")!!)}")
         disk("attach vdisk"); until("it's back") { OfflineDownloads.lookForPlaces(); OfflineDownloads.missing(OfflineDownloads.store.get("c")!!) == null }

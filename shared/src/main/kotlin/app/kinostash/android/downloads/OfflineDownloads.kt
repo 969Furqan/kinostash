@@ -86,6 +86,10 @@ object OfflineDownloads {
 
     // --- Where they are ----------------------------------------------------------------------
 
+    /** What's left of downloads that aren't in the list any more: their folders. */
+    fun strays(): List<File> = Leftovers.strays()
+    fun deleteStrays(list: List<File>) { thread(name = "delete-strays") { list.forEach { if (store.get(it.name) == null) Leftovers.remove(it) } } }
+
     /** Where new ones go. */
     fun rootDir(): File = Core.platform.downloadsDir
 
@@ -102,7 +106,7 @@ object OfflineDownloads {
     }
 
     /** Folders with downloads whose card or drive isn't there right now. */
-    var away: Set<String> by mutableStateOf(emptySet())
+    var away: Set<String> by app.kinostash.android.ui.appState { mutableStateOf(emptySet()) }
         private set
     fun isAway(d: DownloadItem) = d.folder != null && d.folder in away
 
@@ -125,13 +129,14 @@ object OfflineDownloads {
     /** Those that are kept somewhere else than in [place] (and could be moved there). */
     fun elsewhere(place: File, all: List<DownloadItem> = store.items.value) = all.filter { it.folder != null && it.folder != place.path && !isAway(it) }
 
-    /** Moves [list] to [place], one after the other in the background (see [DownloadMover]). */
+    /** Moves [list] to [place], one after the other in the background (see [DownloadMover]). Whatever else was on its way somewhere stays. */
     fun move(list: List<DownloadItem>, place: File) {
-        list.forEach { d -> store.update(d.id, persist = false) { if (it.folder == null || it.folder == place.path) it else it.copy(moveTo = place.path) } }
+        val ids = list.mapTo(HashSet()) { it.id }
+        store.items.value.forEach { d -> store.update(d.id, persist = false) { it.copy(moveTo = place.path.takeIf { _ -> it.id in ids && it.folder != null && it.folder != place.path }) } }
         store.flush(force = true); kick()
     }
 
-    /** What isn't moved yet stays where it is. */
+    /** What isn't moved yet stays where it is, the one that's under way included. */
     fun stopMoving() {
         store.items.value.filter { it.moveTo != null }.forEach { d -> store.update(d.id, persist = false) { it.copy(moveTo = null) } }
         store.flush(force = true)
@@ -252,6 +257,7 @@ object OfflineDownloads {
 
     fun delete(id: String) {
         val dir = itemDir(id)
+        Leftovers.expect(dir) // (the app may be closed before its files are gone)
         store.remove(id)
         // Stop its transfer first: an open file can't be deleted on Windows, and a transfer winding
         // down could write its files back into the folder after it's gone.

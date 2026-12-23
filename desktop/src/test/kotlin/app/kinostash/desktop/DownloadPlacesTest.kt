@@ -34,20 +34,23 @@ class DownloadPlacesTest {
     @Volatile private var refuses = false
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
-        createContext("/v.mkv") { ex ->
+        createContext("/server/") { ex -> if (ex.requestURI.path.endsWith("/0")) film(ex) else { ex.requestBody.readBytes(); val b = "{}".toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } } }
+        createContext("/v.mkv", ::film)
+        start()
+    }
+    private fun film(ex: com.sun.net.httpserver.HttpExchange) {
             val range = ex.requestHeaders.getFirst("Range")!!.removePrefix("bytes=")
             val from = range.substringBefore('-').toInt(); val end = range.substringAfter('-').toIntOrNull(); val to = end ?: (bytes.size - 1)
             if (to > from) { asked += from.toLong()..to.toLong(); most.accumulateAndGet(now.incrementAndGet(), ::maxOf) }
             try {
-                if (refuses && end != null && to > from) { ex.sendResponseHeaders(503, -1); return@createContext }
+                if (refuses && end != null && to > from) { ex.sendResponseHeaders(503, -1); return }
                 ex.responseHeaders.add("Content-Range", "bytes $from-$to/${bytes.size}")
                 ex.sendResponseHeaders(206, (to - from + 1).toLong())
                 runCatching { ex.responseBody.use { o -> var at = from; while (at <= to) { val n = minOf(1 shl 18, to + 1 - at); o.write(bytes, at, n); at += n; Thread.sleep(pause) } } }
             } finally { if (to > from) now.decrementAndGet(); ex.close() }
-        }
-        start()
     }
 
+    private val windows = System.getProperty("os.name").startsWith("Windows")
     private class Engine : DownloadEngine() {
         override fun networkAllowed() = true
         override fun onIdle() = true
@@ -63,6 +66,7 @@ class DownloadPlacesTest {
         private val memory = File("/dev/shm").takeIf { far && it.usableSpace > 1_000_000_000 }?.let { File(it, "ks-$name-${System.nanoTime()}").also(cards::add) } ?: root
         private val slot = File(memory, "slot").apply { mkdirs() }
         val drawer = File(memory, "drawer")
+        val sameDisk get() = memory == filesDir.parentFile
         val card = File(slot, "card/Movies").apply { mkdirs() }
         var chosen = phone
         @Volatile var most = Long.MAX_VALUE
@@ -70,7 +74,12 @@ class DownloadPlacesTest {
         val said = CopyOnWriteArrayList<String>()
         val cardIn get() = slot.isDirectory
         // (Nobody but Android itself can make folders where the card was.)
-        fun takeOut(look: Boolean = true) { assertTrue(slot.renameTo(drawer)); slot.writeText(""); if (look) OfflineDownloads.lookForPlaces() }
+        // (Windows doesn't rename a folder while a file in it is open: no pulling it out halfway there. False, then.)
+        fun takeOut(look: Boolean = true): Boolean {
+            if (!slot.renameTo(drawer)) { assertTrue(windows); return false }
+            slot.writeText(""); if (look) OfflineDownloads.lookForPlaces()
+            return true
+        }
         fun putIn() { slot.delete(); assertTrue(drawer.renameTo(slot)); OfflineDownloads.lookForPlaces() }
         override val downloadsDir get() = if (chosen == card && !cardIn) phone else chosen
         override fun downloadPlaces() = listOf(Place(phone, "Phone", mostPerFile = mostOnPhone)) + if (cardIn) listOf(Place(card, "SD card", card = true, mostPerFile = most)) else emptyList()
@@ -149,8 +158,24 @@ class DownloadPlacesTest {
         assertTrue(File(p.card, "a").list()!!.none { it.startsWith("download.") })
     }
 
+    /** A torrent comes over one connection there: the streaming server looks ahead by itself, and many small questions would keep it from that. */
+    @Test fun aTorrentOnACard() {
+        val p = phone("torrent"); p.chosen = p.card; pause = 25; val hash = "cd".repeat(20)
+        Core.server = app.kinostash.android.FakeServer(); app.kinostash.android.server.ServerUrls.base = "http://127.0.0.1:${server.address.port}/server"
+        try {
+            OfflineDownloads.store.add(wanted("a").copy(sourceUrl = "${app.kinostash.android.server.ServerUrls.BASE_URL}/$hash/0", infoHash = hash, fileIdx = 0)); engine.ensureRunning()
+            until("some of it") { item("a").bytesDone > 8_000_000 }
+            OfflineDownloads.pause("a"); until("it lets go") { now.get() == 0 }; val had = File(p.card, "a/download.part").length(); assertEquals("$had", File(p.card, "a/download.sure").readText().toLong(), had)
+            asked.clear(); pause = 4; OfflineDownloads.resume("a")
+            until("all of it") { item("a").status == DownloadStatus.COMPLETED }
+            assertEquals("one connection, from where it was", listOf(had until bytes.size.toLong()), asked.toList()); assertEquals(1, most.get())
+            assertArrayEquals(bytes, File(item("a").filePath!!).readBytes())
+        } finally { app.kinostash.android.server.ServerUrls.base = app.kinostash.android.server.ServerUrls.BASE_URL }
+    }
+
     /** Paused, and the card pulled out: what may not have reached it is fetched again, nothing else. */
     @Test fun aCardThatWasPulledOut() {
+        org.junit.Assume.assumeFalse(windows)
         val p = phone("pulled"); p.chosen = p.card; pause = 25
         OfflineDownloads.store.add(wanted("a")); engine.ensureRunning()
         until("some of it") { item("a").bytesDone > 8_000_000 }
@@ -241,6 +266,22 @@ class DownloadPlacesTest {
         assertEquals(setOf("Film a.mkv", "subs"), File(p.card, "a").list()!!.toSet()); assertEquals(3_000_000L, File(item("a").filePath!!).length())
     }
 
+    /** Stopped while a big one is being copied: that one stops, too, and is still whole where it was. */
+    @Test fun stoppedWhileItCopies() {
+        val p = phone("midway"); val a = finished("a", p.phone); org.junit.Assume.assumeTrue(!p.sameDisk)
+        java.io.RandomAccessFile(a, "rw").use { it.setLength(3_000_000_000) } // (a hole, mostly: it takes a moment to copy, but no room here)
+        OfflineDownloads.move(listOf(item("a")), p.card)
+        until("it's under way") { (OfflineDownloads.moving.value?.done ?: 0) > 0 }
+        assertTrue(DownloadStatusText.moving(item("a"), OfflineDownloads.moving.value)!!, DownloadStatusText.moving(item("a"), OfflineDownloads.moving.value)!!.startsWith("Moving to SD card · "))
+        OfflineDownloads.stopMoving()
+        until("it stops", 3) { OfflineDownloads.moving.value == null }
+        assertEquals(p.phone.path, item("a").folder); assertEquals(3_000_000_000, a.length()); until("nothing half is left") { p.card.list()!!.isEmpty() }
+        // Changed your mind about the place: what was on its way to the other one stays.
+        finished("b", p.phone); OfflineDownloads.move(OfflineDownloads.elsewhere(p.card), p.card); OfflineDownloads.move(OfflineDownloads.elsewhere(p.phone), p.phone)
+        until("all is quiet") { OfflineDownloads.store.items.value.none { it.moveTo != null } && OfflineDownloads.moving.value == null }
+        until("both on the phone") { OfflineDownloads.store.items.value.all { it.folder == p.phone.path && File(it.filePath!!).exists() } && p.card.list()!!.isEmpty() }
+    }
+
     /** Its card is out: the list says so, and one you delete meanwhile goes once the card is back. */
     @Test fun whileTheCardIsOut() {
         val p = phone("out"); finished("a", p.card); finished("b", p.card)
@@ -270,7 +311,7 @@ class DownloadPlacesTest {
                         2 -> { OfflineDownloads.move(OfflineDownloads.elsewhere(p.phone), p.phone); "all to the phone" }
                         3 -> if (there && item(id).status.isActive) { OfflineDownloads.pause(id); "pause $id" } else "-"
                         4 -> if (there && item(id).status == DownloadStatus.PAUSED) { OfflineDownloads.resume(id); "resume $id" } else "-"
-                        5 -> if (inIt) { p.takeOut(look = rnd.nextBoolean()); "card out" } else { p.putIn(); "card in" }
+                        5 -> if (inIt) { if (p.takeOut(look = rnd.nextBoolean())) "card out" else "-" } else { p.putIn(); "card in" }
                         6 -> { OfflineDownloads.stopMoving(); "stop moving" }
                         7 -> if (there && gone.size < 2 && rnd.nextBoolean()) { gone += id; OfflineDownloads.delete(id); "delete $id" } else "-"
                         else -> { if (inIt || !p.chosen.startsWith(p.card)) OfflineDownloads.keepIn(if (rnd.nextBoolean()) p.card else p.phone); "new ones: ${p.chosen.name}" }
@@ -293,6 +334,18 @@ class DownloadPlacesTest {
             }.onFailure { throw AssertionError("seed $seed after $log: ${listOf(p.phone, p.card).flatMap { d -> d.listFiles().orEmpty().map { "${d.name}/${it.name}: ${it.list().orEmpty().toList()}" } }} $it", it) }
             runBlocking { engine.standDown() }; cards.forEach { it.deleteRecursively() }
         }
+    }
+
+    /** Up to 1.21.0 some were left behind. Only folders that look like ours count, never one that's in the list, wherever it is on its way to. */
+    @Test fun whatOthersLeftBehind() {
+        val p = phone("strays"); val id = "0a1b2c3d-4e5"; val mine = "aaaaaaaa-111"
+        finished(mine, p.phone); File(p.card, "$mine/Film.mkv").apply { parentFile.mkdirs(); writeText("on its way") }
+        val stray = File(p.phone, "$id/Old film.mkv").apply { parentFile.mkdirs(); writeText("x") }
+        File(p.phone, "Holiday 2024/video.mkv").apply { parentFile.mkdirs(); writeText("yours") }; File(p.phone, "bbbbbbbb-222").mkdirs()
+        assertEquals(listOf(stray.parentFile), OfflineDownloads.strays())
+        OfflineDownloads.deleteStrays(listOf(stray.parentFile, File(p.phone, mine)))
+        until("it's gone") { OfflineDownloads.strays().isEmpty() }
+        assertTrue(File(p.phone, "Holiday 2024/video.mkv").exists()); assertTrue(File(item(mine).filePath!!).exists())
     }
 
     /** Where this phone keeps them is nothing for another one. */

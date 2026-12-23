@@ -20,8 +20,23 @@ internal object Leftovers {
         if (now != known) prefs.edit().putStringSet(KEY, now).apply()
     }
 
+    /** [dir] is about to go. If that's cut short, it's done the next time. */
+    @Synchronized fun expect(dir: File) { if (dir.path !in known) prefs.edit().putStringSet(KEY, known + dir.path).apply() }
+
     /** [dir] is in use again. */
     @Synchronized fun keep(dir: File) { if (dir.path in known) prefs.edit().putStringSet(KEY, known - dir.path).apply() }
+
+    /**
+     * Folders of downloads that aren't in the list any more. Up to 1.21.0, deleting one left it behind when the folder for new ones
+     * had been changed since. (Not deleted without asking: the list may be what's lost.)
+     */
+    fun strays(): List<File> {
+        val items = OfflineDownloads.store.items.value; val ids = items.mapTo(HashSet()) { it.id }; val going = known
+        val folders = (Core.platform.downloadPlaces().map { it.dir } + items.mapNotNull { d -> d.folder?.let(::File) }).distinct()
+        return folders.flatMap { at -> at.listFiles { f -> ID.matches(f.name) && f.name !in ids && f.path !in going && f.walkTopDown().any { it.isFile } }.orEmpty().toList() }
+    }
+    /** What [OfflineDownloads.enqueue] calls them. */
+    private val ID = Regex("[0-9a-f]{8}-[0-9a-f]{3}")
 
     @Synchronized fun tidy() {
         if (known.isEmpty()) return

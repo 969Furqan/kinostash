@@ -45,16 +45,17 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The places downloads can be kept in at the moment. */
-class PlacesNow(val here: Place, val all: List<Place>, val free: Map<File, Long>, /** The chosen one, when it isn't there. */ val away: File?)
+class PlacesNow(val here: Place, val all: List<Place>, val free: Map<File, Long>, /** The chosen one, when it isn't there. */ val away: File?, /** What deleted ones left behind, and how much that is. */ val strays: List<File>, val straySize: Long)
 
 /** Looked up off the main thread, and again when a card comes or goes, or with another [again]. */
 @Composable
-fun placesNow(again: Any? = null): PlacesNow? {
+fun placesNow(again: Any? = null, strays: Boolean = false): PlacesNow? {
     val away = OfflineDownloads.away
     return produceState<PlacesNow?>(null, again, away) {
         value = withContext(Dispatchers.IO) {
             val all = Core.platform.downloadPlaces(); val here = OfflineDownloads.rootDir()
-            PlacesNow(all.firstOrNull { it.dir == here } ?: Place.of(here), all, all.associate { it.dir to it.free }, Core.platform.awayDownloadsDir())
+            val left = if (strays) runCatching { OfflineDownloads.strays() }.getOrDefault(emptyList()) else emptyList()
+            PlacesNow(all.firstOrNull { it.dir == here } ?: Place.of(here), all, all.associate { it.dir to it.free }, Core.platform.awayDownloadsDir(), left, left.sumOf { d -> d.walkTopDown().filter { it.isFile }.sumOf { it.length() } })
         }
     }.value
 }
@@ -67,7 +68,11 @@ class PlaceChange {
     private var to by mutableStateOf<Place?>(null)
     var times by mutableIntStateOf(0); private set
 
-    fun choose(place: Place) { if (OfflineDownloads.keepIn(place.dir)) { times++; to = place } }
+    fun choose(place: Place) {
+        if (!OfflineDownloads.keepIn(place.dir)) return
+        OfflineDownloads.stopMoving() // (to the place before)
+        times++; to = place
+    }
 
     @Composable fun Ask() {
         val place = to ?: return
@@ -94,7 +99,8 @@ private fun amount(list: List<DownloadItem>) = "${list.size} download${if (list.
 @Composable
 fun DownloadPlaceSection() {
     val change = remember { PlaceChange() }
-    val now = placesNow(change.times)
+    var gone by remember { mutableStateOf(false) }
+    val now = placesNow(change.times, strays = true)
     val items by OfflineDownloads.store.items.collectAsState()
     val moving by OfflineDownloads.moving.collectAsState()
     Section("Where downloads are saved") {
@@ -114,9 +120,32 @@ fun DownloadPlaceSection() {
             if (now.away != null) Text("The memory card you chose isn't in the phone. Until it's back, new downloads are saved on the phone.", color = Warn, fontSize = 12.sp)
         }
         MovingLine(moving, items, here)
+        if (now.strays.isNotEmpty() && !gone) StraysLine(now) { gone = true }
         if (!Core.platform.picksFolders) Text("Downloads are kept in Kinostash's own folder, and go when you uninstall the app.", color = Muted, fontSize = 12.sp)
     }
     change.Ask()
+}
+
+/** What deleted downloads left on the disk. */
+@Composable
+private fun StraysLine(now: PlacesNow, onGone: () -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Left over from deleted downloads: ${formatBytes(now.straySize)}", fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { ask = true }) { Text("Delete…", color = Accent) }
+    }
+    if (!ask) return
+    val names = remember(now) { now.strays.map { d -> d.walkTopDown().filter { it.isFile }.maxByOrNull { it.length() }?.name ?: d.name } }
+    AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("Delete what's left over?") },
+        text = { Text("These files are still there, but not in your list of downloads any more:\n\n" + names.take(8).joinToString("\n") + if (names.size > 8) "\n…and ${names.size - 8} more" else "") },
+        confirmButton = { TextButton(onClick = { OfflineDownloads.deleteStrays(now.strays); ask = false; onGone() }) { Text("Delete ${formatBytes(now.straySize)}", color = Accent) } },
+        dismissButton = {
+            if (Core.platform.picksFolders) TextButton(onClick = { Core.platform.openFolder(now.strays.first().parentFile) }) { Text("Show folder") }
+            TextButton(onClick = { ask = false }) { Text("Keep them") }
+        },
+    )
 }
 
 /** What's on its way there, or could go there. */

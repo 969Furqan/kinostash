@@ -83,6 +83,9 @@ abstract class DownloadEngine {
     /** Downloads whose host refused parallel range requests: these use one connection. */
     private val noSplit = ConcurrentHashMap.newKeySet<String>()
 
+    /** And these only ever send the whole file. */
+    private val plain = ConcurrentHashMap.newKeySet<String>()
+
     private class SplitRefused(msg: String) : IOException(msg)
     /** The host answered a part request with an error (busy, rate-limited…), not with the part. */
     private class PartRefused(code: Int) : IOException("HTTP $code")
@@ -352,10 +355,12 @@ abstract class DownloadEngine {
                 myStats = scope.launch(Dispatchers.IO) { pollTorrentStats(id, url, hash) }
                 statsJobs[id] = myStats!!
             }
-            if (place.card && id !in noSplit && !segFile.exists()) {
+            if (place.card && !segFile.exists() && id !in plain) {
                 val total = probeRanges(url)
                 if (total != null && total > place.mostPerFile) return tooBigFor(place, id, total)
-                if (total != null && total >= Segments.MIN_SIZE) return downloadInOrder(id, url, part, total)
+                // (A torrent over one connection: the streaming server looks ahead by itself, and small pieces kept it from that.
+                // From slow sharers it got 140 KB/s with them, and 360 without.)
+                if (total != null && total >= Segments.MIN_SIZE) return downloadInOrder(id, url, part, total, several = start.infoHash == null && id !in noSplit)
             }
             // Several connections at once when the source allows it (big files only). For a torrent this
             // means reading four parts of the file at once, so the streaming server fetches pieces for all
@@ -685,10 +690,10 @@ abstract class DownloadEngine {
     }
 
     /**
-     * Downloads [total] bytes over several connections like [downloadSplit], but written from start to end, for a memory card
-     * (see [Place.card]). How much of it is on the card for certain is noted now and then: it may be pulled out at any time.
+     * Downloads [total] bytes from start to end, for a memory card (see [Place.card]); over [several] connections, each of them
+     * fetching the next piece. How much of it is on the card for certain is noted now and then: it may be pulled out at any time.
      */
-    private suspend fun downloadInOrder(id: String, url: String, part: File, total: Long) {
+    private suspend fun downloadInOrder(id: String, url: String, part: File, total: Long, several: Boolean) {
         val sure = File(part.parentFile, "download.sure")
         var done = minOf(part.length(), runCatching { sure.readText().trim().toLong() }.getOrDefault(Long.MAX_VALUE), total)
         store.update(id) { it.copy(bytesTotal = total, bytesDone = done) }
@@ -698,52 +703,55 @@ abstract class DownloadEngine {
         val size = java.util.concurrent.atomic.AtomicInteger(BLOCK_LEAST * 4)
         val contentType = java.util.concurrent.atomic.AtomicReference<String?>()
 
+        /** What's at [from] and after it, up to [to] (null: all of it), as it comes in. */
+        fun fetch(from: Long, to: Long?, each: (ByteArray, Int) -> Unit) {
+            val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=$from-${to ?: ""}").build())
+            mine += call
+            try {
+                call.execute().use { r ->
+                    if (r.code == 200) throw SplitRefused("The host sent the whole file for a part of it")
+                    if (r.code != 206) throw PartRefused(r.code)
+                    contentType.compareAndSet(null, r.header("Content-Type"))
+                    val input = r.body?.byteStream() ?: throw IOException("Empty response")
+                    val b = ByteArray(64 * 1024); var left = (to ?: (total - 1)) - from + 1
+                    while (left > 0) {
+                        val n = input.read(b, 0, minOf(b.size.toLong(), left).toInt())
+                        if (n < 0) throw IOException("Connection ended early")
+                        SpeedLimit.take(n); got.addAndGet(n.toLong()); left -= n
+                        each(b, n)
+                    }
+                }
+            } finally { mine -= call }
+        }
+
         /** [n] bytes from [from] on; a dropped connection goes on where it was, a few times. */
         suspend fun block(from: Long, n: Int): ByteArray {
-            val b = ByteArray(n); var have = 0; var attempt = 0; val began = System.currentTimeMillis()
+            val all = ByteArray(n); var have = 0; var attempt = 0; val began = System.currentTimeMillis()
             while (have < n) {
-                val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${from + have}-${from + n - 1}").build())
-                mine += call
-                try {
-                    call.execute().use { r ->
-                        if (r.code == 200) throw SplitRefused("The host sent the whole file for a part of it")
-                        if (r.code != 206) throw PartRefused(r.code)
-                        contentType.compareAndSet(null, r.header("Content-Type"))
-                        val input = r.body?.byteStream() ?: throw IOException("Empty response")
-                        while (have < n) {
-                            val more = input.read(b, have, minOf(64 * 1024, n - have))
-                            if (more < 0) throw IOException("Connection ended early")
-                            SpeedLimit.take(more); have += more; got.addAndGet(more.toLong())
-                        }
-                    }
-                } catch (e: IOException) {
-                    if (e is SplitRefused || call.isCanceled() || store.get(id)?.status?.isActive != true) throw e
+                try { fetch(from + have, from + n - 1) { b, more -> System.arraycopy(b, 0, all, have, more); have += more } }
+                catch (e: IOException) {
+                    if (e is SplitRefused || !kotlin.coroutines.coroutineContext.isActive || store.get(id)?.status?.isActive != true) throw e
                     if (++attempt > PART_RETRIES) {
                         // (Twice in a row: this host won't serve parts at all, so one connection it is.)
                         if (e is PartRefused && partRefusals.merge(id, 1, Int::plus)!! >= 2) throw SplitRefused("The host keeps refusing parts of the file")
                         throw e
                     }
                     delay(1_000L * attempt)
-                } finally { mine -= call }
+                }
             }
             // About a second each: what's under way is lost when it's paused.
             val ms = System.currentTimeMillis() - began
             if (ms < 600) size.updateAndGet { (it * 2).coerceAtMost(BLOCK_MOST) } else if (ms > 2_500) size.updateAndGet { (it / 2).coerceAtLeast(BLOCK_LEAST) }
-            return b
+            return all
         }
 
         try {
             java.io.RandomAccessFile(part, "rw").use { out ->
                 out.setLength(done); out.seek(done)
-                fun note() { out.fd.sync(); sure.writeText(done.toString()) }
+                var noted = done
+                fun note() { out.fd.sync(); sure.writeText(done.toString()); noted = done }
+                fun write(b: ByteArray, n: Int) { out.write(b, 0, n); done += n; if (done - noted >= SURE_EVERY) note() }
                 kotlinx.coroutines.coroutineScope {
-                    // (One is being written, one waits to be let in: that many connections at once.)
-                    val blocks = kotlinx.coroutines.channels.Channel<kotlinx.coroutines.Deferred<ByteArray>>(Segments.CONNECTIONS - 2)
-                    launch {
-                        var at = done
-                        while (at < total) { val from = at; val n = minOf(size.get().toLong(), total - at).toInt(); blocks.send(async(Dispatchers.IO) { block(from, n) }); at += n }
-                        blocks.close()
-                    }
                     val ticker = launch {
                         var last = 0L; var lastAt = System.currentTimeMillis()
                         while (true) {
@@ -756,11 +764,16 @@ abstract class DownloadEngine {
                         }
                     }
                     try {
-                        var noted = done
-                        for (b in blocks) {
-                            val bytes = b.await()
-                            out.write(bytes); done += bytes.size
-                            if (done - noted >= SURE_EVERY) { note(); noted = done }
+                        if (!several) { if (done < total) fetch(done, null, ::write) }
+                        else {
+                            // (One is being written, one waits to be let in: that many connections at once.)
+                            val blocks = kotlinx.coroutines.channels.Channel<kotlinx.coroutines.Deferred<ByteArray>>(Segments.CONNECTIONS - 2)
+                            launch {
+                                var at = done
+                                while (at < total) { val from = at; val n = minOf(size.get().toLong(), total - at).toInt(); blocks.send(async(Dispatchers.IO) { block(from, n) }); at += n }
+                                blocks.close()
+                            }
+                            for (b in blocks) b.await().let { write(it, it.size) }
                         }
                     } catch (t: Throwable) {
                         // Stop the connections too (their blocking reads ignore coroutine cancellation).
@@ -770,7 +783,8 @@ abstract class DownloadEngine {
                 }
             }
         } catch (t: SplitRefused) {
-            noSplit += id; partRefusals.remove(id)
+            partRefusals.remove(id)
+            if (!noSplit.add(id)) plain += id // (not even over one connection from where it was)
             throw t
         }
         if (done < total) throw IOException("Connection ended early ($done/$total)")
