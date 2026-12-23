@@ -244,15 +244,29 @@ $parts = [ordered]@{
     $jars = (Get-ChildItem "$(Split-Path $exe)\app\*.jar").FullName -join ";"
     'var c = app.kinostash.desktop.NetworkCost.INSTANCE; var a = c.ask(); System.out.println("COST " + a + " " + c.counts(a));', '/exit' | Set-Content "$env:RUNNER_TEMP\cost.jsh"
     function Cost { (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\cost.jsh" 2>&1 | Out-String).Trim() }
+    # PROBE
+    @'
+import com.sun.jna.*; import com.sun.jna.ptr.*; import com.sun.jna.platform.win32.*;
+var ole = Ole32.INSTANCE;
+System.out.println("init " + Integer.toHexString(ole.CoInitializeEx(null, 0).intValue()));
+var clsid = new Guid.CLSID("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}");
+for (String i : new String[]{"DCB00000", "DCB00008"}) { var ref = new PointerByReference(); var hr = ole.CoCreateInstance(clsid, null, 0x17, new Guid.IID("{" + i + "-570F-4A9B-8D69-199FDBA5723B}"), ref); System.out.println(i + " create " + Integer.toHexString(hr.intValue()) + " " + ref.getValue()); if (hr.intValue() == 0 && i.equals("DCB00008")) { var p = ref.getValue(); var cost = new IntByReference(-1); var f = Function.getFunction(p.getPointer(0).getPointer(3L * Native.POINTER_SIZE)); System.out.println("cost " + Integer.toHexString(f.invokeInt(new Object[]{p, cost, Pointer.NULL})) + " -> " + cost.getValue()); } }
+/exit
+'@ | Set-Content "$env:RUNNER_TEMP\probe.jsh"
+    (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\probe.jsh" 2>&1 | Out-String).Trim() | Log
+    "Services: " + ((Get-Service netprofm, NlaSvc, DusmSvc, Wcmsvc -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Status)" }) -join ", ") | Log
+    'WinRT: ' + (powershell.exe -NoProfile -Command '$p = [Windows.Networking.Connectivity.NetworkInformation, Windows, ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if ($p) { $c = $p.GetConnectionCost(); "$($p.ProfileName) $($c.NetworkCostType) roaming $($c.Roaming)" } else { "no profile" }' 2>&1 | Out-String).Trim() | Log
     $before = Cost
     Result "as it is, the connection costs nothing" ($before -match "COST 1 false") $before
-    $card = (Get-NetAdapter | Where-Object Status -eq Up | Where-Object { (Get-NetIPConfiguration -InterfaceIndex $_.ifIndex).IPv4DefaultGateway } | Select-Object -First 1)
+    $card = Get-NetAdapter -InterfaceIndex (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).InterfaceIndex
     $key = "HKLM:\SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*"
     "Setting $($card.Name) to metered: $key" | Log
     New-Item -Force ([regex]::Replace($key, "\\\*$", "")) | Out-Null
     [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*").SetValue("UserCost", 2, "DWord")
     Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue; Start-Sleep 5
     $now = Cost
+    (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\probe.jsh" 2>&1 | Out-String).Trim() | Log
+    'WinRT: ' + (powershell.exe -NoProfile -Command '$p = [Windows.Networking.Connectivity.NetworkInformation, Windows, ContentType=WindowsRuntime]::GetInternetConnectionProfile(); if ($p) { $c = $p.GetConnectionCost(); "$($p.ProfileName) $($c.NetworkCostType) roaming $($c.Roaming)" } else { "no profile" }' 2>&1 | Out-String).Trim() | Log
     Result "set to metered in Windows' settings: it counts" ($now -match "COST \d+ true") $now
     [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*", $true).SetValue("UserCost", 0, "DWord")
     Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue

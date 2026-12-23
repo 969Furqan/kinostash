@@ -63,9 +63,9 @@ object MobileData {
     fun mustAsk(copy: StreamItem, type: String, metaId: String): Boolean =
         Core.settings.mobileData == null && hosts.get() > 0 && on && DataUse.MB_500.room(hours(type, metaId))?.has(copy) == false
 
-    /** Asks, with the copy each choice would play ([copyFor]). Null: not now, so nothing plays. */
-    suspend fun ask(copyFor: (DataUse) -> StreamItem?): DataUse? = asking.withLock {
-        Core.settings.mobileData ?: Question(DataUse.entries.map { Offer(it, copyFor(it)) }).let { q ->
+    /** Asks, with the copy each choice would play. Null: not now, so nothing plays. */
+    suspend fun ask(offers: List<Offer>): DataUse? = asking.withLock {
+        Core.settings.mobileData ?: Question(offers).let { q ->
             question = q
             try { q.answer.await() } finally { question = null }
         }

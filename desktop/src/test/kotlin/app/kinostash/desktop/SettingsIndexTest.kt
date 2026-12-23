@@ -12,7 +12,7 @@ class SettingsIndexTest {
     }
 
     @Test fun keywordsAndPageTitlesMatch() {
-        assertEquals(listOf(SettingsPage.DOWNLOADS), SettingsIndex.search("mobile data").map { it.page })
+        assertEquals(listOf(SettingsPage.GENERAL, SettingsPage.DOWNLOADS), SettingsIndex.search("mobile data").map { it.page })
         assertTrue(SettingsIndex.search("subtitle delay").any { it.label == "Subtitle timing" })
         assertTrue(SettingsIndex.search("VLC").any { it.page == SettingsPage.PLAYER })
         assertEquals(emptyList<SettingsIndex.Entry>(), SettingsIndex.search("   "))

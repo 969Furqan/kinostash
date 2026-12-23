@@ -639,10 +639,12 @@ def wifi(on):
     sh(f"svc data enable; svc wifi {'enable' if on else 'disable'}")
     def free():
         out = sh("dumpsys connectivity"); m = re.search(r"Active default network: (\d+)", out)
-        nc = m and re.search(r"NetworkAgentInfo\{network\{" + m[1] + r"\}.*?nc\{\[(.*?)\]", out, re.S)
-        return "NOT_METERED" in nc[1] if nc else None
+        # What's said about that one: a line of its own, with all it can do.
+        said = m and next((l for l in out.splitlines() if re.search(r"\b" + m[1] + r"\b", l) and "Capabilities:" in l), None)
+        return ("NOT_METERED" in said.split("Capabilities:")[1].split("]")[0]) if said else None
     ok = wait(lambda: free() is on, 45, 1)
-    log(f"Wi-Fi {'on' if on else 'off'}: {'free' if free() else 'metered'}")
+    log(f"Wi-Fi {'on' if on else 'off'}: {({True: 'free', False: 'metered', None: 'no connection'})[free()]}")
+    if not ok: log("(it says:) " + " / ".join(l.strip()[:260] for l in sh("dumpsys connectivity").splitlines() if "Active default" in l or "Capabilities:" in l)[:1500])
     return bool(ok)
 
 

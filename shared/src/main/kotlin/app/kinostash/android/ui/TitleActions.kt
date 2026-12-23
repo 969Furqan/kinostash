@@ -154,11 +154,15 @@ object TitleActions {
             fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: pick(copies.items, room)
             var late = copies
             var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
-            if (ask && MobileData.mustAsk(best, meta.type, meta.id)) {
+            if (ask && !best.own && MobileData.mustAsk(best, meta.type, meta.id)) {
                 val hours = MobileData.hours(meta.type, meta.id)
-                MobileData.ask { use -> if (use.mbPerHour == null) best else pick(late.items, use.room(hours)) } ?: return null
-                room = MobileData.room(meta.type, meta.id)
-                best = best(late) ?: best
+                val offers = app.kinostash.android.data.DataUse.entries.map { use -> MobileData.Offer(use, if (use.mbPerHour == null) best else pick(late.items, use.room(hours))) }
+                // (With only one copy to play the answer changes nothing: it's asked another time.)
+                if (offers.any { it.copy?.key != best.key }) {
+                    MobileData.ask(offers) ?: return null
+                    room = MobileData.room(meta.type, meta.id)
+                    best = best(late) ?: best
+                }
             }
             val label = video?.let { label(it) }
             val note = if (watched(late.items) != null) null

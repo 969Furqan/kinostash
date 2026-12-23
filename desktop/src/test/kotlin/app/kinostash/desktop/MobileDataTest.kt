@@ -128,8 +128,9 @@ class MobileDataTest {
         // Nothing on screen that could ask (the TV): as on Wi-Fi.
         assertEquals("Film 1080p", play(film("tt7110")))
         rule.setContent { KinostashTheme { MobileDataQuestion() } }; rule.waitForIdle()
-        // One that's small anyway isn't worth a question.
+        // One that's small anyway isn't worth a question, nor is the only one there is.
         assertEquals("Other 1080p", play(film("tt7111")))
+        addons["Quick"].hasSized("movie", "tt7113", Triple("Lonely 1080p", 90, "6 GB")); assertEquals("Lonely 1080p", play(film("tt7113")))
         fun press(id: String) = CoroutineScope(Dispatchers.Default).async { played = null; said.clear(); TitleActions.playBest(film(id), null) }
         // Not now: nothing plays, and it's asked again.
         press("tt7110").let { rule.until("the question") { rule.onNodeWithText("You're on mobile data").isShown() }; rule.onNodeWithText("Don't play it now").performClick(); assertNull(runBlocking { it.await() }) }
