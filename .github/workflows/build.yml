@@ -33,6 +33,23 @@ jobs:
           "create vdisk file=`"$file`" maximum=600 type=expandable", "select vdisk file=`"$file`"", "attach vdisk", "create partition primary", "format fs=fat32 quick label=STICK", "assign letter=R" | Set-Content "$env:RUNNER_TEMP\stick.txt"
           diskpart /s "$env:RUNNER_TEMP\stick.txt"
           if (Test-Path R:\) { "KS_STICK=R:\", "KS_STICK_FILE=$file" | Add-Content $env:GITHUB_ENV }
+      - name: What writing far into a new file costs on this disk (tried out for downloads)
+        shell: pwsh
+        run: |
+          function Try-It($what, $dir, $order) {
+            $f = Join-Path $dir "try.bin"; $mb = New-Object byte[] 1048576; (New-Object Random 1).NextBytes($mb); $size = 3GB
+            $io = [Diagnostics.PerformanceCounterCategory]; $before = (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'").DiskWriteBytesPersec
+            $s = [IO.File]::Open($f, "Create", "ReadWrite"); $t = [Diagnostics.Stopwatch]::StartNew(); $worst = 0
+            if ($order -ne "in order") { $s.SetLength($size) }
+            for ($i = 0; $i -lt 256; $i++) {
+              $at = if ($order -eq "in order") { $i * 1MB } else { ($i % 4) * ($size / 4) + [math]::Floor($i / 4) * 1MB }
+              $one = [Diagnostics.Stopwatch]::StartNew(); $s.Position = $at; $s.Write($mb, 0, 1MB); $s.Flush($false); if ($one.ElapsedMilliseconds -gt $worst) { $worst = $one.ElapsedMilliseconds }
+            }
+            $s.Flush($true); $all = $t.ElapsedMilliseconds; $s.Dispose(); Start-Sleep 3
+            $after = (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'").DiskWriteBytesPersec
+            "DISK $what, ${order}: 256 MB in $all ms, the slowest piece $worst ms, $([math]::Round(($after - $before) / 1MB)) MB written to the disk"; Remove-Item $f
+          }
+          foreach ($d in $env:RUNNER_TEMP, "C:\Users\runneradmin") { $fs = (Get-Volume -DriveLetter $d[0]).FileSystem; Try-It "$($d[0]): $fs" $d "in order"; Try-It "$($d[0]): $fs" $d "in four places" }
       - run: ./gradlew.bat :desktop:test --tests "${{ inputs.windows_tests }}" --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()
