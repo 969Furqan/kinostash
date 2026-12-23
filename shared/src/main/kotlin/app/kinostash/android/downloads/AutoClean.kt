@@ -23,7 +23,10 @@ object AutoClean {
 
     /** Free where [d] is, or where new ones go. */
     fun freeBytes(d: DownloadItem? = null): Long =
-        runCatching { (d?.folder?.let(::File) ?: OfflineDownloads.rootDir().apply { mkdirs() }).usableSpace }.getOrDefault(Long.MAX_VALUE)
+        runCatching { usable(d?.folder?.let(::File) ?: OfflineDownloads.rootDir().apply { mkdirs() }) }.getOrDefault(Long.MAX_VALUE)
+
+    /** (Replaced in tests.) */
+    internal var usable: (File) -> Long = File::getUsableSpace
 
     fun sizeOf(d: DownloadItem) = d.filePath?.let { File(it).length() } ?: d.bytesTotal
 

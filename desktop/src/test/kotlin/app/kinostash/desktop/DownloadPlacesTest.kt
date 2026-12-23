@@ -178,7 +178,7 @@ class DownloadPlacesTest {
     /** Paused, and the card pulled out: what may not have reached it is fetched again, nothing else. */
     @Test fun aCardThatWasPulledOut() {
         org.junit.Assume.assumeFalse(windows)
-        val p = phone("pulled"); p.chosen = p.card; pause = 25
+        val p = phone("pulled"); p.chosen = p.card; pause = 25; OfflineDownloads.setMaxActive(1) // (one that can't go on doesn't hold up the next)
         OfflineDownloads.store.add(wanted("a")); engine.ensureRunning()
         until("some of it") { item("a").bytesDone > 8_000_000 }
         p.takeOut(look = false) // (nobody says so)

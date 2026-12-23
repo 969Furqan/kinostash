@@ -27,6 +27,8 @@ object DownloadCheck {
     /** Judges the first bytes of a file. */
     fun problem(head: ByteArray): String? {
         if (isVideo(head)) return null
+        // (Reserved, but never written: up to 1.22.0 that could be left of one that was cut off in its first seconds.)
+        if (head.size >= 64 && head.all { it == 0.toByte() }) return "The file is empty"
         val text = head.count { b -> val c = b.toInt() and 0xFF; c == 9 || c == 10 || c == 13 || c in 32..126 }
         return if (head.isNotEmpty() && text * 100 / head.size >= 95) "The source sent a web page instead of the video" else null
     }

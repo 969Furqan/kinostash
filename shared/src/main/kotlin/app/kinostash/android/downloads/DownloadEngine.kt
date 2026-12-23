@@ -231,6 +231,32 @@ abstract class DownloadEngine {
         if (item.status != DownloadStatus.QUEUED || item.error != note) store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = note) }
     }
 
+    /**
+     * Who lacks room, and how much. It's given out in the order of the line: what those before still need isn't free any more, so that
+     * one gets finished instead of all of them stopping halfway. Ones that are running only stop when hardly anything is left.
+     */
+    private fun shortOfRoom(active: List<DownloadItem>, running: (DownloadItem) -> Boolean): Map<String, Long> {
+        val free = HashMap<String?, Long>(); val left = HashMap<String?, Long>(); val short = HashMap<String, Long>()
+        fun takes(d: DownloadItem) = OfflineDownloads.itemDir(d.id).let { Segments.takes(File(it, "download.part"), File(it, "download.segments")) }
+        fun needs(d: DownloadItem) = if (d.bytesTotal > 0) (d.bytesTotal - maxOf(d.bytesDone, takes(d))).coerceAtLeast(0) else 0
+        val (going, waiting) = active.partition(running)
+        going.forEach { d ->
+            val now = free.getOrPut(d.folder) { AutoClean.freeBytes(d) }
+            left[d.folder] = (left[d.folder] ?: now) - needs(d)
+            if (StorageGuard.mustStop(now)) short[d.id] = StorageGuard.RESERVE
+        }
+        waiting.sortedBy { it.addedAt }.forEach { d ->
+            val now = left[d.folder] ?: free.getOrPut(d.folder) { AutoClean.freeBytes(d) }
+            val missing = StorageGuard.shortfall(d, now, takes(d))
+            if (missing != null) short[d.id] = missing else left[d.folder] = now - needs(d)
+        }
+        return short
+    }
+
+    /** Now that its size is known: is there room for all of it? (If not, [schedule] says so, and it waits: better than a full disk halfway.) */
+    private fun fits(id: String): Boolean =
+        id !in shortOfRoom(store.items.value.filter { d -> d.id == id || d.status.isActive && jobs[d.id]?.isActive == true }) { it.id != id }
+
     private var lastSpaceToast = 0L
 
     private fun schedule() {
@@ -249,20 +275,19 @@ abstract class DownloadEngine {
         slowSince.keys.retainAll(running.map { it.id }.toSet())
         running.forEach { if (it.speed >= SLOW_SPEED) slowSince.remove(it.id) else slowSince.putIfAbsent(it.id, now) }
         val slots = Slots.count(OfflineDownloads.maxActive.value, slowSince.values, now)
-        val freeAt = HashMap<String?, Long>()
         val powerOk = !Core.settings.downloadWhileCharging || Core.platform.isCharging()
         val hoursOk = DownloadWindow.open()
         val startNow = OfflineDownloads.startNowIds.value.let { ids -> ids.filterTo(HashSet()) { id -> active.any { it.id == id } } }
             .also { if (it.size != OfflineDownloads.startNowIds.value.size) OfflineDownloads.startNowIds.value = it }
-        // Waiting out a retry delay isn't using a slot: the next in line goes meanwhile.
-        val slotIndex = active.filter { jobs[it.id]?.isActive == true || (retryAt[it.id] ?: 0L) <= now }
+        val short = shortOfRoom(active.filter { it.moveTo == null && !OfflineDownloads.isAway(it) }) { jobs[it.id]?.isActive == true }
+        // Waiting out a retry delay isn't using a slot: the next in line goes meanwhile. Nor is waiting for room, for its card, or to be moved.
+        fun waits(d: DownloadItem) = (retryAt[d.id] ?: 0L) > now || d.id in short || d.moveTo != null || OfflineDownloads.isAway(d)
+        val slotIndex = active.filter { jobs[it.id]?.isActive == true || !waits(it) }
             .withIndex().associate { (i, it) -> it.id to i }
         active.forEach { item ->
             val index = slotIndex[item.id] ?: Int.MAX_VALUE
             val isRunning = jobs[item.id]?.isActive == true
-            val free = freeAt.getOrPut(item.folder) { AutoClean.freeBytes(item) }
-            val missing = if (isRunning) (if (StorageGuard.mustStop(free)) StorageGuard.RESERVE else null)
-                else StorageGuard.shortfall(item, free, File(OfflineDownloads.itemDir(item.id), "download.part").length())
+            val missing = short[item.id]
             when {
                 item.moveTo != null -> hold(item, MOVING_NOTE)
                 OfflineDownloads.isAway(item) -> hold(item, AWAY_NOTE)
@@ -395,6 +420,7 @@ abstract class DownloadEngine {
                 }
                 if (total > place.mostPerFile) return tooBigFor(place, id, total)
                 store.update(id) { it.copy(bytesTotal = if (total > 0) total else it.bytesTotal, bytesDone = done) }
+                if (!fits(id)) return
 
                 val buf = ByteArray(256 * 1024)
                 var lastTick = System.currentTimeMillis()
@@ -520,8 +546,10 @@ abstract class DownloadEngine {
 
     /** Download [total] bytes over [Segments.CONNECTIONS] connections, resuming saved progress. */
     private suspend fun downloadSplit(id: String, url: String, part: File, segFile: File, total: Long) {
-        val seg = Segments.load(segFile, total)?.takeIf { part.exists() } ?: Segments.plan(total).also { part.delete() }
-        store.update(id) { it.copy(bytesTotal = total, bytesDone = seg.doneBytes) }
+        val before = Segments.load(segFile, total)?.takeIf { part.exists() }
+        store.update(id) { it.copy(bytesTotal = total, bytesDone = before?.doneBytes ?: 0) }
+        if (!fits(id)) return
+        val seg = before ?: run { part.delete(); Segments.plan(total, holes = Segments.createWithHoles(part)).also { it.save(segFile) } }
         var contentType: String? = null
         val mine = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
         rangeCalls[id] = mine
@@ -697,6 +725,7 @@ abstract class DownloadEngine {
         val sure = File(part.parentFile, "download.sure")
         var done = minOf(part.length(), runCatching { sure.readText().trim().toLong() }.getOrDefault(Long.MAX_VALUE), total)
         store.update(id) { it.copy(bytesTotal = total, bytesDone = done) }
+        if (!fits(id)) return
         val mine = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
         rangeCalls[id] = mine
         val got = java.util.concurrent.atomic.AtomicLong()

@@ -93,6 +93,49 @@ class WindowsPlacesTest {
         until("the old one is gone") { !f.parentFile.exists() }
     }
 
+    /** A film of 1.5 GB in four parts: the disk writes it once. (On a file that's reserved first, as up to 1.22.0, Windows fills most of it with nothing before.) */
+    @Test fun writtenOnce() {
+        val mb = 1024 * 1024; val size = 1_500; val block = ByteArray(mb).also { java.util.Random(1).nextBytes(it) }
+        // Every megabyte begins with its number.
+        fun piece(i: Int) = block.copyOf().also { java.nio.ByteBuffer.wrap(it).putInt(i) }
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
+            createContext("/") { ex ->
+                val range = ex.requestHeaders.getFirst("Range")!!.removePrefix("bytes=").split('-'); val from = range[0].toLong(); val to = range[1].toLongOrNull() ?: (size.toLong() * mb - 1)
+                ex.responseHeaders.add("Content-Range", "bytes $from-$to/${size.toLong() * mb}"); ex.sendResponseHeaders(206, to - from + 1)
+                runCatching { ex.responseBody.use { o -> var at = from; while (at <= to) { val i = (at / mb).toInt(); val off = (at % mb).toInt(); val n = minOf((mb - off).toLong(), to + 1 - at).toInt(); o.write(piece(i), off, n); at += n } } }
+            }
+            start()
+        }
+        fun ask(command: String): String {
+            val p = ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", java.util.Base64.getEncoder().encodeToString(command.toByteArray(Charsets.UTF_16LE))).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            return p.inputStream.bufferedReader().readText().trim().also { p.waitFor() }
+        }
+        fun written() = ask("(Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\").DiskWriteBytesPersec").toLong() / mb
+        fun fetch(id: String, reserved: Boolean): Long {
+            val dir = File(pc.usual, id).apply { mkdirs() }; val part = File(dir, "download.part")
+            if (reserved) { RandomAccessFile(part, "rw").use { it.setLength(size.toLong() * mb) }; app.kinostash.android.downloads.Segments.plan(size.toLong() * mb).save(File(dir, "download.segments")) }
+            val before = written(); val began = System.currentTimeMillis(); var first = 0L; var sparse = ""
+            OfflineDownloads.store.add(DownloadItem(id, "Film", "", null, "movie", "tt$id", "tt$id", "http://127.0.0.1:${server.address.port}/$id", null, null, "Film.mkv", folder = pc.usual.path)); engine.ensureRunning()
+            val end = began + 240_000
+            while (OfflineDownloads.store.get(id)!!.status != DownloadStatus.COMPLETED) {
+                assertTrue("${OfflineDownloads.store.get(id)}", System.currentTimeMillis() < end)
+                if (first == 0L && OfflineDownloads.store.get(id)!!.bytesDone > 100L * mb) { first = System.currentTimeMillis() - began; sparse = ask("fsutil sparse queryflag '${part.path}'") }
+                Thread.sleep(50)
+            }
+            val took = System.currentTimeMillis() - began; Thread.sleep(4_000); val wrote = written() - before
+            val f = File(OfflineDownloads.store.get(id)!!.filePath!!); assertEquals(size.toLong() * mb, f.length())
+            RandomAccessFile(f, "r").use { r -> for (i in 0 until size) { r.seek(i.toLong() * mb); assertEquals(i, r.readInt()) } }
+            println("RESULT ${if (reserved) "reserved first, as up to 1.22.0" else "now"}: $size MB in $took ms, the first 100 MB after $first ms, $wrote MB written to the disk. $sparse")
+            OfflineDownloads.delete(id); until("it's deleted") { !dir.exists() }
+            return wrote
+        }
+        try {
+            fetch("warmup", reserved = false); val old = fetch("old", reserved = true); val now = fetch("new", reserved = false)
+            assertTrue("$now MB written, for $size MB ($old before)", now < size * 1.4)
+        } finally { server.stop(0) }
+    }
+
     /** A USB stick (FAT32), pulled out and plugged in again. */
     @Test fun aStick() {
         val stick = System.getenv("KS_STICK")?.let(::File); assumeTrue(stick?.exists() == true)
