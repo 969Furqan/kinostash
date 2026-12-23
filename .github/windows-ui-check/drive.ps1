@@ -239,7 +239,8 @@ $parts = [ordered]@{
 
   # Windows knows when the connection is metered, and Kinostash asks it.
   metered = {
-    $jshell = Get-ChildItem "$env:JAVA_HOME_17_X64\bin\jshell.exe", "$env:JAVA_HOME\bin\jshell.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $jshell = "$env:JAVA_HOME\bin\jshell.exe"
+    "$((Get-CimInstance Win32_OperatingSystem).Caption), $(& "$env:JAVA_HOME\bin\java.exe" -version 2>&1 | Select-Object -First 1)" | Log
     # (The app's own code, from where it's installed.)
     $jars = (Get-ChildItem "$(Split-Path $exe)\app\*.jar").FullName -join ";"
     'var c = app.kinostash.desktop.NetworkCost.INSTANCE; var a = c.ask(); System.out.println("COST " + a + " " + c.counts(a));', '/exit' | Set-Content "$env:RUNNER_TEMP\cost.jsh"
@@ -250,7 +251,7 @@ import com.sun.jna.*; import com.sun.jna.ptr.*; import com.sun.jna.platform.win3
 var ole = Ole32.INSTANCE;
 System.out.println("init " + Integer.toHexString(ole.CoInitializeEx(null, 0).intValue()));
 var clsid = new Guid.CLSID("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}");
-for (String i : new String[]{"DCB00000", "DCB00008"}) { var ref = new PointerByReference(); var hr = ole.CoCreateInstance(clsid, null, 0x17, new Guid.IID("{" + i + "-570F-4A9B-8D69-199FDBA5723B}"), ref); System.out.println(i + " create " + Integer.toHexString(hr.intValue()) + " " + ref.getValue()); if (hr.intValue() == 0 && i.equals("DCB00008")) { var p = ref.getValue(); var cost = new IntByReference(-1); var f = Function.getFunction(p.getPointer(0).getPointer(3L * Native.POINTER_SIZE)); System.out.println("cost " + Integer.toHexString(f.invokeInt(new Object[]{p, cost, Pointer.NULL})) + " -> " + cost.getValue()); } }
+for (String i : new String[]{"DCB00000", "DCB00008"}) { var ref = new PointerByReference(); var hr = ole.CoCreateInstance(clsid, null, 0x17, new Guid.IID("{" + i + "-570F-4A9B-8D69-199FDBA5723B}"), ref); System.out.println(i + " create " + Integer.toHexString(hr.intValue()) + " " + ref.getValue()); if (hr.intValue() == 0 && i.equals("DCB00008")) { var p = ref.getValue(); var cost = new IntByReference(-1); var f = com.sun.jna.Function.getFunction(p.getPointer(0).getPointer(3L * Native.POINTER_SIZE)); System.out.println("cost " + Integer.toHexString(f.invokeInt(new Object[]{p, cost, Pointer.NULL})) + " -> " + cost.getValue()); } }
 /exit
 '@ | Set-Content "$env:RUNNER_TEMP\probe.jsh"
     (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\probe.jsh" 2>&1 | Out-String).Trim() | Log
