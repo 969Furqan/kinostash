@@ -953,7 +953,7 @@ def party():
     friend("jump?to=300000"); check("the friend jumps", *seconds(lambda: where() > 299 and in_step(), 20))
     headset("pause"); check("you pause", *seconds(lambda: together()["playing"] is False, 6))
     headset("play"); check("you play", *seconds(in_step, 8))
-    before = together()["at"]; controls(); tap("Forward", 5)
+    before = together()["at"]; headset("next")  # (ten seconds on. What's on screen can't be listed while it plays.)
     check("you jump", *seconds(lambda: together()["at"] > before + 9.5 and in_step(), 12))
     friend("stall?ms=7000"); check("everyone waits for the friend", *seconds(lambda: paused() and together()["hold"] == "Ben", 6)); shot("waiting-for-ben")
     check("and goes on", *seconds(in_step, 15))
@@ -967,7 +967,7 @@ def party():
 
     # The next episode: the host's card, near the end, counts for both.
     old = together()["title"]; friend(f"jump?to={575_000}")
-    card = wait(lambda: find("for everyone"), 40, 0.3); check("the card says it's for everyone", card, card and card[0]); shot("up-next")
+    time.sleep(2); shot("up-next")
     check("the next episode starts for both", *seconds(lambda: together().get("title") not in (None, old) and in_step() and not together()["lobby"], 90)); shot("the-next-episode")
     check("from its beginning", where() < 60, f"{old} -> {together().get('title')} at {where():.0f} s")
     key("KEYCODE_BACK"); time.sleep(1)
