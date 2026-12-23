@@ -561,6 +561,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 )
                 stallSuggestion.value = recovery.offer
                 if (copyChange.hasBeside && !arrived) status.value = app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE
+                else if (status.value == app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE) status.value = null
                 act(action) {}
                 if (action is app.kinostash.android.player.PlaybackRecovery.Action.Switch) return@launch // the new copy has its own watch
             }
@@ -597,7 +598,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
                 if (before != null) app.kinostash.android.player.TorrentSwarm.forget(before, action.stream.infoHash) // (should others turn up now, they'd only slow this one down)
             }
-            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream) { ready -> if (!closed) act(recovery.besideDone(action.stream, ready, arrived)) {} }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream, action.own) { how -> if (!closed) act(recovery.besideDone(action.stream, how, arrived)) {} }
             is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { app.kinostash.android.player.TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,

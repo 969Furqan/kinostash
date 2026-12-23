@@ -6,6 +6,7 @@ import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.PlaybackRecovery
 import app.kinostash.android.player.PlaybackRecovery.Action
+import app.kinostash.android.player.PlaybackRecovery.Beside
 import app.kinostash.android.player.PlaybackRecovery.Sample
 import app.kinostash.android.player.SourceFallback
 import app.kinostash.android.player.SourceFallback.Reason
@@ -60,14 +61,28 @@ class PlaybackRecoveryTest {
         begin(a)
         assertEquals(Action.None, run(8, buffering = true, started = false, meanwhile = true))
         // The one of the same quality gets ready next to it.
-        assertEquals(Action.Alongside(copies[2]), run(1, buffering = true, started = false, meanwhile = true))
+        assertEquals(Action.Alongside(copies[2], own = a), run(1, buffering = true, started = false, meanwhile = true))
         assertEquals(Action.None, run(20, buffering = true, started = false, meanwhile = true))
         val act = run(2, buffering = true, started = false, meanwhile = true)
         assertEquals("(it isn't ready either: played all the same)", Action.Switch(copies[2], Reason.NOT_STARTING), act)
         assertEquals(listOf(Reason.NOT_STARTING), looked)
     }
 
-    private fun done(s: StreamItem, ready: Boolean, started: Boolean = false) = runBlocking { r.besideDone(s, ready, started) }
+    private fun done(s: StreamItem, ready: Boolean, started: Boolean = false) = runBlocking { r.besideDone(s, if (ready) Beside.READY else Beside.WONT, started) }
+
+    /** A link that does come in, only slowly (a slow connection, or an anime's fonts before the film): it has its whole wait, as it would by itself. */
+    @Test fun aLinkThatsOnlySlowIsLeftInPeace() {
+        val a = link("a", "1080p"); val b = link("b", "1080p"); copies = listOf(a, b, link("c", "1080p"))
+        begin(a)
+        assertEquals(Action.Alongside(b, own = a), run(9, buffering = true, started = false, meanwhile = true))
+        assertEquals(Action.None, runBlocking { r.besideDone(b, Beside.NOT_NEEDED, started = false) })
+        assertEquals("nothing else next to it", Action.None, run(21, buffering = true, started = false, meanwhile = true))
+        assertEquals("but not for ever", Action.Switch(b, Reason.NOT_STARTING), run(1, buffering = true, started = false, meanwhile = true))
+        // On a slow connection that it fills, nothing else answers in time either: that's no reason to say there's no internet.
+        begin(a); internet = false
+        assertEquals(Action.None, run(30, buffering = true, started = false, meanwhile = true))
+        assertEquals(Action.Offline(restartSwarm = false), run(1, buffering = true, started = false, meanwhile = true))
+    }
 
     /** Nobody sends anything of the one you picked: the next one plays as soon as it can, long before the wait for the first is over. */
     @Test fun theNextOneGetsReadyMeanwhile() {

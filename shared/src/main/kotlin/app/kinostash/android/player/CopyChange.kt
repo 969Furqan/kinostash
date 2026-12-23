@@ -7,6 +7,7 @@ import app.kinostash.android.data.RangeFile
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.player.PlaybackRecovery.Beside
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,24 +84,42 @@ class CopyChange(
     private var beside: Pair<StreamItem, Job>? = null
     val hasBeside: Boolean get() = beside != null
 
-    /** Gets [stream] ready while the film's own copy still tries. [done]: whether it can play now; not called when it isn't needed any more. */
-    fun alongside(stream: StreamItem, done: suspend (ready: Boolean) -> Unit) {
+    /**
+     * Gets [stream] ready while the film's own copy still tries. [done]: what came of it; not called when it isn't needed any more.
+     * [own]: that copy, when it's a link. It's asked as well: does it answer, it's only slow to start (a slow connection, or a lot
+     * that comes before the film, like an anime's fonts), and going to another one would only start the wait over.
+     */
+    fun alongside(stream: StreamItem, own: StreamItem? = null, done: suspend (Beside) -> Unit) {
         endAlongside()
         synchronized(this) {
             beside = stream to scope.launch {
-                // (The other one gives nothing at all: as soon as something of this one is there, it's the better one.)
-                val alive = withContext(Dispatchers.Default) { withTimeoutOrNull(BESIDE_MOST_MS) { comesIn(stream) } } == true
+                val how = withContext(Dispatchers.Default) { beside(stream, own) }
                 if (!synchronized(this@CopyChange) { (beside?.first === stream).also { if (it) beside = null } }) return@launch
-                if (!alive) drop(stream)
-                done(alive)
+                if (how != Beside.READY) drop(stream)
+                done(how)
             }
         }
     }
 
-    private suspend fun comesIn(stream: StreamItem): Boolean {
+    private suspend fun beside(stream: StreamItem, own: StreamItem?): Beside = coroutineScope {
+        // (The film's own gives nothing at all: as soon as something of this one is there, it's the better one.)
+        val other = async { withTimeoutOrNull(BESIDE_MOST_MS) { comesIn(stream) } == true }
+        if (own != null) {
+            val itself = async { comesIn(own, orSaysNo = true) }
+            val enough = launch { other.join(); delay(OWN_MORE_MS) } // (on a slow connection both are late)
+            val slow = select { itself.onAwait { it }; enough.onJoin { false } }
+            itself.cancel(); enough.cancel()
+            if (slow) { other.cancel(); return@coroutineScope Beside.NOT_NEEDED }
+        }
+        if (other.await()) Beside.READY else Beside.WONT
+    }
+
+    /** Something of [stream] is there. [orSaysNo]: its host answering that it won't counts, too (the player hears that by itself). */
+    private suspend fun comesIn(stream: StreamItem, orSaysNo: Boolean = false): Boolean {
         while (true) {
-            try { return RangeFile(film.address(stream) ?: return false).read(0, 64 * 1024).isNotEmpty() }
-            catch (e: IOException) { delay(2_000) }
+            try { return RangeFile(film.address(stream) ?: return orSaysNo).read(0, 64 * 1024).isNotEmpty() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (e !is IOException || orSaysNo && e.message?.startsWith("HTTP ") == true) return orSaysNo; delay(2_000) }
         }
     }
 
@@ -189,6 +208,8 @@ class CopyChange(
         const val AHEAD_MS = 12_000L
         /** Next to one that isn't getting going: this long at most. Then it's the next one's turn. */
         const val BESIDE_MOST_MS = 20_000L
+        /** A link that isn't getting going has as long as the other one to answer, and this much more. */
+        const val OWN_MORE_MS = 3_000L
         /** The film's own copy got stuck for this long: the other one can't do worse. */
         const val STUCK_MS = 3_000L
         private const val STUCK_BEFORE_MS = 700L

@@ -55,14 +55,22 @@ class PlaybackRecovery(
         val swarm: SwarmStats? = null,
     )
 
+    /** How it went with the copy next to this one. */
+    enum class Beside { READY, WONT,
+        /** This one does come in, only slowly. */
+        NOT_NEEDED }
+
     sealed interface Action {
         data object None : Action
         /** Reconnect this copy from the same moment; for a stuck torrent, restart its swarm first. */
         data class Reconnect(val restartSwarm: Boolean, val message: String) : Action
         /** Play [stream] from the same moment instead. */
         data class Switch(val stream: StreamItem, val reason: Reason) : Action
-        /** This copy isn't getting going: get [stream] ready next to it, and tell [besideDone] how that went. */
-        data class Alongside(val stream: StreamItem) : Action
+        /**
+         * This copy isn't getting going: get [stream] ready next to it, and tell [besideDone] how that went.
+         * [own]: this copy, when it's a link: nothing says how much of it comes in, so it's asked as well.
+         */
+        data class Alongside(val stream: StreamItem, val own: StreamItem? = null) : Action
         /** This copy plays now: [stream], next to it, isn't needed. */
         data class Alone(val stream: StreamItem) : Action
         /** Nothing left to switch to (or switching is off) for [reason]. */
@@ -214,17 +222,19 @@ class PlaybackRecovery(
         if (beside != null || startElapsed < besideFrom || !autoSwitch() || fallback.exhausted) return Action.None
         if (torrent && (s.swarm?.speed ?: 0) >= SourceFallback.STARTING_SPEED) return Action.None // just a slow start
         besideFrom = startElapsed + ALONGSIDE_MS
-        if (!reachable()) return offline(restartSwarm = torrent)
+        // (A link that comes in over a slow connection makes everything else late, this question too: that's not "no internet".)
+        if (!reachable()) return if (torrent) offline(restartSwarm = true) else Action.None
         val next = fallback.candidate(load(Reason.NOT_STARTING), current, pref(), Reason.NOT_STARTING) ?: return Action.None
         beside = next
-        return Action.Alongside(next)
+        return Action.Alongside(next, current.takeIf { !torrent })
     }
 
-    /** The copy next to this one can play now ([ready]), or won't. Says what to do. [started]: this one just did. */
-    suspend fun besideDone(stream: StreamItem, ready: Boolean, started: Boolean): Action = lock.withLock {
+    /** What came of the copy next to this one. Says what to do. [started]: this one just did. */
+    suspend fun besideDone(stream: StreamItem, how: Beside, started: Boolean): Action = lock.withLock {
         if (started || beside == null || SourceFallback.key(beside!!) != SourceFallback.key(stream)) return@withLock Action.None
         beside = null
-        if (!ready) { fallback.noteDead(stream); besideFrom = startElapsed; return@withLock Action.None }
+        if (how == Beside.NOT_NEEDED) { besideFrom = Long.MAX_VALUE; return@withLock Action.None } // it has the whole wait to show something
+        if (how == Beside.WONT) { fallback.noteDead(stream); besideFrom = startElapsed; return@withLock Action.None }
         if (switching || waiting || fallback.exhausted) return@withLock Action.None
         if (torrent && speedNow >= SourceFallback.STARTING_SPEED) { beside = stream; besideWaits = startElapsed + HEAD_START_MS; return@withLock Action.None }
         takeBeside(stream)

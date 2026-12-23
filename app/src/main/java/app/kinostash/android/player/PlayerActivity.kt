@@ -565,6 +565,7 @@ open class PlayerActivity : ComponentActivity() {
                 )
                 stallSuggestion.value = recovery.offer
                 if (copyChange.hasBeside && !sourceStarted) status.value = app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE
+                else if (status.value == app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE) status.value = null
                 act(action) {}
                 if (action is app.kinostash.android.player.PlaybackRecovery.Action.Switch) return@launch // the new copy has its own watch
             }
@@ -603,7 +604,7 @@ open class PlayerActivity : ComponentActivity() {
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
                 if (before != null) TorrentSwarm.forget(before, action.stream.infoHash) // (should others turn up now, they'd only slow this one down)
             }
-            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream) { ready -> if (!isFinishing) act(recovery.besideDone(action.stream, ready, sourceStarted)) {} }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream, action.own) { how -> if (!isFinishing) act(recovery.besideDone(action.stream, how, sourceStarted)) {} }
             is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,

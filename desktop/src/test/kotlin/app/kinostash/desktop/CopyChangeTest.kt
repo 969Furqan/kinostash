@@ -4,6 +4,7 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.CopyChange
+import app.kinostash.android.player.PlaybackRecovery
 import app.kinostash.android.player.CopyChange.Why
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,7 @@ class CopyChangeTest {
     private val asked: MutableList<Long> = java.util.concurrent.CopyOnWriteArrayList()
     /** Bytes a second, or 0: no answer at all. */
     @Volatile private var speed = 20_000_000
+    private val silent: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     @Volatile private var served = video
     private val size get() = served.length()
 
@@ -60,7 +62,9 @@ class CopyChangeTest {
             executor = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
             createContext("/") { x ->
                 runCatching {
-                    while (speed == 0) Thread.sleep(50)
+                    val name = x.requestURI.path.substringAfterLast('-')
+                    if (name == "refused") { x.sendResponseHeaders(403, -1); return@runCatching }
+                    while (speed == 0 || name in silent) Thread.sleep(50)
                     val (from, to) = Regex("bytes=(\\d+)-(\\d*)").find(x.requestHeaders.getFirst("Range"))!!.destructured.let { (a, b) -> a.toLong() to (b.toLongOrNull() ?: (size - 1)).coerceAtMost(size - 1) }
                     if (to - from > 1_000) asked += from
                     x.responseHeaders.add("Content-Range", "bytes $from-$to/$size")
@@ -106,7 +110,7 @@ class CopyChangeTest {
         change.alongside(torrent("B")) { said += "B $it" }
         assertTrue(change.hasBeside); assertNull("nothing about it over the film", change.next.value)
         until("that it's ready") { said.isNotEmpty() }
-        assertEquals(listOf("B true"), said.toList()); assertTrue(!change.hasBeside); assertEquals(emptyList<String>(), film.said)
+        assertEquals(listOf("B READY"), said.toList()); assertTrue(!change.hasBeside); assertEquals(emptyList<String>(), film.said)
         assertEquals("(it's to be played)", emptyList<String>(), film.dropped)
         // Not needed any more: it's let go, and doesn't say anything.
         speed = 0
@@ -116,6 +120,23 @@ class CopyChangeTest {
         change.alongside(torrent("E")) { said += "E $it" }; change.cancel(torrent("F"))
         until("only the one that isn't the same torrent") { film.dropped.size == 2 }; Thread.sleep(200)
         assertEquals(listOf("hash-C", "hash-E"), film.dropped.toList()); assertEquals(1, said.size)
+    }
+
+    /** The film's own copy is a link: nothing says whether anything of it comes in, so it's asked itself. */
+    @Test fun nextToALink() {
+        val film = Film().apply { shows = false }; val change = change(film)
+        fun beside(own: String): PlaybackRecovery.Beside {
+            val said = java.util.concurrent.atomic.AtomicReference<PlaybackRecovery.Beside>()
+            change.alongside(torrent("B"), own = torrent(own)) { said.set(it) }
+            until("it's known what comes of it, next to one that's $own") { said.get() != null }
+            return said.get()
+        }
+        assertEquals("only slow", PlaybackRecovery.Beside.NOT_NEEDED, beside("slow"))
+        until("the other one is let go") { film.dropped.toList() == listOf("hash-B") }
+        assertEquals("the player hears that by itself", PlaybackRecovery.Beside.NOT_NEEDED, beside("refused"))
+        until("the other one is let go again") { film.dropped.size == 2 }
+        silent += "dead"; assertEquals(PlaybackRecovery.Beside.READY, beside("dead"))
+        silent += "B"; assertEquals("neither has said anything yet, then this one does", PlaybackRecovery.Beside.NOT_NEEDED, beside("slow"))
     }
 
     private fun change(film: Film, mostMs: Long = 20_000, stuckMs: Long = 3_000) = CopyChange(scope, film, readsExtras = true, mostMs, stuckMs)

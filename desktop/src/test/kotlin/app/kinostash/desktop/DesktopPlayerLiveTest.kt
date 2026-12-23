@@ -90,6 +90,10 @@ class DesktopPlayerLiveTest {
                     else -> { Thread.sleep(300); x.file(File(videos, "long.mkv")) }
                 }
             }
+            // Two links: one that has a lot to read before the film begins, and one that's there at once.
+            createContext("/links/manifest.json") { it.reply("""{"id":"test.links","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
+            createContext("/links/stream/") { x -> x.reply("""{"streams":[{"name":"Fonts 1080p","title":"x","url":"$base/fonts/fonts.mkv"},{"name":"Other 1080p","title":"x","url":"$base/video/long.mkv?other"}]}""") }
+            createContext("/fonts/") { it.film { _, _ -> Thread.sleep(18); true } } // some 450 KB a second
             createContext("/broken.srt") { it.reply("<html>Busy</html>") }
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
@@ -342,6 +346,18 @@ class DesktopPlayerLiveTest {
         until("the first one is let go") { "$NOBODY/remove" in asked }; assertTrue("$asked", "$EVERYBODY/remove" !in asked)
     }
 
+    /** A link that takes longer to open than another one would, but does come in: it's kept. */
+    @Test fun aLinkWithALotOfFonts() {
+        val copies = runBlocking { Core.addons.install("$base/links/manifest.json"); Core.addons.streams("movie", "tt1") }
+        val start = System.currentTimeMillis()
+        val s = PlayerSession(PlayRequest(copies.first { it.name.startsWith("Fonts") }, "Film", "movie", "tt1", "tt1", "Film", null, null)).also { session = it; DesktopPlayer.session.value = it }
+        val names = linkedSetOf<String?>()
+        until("it plays", 40) { names += s.source.value?.name; s.isPlaying.value && s.at > 1 }
+        println("plays ${s.source.value?.name} after ${System.currentTimeMillis() - start} ms")
+        assertEquals("never another one", setOf<String?>("Fonts 1080p"), names); assertTrue("it took long enough to matter", System.currentTimeMillis() - start > 10_000)
+        assertTrue("no word of another one any more", s.status.value != PlaybackRecovery.ALONGSIDE_NOTE)
+    }
+
     /** It starts after all, a moment before the other one is ready: it stays, and the other one is let go. */
     @Test fun oneThatStartsAfterAll() {
         val s = mixed()
@@ -591,6 +607,8 @@ class DesktopPlayerLiveTest {
             // About a megabyte for every 8 seconds, like a small film.
             ffmpeg("-f lavfi -i testsrc2=s=640x360:r=24:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -b:v 1M -minrate 1M -maxrate 1M -bufsize 1M -x264-params nal-hrd=cbr -g 96 -c:a aac -b:a 48k big.mkv")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
+            File(videos, "font.ttf").writeBytes(ByteArray(5_000_000).also { java.util.Random(1).nextBytes(it) })
+            ffmpeg("-i long.mkv -t 30 -c copy -attach font.ttf -metadata:s:t mimetype=application/x-truetype-font fonts.mkv")
         }
     }
 }

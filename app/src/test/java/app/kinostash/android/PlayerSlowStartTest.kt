@@ -21,6 +21,7 @@ class PlayerSlowStartTest : PlayerRig() {
     @After fun tearDown() { ServerUrls.base = ServerUrls.BASE_URL; addons.close() }
 
     override fun answer(path: String): MockResponse? {
+        if (path.startsWith("/silent/")) return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE).also { asked += path }
         if (!path.startsWith("/torrents/")) return null
         asked += path.removePrefix("/torrents/")
         return when {
@@ -31,6 +32,18 @@ class PlayerSlowStartTest : PlayerRig() {
         }
     }
     override fun film(file: String, range: String?) = video(file, range)
+
+    /** A link whose host never answers: it's asked again itself, and then the next one plays. */
+    @Test fun aSilentLink() {
+        addons.streams("Test").answer("/stream/movie/$title.json", """{"streams":[{"name":"Silent 1080p","title":"x","url":"$base/silent/a.mkv"},{"name":"Everybody 1080p","title":"x","url":"$base/video/own-subtitles.mkv"}]}""")
+        addons.install()
+        hand(PlayRequest(StreamItem("Test", "Silent 1080p", "x", null, null, "$base/silent/a.mkv", emptyList(), null), "Film", "movie", title, title, "Film", null, null)); open(null)
+        val start = System.currentTimeMillis()
+        while (!(player.source.value?.name == "Everybody 1080p" && player.isPlaying.value)) { assertTrue("Never (${player.status.value}, ${player.error.value}, ${player.source.value?.name})", System.currentTimeMillis() - start < 25_000); pass(100) }
+        println("plays after ${System.currentTimeMillis() - start} ms")
+        assertTrue("the player and the question: $asked", asked.count { it.startsWith("/silent/") } >= 2)
+        assertTrue(player.status.value != PlaybackRecovery.ALONGSIDE_NOTE)
+    }
 
     @Test fun theNextOnePlays() {
         Core.server = FakeServer(); ServerUrls.base = "$base/torrents"
