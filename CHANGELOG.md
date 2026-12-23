@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0
+- **Notifications you can act on (phone).** When a download is done, "Ready to watch" has a **Watch** button that starts it right away. Episodes of one show are told together ("3 episodes: S1E4, S1E5, S1E6") instead of one notification each.
+- **New episodes: Watch or Download from the notification.** Watch starts the episode you're up to, even if you're a few behind. Download works for an episode that has only just come out: if nobody has a copy yet, Kinostash keeps looking for a day and a half.
+- **Windows tells you too.** When Kinostash is behind other windows or minimised, Windows' own notification says when a download is done and when a new episode of a show in your library is out. A click on it brings you there.
+- **No question at the very first start any more (phone).** Android asks whether Kinostash may notify you when there's a reason: your first download, or the first show you add. If you said no before, Settings → Library says so, with a button to allow it.
+- An episode that downloaded itself isn't announced a second time as new.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.18.0
 - **Films and shows play in the right language.** Many copies are dubs: Russian, Italian, Spanish, Hindi, French. Kinostash took the best shared one, whatever language it was in. Now Play, the next episode, downloads and quality changes take a copy with the original sound, and if a file has several sound tracks, the player starts with the right one. (In 4K this mattered most: the best shared copies of The Matrix, Oppenheimer and The Lord of the Rings are Russian releases.)
 - **Prefer dubs? Choose your language** in Settings → General → Sound (on the TV: Settings → Sound). When there's no copy in it, you get the original, and Kinostash tells you.

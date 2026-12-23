@@ -333,6 +333,7 @@ def first_start():
     share(HOST + "/manifest.json")
     tap("Add", 40, exact=True)
     check("the addon is asked for", wait(lambda: any(p == "/manifest.json" for _, p, _ in asked), 10))
+    wait(lambda: any(p.startswith("/catalog/") for _, p, _ in asked), 20)  # (it's in: some parts close the app right away)
 
 
 def page(id="kscheck1", name="Check film"):

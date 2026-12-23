@@ -51,7 +51,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Kinostash"
-            description = "Movies and series from Stremio addons, with offline downloads"
+            // (What Windows calls the program: who a notification is from, in the Task Manager, in "Open with".)
+            description = "Kinostash"
             vendor = "Furqan Azhar"
             copyright = "© 2026 Furqan Azhar. MIT licence."
             licenseFile.set(rootProject.file("LICENSE"))
