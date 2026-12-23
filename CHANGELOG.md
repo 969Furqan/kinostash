@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.1
+- **Windows: big downloads get going at once,** and the disk writes them once. Kinostash fetches a film in four parts at the same time, and Windows filled the space in front of each part with nothing first: for most of the film, written twice. In a test on a real Windows with a film of 1.5 GB, the first 100 MB were there after 1 second instead of 8, and the disk wrote 1.5 GB instead of 2.6.
+- **Not enough room is said before a download begins,** not when the disk is full halfway through it. It waits and carries on by itself once there's room.
+- **Two that don't both fit:** one gets finished and the other waits, instead of both stopping halfway.
+- **Downloads that wait for room, for their memory card or to be moved don't hold up the others** any more.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.22.0
 - **Save downloads on your memory card.** With a card in the phone, Settings → Downloads (or the ⋮ menu of the Downloads page) lets you choose it. What you've downloaded already can move along, and stays watchable meanwhile.
 - **Phone nearly full?** The Downloads page tells you when the card has a lot more room, with one tap to save there.

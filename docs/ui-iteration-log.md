@@ -936,3 +936,10 @@ Where downloads are saved (1.22.0).
 - Leftovers: what can't be deleted yet (open in a player on Windows, its card is out, the app was closed) goes later.
 - Tried on a real Android 15 with a FAT32 card (moved, played from the card, taken out halfway, byte for byte the same) and on a real Windows with a FAT32 stick.
 - Watch party: a host whose own film was stuck for longer than the others wait announced their old position once it was over (WatchParty: only refreshed when in step now). A test's player that didn't behave like a real one had hidden it: with a realistic one it failed nine times out of ten, and after the fix not once in ten.
+
+Downloads: the disk and the room on it (1.22.1).
+
+- Windows: the file a download is written to has holes now (StandardOpenOption.SPARSE). Reserving all of it made NTFS fill everything before each of the four parts with nothing first. The app's own downloader on a real Windows with a film of 1,500 MB: the first 100 MB after 1.0 s (it was 7.7), all of it after 7.1 s (17.3), 1,506 MB written to the disk (2,621).
+- Room: checked as soon as a film's size is known, before anything is fetched; given out in the order of the line, less what the ones that are running still need. One that waits for room, for its card or to be moved doesn't use a slot.
+- The segments file is written before the first byte, and says that the file has holes: only what's downloaded counts as taken then. A download that was cut off in its first seconds could be taken for a finished one before (a file of the right length with nothing in it); that's noticed now, too.
+- Publishing a release tries once more by itself (GitHub answered 1.22.0's first try with an error page).

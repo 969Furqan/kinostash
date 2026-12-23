@@ -758,7 +758,8 @@ def download():
     again = wait(lambda: any(t > killed + 1 and p.endswith(".mkv") for t, p, _ in asked), 60, 1)
     check("it goes on by itself after Android closed the app", bool(again), f"process now {pid() or 'none'}")
     if again:
-        first = [(round(t - killed), b) for t, p, b in asked if t > killed + 1 and p.endswith(".mkv")][:4]
+        wait(lambda: any(t > killed + 1 and p.endswith(".mkv") and b > 0 for t, p, b in asked), 15, 1)  # (the first is only a look at its size)
+        first = [(round(t - killed), b) for t, p, b in asked if t > killed + 1 and p.endswith(".mkv")][:6]
         check("from where it was", any(b > 0 for _, b in first), f"{first}")
         shot("downloading-with-the-app-closed")
     else:
@@ -772,6 +773,14 @@ def download():
     done = wait(lambda: find("Check film") and not find("%"), 150, 3)
     shot("the-downloads-page")
     check("it's finished", bool(done), texts()[:400])
+
+
+def downloads_page():
+    """(Pages of films opened before may lie under this one.)"""
+    for _ in range(6):
+        if find("Downloads", exact=True): break
+        key("KEYCODE_BACK"); time.sleep(2)
+    tap("Downloads", 20, exact=True, needed=False); time.sleep(2)
 
 
 def memory_card():
@@ -788,7 +797,7 @@ def memory_card():
     speed = 0
     page("kscheck7", "Check ready"); download_button()
     if not check("one is on the phone", bool(wait(lambda: films("phone"), 120, 2)), f"{files('phone')}"): return
-    key("KEYCODE_BACK"); time.sleep(2); tap("Downloads", 20, exact=True, needed=False); time.sleep(2)
+    downloads_page()
     tap("Download options", 15); time.sleep(3); shot("where-to-save"); log(texts()[:300])
     name = next((n[0] for n in nodes() if re.search(r"SD ?card.* free", n[0], re.I)), None)
     if not check("the card is offered", bool(name), texts()[:300]): return
@@ -810,7 +819,7 @@ def memory_card():
     log("card out:", sh(f"sm unmount {volume}").strip()); time.sleep(7)
     log(f"the app: {old} -> {pid() or 'none'}, {had} bytes were there")
     check("nothing more is fetched", not any(t > out + 5 and p.endswith(".mkv") for t, p, _ in asked)); shot("card-out")
-    icon(); time.sleep(5); tap("Downloads", 20, exact=True, needed=False); time.sleep(2); log(texts()[:500]); shot("the-list-without-the-card")
+    icon(); time.sleep(5); downloads_page(); log(texts()[:500]); shot("the-list-without-the-card")
     check("it says that the card is out", "ard is out" in texts(), texts()[:400])
     speed = 0; back = time.time(); log("card in:", sh(f"sm mount {volume}").strip())
     check("it goes on by itself, and finishes", bool(wait(lambda: len(films("card")) == 2, 90, 2)), f"{files('card')}")
@@ -821,7 +830,7 @@ def memory_card():
     check("byte for byte", sums == [right] * 2, f"{sums} {right}")
     # Five gigabytes: more than such a card takes in one file.
     page("kscheck11", "Check huge"); since = time.time(); download_button(); time.sleep(8)
-    key("KEYCODE_BACK"); time.sleep(2); tap("Downloads", 20, exact=True, needed=False); time.sleep(2); tap("Check huge", 15, needed=False); time.sleep(2); shot("too-big"); log(texts()[:500])
+    downloads_page(); tap("Check huge", 15, needed=False); time.sleep(2); shot("too-big"); log(texts()[:500])
     huge = [n for n in files("card") if "/" in n and n not in films("card") and not n.endswith((".srt", ".json"))]
     check("one that's too big isn't begun on the card", not huge, f"{huge}")
     check("and it's said, or it's on the phone", "takes in one file" in texts() or bool(files("phone")), texts()[:400])
