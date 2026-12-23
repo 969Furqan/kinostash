@@ -78,6 +78,8 @@ class PlaybackRecovery(
     private var online = false
     private val torrent get() = current?.isTorrent == true
     private var switching = false
+    /** How long this copy has played without trouble. */
+    private var goodMs = 0L
     /** Waiting for the internet to come back. */
     @Volatile var waiting = false
         private set
@@ -96,7 +98,12 @@ class PlaybackRecovery(
      * a downloaded file, which is never switched.
      */
     suspend fun beginSource(stream: StreamItem?, online: Boolean) = lock.withLock {
-        current?.let { prev -> if (stream == null || SourceFallback.key(prev) != SourceFallback.key(stream)) fallback.noteTried(prev) }
+        current?.let { prev ->
+            if (stream == null || SourceFallback.key(prev) != SourceFallback.key(stream)) {
+                if (goodMs >= GOOD_MS && !switching) fallback.noteGood(prev) else fallback.noteTried(prev)
+                goodMs = 0
+            }
+        }
         current = stream
         this.online = online && stream != null
         switching = false
@@ -130,6 +137,7 @@ class PlaybackRecovery(
     /** The player reported an error. */
     suspend fun onError(started: Boolean, network: Boolean): Action = lock.withLock {
         val reason = if (started) Reason.FAILED_MIDWAY else Reason.FAILED_TO_START
+        goodMs = 0
         when {
             switching || waiting -> Action.None
             !online || current == null -> Action.NoneLeft(reason)
@@ -166,6 +174,7 @@ class PlaybackRecovery(
             return Action.None
         }
         rebuffer.sample(s.buffering, s.positionMs)
+        if (!s.buffering) goodMs += dt else if (stall.stalling || linkStuckSince != 0L) goodMs = 0
         if (!s.buffering) {
             stall.sample(false, 0)
             offer = null; suggestedAt = 0; stallSwitchTried = false; linkStuckSince = 0
@@ -242,6 +251,9 @@ class PlaybackRecovery(
     }.getOrDefault(emptyList())
 
     companion object {
+        /** Having played this long without trouble, a copy is worth going back to. */
+        const val GOOD_MS = 10_000L
+
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L
 

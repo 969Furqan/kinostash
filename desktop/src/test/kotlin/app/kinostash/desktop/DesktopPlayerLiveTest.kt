@@ -28,6 +28,7 @@ import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlaybackRecovery
 import app.kinostash.android.player.TrackMemory
+import app.kinostash.android.server.ServerUrls
 import app.kinostash.android.ui.KinostashTheme
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -73,6 +74,7 @@ class DesktopPlayerLiveTest {
             createContext("/subtitles/") { it.reply("""{"subtitles":[{"id":"1","url":"$base/broken.srt","lang":"eng"},{"id":"2","url":"$base/en.srt","lang":"eng"},{"id":"3","url":"$base/fr.srt","lang":"fre"}]}""") }
             createContext("/qualities/manifest.json") { it.reply("""{"id":"test.qualities","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
             createContext("/qualities/stream/") { x -> x.reply(listOf("1080p", "720p", "480p").joinToString(",", "{\"streams\":[", "]}") { q -> """{"name":"Test $q","title":"$q","url":"$base/video/long.mkv?$q"}""" }) }
+            createContext("/torrents/") { Thread.sleep(60_000); it.close() }
             createContext("/broken.srt") { it.reply("<html>Busy</html>") }
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
@@ -106,6 +108,7 @@ class DesktopPlayerLiveTest {
 
     @After fun tearDown() {
         troubled.set(false)
+        ServerUrls.base = ServerUrls.BASE_URL
         session?.close()
         DesktopPlayer.session.value = null
         if (::server.isInitialized) server.stop(0)
@@ -194,6 +197,52 @@ class DesktopPlayerLiveTest {
         }
         assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt1"))
         assertEquals("the copy to carry on with another time", s.source.value!!.key, Core.lastStreams.byVideo.value["tt1"])
+    }
+
+    /** Carrying on in the middle of a torrent: only the pieces it takes for that are waited for. */
+    @Test fun resumingATorrentTakesOnlyThePiecesItNeeds() = InPieces(File(videos, "big.mkv"), 40, 700).use { torrent ->
+        ServerUrls.base = torrent.base
+        Core.server = app.kinostash.android.FakeServer()
+        leftOffAt(200)
+        val began = System.currentTimeMillis()
+        val s = PlayerSession(PlayRequest(StreamItem("Test", "Test 720p", "", "ab".repeat(20), 0, null, emptyList(), "big.mkv"), "Film", "movie", "tt1", "tt1", "Film", null, null))
+        session = s; DesktopPlayer.session.value = s
+        until("it plays", 60) { s.isPlaying.value && s.at > 200.3 }
+        println("RESUMED after ${System.currentTimeMillis() - began} ms, pieces ${torrent.came}")
+        // Its start, its index at the end, where the film is (26), and what comes in while those are asked for.
+        assertTrue("pieces ${torrent.came}", torrent.came.indexOf(26) in 0..5)
+        s.close()
+    }
+
+    /** A torrent needs a while to get going: the film plays on until it has. */
+    @Test fun theFilmPlaysOnUntilTheOtherCopyIsReady() = InPieces(File(videos, "big.mkv"), 40, 700).use { torrent ->
+        ServerUrls.base = torrent.base
+        Core.server = app.kinostash.android.FakeServer()
+        leftOffAt(100)
+        val s = play("video/long.mkv?1080p")
+        until("it plays") { s.at > 101 }
+        val other = StreamItem("Test", "Test 720p", "", "ab".repeat(20), 0, null, emptyList(), "big.mkv")
+        s.pickSource(other)
+        val at = s.at; val began = System.currentTimeMillis()
+        until("it gets ready") { s.copyChange.next.value?.name == "Test 720p" }
+        var last = at; var gap = 0L; var seen = System.currentTimeMillis(); var changed = 0.0
+        until("it goes on in 720p", 40) {
+            if (changed == 0.0 && s.source.value?.name == "Test 720p") { changed = s.at; println("changes over after ${System.currentTimeMillis() - began} ms") }
+            if (s.isPlaying.value && s.at > last) { last = s.at; gap = maxOf(gap, System.currentTimeMillis() - seen); seen = System.currentTimeMillis() }
+            changed > 0 && s.isPlaying.value && s.at > changed + 3
+        }
+        println("the film stood still for $gap ms at most, pieces ${torrent.came}")
+        assertTrue("the film stood still for $gap ms", gap < 1_500)
+        assertNull(s.copyChange.next.value)
+        // Another one after all, and never mind.
+        ServerUrls.base = "$base/torrents"
+        s.pickSource(other.copy(name = "Test 4K", infoHash = "cd".repeat(20)))
+        until("it gets ready") { s.copyChange.next.value?.name == "Test 4K" }
+        assertEquals(QualityPref.of(VideoQuality.P2160), TrackMemory.quality("tt1"))
+        s.pickSource(s.source.value!!)
+        assertNull(s.copyChange.next.value)
+        assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt1"))
+        assertEquals("Test 720p", s.source.value?.name)
     }
 
     @Test fun aSlowStartStillGetsYourAudioLanguage() {
@@ -438,6 +487,8 @@ class DesktopPlayerLiveTest {
             ffmpeg("-i both.mkv -map 0:v -map 0:a -c copy nosubs.mkv")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=10:d=200 -f lavfi -i sine=440:d=200 -c:v libx264 -preset ultrafast -g 20 -keyint_min 20 -sc_threshold 0 -c:a aac -b:a 48k " +
                 "-f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename part%d.ts pieces.m3u8")
+            // About a megabyte for every 8 seconds, like a small film.
+            ffmpeg("-f lavfi -i testsrc2=s=640x360:r=24:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -b:v 1M -minrate 1M -maxrate 1M -bufsize 1M -x264-params nal-hrd=cbr -g 96 -c:a aac -b:a 48k big.mkv")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
         }
     }

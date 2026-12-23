@@ -8,6 +8,8 @@ import android.os.Looper
 import android.view.WindowManager
 import androidx.media3.common.Player
 import app.kinostash.android.data.Connectivity
+import app.kinostash.android.server.ServerUrls
+import app.kinostash.android.data.StreamItem
 import app.kinostash.android.player.TrackMemory
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.data.QualityPref
@@ -40,7 +42,11 @@ class PlayerEverydayTest : PlayerRig() {
     @Volatile private var slow = false
     @Volatile private var internet = true
 
+    /** The torrent's others have been found. */
+    @Volatile private var started = false
+
     override fun film(file: String, range: String?): MockResponse = when {
+        file.startsWith("0?") -> { while (!started) Thread.sleep(20); video("own-subtitles.mkv", range) } // from the streaming server
         file.startsWith("here-") -> video(file.removePrefix("here-"), range) // as if it was downloaded
         !internet -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
         slow -> video(file, range).setHeadersDelay(1_500, TimeUnit.MILLISECONDS)
@@ -272,6 +278,35 @@ class PlayerEverydayTest : PlayerRig() {
         player.pickSource(player.source.value!!) // it's on already
         pass(500)
         assertEquals(1, reloads)
+    }
+
+    /** A torrent needs a while to get going: the film plays on until it has. */
+    @Test fun theFilmPlaysOnUntilTheOtherCopyIsReady() {
+        val before = Core.server
+        Core.server = FakeServer(); ServerUrls.base = "$base/video"
+        try {
+            play(film); playing()
+            player.firstFrame.value = true // (there's no screen here to show one)
+            player.pickSource(StreamItem("Test", "Test 720p", "", "ab".repeat(20), 0, null, emptyList(), "film.mkv"))
+            assertEquals("Test 720p", player.copyChange.next.value?.name)
+            val at = player.player!!.currentPosition
+            pass(600)
+            assertEquals("still the same copy", 0, reloads)
+            assertTrue(player.isPlaying.value && player.player!!.currentPosition > at)
+            assertEquals("Getting it ready", "Test 720p", player.copyChange.next.value?.name)
+            started = true
+            until("it plays in 720p") { player.source.value?.name == "Test 720p" && reloads == 1 && player.isPlaying.value }
+            assertTrue(player.player!!.currentPosition > at)
+            assertNull(player.copyChange.next.value)
+            // Paused while it gets ready: it's still paused afterwards.
+            started = false
+            player.pickSource(StreamItem("Test", "Test 480p", "", "ef".repeat(20), 0, null, emptyList(), "film.mkv"))
+            player.pause(); pass(300)
+            started = true
+            until("the other copy") { player.source.value?.name == "Test 480p" && reloads == 2 && player.player!!.playbackState == Player.STATE_READY }
+            pass(500)
+            assertFalse(going)
+        } finally { Core.server = before; ServerUrls.base = ServerUrls.BASE_URL }
     }
 
     @Test fun pausingWhileItLoads() {

@@ -295,6 +295,12 @@ open class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Where the streaming server has [stream]'s video. */
+    private suspend fun torrentAddress(stream: StreamItem): String? {
+        if (runCatching { Core.server.ensureRunning() }.isFailure) return null
+        return app.kinostash.android.server.ServerUrls.torrentUrl(stream.infoHash ?: return stream.url, stream.fileIdx, stream.trackers)
+    }
+
     /** The player's screen: touch controls on phones (the TV app shows remote-control ones). */
     @androidx.compose.runtime.Composable
     protected open fun content() { KinostashTheme { PlayerUi(this); app.kinostash.android.ui.TvRemoteHost() } }
@@ -319,7 +325,7 @@ open class PlayerActivity : ComponentActivity() {
                 val ok = runCatching { Core.server.ensureRunning() }
                 if (ok.isFailure) { showProblem("STREAM_SERVER", null, ok.exceptionOrNull()); return }
                 status.value = "Finding peers…"
-                Uri.parse((Core.server as app.kinostash.android.server.NodeStreamingServer).torrentUrl(s.infoHash, s.fileIdx, s.trackers))
+                Uri.parse(app.kinostash.android.server.ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers))
             }
             s?.url != null -> Uri.parse(s.url)
             else -> { error.value = "Nothing to play"; return }
@@ -733,10 +739,26 @@ open class PlayerActivity : ComponentActivity() {
     /** Where the film is, also while a copy is still loading. */
     private fun where(): Long = if (sourceStarted) player?.currentPosition ?: 0 else startResume
 
-    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. */
+    /** Another copy getting ready while this one plays on. */
+    val copyChange = CopyChange(lifecycleScope, object : CopyChange.Film {
+        // (Asked from other threads, which the player itself doesn't take.)
+        override val positionMs get() = this@PlayerActivity.positionMs.longValue
+        override val durationMs get() = this@PlayerActivity.durationMs.longValue
+        override val playing get() = wantsPlay.value
+        override val shows get() = firstFrame.value && sourceStarted && error.value == null && !live.value
+        override val waiting get() = isBuffering.value
+        override suspend fun address(stream: StreamItem) = torrentAddress(stream)
+        override fun change(stream: StreamItem, byHand: Boolean) { if (!isFinishing) switchSource(stream, byHand) }
+        override fun stay(stream: StreamItem, why: CopyChange.Why) {
+            TrackMemory.rememberQuality(req.metaId, req.source?.videoQuality)
+            Core.platform.toast(CopyChange.staying(stream, req.source, why), long = true)
+        }
+    })
+
+    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. This one plays on until it's ready. */
     fun pickSource(stream: StreamItem) {
         TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
-        if (stream.key != req.source?.key || error.value != null) switchSource(stream)
+        if (stream.key == req.source?.key && error.value == null) copyChange.cancel() else copyChange.to(stream)
     }
 
     /**
@@ -744,6 +766,7 @@ open class PlayerActivity : ComponentActivity() {
      * the film was paused (in a watch party, everyone's play or pause stands).
      */
     fun switchSource(stream: StreamItem, byHand: Boolean = true) {
+        copyChange.cancel()
         recoveryWatch?.cancel()
         val pos = where()
         saveProgress(force = true)

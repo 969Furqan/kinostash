@@ -66,7 +66,8 @@ STREAMS = {
     "kscheck2": {"name": "Check 720p", "title": "Check torrent 720p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]},
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
-    "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("480p", "1080p", "720p")],
+    "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("1080p", "720p")]
+                + [{"name": "Check 480p", "title": "Check qualities 480p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]}],
 }
 
 
@@ -505,6 +506,22 @@ def another_quality():
     said = controls()
     check("and the button says so", "720p" in said, said[:300])
     shot("another-quality")
+    if not seed(): return log("(no aria2c here)")
+    # One that comes as a torrent: the film plays on until it's ready, and then goes on in it.
+    headset("pause"); wait(paused, 8)
+    controls(); tap("Quality and source", 8); wait(lambda: find("480p", exact=True), 20)
+    headset("play"); wait(playing, 8)
+    at, since = where(), time.time()
+    tap("480p", 8, exact=True)
+    said = wait(lambda: find("480p is getting ready"), 10, 0.2)
+    check("the film plays on while a torrent gets ready", bool(said) and playing() and where() > at, f"{film()} (was at {at:.0f}); {texts()[:200]}")
+    shot("getting-ready")
+    gone = wait(lambda: not find("is getting ready"), 100)
+    check("and changes over by itself", bool(gone) and wait(playing, 20), f"{film()} after {time.time() - since:.0f} s; {texts()[:200]}")
+    time.sleep(3)
+    check("in the torrent from the same moment", playing() and at < where() < at + time.time() - since + 5, f"{at:.0f} -> {where():.0f}")
+    headset("pause"); wait(paused, 8); said = controls()
+    check("the button says 480p", "480p" in said, said[:300])
 
 
 def sleeping():

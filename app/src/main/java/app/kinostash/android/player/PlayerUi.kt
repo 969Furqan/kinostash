@@ -180,6 +180,7 @@ fun PlayerUi(a: PlayerActivity) {
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    setKeepContentOnPlayerReset(true) // changing to another copy: the last picture stays until its first one
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     player = a.player
                 }
@@ -373,6 +374,8 @@ fun PlayerUi(a: PlayerActivity) {
                 modifier = Modifier.align(Alignment.Center).padding(top = 130.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+
+        app.kinostash.android.ui.CopyChangeNote(a.copyChange, Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 16.dp), buttons = !locked)
 
         // Top and bottom bars
         // Hold-for-2× indicator
@@ -629,7 +632,7 @@ private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Quality and source") },
-        text = { app.kinostash.android.ui.CopyList(copies, a.source.value, broken = a.error.value != null) { s -> a.pickSource(s); onClose() } },
+        text = { app.kinostash.android.ui.CopyList(copies, a.source.value, broken = a.error.value != null, next = a.copyChange.next.value) { s -> a.pickSource(s); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

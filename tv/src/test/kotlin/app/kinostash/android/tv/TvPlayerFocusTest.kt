@@ -48,6 +48,8 @@ class TvPlayerFocusTest {
     private val server = MockWebServer()
     @Volatile private var broken = true
     @Volatile private var internet = true
+    /** The torrents' others have been found. */
+    @Volatile private var ready = true
 
     @After fun tearDown() { addons.close(); server.shutdown() }
 
@@ -69,6 +71,7 @@ class TvPlayerFocusTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (!internet) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
                 if (broken) return MockResponse().setResponseCode(404)
+                while (!ready && request.path!!.startsWith("/torrents")) Thread.sleep(20)
                 val from = Regex("bytes=(\\d+)-").find(request.getHeader("Range").orEmpty())?.groupValues?.get(1)?.toInt() ?: 0
                 return MockResponse().setResponseCode(if (from > 0) 206 else 200).setBody(okio.Buffer().write(video, from, video.size - from))
                     .addHeader("Accept-Ranges", "bytes").apply { if (from > 0) addHeader("Content-Range", "bytes $from-${video.size - 1}/${video.size}") }
@@ -118,6 +121,9 @@ class TvPlayerFocusTest {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         broken = false
         serve()
+        val before = app.kinostash.android.Core.server
+        app.kinostash.android.Core.server = app.kinostash.android.FakeServer()
+        app.kinostash.android.server.ServerUrls.base = server.url("/torrents").toString()
         addons.streams("Quick").has("movie", "tt82", "Quick 4K" to 40, "Quick 1080p" to 300, "Quick 720p A" to 30, "Quick 720p B" to 200)
         addons.install()
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -145,11 +151,18 @@ class TvPlayerFocusTest {
         press(Key.DirectionUp); assertTrue("a better one above", focused("4K"))
         press(Key.DirectionDown); press(Key.DirectionDown)
         assertTrue("one copy for each quality", focused("720p"))
+        ready = false
         press(Key.DirectionCenter)
-        until("the best shared 720p") { a.source.value?.name == "Quick 720p B" }
+        // The film plays on, and it says so, until the best shared 720p is ready.
+        until("that it gets ready") { a.copyChange.next.value?.name == "Quick 720p B" && there("720p is getting ready") }
         assertTrue("the panel's gone", !there("All copies"))
+        assertEquals("Test 1080p", a.source.value?.name)
+        ready = true
+        until("the best shared 720p") { a.source.value?.name == "Quick 720p B" && !there("is getting ready") }
         assertEquals(QualityPref.of(VideoQuality.P720), TrackMemory.quality("tt82"))
         scenario.close()
+        app.kinostash.android.Core.server = before
+        app.kinostash.android.server.ServerUrls.base = app.kinostash.android.server.ServerUrls.BASE_URL
     }
 
     @Test fun aCopyThatFails() {

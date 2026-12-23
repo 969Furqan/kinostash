@@ -54,8 +54,14 @@ class SourceFallback(
         private set
     private var lastSameRetry = 0L
 
-    /** Remember [s] so it isn't picked again (also for copies you switch away from yourself). */
+    /** Remember [s] so it isn't picked again (also for a copy in trouble you switch away from yourself). */
     fun noteTried(s: StreamItem?) { s?.let { tried += key(it) } }
+
+    /** The copy you had before you changed to another one yourself, when it played well. */
+    private var good: StreamItem? = null
+
+    /** You changed from [s] to another copy, for the quality say: if that one lets you down, [s] is the one to go back to. */
+    fun noteGood(s: StreamItem) { tried -= key(s); good = s }
 
     fun wasTried(s: StreamItem) = key(s) in tried
 
@@ -85,7 +91,9 @@ class SourceFallback(
 
     /** What [choose] would pick, without counting it: for offering a copy you can switch to yourself. */
     fun candidate(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason): StreamItem? {
-        val left = streams.filter { it.isPlayable && key(it) !in tried && (current == null || key(it) != key(current)) }
+        fun free(s: StreamItem) = s.isPlayable && key(s) !in tried && (current == null || key(s) != key(current))
+        good?.takeIf { free(it) && (reason != Reason.TOO_SLOW || lighter(listOf(it), current) != null) }?.let { return it }
+        val left = streams.filter(::free)
         if (left.isEmpty()) return null
         val sameQuality = current?.quality?.let { q -> left.filter { it.quality == q } }.orEmpty()
         return when (reason) {

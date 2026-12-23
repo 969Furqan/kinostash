@@ -217,6 +217,7 @@ fun TvPlayerUi(a: PlayerActivity) {
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    setKeepContentOnPlayerReset(true) // changing to another copy: the last picture stays until its first one
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     // The remote talks to the Compose controls, not to this view.
                     isFocusable = false
@@ -258,6 +259,8 @@ fun TvPlayerUi(a: PlayerActivity) {
             a.heldNote.value + ". Press play to watch anyway.", color = Color.White, fontSize = 17.sp,
             modifier = Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
         )
+
+        app.kinostash.android.ui.CopyChangeNote(a.copyChange, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp), buttons = false)
 
         // Skip intro / credits: bottom right, takes OK.
         if (skipOffer != null && !controls && err == null) {
@@ -305,7 +308,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
                 CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.skip.value?.appSeek(); a.seekBy(10_000) }
                 Spacer(Modifier.width(10.dp))
                 TvButton("Audio & subtitles", icon = Icons.Outlined.ClosedCaption) { onPanel(TvPanel.TRACKS) }
-                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else VideoQuality.label(a.source.value?.quality)?.let { "Quality · $it" } ?: "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
+                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else a.copyChange.next.value?.let { (VideoQuality.label(it.quality) ?: "The other copy") + " is getting ready" } ?: VideoQuality.label(a.source.value?.quality)?.let { "Quality · $it" } ?: "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
                 a.upNext.next.value?.let { TvButton("Next episode", icon = Icons.Outlined.SkipNext) { a.upNext.playNow() } }
             }
         }
@@ -462,6 +465,7 @@ private fun PanelHeading(text: String) {
 private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
     val copies = rememberCopies(a.req.metaType, a.req.videoId)
     val current = a.source.value
+    val next = a.copyChange.next.value?.key
     val broken = a.error.value != null
     val better = a.stallSuggestion.value
     val qualities = remember(copies.list, current, broken) { StreamPicker.perQuality(copies.list, current, broken).takeIf { it.size > 1 }.orEmpty() }
@@ -477,7 +481,7 @@ private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
             item(key = "qualities") { PanelHeading("Quality") }
             items(qualities, key = { "quality " + it.quality }) { s ->
                 val on = !broken && s.key == current?.key
-                PanelRow(VideoQuality.label(s.quality).orEmpty(), if (on) "Playing now" else StreamLabels.brief(s), selected = on, modifier = if (on) Modifier.focusRequester(here) else Modifier) { onClose(); a.pickSource(s) }
+                PanelRow(VideoQuality.label(s.quality).orEmpty(), if (on) "Playing now" else if (s.key == next) "Getting ready. OK changes to it now" else StreamLabels.brief(s), selected = on, modifier = if (on) Modifier.focusRequester(here) else Modifier) { onClose(); a.pickSource(s) }
             }
             item(key = "all") { PanelHeading("All copies") }
         }

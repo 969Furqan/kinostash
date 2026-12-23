@@ -343,4 +343,32 @@ class PlaybackRecoveryTest {
         assertEquals(null, patience(listOf(a)))
         assertEquals(3_000L, patience(listOf(a, b)))
     }
+
+    /** You changed to 4K while 1080p played well: when 4K won't do, it goes back to that one, not to any other. */
+    @Test fun backToTheCopyThatPlayedWell() {
+        val mine = torrent("mine", "1080p", 12); val best = torrent("best", "1080p", 900); val uhd = torrent("uhd", "2160p", 40)
+        copies = listOf(uhd, torrent("uhd2", "2160p", 30), best, mine)
+        begin(mine); assertEquals(Action.None, play(30))
+        begin(uhd)
+        assertEquals(Action.Switch(mine, Reason.NOT_STARTING), run(120, buffering = true, started = false, speed = 0))
+        begin(mine); play(30)
+        // Once more, and this time 4K plays, but it doesn't come in fast enough.
+        begin(torrent("uhd3", "2160p", 40)); play(60)
+        val at = t - 1_000_000L
+        assertEquals(Action.Switch(mine, Reason.TOO_SLOW), run(50, buffering = true, speed = 64 * 1024, position = { at }))
+    }
+
+    /** Not to one you left because it was stuck. */
+    @Test fun notToOneThatWasStuck() {
+        val stuck = torrent("stuck", "1080p", 12); val uhd = torrent("uhd", "2160p", 40); val best = torrent("best", "1080p", 900)
+        copies = listOf(uhd, best, stuck)
+        begin(stuck); play(30); run(15, buffering = true, speed = 0)
+        begin(uhd)
+        assertEquals(Action.Switch(best, Reason.NOT_STARTING), run(120, buffering = true, started = false, speed = 0))
+        // Nor, for a copy that keeps stopping, to a heavier one that played well.
+        val r2 = SourceFallback(); val hd = torrent("hd", "720p", 50)
+        r2.noteGood(uhd)
+        assertEquals(null, r2.candidate(emptyList(), hd, QualityPref.of(VideoQuality.P1080), Reason.TOO_SLOW))
+        assertEquals(uhd, r2.candidate(emptyList(), hd, QualityPref.of(VideoQuality.P1080), Reason.STALLED))
+    }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.0
+- **Change the quality without a break in the film.** When you pick another quality or copy, the film now plays on while the new one gets ready in the background, and then changes over by itself, in well under a second on Windows. Until now you looked at a loading screen for as long as the new torrent needed.
+  - A small note says "4K is getting ready", with "Change now" if you don't want to wait, and ✕ to stay with what you have.
+  - If the other copy doesn't come in fast enough to play without stopping, or nobody who has it answers, nothing changes: the film stays as it is, and Kinostash says so.
+  - If the copy you changed to gets stuck later on, Kinostash goes back to the one that played well.
+- **Windows: carrying on in the middle of a film starts sooner.** For every torrent that doesn't start at 0:00, the player used to wait for parts of the file nobody needs.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.13.0
 - **Slow addons get more time, and you don't have to wait for them.** When an addon doesn't answer, Kinostash asks it again by itself while you look at the list, and its streams join the list as soon as they come in. On the phone, Windows and TV, in the player's "Quality and source" too.
   - "Try again" asks only the addons that are missing, instead of all of them from the start.

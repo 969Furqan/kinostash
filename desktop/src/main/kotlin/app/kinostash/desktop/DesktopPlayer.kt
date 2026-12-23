@@ -450,7 +450,11 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val at = if (live.value) 0 else resume
         opened = false; copy++; startAt = at
         positionMs.longValue = at
-        mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray())
+        // VLC reads up to 16 MB ahead, and before it goes anywhere else in the file it waits for what it's
+        // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
+        // middle. (The streaming server reads ahead by itself.)
+        val ahead = if (url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
+        mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray(), *ahead)
     }
 
     /** VLC plays a live channel like a film a few seconds long: ask what it is. */
@@ -821,10 +825,25 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
     fun nextFit() { fit.value = fit.value.next; app.kinostash.android.player.TrackMemory.rememberFit(req.metaId, fit.value.kept) }
 
-    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. */
+    /** Another copy getting ready while this one plays on. */
+    val copyChange = app.kinostash.android.player.CopyChange(scope, object : app.kinostash.android.player.CopyChange.Film {
+        override val positionMs get() = where()
+        override val durationMs get() = this@PlayerSession.durationMs.longValue
+        override val playing get() = wantsPlay
+        override val shows get() = opened && arrived && error.value == null && !live.value
+        override val waiting get() = isBuffering.value
+        override suspend fun address(stream: StreamItem) = DesktopPlayer.resolveUrl(req.copy(stream = stream, filePath = null, downloadId = null))
+        override fun change(stream: StreamItem, byHand: Boolean) = switchSource(stream, byHand)
+        override fun stay(stream: StreamItem, why: app.kinostash.android.player.CopyChange.Why) {
+            app.kinostash.android.player.TrackMemory.rememberQuality(req.metaId, req.source?.videoQuality)
+            Core.platform.toast(app.kinostash.android.player.CopyChange.staying(stream, req.source, why), long = true)
+        }
+    }, readsExtras = true)
+
+    /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. This one plays on until it's ready. */
     fun pickSource(stream: StreamItem) {
         app.kinostash.android.player.TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
-        if (stream.key != req.source?.key || error.value != null) switchSource(stream)
+        if (stream.key == req.source?.key && error.value == null) copyChange.cancel() else copyChange.to(stream)
     }
 
     /**
@@ -832,6 +851,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
      * the film was paused (in a watch party, everyone's play or pause stands).
      */
     fun switchSource(stream: StreamItem, byHand: Boolean = true) {
+        copyChange.cancel()
         recoveryWatch?.cancel()
         val pos = where()
         saveProgress(force = true)

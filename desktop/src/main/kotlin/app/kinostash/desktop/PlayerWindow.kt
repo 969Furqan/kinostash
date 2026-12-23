@@ -381,6 +381,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
         }
 
+        app.kinostash.android.ui.CopyChangeNote(s.copyChange, Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp))
+
         // Top bar
         AnimatedVisibility(controls && sheet != Sheet.STYLE, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(Modifier.fillMaxWidth().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -587,7 +589,7 @@ private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
     val copies = app.kinostash.android.ui.rememberCopies(s.req.metaType, s.req.videoId)
     AlertDialog(
         onDismissRequest = onClose, title = { Text("Quality and source") },
-        text = { app.kinostash.android.ui.CopyList(copies, s.source.value, broken = s.error.value != null) { st -> s.pickSource(st); onClose() } },
+        text = { app.kinostash.android.ui.CopyList(copies, s.source.value, broken = s.error.value != null, next = s.copyChange.next.value) { st -> s.pickSource(st); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
