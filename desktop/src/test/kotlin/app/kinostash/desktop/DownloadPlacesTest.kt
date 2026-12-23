@@ -153,7 +153,8 @@ class DownloadPlacesTest {
         assertFalse(File(p.card, "a/download.segments").exists())
         until("all of it") { item("a").status == DownloadStatus.COMPLETED }
         assertArrayEquals(bytes, File(item("a").filePath!!).readBytes())
-        assertTrue("connections: ${most.get()}", most.get() in 3..Segments.CONNECTIONS)
+        // (One more than it opens: this server may notice the end of one only after the next has begun.)
+        assertTrue("connections: ${most.get()}", most.get() in 3..Segments.CONNECTIONS + 1)
         assertEquals("nothing twice", bytes.size.toLong(), asked.sumOf { it.last - it.first + 1 })
         assertTrue(File(p.card, "a").list()!!.none { it.startsWith("download.") })
     }

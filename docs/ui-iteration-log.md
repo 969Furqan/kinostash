@@ -925,3 +925,14 @@ When a copy doesn't get going (1.21.0).
 - Real server, a dead torrent and one with eight sharers: plays after 12.7 seconds (before, only the wait was 45). Android emulator: 14 seconds. Real VLC with 5 MB of fonts at 450 KB/s: stays with its link, plays after 12.7 seconds; without asking the link itself it went to the other copy.
 - CopyChange asked for the same part over and over where a file's index lists several moments in one part of it (every line of its subtitles, say), until the film had passed the last of them.
 - The build takes VLC from a mirror when VideoLAN's own server can't be reached (1.20.0's first try failed on that).
+
+Where downloads are saved (1.22.0).
+
+- Each download remembers its folder (DownloadItem.folder). Up to 1.21.0 it was worked out from the current one: after "Change folder" on Windows, deleting an older download left its file (tried with 1.21.0: gone from the list, still on the disk), half-finished ones started over, saved subtitles weren't found.
+- Place, Platform.downloadPlaces: the phone and its cards (getExternalFilesDirs), or any folder on Windows. FAT32 is recognised by what's mounted (/proc/self/mounts; the file store's type on Windows): files over 4 GB go to the phone, or are turned down with a reason.
+- On a card, files are written from start to end: reserving a file of 2 GB there writes all of it first. Links over four connections, in pieces of about a second; torrents over one, because the streaming server looks ahead by itself. Measured with the real server in its Android mode, eight sharers with 50 KB/s each: one connection 364 KB/s, four pieces in order 137, four parts of the file 353. With 1 MB/s each: 6.3, 7.2 and 7.4 MB/s.
+- What's certain to be on the card is noted every 32 MB (download.sure): one that was pulled out goes on from there.
+- DownloadMover: copies, writes through to the card, compares sizes, changes the list, and only then deletes the old one. One that's being watched waits. One transfer at a time per download, also while it winds down: random moves, pauses and pulled-out cards (more than 60 sequences by now) had found a film with a gap.
+- Leftovers: what can't be deleted yet (open in a player on Windows, its card is out, the app was closed) goes later.
+- Tried on a real Android 15 with a FAT32 card (moved, played from the card, taken out halfway, byte for byte the same) and on a real Windows with a FAT32 stick.
+- Watch party: a host whose own film was stuck for longer than the others wait announced their old position once it was over (WatchParty: only refreshed when in step now). A test's player that didn't behave like a real one had hidden it: with a realistic one it failed nine times out of ten, and after the fix not once in ten.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.0
+- **Save downloads on your memory card.** With a card in the phone, Settings → Downloads (or the ⋮ menu of the Downloads page) lets you choose it. What you've downloaded already can move along, and stays watchable meanwhile.
+- **Phone nearly full?** The Downloads page tells you when the card has a lot more room, with one tap to save there.
+- **The card is out:** its downloads stay in the list, unfinished ones wait and go on where they were once it's back, and new ones go to the phone until then.
+- **Films over 4 GB:** most cards up to 32 GB can't hold bigger files. Those are saved on the phone instead, if it has the room.
+- **Windows, fixed: changing the download folder.** Deleting a download from before the change left its file on your disk, half-finished ones started over, and their saved subtitles weren't found. Now each download stays in reach wherever it is, and can be moved to the new folder.
+- **Windows: get that space back.** If files of deleted downloads are still on your disk, Settings → Downloads shows how much they take and lets you delete them.
+- **Windows:** a download you delete right after watching it is now really gone from the disk, too. An external drive that's unplugged is treated like a memory card that's out.
+- **Watch party:** when the host's film was stuck for a long time and the others had gone on, everyone was pulled back for a moment once it was over. Now the host catches up instead.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.21.0
 - **Films start much sooner when the first copy doesn't.** Some torrents claim to have many people sharing them, but nobody answers. Kinostash waited 45 seconds for such a copy before it tried another one. Now the next best copy is tried alongside after eight seconds, and the one that comes in first plays. In tests with a torrent that nobody shares, the film played after about 13 seconds.
 - **Links that never answer** are replaced after about 13 seconds, too. A link that does come in, only slowly (on a slow connection, or an anime that begins with many fonts), is kept.
