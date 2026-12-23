@@ -986,20 +986,29 @@ def tv_home():
     tv_play("film"); check("the film plays", wait(lambda: playing(TV) and where(TV) > 2, 90), f"{film(TV)} {front()}")
     for _ in range(5): headset("next"); time.sleep(1.5)
     at = where(TV); tv_leave()
-    def row(): return sh("content query --uri content://android.media.tv/watch_next_program --projection _id:title:internal_provider_id:watch_next_type:last_playback_position_millis:duration_millis:browsable:intent_uri")
-    check("it's in the TV's own row", wait(lambda: "Check film" in row(), 30, 1), row()[:600])
-    key("KEYCODE_HOME"); time.sleep(8); shot("the-tvs-home-screen"); log(f"the TV's home screen: {texts()[:400]}")
-    uri = re.search(r"intent_uri=(intent:.*?;end)", row())
-    if check("(it says what a press starts)", uri):
-        log(sh(f"am start '{uri[1]}'").strip()[:300])
-        check("a press goes on where it was", wait(lambda: playing(TV) and where(TV) > at - 3, 60), f"{at:.0f} -> {where(TV):.0f}, {film(TV)}"); shot("gone-on-from-the-tvs-row")
-        tv_leave()
-    id = re.search(r"_id=(\d+)", row())
-    if id:
-        # Taken off that row with the remote: it doesn't come back by itself.
-        sh(f"content update --uri content://android.media.tv/watch_next_program/{id[1]} --bind browsable:i:0"); log(row()[:300])
-        sh(f"am force-stop {TV}"); icon(TV, ".tv.TvActivity"); time.sleep(20)
-        check("taken off by hand, it stays off", "Check film" not in row(), row()[:300])
+    # On the TV's home screen: down to it, and OK.
+    def there(): return any("Check film" in n[0] for n in nodes(focused=True))
+    def row():
+        key("KEYCODE_HOME"); time.sleep(6)
+        for _ in range(4):
+            if there(): return True
+            key("KEYCODE_DPAD_DOWN"); time.sleep(1.5)
+        return False
+    if not check("it's in the TV's own row", row(), texts()[:400]): return shot("the-tvs-home-screen")
+    shot("the-tvs-home-screen"); key("KEYCODE_DPAD_CENTER")
+    check("a press goes on where it was", wait(lambda: playing(TV) and where(TV) > at - 3, 60), f"{at:.0f} -> {where(TV):.0f}, {film(TV)}"); shot("gone-on-from-the-tvs-row")
+    tv_leave()
+    # Taken off that row with the remote (holding OK shows a menu): it doesn't come back by itself.
+    if not check("(back to the row)", row(), texts()[:300]): return
+    sh("input keyevent --longpress KEYCODE_DPAD_CENTER"); time.sleep(2); shot("holding-ok-on-it")
+    for _ in range(5):
+        if any("Remove" in n[0] for n in nodes(focused=True)): break
+        key("KEYCODE_DPAD_DOWN"); time.sleep(1)
+    key("KEYCODE_DPAD_CENTER"); time.sleep(3)
+    if not check("(it's taken off)", not find("Check film"), texts()[:300]): return shot("still-there")
+    sh(f"am force-stop {TV}"); icon(TV, ".tv.TvActivity"); time.sleep(20)
+    key("KEYCODE_HOME"); time.sleep(6)
+    check("taken off by hand, it stays off", not find("Check film"), texts()[:300]); shot("the-tvs-home-screen-again")
 
 
 def friend(what="state"):
