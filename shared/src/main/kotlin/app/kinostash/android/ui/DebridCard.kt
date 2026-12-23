@@ -76,27 +76,28 @@ internal fun DebridCard() {
                 FilterChip(s == service, { service = s; error = null }, { Text(s.label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
             }
         }
+        val ready = key.isNotBlank() && !busy
+        val connect: () -> Unit = {
+            busy = true; error = null
+            scope.launch {
+                runCatching { Debrid.connect(service, key) }
+                    .onSuccess { account = it; connected = service; key = ""; Core.platform.toast("Connected ${service.label}") }
+                    .onFailure { error = it.message ?: "Couldn't connect" }
+                busy = false
+            }
+        }
         OutlinedTextField(
             key, { key = it; error = null }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = lastField(androidx.compose.ui.text.input.KeyboardType.Password), keyboardActions = submit(ready, connect),
             placeholder = { Text("${service.label} API key", maxLines = 1) },
             visualTransformation = PasswordVisualTransformation(),
             isError = error != null,
             supportingText = error?.let { e -> { Text(e) } },
         )
         ButtonPair(gap = 10.dp) {
-            Button(
-                enabled = key.isNotBlank() && !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = {
-                    busy = true; error = null
-                    scope.launch {
-                        runCatching { Debrid.connect(service, key) }
-                            .onSuccess { account = it; connected = service; key = ""; Core.platform.toast("Connected ${service.label}") }
-                            .onFailure { error = it.message ?: "Couldn't connect" }
-                        busy = false
-                    }
-                },
-            ) { Text(if (busy) "Checking…" else "Connect", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Button(enabled = ready, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = connect) {
+                Text(if (busy) "Checking…" else "Connect", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             TextButton(onClick = { Core.platform.openUrl(service.keyPage) }) { Text("Get your key", color = Accent, maxLines = 1) }
         }
     }

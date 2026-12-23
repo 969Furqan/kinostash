@@ -194,20 +194,23 @@ internal fun TvLinksCard() {
             "Install Kinostash on your TV and choose \"Sign in with your phone\": it shows a code. Type it here and the TV gets your Stremio account (or your addons) and debrid service, no typing with the remote. Then Play on TV sends what you pick to it, and this works as its remote.",
             color = Muted, fontSize = 13.sp,
         )
+        val ready = code.isNotBlank() && !busy
+        val signIn: () -> Unit = {
+            busy = true; error = null; result = null
+            scope.launch {
+                runCatching { TvLink.signInTv(code) }.onSuccess { result = it; code = "" }.onFailure { error = it.message ?: "Couldn't sign in the TV" }
+                busy = false
+            }
+        }
         MainWithAction(minMain = 160.dp, main = {
             OutlinedTextField(
                 code, { code = it.uppercase().take(9); error = null }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = lastField(), keyboardActions = submit(ready, signIn),
                 placeholder = { Text("TV code, e.g. K7QP-4XMA", maxLines = 1) }, isError = error != null,
                 supportingText = (error ?: result)?.let { t -> { Text(t) } },
             )
         }) {
-            Button(enabled = code.isNotBlank() && !busy, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = {
-                busy = true; error = null; result = null
-                scope.launch {
-                    runCatching { TvLink.signInTv(code) }.onSuccess { result = it; code = "" }.onFailure { error = it.message ?: "Couldn't sign in the TV" }
-                    busy = false
-                }
-            }) { Text(if (busy) "Signing in…" else "Sign in TV", maxLines = 1) }
+            Button(enabled = ready, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = signIn) { Text(if (busy) "Signing in…" else "Sign in TV", maxLines = 1) }
         }
         tvs.forEach { tv ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

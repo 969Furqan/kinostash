@@ -388,15 +388,15 @@ fun CredentialsDialog(create: Boolean, onCancel: () -> Unit, onInviteCode: (() -
         title = { Text(if (create) "Create a group" else "Join a group") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(handle, { handle = it.lowercase().filter { c -> c.isLetterOrDigit() || c in "._-" }.take(32) }, label = { Text("Group username") },
+                OutlinedTextField(handle, { handle = it.lowercase().filter { c -> c.isLetterOrDigit() || c in "._-" }.take(32) }, label = { Text("Group username") }, keyboardOptions = nextField(),
                     supportingText = { if (create) Text("Unique, like movie-night. Members join with this.") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (create) OutlinedTextField(name, { name = it.take(40) }, label = { Text("Display name (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (create) OutlinedTextField(name, { name = it.take(40) }, label = { Text("Display name (optional)") }, keyboardOptions = nextField(), singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = pw, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = if (create) nextField(androidx.compose.ui.text.input.KeyboardType.Password) else lastField(androidx.compose.ui.text.input.KeyboardType.Password),
+                    keyboardActions = if (create) androidx.compose.foundation.text.KeyboardActions.Default else submit(true, ::go),
                     supportingText = { if (create) Text("At least 8 characters. It also encrypts the group, so it can't be reset: keep it safe.") })
                 if (create) OutlinedTextField(pass2, { pass2 = it }, label = { Text("Repeat password") }, singleLine = true, visualTransformation = pw,
-                    isError = pass2.isNotEmpty() && pass2 != pass, modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter) { go(); true } else false
-                    })
+                    isError = pass2.isNotEmpty() && pass2 != pass, modifier = Modifier.fillMaxWidth(), keyboardOptions = lastField(androidx.compose.ui.text.input.KeyboardType.Password), keyboardActions = submit(true, ::go))
                 if (busy) Text(if (create) "Creating…" else "Checking…", color = Accent, fontSize = 13.sp)
                 error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
                 if (onInviteCode != null) TextButton(onClick = onInviteCode) { Text("Have an old invite code instead?", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -418,11 +418,8 @@ fun TextDialog(title: String, label: String, initial: String, action: String, on
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             OutlinedTextField(
                 text, { text = it }, label = { Text(label) }, singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (text.isNotBlank()) onDone(text.trim()) }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
-                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter && text.isNotBlank()) { onDone(text.trim()); true } else false
-                },
+                keyboardOptions = lastField(), keyboardActions = submit(text.isNotBlank()) { onDone(text.trim()) },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         },
         confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onDone(text.trim()) }) { Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -526,13 +523,15 @@ fun PartyChatPanel(s: PartySession, onClose: () -> Unit, modifier: Modifier = Mo
             EMOJIS.forEach { e -> Text(e, fontSize = 22.sp, modifier = Modifier.clip(CircleShape).clickable { s.react(e) }.padding(4.dp)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val send = { s.sendChat(text); text = "" }
             OutlinedTextField(
                 text, { text = it }, placeholder = { Text("Message", maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).onPreviewKeyEvent { e ->
-                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter && text.isNotBlank()) { s.sendChat(text); text = ""; true } else false
-                },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                // (The keyboard stays, for the next message.)
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions { if (text.isNotBlank()) send() },
             )
-            IconButton(onClick = { s.sendChat(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = Accent) }
+            IconButton(onClick = send, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Send", tint = Accent) }
         }
     }
 }

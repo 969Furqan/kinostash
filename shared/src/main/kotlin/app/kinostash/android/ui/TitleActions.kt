@@ -406,10 +406,10 @@ fun CategoryDialog(item: LibraryItem, onDismiss: () -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(newName, { newName = it }, singleLine = true, placeholder = { Text("New category", maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.weight(1f))
-                    TextButton(enabled = newName.isNotBlank(), onClick = {
-                        Core.library.createCategory(newName); chosen = chosen + newName.trim(); newName = ""
-                    }) { Text("Add", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val add = { Core.library.createCategory(newName); chosen = chosen + newName.trim(); newName = "" }
+                    OutlinedTextField(newName, { newName = it }, singleLine = true, placeholder = { Text("New category", maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.weight(1f),
+                        keyboardOptions = lastField(), keyboardActions = submit(newName.isNotBlank(), add))
+                    TextButton(enabled = newName.isNotBlank(), onClick = add) { Text("Add", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },

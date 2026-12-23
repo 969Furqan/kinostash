@@ -125,8 +125,9 @@ internal fun ProfilesCard() {
                 ProfileAvatar(p, 36.dp, ring = p.id == current.id)
                 Spacer(Modifier.width(12.dp))
                 if (editing == p.id) {
-                    OutlinedTextField(editName, { editName = it.take(20) }, singleLine = true, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { profiles.rename(p.id, editName); editing = null; tick++ }) { Text("Save", color = Accent) }
+                    val save = { profiles.rename(p.id, editName); editing = null; tick++ }
+                    OutlinedTextField(editName, { editName = it.take(20) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = lastField(), keyboardActions = submit(true) { save() })
+                    TextButton(onClick = { save() }) { Text("Save", color = Accent) }
                 } else {
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = if (p.id == current.id) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -141,13 +142,15 @@ internal fun ProfilesCard() {
                 }
             }
         }
+        val add = {
+            val p = profiles.add(newName); newName = ""; tick++
+            Core.platform.toast("Added ${p.name}. Switch to them here, or pick them when Kinostash opens.")
+        }
         MainWithAction(minMain = 160.dp, main = {
-            OutlinedTextField(newName, { newName = it.take(20) }, singleLine = true, placeholder = { Text("New person's name", maxLines = 1) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(newName, { newName = it.take(20) }, singleLine = true, placeholder = { Text("New person's name", maxLines = 1) }, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = lastField(), keyboardActions = submit(newName.isNotBlank(), add))
         }) {
-            Button(enabled = newName.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = {
-                val p = profiles.add(newName); newName = ""; tick++
-                Core.platform.toast("Added ${p.name}. Switch to them here, or pick them when Kinostash opens.")
-            }) { Text("Add", maxLines = 1) }
+            Button(enabled = newName.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = add) { Text("Add", maxLines = 1) }
         }
         if (list.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ask who's watching when Kinostash opens", modifier = Modifier.weight(1f))

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -47,6 +46,9 @@ import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.LANGUAGES
 import app.kinostash.android.ui.SOUND_LANGUAGES
 import app.kinostash.android.ui.Muted
+import app.kinostash.android.ui.lastField
+import app.kinostash.android.ui.nextField
+import app.kinostash.android.ui.submit
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
@@ -227,58 +229,58 @@ private fun SignInPanel(onClose: () -> Unit) {
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun go() {
+        if (busy || mail.isBlank() || pass.isEmpty()) return
+        busy = true
+        scope.launch {
+            val r = runCatching { Core.account.login(mail.trim(), pass) }
+            if (r.isFailure) { busy = false; Core.platform.toast("Sign-in failed: ${r.exceptionOrNull()?.message}", long = true); return@launch }
+            pass = ""
+            val sync = runCatching { app.kinostash.android.data.AccountSync.afterSignIn() }.getOrNull()
+            Core.platform.toast(sync?.let { "Signed in. ${it.addonsImported} addons and ${it.libraryImported} titles brought in" } ?: "Signed in", long = true)
+            busy = false
+            onClose()
+        }
+    }
     SidePanel("Sign in to Stremio", onClose = onClose) {
         item { Text("Your Stremio library, watched progress and addons come with you.", color = Muted, fontSize = 14.sp) }
         item {
             OutlinedTextField(mail, { mail = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Email") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), colors = fieldColors())
+                keyboardOptions = nextField(KeyboardType.Email), colors = fieldColors())
         }
         item {
             OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Password") },
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = fieldColors())
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = lastField(KeyboardType.Password), keyboardActions = submit(true, ::go), colors = fieldColors())
         }
         item {
             Spacer(Modifier.height(6.dp))
-            TvButton(if (busy) "Signing in…" else "Sign in", primary = true) {
-                if (busy || mail.isBlank() || pass.isEmpty()) return@TvButton
-                busy = true
-                scope.launch {
-                    val r = runCatching { Core.account.login(mail.trim(), pass) }
-                    if (r.isFailure) { busy = false; Core.platform.toast("Sign-in failed: ${r.exceptionOrNull()?.message}", long = true); return@launch }
-                    pass = ""
-                    val sync = runCatching { app.kinostash.android.data.AccountSync.afterSignIn() }.getOrNull()
-                    Core.platform.toast(sync?.let { "Signed in. ${it.addonsImported} addons and ${it.libraryImported} titles brought in" } ?: "Signed in", long = true)
-                    busy = false
-                    onClose()
-                }
-            }
+            TvButton(if (busy) "Signing in…" else "Sign in", primary = true, onClick = ::go)
         }
     }
 }
 
 @Composable
-private fun AddAddonPanel(onClose: () -> Unit) {
+internal fun AddAddonPanel(onClose: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun add() {
+        if (busy || url.isBlank()) return
+        busy = true
+        scope.launch {
+            val r = runCatching { Core.addons.install(url.trim()) }
+            busy = false
+            Core.platform.toast(r.map { "Added ${it.name}" }.getOrElse { "Couldn't add it: ${it.message}" })
+            if (r.isSuccess) onClose()
+        }
+    }
     SidePanel("Add an addon", onClose = onClose) {
         item { Text("Easier from your phone or computer: addons added to your Stremio account arrive here when you sign in.", color = Muted, fontSize = 14.sp) }
         item {
             OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Addon link") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = fieldColors())
+                keyboardOptions = lastField(KeyboardType.Uri), keyboardActions = submit(true, ::add), colors = fieldColors())
         }
-        item {
-            TvButton(if (busy) "Adding…" else "Add", primary = true) {
-                if (busy || url.isBlank()) return@TvButton
-                busy = true
-                scope.launch {
-                    val r = runCatching { Core.addons.install(url.trim()) }
-                    busy = false
-                    Core.platform.toast(r.map { "Added ${it.name}" }.getOrElse { "Couldn't add it: ${it.message}" })
-                    if (r.isSuccess) onClose()
-                }
-            }
-        }
+        item { TvButton(if (busy) "Adding…" else "Add", primary = true, onClick = ::add) }
     }
 }
 
@@ -290,26 +292,25 @@ private fun DebridPanel(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    fun connect() {
+        if (busy || key.isBlank()) return
+        busy = true
+        scope.launch {
+            runCatching { app.kinostash.android.data.Debrid.connect(service, key) }
+                .onSuccess { Core.platform.toast("Connected ${service.label}"); onClose() }
+                .onFailure { error = it.message }
+            busy = false
+        }
+    }
     SidePanel("Debrid service", onClose = onClose) {
         item { Text("Pick your service and type its API key (find it at ${service.keyPage.removePrefix("https://")}).", color = Muted, fontSize = 14.sp) }
         items(app.kinostash.android.data.DebridService.entries, key = { it.name }) { s -> PanelRow(s.label, selected = s == service) { service = s; error = null } }
         item {
             OutlinedTextField(key, { key = it; error = null }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("${service.label} API key") },
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = fieldColors())
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = lastField(KeyboardType.Password), keyboardActions = submit(true, ::connect), colors = fieldColors())
         }
         error?.let { e -> item { Text(e, color = Color(0xFFFFB74D), fontSize = 14.sp) } }
-        item {
-            TvButton(if (busy) "Checking…" else "Connect", primary = true) {
-                if (busy || key.isBlank()) return@TvButton
-                busy = true
-                scope.launch {
-                    runCatching { app.kinostash.android.data.Debrid.connect(service, key) }
-                        .onSuccess { Core.platform.toast("Connected ${service.label}"); onClose() }
-                        .onFailure { error = it.message }
-                    busy = false
-                }
-            }
-        }
+        item { TvButton(if (busy) "Checking…" else "Connect", primary = true, onClick = ::connect) }
     }
 }
 
@@ -317,17 +318,16 @@ private fun DebridPanel(onClose: () -> Unit) {
 @Composable
 private fun AddProfilePanel(onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
+    fun add() {
+        if (name.isBlank()) return
+        val p = Core.profiles.add(name)
+        Core.platform.toast("Added ${p.name}. Pick them from Who's watching.")
+        onClose()
+    }
     SidePanel("Add a person", onClose = onClose) {
         item { Text("Their name (each person gets their own progress, history and My List).", color = Muted, fontSize = 14.sp) }
-        item { OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Name") }, colors = fieldColors()) }
-        item {
-            TvButton("Add", primary = true) {
-                if (name.isBlank()) return@TvButton
-                val p = Core.profiles.add(name)
-                Core.platform.toast("Added ${p.name}. Pick them from Who's watching.")
-                onClose()
-            }
-        }
+        item { OutlinedTextField(name, { name = it.take(20) }, Modifier.fillMaxWidth().remoteKeys(), singleLine = true, label = { Text("Name") }, keyboardOptions = lastField(), keyboardActions = submit(true, ::add), colors = fieldColors()) }
+        item { TvButton("Add", primary = true, onClick = ::add) }
     }
 }
 

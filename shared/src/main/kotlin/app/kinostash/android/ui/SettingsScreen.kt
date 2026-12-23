@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -292,13 +291,32 @@ private fun AccountCard() {
             if (createMode) CREATE_HINT else SIGNIN_HINT,
             color = Muted, fontSize = 12.sp,
         )
+        val minLength = if (createMode) 6 else 1
+        val matches = !createMode || (pass == pass2 && agree)
+        val valid: Boolean = !busy && mail.contains("@") && pass.length >= minLength && matches
+        val go: () -> Unit = {
+            busy = true
+            scope.launch {
+                val r = runCatching {
+                    if (createMode) account.register(mail.trim(), pass, marketing) else account.login(mail.trim(), pass)
+                }
+                pass = ""; pass2 = ""
+                if (r.isSuccess) runSync(if (createMode) "Account created" else "Signed in")
+                else {
+                    busy = false
+                    Core.platform.toast((if (createMode) "Sign-up failed: " else "Sign-in failed: ") + r.exceptionOrNull()?.message, long = true)
+                }
+            }
+        }
         OutlinedTextField(mail, { mail = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            keyboardOptions = nextField(KeyboardType.Email))
         OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = if (createMode) nextField(KeyboardType.Password) else lastField(KeyboardType.Password),
+            keyboardActions = if (createMode) androidx.compose.foundation.text.KeyboardActions.Default else submit(valid, go))
         if (createMode) {
             OutlinedTextField(pass2, { pass2 = it }, label = { Text("Repeat password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = lastField(KeyboardType.Password), keyboardActions = submit(valid, go),
                 isError = pass2.isNotEmpty() && pass2 != pass)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(agree, { agree = it })
@@ -313,27 +331,9 @@ private fun AccountCard() {
                 Text("Send me Stremio news (optional)", fontSize = 13.sp)
             }
         }
-        val minLength = if (createMode) 6 else 1
-        val matches = !createMode || (pass == pass2 && agree)
-        val valid: Boolean = mail.contains("@") && pass.length >= minLength && matches
-        Button(
-            enabled = !busy && valid,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent),
-            onClick = {
-                busy = true
-                scope.launch {
-                    val r = runCatching {
-                        if (createMode) account.register(mail.trim(), pass, marketing) else account.login(mail.trim(), pass)
-                    }
-                    pass = ""; pass2 = ""
-                    if (r.isSuccess) runSync(if (createMode) "Account created" else "Signed in")
-                    else {
-                        busy = false
-                        Core.platform.toast((if (createMode) "Sign-up failed: " else "Sign-in failed: ") + r.exceptionOrNull()?.message, long = true)
-                    }
-                }
-            },
-        ) { Text(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Button(enabled = valid, colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = go) {
+            Text(if (busy) "Please wait…" else if (createMode) "Create account" else "Sign in", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (createMode && pass.isNotEmpty() && pass.length < 6) Text("Use at least 6 characters.", color = Muted, fontSize = 12.sp)
     }
 }
@@ -359,10 +359,17 @@ private fun AddonsCard() {
     Section("Addons") {
         Text("Paste an addon link (https://…/manifest.json or stremio://…). Configure Torrentio at torrentio.strem.fun/configure and paste its link here.", color = Muted, fontSize = 13.sp)
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val add: () -> Unit = {
+            scope.launch {
+                val r = runCatching { repo.install(url) }
+                Core.platform.toast(r.fold({ "Installed ${it.name}" }, { "Couldn't install: ${it.message}" }))
+                if (r.isSuccess) url = ""
+            }
+        }
         // The link box keeps a usable width; the Add button goes underneath on a narrow screen.
         MainWithAction(minMain = 200.dp, wholeWords = false, main = {
             OutlinedTextField(
-                url, { url = it }, singleLine = true, placeholder = { Text("Addon link", maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.fillMaxWidth(),
+                url, { url = it }, keyboardOptions = lastField(KeyboardType.Uri), keyboardActions = submit(url.isNotBlank(), add), singleLine = true, placeholder = { Text("Addon link", maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.fillMaxWidth(),
                 trailingIcon = {
                     if (url.isEmpty()) IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { url = it } }) {
                         Icon(Icons.Outlined.ContentPaste, "Paste", tint = Muted)
@@ -370,17 +377,7 @@ private fun AddonsCard() {
                 },
             )
         }) {
-            Button(
-                enabled = url.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                onClick = {
-                    scope.launch {
-                        val r = runCatching { repo.install(url) }
-                        Core.platform.toast(r.fold({ "Installed ${it.name}" }, { "Couldn't install: ${it.message}" }))
-                        if (r.isSuccess) url = ""
-                    }
-                },
-            ) { Text("Add", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Button(enabled = url.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = add) { Text("Add", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         var removing by remember { mutableStateOf<app.kinostash.android.data.Addon?>(null) }
         addons.forEachIndexed { i, a ->
