@@ -560,6 +560,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                     ),
                 )
                 stallSuggestion.value = recovery.offer
+                if (copyChange.hasBeside && !arrived) status.value = app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE
                 act(action) {}
                 if (action is app.kinostash.android.player.PlaybackRecovery.Action.Switch) return@launch // the new copy has its own watch
             }
@@ -591,9 +592,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.Switch -> {
+                val before = req.stream?.infoHash
                 switchSource(action.stream, byHand = false)
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
+                if (before != null) app.kinostash.android.player.TorrentSwarm.forget(before, action.stream.infoHash) // (should others turn up now, they'd only slow this one down)
             }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream) { ready -> if (!closed) act(recovery.besideDone(action.stream, ready, arrived)) {} }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { app.kinostash.android.player.TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
@@ -874,6 +879,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             app.kinostash.android.player.TrackMemory.rememberQuality(req.metaId, req.source?.videoQuality)
             Core.platform.toast(app.kinostash.android.player.CopyChange.staying(stream, req.source, why), long = true)
         }
+        override suspend fun drop(hash: String) = app.kinostash.android.player.TorrentSwarm.forget(hash, req.stream?.infoHash)
     }, readsExtras = true)
 
     /** The copy you picked last ([StreamItem.key]). */
@@ -891,7 +897,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
      * the film was paused (in a watch party, everyone's play or pause stands).
      */
     fun switchSource(stream: StreamItem, byHand: Boolean = true) {
-        copyChange.cancel()
+        copyChange.cancel(stream)
         recoveryWatch?.cancel()
         val pos = where()
         saveProgress(force = true)

@@ -564,6 +564,7 @@ open class PlayerActivity : ComponentActivity() {
                     ),
                 )
                 stallSuggestion.value = recovery.offer
+                if (copyChange.hasBeside && !sourceStarted) status.value = app.kinostash.android.player.PlaybackRecovery.ALONGSIDE_NOTE
                 act(action) {}
                 if (action is app.kinostash.android.player.PlaybackRecovery.Action.Switch) return@launch // the new copy has its own watch
             }
@@ -597,9 +598,13 @@ open class PlayerActivity : ComponentActivity() {
                 act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
             }
             is app.kinostash.android.player.PlaybackRecovery.Action.Switch -> {
+                val before = req.stream?.infoHash
                 switchSource(action.stream, byHand = false)
                 Core.platform.toast(app.kinostash.android.player.SourceFallback.switchedNote(action.stream, action.reason))
+                if (before != null) TorrentSwarm.forget(before, action.stream.infoHash) // (should others turn up now, they'd only slow this one down)
             }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream) { ready -> if (!isFinishing) act(recovery.besideDone(action.stream, ready, sourceStarted)) {} }
+            is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
@@ -804,6 +809,7 @@ open class PlayerActivity : ComponentActivity() {
             TrackMemory.rememberQuality(req.metaId, req.source?.videoQuality)
             Core.platform.toast(CopyChange.staying(stream, req.source, why), long = true)
         }
+        override suspend fun drop(hash: String) = TorrentSwarm.forget(hash, req.stream?.infoHash)
     })
 
     /** The copy you picked last ([StreamItem.key]). */
@@ -821,7 +827,7 @@ open class PlayerActivity : ComponentActivity() {
      * the film was paused (in a watch party, everyone's play or pause stands).
      */
     fun switchSource(stream: StreamItem, byHand: Boolean = true) {
-        copyChange.cancel()
+        copyChange.cancel(stream)
         recoveryWatch?.cancel()
         val pos = where()
         saveProgress(force = true)

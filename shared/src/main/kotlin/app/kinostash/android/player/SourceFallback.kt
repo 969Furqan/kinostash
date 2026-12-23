@@ -72,6 +72,10 @@ class SourceFallback(
     /** Remember [s] so it isn't picked again (also for a copy in trouble you switch away from yourself). */
     fun noteTried(s: StreamItem?) { s?.let { tried += key(it) } }
 
+    /** Nobody sent anything of this one, so not of the other files in its torrent either. */
+    fun noteDead(s: StreamItem?) { noteTried(s); s?.infoHash?.let { dead += it.lowercase() } }
+    private val dead = HashSet<String>()
+
     /** The copy you had before you changed to another one yourself, when it played well. */
     private var good: StreamItem? = null
 
@@ -99,7 +103,7 @@ class SourceFallback(
      * or enough were tried. Counts as one of the [MAX_SWITCHES].
      */
     fun choose(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason = Reason.FAILED_MIDWAY): StreamItem? {
-        noteTried(current)
+        if (reason == Reason.NOT_STARTING) noteDead(current) else noteTried(current)
         if (exhausted) return null
         return candidate(streams, current, pref, reason)?.also { switches++ }
     }
@@ -108,7 +112,9 @@ class SourceFallback(
     fun candidate(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason): StreamItem? {
         fun free(s: StreamItem) = s.isPlayable && key(s) !in tried && (current == null || key(s) != key(current))
         good?.takeIf { free(it) && (reason != Reason.TOO_SLOW || lighter(listOf(it), current) != null) }?.let { return it }
-        val left = ranker.fitting(streams.filter(::free), current)
+        val nothing = dead + listOfNotNull(current?.infoHash?.lowercase()?.takeIf { reason == Reason.NOT_STARTING })
+        val others = streams.filter(::free).let { all -> all.filter { it.infoHash?.lowercase() !in nothing }.ifEmpty { all } }
+        val left = ranker.fitting(others, current)
         if (left.isEmpty()) return null
         val sameQuality = current?.quality?.let { q -> left.filter { it.quality == q } }.orEmpty()
         return when (reason) {

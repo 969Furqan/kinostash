@@ -43,7 +43,8 @@ GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "T
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
 DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The same film, big and small."}
 LEAVING = {**TITLE, "id": "kscheck9", "name": "Check leaving", "description": "The same film, big and small, for leaving Wi-Fi with it on."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING)}
+NOBODY = {**TITLE, "id": "kscheck10", "name": "Check nobody", "description": "The same film; its best shared copy is one that nobody has."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY)}
 
 
 def bencode(v):
@@ -72,6 +73,7 @@ STREAMS = {
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
+    "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
     **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
     "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("1080p", "720p")]
                 + [{"name": "Check 480p", "title": "Check qualities 480p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]}],
@@ -634,6 +636,17 @@ def in_pieces():
     check("there's nothing to resume", bool(find("Play", exact=True)) and not find("Resume"), texts()[:300])
 
 
+def slow_start():
+    """The copy that seems to be shared best is one that nobody has: the next one plays instead, long before the wait for it is over."""
+    if not seed(): return log("(no aria2c here)")
+    page("kscheck10", "Check nobody")
+    since = time.time(); play_button()
+    check("another copy plays", wait(lambda: playing() and where() > 1, 60), f"{film()} after {time.time() - since:.0f} s")
+    check("soon enough", time.time() - since < 35, f"{time.time() - since:.0f} s")
+    shot("another-copy-plays")
+    key("KEYCODE_BACK"); time.sleep(2)
+
+
 def metered(on):
     """The Wi-Fi is another phone's hotspot, or not. (The emulator has a SIM, but never any mobile data.) True once it's that."""
     said = sh(f"cmd netpolicy set metered-network AndroidWifi {'true' if on else 'false'}").strip()
@@ -846,7 +859,7 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

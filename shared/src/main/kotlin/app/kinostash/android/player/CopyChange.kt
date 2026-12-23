@@ -17,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
@@ -52,6 +53,8 @@ class CopyChange(
         fun change(stream: StreamItem, byHand: Boolean)
         /** [stream] won't do, so nothing changes. */
         fun stay(stream: StreamItem, why: Why)
+        /** The torrent [hash] was getting ready, and isn't needed after all. */
+        suspend fun drop(hash: String) {}
     }
 
     enum class Why { NOBODY_ANSWERS, TOO_SLOW }
@@ -64,7 +67,7 @@ class CopyChange(
     /** Change to [stream]: once it's ready when the film can play on until then, else right away. Asked for the same one again: right away, too. */
     fun to(stream: StreamItem) {
         if (_next.value?.key == stream.key) return now()
-        cancel()
+        cancel(stream)
         // (A link starts at once, and so does a download. Nothing plays: there's nothing to go on with.)
         if (!stream.isTorrent || OfflineDownloads.completedFileFor(stream) != null || !film.shows || !film.playing) return film.change(stream, byHand = true)
         synchronized(this) {
@@ -76,6 +79,38 @@ class CopyChange(
         }
     }
 
+    /** A copy that gets ready next to one that isn't getting going. */
+    private var beside: Pair<StreamItem, Job>? = null
+    val hasBeside: Boolean get() = beside != null
+
+    /** Gets [stream] ready while the film's own copy still tries. [done]: whether it can play now; not called when it isn't needed any more. */
+    fun alongside(stream: StreamItem, done: suspend (ready: Boolean) -> Unit) {
+        endAlongside()
+        synchronized(this) {
+            beside = stream to scope.launch {
+                // (The other one gives nothing at all: as soon as something of this one is there, it's the better one.)
+                val alive = withContext(Dispatchers.Default) { withTimeoutOrNull(BESIDE_MOST_MS) { comesIn(stream) } } == true
+                if (!synchronized(this@CopyChange) { (beside?.first === stream).also { if (it) beside = null } }) return@launch
+                if (!alive) drop(stream)
+                done(alive)
+            }
+        }
+    }
+
+    private suspend fun comesIn(stream: StreamItem): Boolean {
+        while (true) {
+            try { return RangeFile(film.address(stream) ?: return false).read(0, 64 * 1024).isNotEmpty() }
+            catch (e: IOException) { delay(2_000) }
+        }
+    }
+
+    /** The film's own copy plays now, or something else does ([instead]): the other one isn't needed. */
+    fun endAlongside(instead: StreamItem? = null) {
+        val (stream, getting) = synchronized(this) { beside.also { beside = null } } ?: return
+        getting.cancel()
+        drop(stream, instead)
+    }
+
     /** Don't wait for it to be ready. */
     fun now() {
         val stream = _next.value ?: return
@@ -83,16 +118,17 @@ class CopyChange(
         if (taken(stream)) { getting?.cancel(); film.change(stream, byHand = true) }
     }
 
-    /** Stay with the copy that's on. */
-    fun cancel() {
+    /** Stay with the copy that's on. [instead]: something else is to play. */
+    fun cancel(instead: StreamItem? = null) {
+        endAlongside(instead)
         val dropped = synchronized(this) { _next.value.also { job?.cancel(); job = null; _next.value = null } } ?: return
-        drop(dropped)
+        drop(dropped, instead)
     }
 
-    /** Nothing more of [stream] is needed: on mobile data the streaming server is told so (by itself it goes on for a while). */
-    private fun drop(stream: StreamItem) {
+    /** Nothing more of [stream] is needed: the streaming server is told so (by itself it goes on with it for a while, at the cost of the one that plays). */
+    private fun drop(stream: StreamItem, instead: StreamItem? = null) {
         val hash = stream.infoHash ?: return
-        if (runCatching { MobileData.saving }.getOrDefault(false)) scope.launch { AheadOnly.Streaming.fetch(hash, false) }
+        if (!hash.equals(instead?.infoHash, true)) scope.launch { film.drop(hash) }
     }
 
     /** [stream] isn't waited for any more. False: something else happened to it first. */
@@ -136,7 +172,7 @@ class CopyChange(
         while (true) {
             // From the key picture the film is at, until enough is there ahead of where it is by then.
             val from = index.offsetAt(film.positionMs)
-            val start = index.timeAt(from)
+            val start = index.firstAt(from)
             var moved = false
             file.skim(from) { upTo ->
                 val at = film.positionMs; val there = index.timeAt(upTo)
@@ -151,6 +187,8 @@ class CopyChange(
     companion object {
         /** This much has to be there ahead of the film. */
         const val AHEAD_MS = 12_000L
+        /** Next to one that isn't getting going: this long at most. Then it's the next one's turn. */
+        const val BESIDE_MOST_MS = 20_000L
         /** The film's own copy got stuck for this long: the other one can't do worse. */
         const val STUCK_MS = 3_000L
         private const val STUCK_BEFORE_MS = 700L

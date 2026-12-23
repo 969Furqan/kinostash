@@ -22,6 +22,18 @@ object TorrentSwarm {
         }.getOrNull()
     }
 
+    /** Drop a torrent that isn't needed after all ([playing] is what's on: often another file of the same one). Not while a download uses it. */
+    suspend fun forget(infoHash: String, playing: String?): Unit = withContext(Dispatchers.IO) {
+        val hash = infoHash.lowercase()
+        if (hash == playing?.lowercase() || app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.infoHash?.lowercase() == hash && it.status.isActive }) return@withContext
+        runCatching {
+            (URL("${ServerUrls.base}/$hash/remove").openConnection() as HttpURLConnection).run {
+                connectTimeout = 2_000; readTimeout = 5_000
+                try { inputStream.use { it.readBytes() } } finally { disconnect() }
+            }
+        }
+    }
+
     /**
      * Drop the torrent from the server and start it again with every peer source, so it
      * reconnects from scratch. Skipped while a download uses the same torrent.

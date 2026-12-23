@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
  * behave the same and the rules can be tested without a player:
  *
  *  - an error: reconnect a copy that dropped mid-film (once in a while), else switch copies;
+ *  - hardly any data after some seconds: the next copy gets ready meanwhile, and plays if it can before this one;
  *  - no picture after a long wait: switch copies;
  *  - a torrent stuck mid-film with almost no data ([StallWatch]): reconnect it, then offer a better
  *    shared copy, then switch to it (or, with none better, to any other) if still stuck;
@@ -60,6 +61,10 @@ class PlaybackRecovery(
         data class Reconnect(val restartSwarm: Boolean, val message: String) : Action
         /** Play [stream] from the same moment instead. */
         data class Switch(val stream: StreamItem, val reason: Reason) : Action
+        /** This copy isn't getting going: get [stream] ready next to it, and tell [besideDone] how that went. */
+        data class Alongside(val stream: StreamItem) : Action
+        /** This copy plays now: [stream], next to it, isn't needed. */
+        data class Alone(val stream: StreamItem) : Action
         /** Nothing left to switch to (or switching is off) for [reason]. */
         data class NoneLeft(val reason: Reason) : Action
         /** There's no internet. Once it's back: [backOnline], then reconnect this copy from the same moment. */
@@ -85,6 +90,13 @@ class PlaybackRecovery(
         private set
     private var lastTick = 0L
     private var startElapsed = 0L
+    /** The copy that's getting ready next to this one. */
+    private var beside: StreamItem? = null
+    /** [startElapsed] from which the next one may. */
+    private var besideFrom = ALONGSIDE_MS
+    /** It can play now, but this one had begun to come in: until when that one has time to show something. */
+    private var besideWaits = 0L
+    private var speedNow = 0L
     private var stall = StallWatch(now)
     private val rebuffer = RebufferWatch(now)
     private var suggestedAt = 0L
@@ -120,6 +132,7 @@ class PlaybackRecovery(
     private fun fromHere() {
         waiting = false
         lastTick = 0; startElapsed = 0
+        beside = null; besideFrom = ALONGSIDE_MS; besideWaits = 0; speedNow = 0
         stall = StallWatch(now)
         offer = null; suggestedAt = 0; stallSwitchTried = false
         linkStuckSince = 0
@@ -161,11 +174,14 @@ class PlaybackRecovery(
         if (!s.started) {
             if (!s.wantsPlay) return Action.None // paused on purpose: the wait doesn't count
             startElapsed += dt
+            speedNow = s.swarm?.speed ?: 0
+            beside?.takeIf { besideWaits != 0L && (startElapsed >= besideWaits || speedNow < SourceFallback.STARTING_SPEED) }?.let { return takeBeside(it) }
             if (Reason.NOT_STARTING !in gaveUp && autoSwitch() && SourceFallback.startTimedOut(startElapsed, torrent, s.swarm?.speed ?: 0)) {
                 return if (reachable()) switchOrNone(Reason.NOT_STARTING) else offline(restartSwarm = torrent)
             }
-            return Action.None
+            return alongside(s)
         }
+        beside?.let { beside = null; besideWaits = 0; return Action.Alone(it) }
 
         if (!s.wantsPlay) { // paused: nothing is stuck, and no stall clock keeps running
             stall.sample(false, 0); linkStuckSince = 0
@@ -191,6 +207,33 @@ class PlaybackRecovery(
             return switchOrNone(Reason.TOO_SLOW)
         }
         return Action.None
+    }
+
+    /** Hardly anything of this copy has come in for a while: the next best gets ready meanwhile, one after the other. */
+    private suspend fun alongside(s: Sample): Action {
+        if (beside != null || startElapsed < besideFrom || !autoSwitch() || fallback.exhausted) return Action.None
+        if (torrent && (s.swarm?.speed ?: 0) >= SourceFallback.STARTING_SPEED) return Action.None // just a slow start
+        besideFrom = startElapsed + ALONGSIDE_MS
+        if (!reachable()) return offline(restartSwarm = torrent)
+        val next = fallback.candidate(load(Reason.NOT_STARTING), current, pref(), Reason.NOT_STARTING) ?: return Action.None
+        beside = next
+        return Action.Alongside(next)
+    }
+
+    /** The copy next to this one can play now ([ready]), or won't. Says what to do. [started]: this one just did. */
+    suspend fun besideDone(stream: StreamItem, ready: Boolean, started: Boolean): Action = lock.withLock {
+        if (started || beside == null || SourceFallback.key(beside!!) != SourceFallback.key(stream)) return@withLock Action.None
+        beside = null
+        if (!ready) { fallback.noteDead(stream); besideFrom = startElapsed; return@withLock Action.None }
+        if (switching || waiting || fallback.exhausted) return@withLock Action.None
+        if (torrent && speedNow >= SourceFallback.STARTING_SPEED) { beside = stream; besideWaits = startElapsed + HEAD_START_MS; return@withLock Action.None }
+        takeBeside(stream)
+    }
+
+    private fun takeBeside(stream: StreamItem): Action {
+        beside = null; besideWaits = 0
+        fallback.noteDead(current); fallback.countSwitch()
+        return switched(stream, Reason.NOT_STARTING)
     }
 
     private suspend fun stuckTorrent(t: Long, swarm: SwarmStats?): Action? {
@@ -253,6 +296,14 @@ class PlaybackRecovery(
     companion object {
         /** Having played this long without trouble, a copy is worth going back to. */
         const val GOOD_MS = 10_000L
+
+        /** No picture and hardly any data after this long: the next copy gets ready, too. (Most start within a few seconds.) */
+        const val ALONGSIDE_MS = 8_000L
+        /** The first one comes in after all: this long to show something before the other one takes over. */
+        const val HEAD_START_MS = 6_000L
+
+        /** What the player shows meanwhile. */
+        const val ALONGSIDE_NOTE = "This copy is slow to start. Getting another one ready, too…"
 
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L

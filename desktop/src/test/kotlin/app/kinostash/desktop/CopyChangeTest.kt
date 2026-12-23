@@ -29,7 +29,9 @@ class CopyChangeTest {
     private inner class Film : CopyChange.Film {
         val began = System.nanoTime()
         @Volatile var jumped = 0L
-        override val positionMs get() = 180_000 + jumped + (System.nanoTime() - began) / 1_000_000
+        /** It stands still there. */
+        @Volatile var still = -1L
+        override val positionMs get() = if (still >= 0) still else 180_000 + jumped + (System.nanoTime() - began) / 1_000_000
         override val durationMs = 300_000L
         @Volatile override var playing = true
         @Volatile override var shows = true
@@ -38,6 +40,8 @@ class CopyChangeTest {
         override suspend fun address(stream: StreamItem) = "http://127.0.0.1:${server.address.port}/${stream.infoHash}"
         override fun change(stream: StreamItem, byHand: Boolean) { said += "change ${stream.name}" + if (byHand) " by hand" else "" }
         override fun stay(stream: StreamItem, why: Why) { said += "stay $why" }
+        val dropped: MutableList<String> = Collections.synchronizedList(ArrayList())
+        override suspend fun drop(hash: String) { dropped += hash }
     }
 
     private lateinit var server: HttpServer
@@ -46,7 +50,8 @@ class CopyChangeTest {
     private val asked: MutableList<Long> = java.util.concurrent.CopyOnWriteArrayList()
     /** Bytes a second, or 0: no answer at all. */
     @Volatile private var speed = 20_000_000
-    private val size get() = video.length()
+    @Volatile private var served = video
+    private val size get() = served.length()
 
     @Before fun setUp() {
         assumeTrue(File("/usr/bin/ffmpeg").exists())
@@ -60,7 +65,7 @@ class CopyChangeTest {
                     if (to - from > 1_000) asked += from
                     x.responseHeaders.add("Content-Range", "bytes $from-$to/$size")
                     x.sendResponseHeaders(206, to - from + 1)
-                    RandomAccessFile(video, "r").use { f ->
+                    RandomAccessFile(served, "r").use { f ->
                         f.seek(from); var left = to - from + 1; val b = ByteArray(16 * 1024)
                         while (left > 0) { val n = f.read(b, 0, minOf(b.size.toLong(), left).toInt()); x.responseBody.write(b, 0, n); x.responseBody.flush(); left -= n; Thread.sleep(n * 1_000L / speed) }
                     }
@@ -77,6 +82,42 @@ class CopyChangeTest {
         val end = System.currentTimeMillis() + seconds * 1000
         while (!ok()) { assertTrue("Never: $what", System.currentTimeMillis() < end); Thread.sleep(10) }
     }
+    /** The file's index lists the lines of its subtitles too, several in one part of it, and the film stands before the last of them: it's enough all the same, not asked for over and over. */
+    @Test fun severalMomentsInOnePart() {
+        val i = app.kinostash.android.data.FilmIndex.even(1_000_000, 100_000)
+        assertEquals(0L, i.firstAt(0)); assertEquals(20_000L, i.firstAt(i.offsetAt(25_000)))
+        val lines = File.createTempFile("ks-lines", ".srt").apply { deleteOnExit() }
+        fun at(s: Int) = "00:%02d:%02d,000".format(s / 60, s % 60)
+        lines.writeText((0 until 60).joinToString("\n") { "${it + 1}\n${at(it * 2 + 1)} --> ${at(it * 2 + 2)}\nLine ${it + 1}\n" })
+        val talky = File.createTempFile("ks-talky", ".mkv").apply { deleteOnExit() }
+        assertEquals(0, ProcessBuilder("ffmpeg", "-v", "error", "-y", "-i", video.path, "-i", lines.path, "-map", "0:v", "-map", "1:s", "-t", "120", "-c:v", "libx264", "-preset", "ultrafast", "-g", "240", "-cluster_time_limit", "20000", "-cluster_size_limit", "50000000", "-c:s", "srt", talky.path).inheritIO().start().waitFor())
+        served = talky
+        val film = Film().apply { still = 61_000 }; val change = change(film)
+        change.to(torrent("same part"))
+        until("that it changes") { film.said.isNotEmpty() }
+        assertTrue("asked ${asked.size} times: $asked", asked.size < 8)
+    }
+
+    /** The film's own copy shows nothing yet: the other one gets ready, and says so once it can play. */
+    @Test fun nextToOneThatDoesntStart() {
+        val film = Film().apply { shows = false }; val change = change(film)
+        val said = Collections.synchronizedList(ArrayList<String>())
+        speed = (size / 60).toInt()
+        change.alongside(torrent("B")) { said += "B $it" }
+        assertTrue(change.hasBeside); assertNull("nothing about it over the film", change.next.value)
+        until("that it's ready") { said.isNotEmpty() }
+        assertEquals(listOf("B true"), said.toList()); assertTrue(!change.hasBeside); assertEquals(emptyList<String>(), film.said)
+        assertEquals("(it's to be played)", emptyList<String>(), film.dropped)
+        // Not needed any more: it's let go, and doesn't say anything.
+        speed = 0
+        change.alongside(torrent("C")) { said += "C $it" }; change.endAlongside()
+        until("it's let go") { film.dropped.toList() == listOf("hash-C") }
+        change.alongside(torrent("D")) { said += "D $it" }; change.cancel(torrent("D").copy(fileIdx = 1))
+        change.alongside(torrent("E")) { said += "E $it" }; change.cancel(torrent("F"))
+        until("only the one that isn't the same torrent") { film.dropped.size == 2 }; Thread.sleep(200)
+        assertEquals(listOf("hash-C", "hash-E"), film.dropped.toList()); assertEquals(1, said.size)
+    }
+
     private fun change(film: Film, mostMs: Long = 20_000, stuckMs: Long = 3_000) = CopyChange(scope, film, readsExtras = true, mostMs, stuckMs)
 
     @Test fun thePartTheFilmIsAtIsThereFirst() {

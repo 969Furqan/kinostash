@@ -61,6 +61,9 @@ class DesktopPlayerLiveTest {
     /** The middle of /hangs/long.mkv never comes, that of /breaks/long.mkv breaks the connection off. */
     private val troubled = java.util.concurrent.atomic.AtomicBoolean(true)
     private val internet = java.util.concurrent.atomic.AtomicBoolean(true)
+    private val sendsAfterAll = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** What the streaming server of /mixed/ was asked for. */
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val opened = java.util.concurrent.atomic.AtomicInteger()
     private val began = System.currentTimeMillis()
     private val base get() = "http://127.0.0.1:${server.address.port}"
@@ -75,6 +78,18 @@ class DesktopPlayerLiveTest {
             createContext("/qualities/manifest.json") { it.reply("""{"id":"test.qualities","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
             createContext("/qualities/stream/") { x -> x.reply(listOf("1080p", "720p", "480p").joinToString(",", "{\"streams\":[", "]}") { q -> """{"name":"Test $q","title":"$q","url":"$base/video/long.mkv?$q"}""" }) }
             createContext("/torrents/") { Thread.sleep(60_000); it.close() }
+            // Two torrents: one that nobody sends, and one that comes in.
+            createContext("/mixed/manifest.json") { it.reply("""{"id":"test.mixed","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
+            createContext("/mixed/stream/") { x -> x.reply("""{"streams":[{"name":"Nobody 1080p","title":"👤 6","infoHash":"$NOBODY","fileIdx":0},{"name":"Everybody 1080p","title":"👤 60","infoHash":"$EVERYBODY","fileIdx":0}]}""") }
+            createContext("/mixed/") { x ->
+                val path = x.requestURI.path; asked += path.removePrefix("/mixed/")
+                when {
+                    path.endsWith("/stats.json") -> x.reply(if (NOBODY in path) """{"peers":0,"downloadSpeed":0}""" else """{"peers":9,"downloadSpeed":900000}""")
+                    path.endsWith("/remove") || path.endsWith("/settings") -> x.reply("{}")
+                    NOBODY in path -> { while (!sendsAfterAll.get()) Thread.sleep(50); x.file(File(videos, "long.mkv")) }
+                    else -> { Thread.sleep(300); x.file(File(videos, "long.mkv")) }
+                }
+            }
             createContext("/broken.srt") { it.reply("<html>Busy</html>") }
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
@@ -311,6 +326,33 @@ class DesktopPlayerLiveTest {
 
     // --- Trouble on the way ------------------------------------------------------------------
 
+    private fun mixed(): PlayerSession {
+        ServerUrls.base = "$base/mixed"; Core.server = app.kinostash.android.FakeServer()
+        val copies = runBlocking { Core.addons.install("$base/mixed/manifest.json"); Core.addons.streams("movie", "tt1") }
+        leftOffAt(100)
+        return PlayerSession(PlayRequest(copies.first { it.name.startsWith("Nobody") }, "Film", "movie", "tt1", "tt1", "Film", null, null)).also { session = it; DesktopPlayer.session.value = it }
+    }
+
+    /** A torrent that nobody sends: after some seconds the next one is tried too, and plays. */
+    @Test fun aTorrentNobodySends() {
+        val start = System.currentTimeMillis()
+        val s = mixed()
+        until("the other one plays, where you were", 20) { s.source.value?.name == "Everybody 1080p" && s.isPlaying.value && s.at > 101 }
+        println("plays after ${System.currentTimeMillis() - start} ms"); assertTrue(s.at < 115)
+        until("the first one is let go") { "$NOBODY/remove" in asked }; assertTrue("$asked", "$EVERYBODY/remove" !in asked)
+    }
+
+    /** It starts after all, a moment before the other one is ready: it stays, and the other one is let go. */
+    @Test fun oneThatStartsAfterAll() {
+        val s = mixed()
+        until("the other one gets ready", 14) { asked.any { it.startsWith("$EVERYBODY/0") } }
+        sendsAfterAll.set(true)
+        until("something plays") { s.isPlaying.value && s.at > 101 }
+        val name = s.source.value?.name; println("$name plays")
+        until("the one that isn't needed is let go") { (if (name!!.startsWith("Nobody")) "$EVERYBODY/remove" else "$NOBODY/remove") in asked }
+        val at = s.at; until("it goes on") { s.at > at + 2 }; assertEquals("no more changes", name, s.source.value?.name)
+    }
+
     @Test fun aCopyThatHangsKeepsYourPlace() {
         leftOffAt(150)
         val s = play("hangs/long.mkv")
@@ -528,6 +570,7 @@ class DesktopPlayerLiveTest {
     }.also { runCatching { close() } }
 
     private companion object {
+        val NOBODY = "aa".repeat(20); val EVERYBODY = "bb".repeat(20)
         /** Of the five-minute film: what doesn't come through while it's troubled (its index at the end does). */
         val MIDDLE = 0.36..0.98
 

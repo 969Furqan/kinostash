@@ -15,6 +15,9 @@ class FilmIndex private constructor(
     /** Where to start reading to play from [ms]: the key picture at or before it. */
     fun offsetAt(ms: Long): Long = floor(times, ms).let { i -> if (i < 0) 0 else offsets[i] }
 
+    /** The first moment that can be played with what begins at [offset] (several key pictures can, in one part of the file). */
+    fun firstAt(offset: Long): Long { var i = floor(offsets, offset); if (i < 0) return 0; while (i > 0 && offsets[i - 1] == offsets[i]) i--; return times[i] }
+
     /** How far the film goes with everything up to [offset] in: the last key picture that begins before it. */
     fun timeAt(offset: Long): Long = floor(offsets, offset).let { i -> if (offset >= size) Long.MAX_VALUE else if (i < 0) 0 else times[i] }
 

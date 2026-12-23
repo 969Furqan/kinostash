@@ -39,15 +39,15 @@ class PlaybackRecoveryTest {
 
     private fun begin(s: StreamItem, online: Boolean = true) = runBlocking { r.beginSource(s, online) }
 
-    /** Feed [secs] one-second samples; return the first action that isn't None (or None). */
+    /** Feed [secs] one-second samples; return the first action that isn't None (or None). [meanwhile]: also that another copy is to get ready. */
     private fun run(
         secs: Int, buffering: Boolean, started: Boolean = true, wantsPlay: Boolean = true,
-        speed: Long? = null, peers: Int = 3, position: () -> Long = { 0L },
+        speed: Long? = null, peers: Int = 3, meanwhile: Boolean = false, position: () -> Long = { 0L },
     ): Action = runBlocking {
         repeat(secs) {
             t += 1000
             val a = r.tick(Sample(wantsPlay, buffering, started, position(), speed?.let { SwarmStats(peers, it) }))
-            if (a != Action.None) return@runBlocking a
+            if (a != Action.None && (meanwhile || a !is Action.Alongside && a !is Action.Alone)) return@runBlocking a
         }
         Action.None
     }
@@ -58,10 +58,66 @@ class PlaybackRecoveryTest {
     @Test fun aLinkThatDoesNotStartIsSwappedForTheSameQuality() {
         val a = link("a", "1080p"); copies = listOf(a, torrent("b", "2160p", 900), link("c", "1080p"))
         begin(a)
-        assertEquals(Action.None, run(29, buffering = true, started = false))
-        val act = run(2, buffering = true, started = false)
-        assertEquals(Action.Switch(copies[2], Reason.NOT_STARTING), act)
+        assertEquals(Action.None, run(8, buffering = true, started = false, meanwhile = true))
+        // The one of the same quality gets ready next to it.
+        assertEquals(Action.Alongside(copies[2]), run(1, buffering = true, started = false, meanwhile = true))
+        assertEquals(Action.None, run(20, buffering = true, started = false, meanwhile = true))
+        val act = run(2, buffering = true, started = false, meanwhile = true)
+        assertEquals("(it isn't ready either: played all the same)", Action.Switch(copies[2], Reason.NOT_STARTING), act)
         assertEquals(listOf(Reason.NOT_STARTING), looked)
+    }
+
+    private fun done(s: StreamItem, ready: Boolean, started: Boolean = false) = runBlocking { r.besideDone(s, ready, started) }
+
+    /** Nobody sends anything of the one you picked: the next one plays as soon as it can, long before the wait for the first is over. */
+    @Test fun theNextOneGetsReadyMeanwhile() {
+        val a = torrent("a", "1080p", 6); val b = torrent("b", "1080p", 90); val c = torrent("c", "1080p", 40)
+        // (Another file of the same torrent has the same people behind it.)
+        copies = listOf(a, a.copy(fileIdx = 3, description = "x 👤 500"), b, c)
+        begin(a)
+        assertEquals(Action.None, run(8, buffering = true, started = false, speed = 0, peers = 0, meanwhile = true))
+        assertEquals(Action.Alongside(b), run(1, buffering = true, started = false, speed = 0, peers = 0, meanwhile = true))
+        assertEquals("one at a time", Action.None, run(5, buffering = true, started = false, speed = 0, peers = 0, meanwhile = true))
+        assertEquals(Action.Switch(b, Reason.NOT_STARTING), done(b, ready = true))
+        assertEquals(1, r.fallback.switches); assertTrue(r.fallback.wasTried(a))
+        // That one doesn't get going either: the third, and it counts from the start again.
+        begin(b); assertEquals(Action.None, run(8, buffering = true, started = false, speed = 1_000, meanwhile = true))
+        assertEquals(Action.Alongside(c), run(1, buffering = true, started = false, speed = 1_000, meanwhile = true))
+    }
+
+    @Test fun theFirstOneStartsAfterAll() {
+        val a = torrent("a", "1080p", 6); val b = torrent("b", "1080p", 90); copies = listOf(a, b)
+        begin(a)
+        assertEquals(Action.Alongside(b), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+        assertEquals("in the very same second", Action.None, done(b, ready = true, started = true))
+        assertEquals(Action.Alone(b), run(1, buffering = false, meanwhile = true)); assertEquals(Action.None, play(20))
+        assertEquals("not any more", Action.None, done(b, ready = true))
+        assertEquals(0, r.fallback.switches); assertTrue("it's still one to go to", !r.fallback.wasTried(b))
+        // It has just begun to come in as the other one is ready: it gets a moment, and then it's the other one's turn.
+        begin(a); copies = listOf(a, b); r.fallback.noteGood(b)
+        assertEquals(Action.Alongside(b), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+        run(1, buffering = true, started = false, speed = 500_000); assertEquals(Action.None, done(b, ready = true))
+        assertEquals(Action.None, run(4, buffering = true, started = false, speed = 500_000)); assertEquals(Action.Switch(b, Reason.NOT_STARTING), run(3, buffering = true, started = false, speed = 500_000))
+        begin(a); r.fallback.noteGood(b)
+        assertEquals(Action.Alongside(b), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+        run(1, buffering = true, started = false, speed = 500_000); assertEquals(Action.None, done(b, ready = true))
+        assertEquals("and off again", Action.Switch(b, Reason.NOT_STARTING), run(1, buffering = true, started = false, speed = 0))
+        // One that gets its data, only slowly, is left in peace.
+        begin(b); assertEquals(Action.None, run(30, buffering = true, started = false, speed = 200_000, meanwhile = true))
+    }
+
+    @Test fun whenTheNextOneWontDoEither() {
+        val a = torrent("a", "1080p", 6); val b = torrent("b", "1080p", 90); val c = torrent("c", "720p", 40); copies = listOf(a, b, c)
+        begin(a)
+        assertEquals(Action.Alongside(b), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+        assertEquals(Action.None, done(b, ready = false))
+        assertEquals("at once", Action.Alongside(c), run(1, buffering = true, started = false, speed = 0, meanwhile = true))
+        assertEquals(Action.None, done(c, ready = false))
+        assertEquals("nobody left", Action.None, run(20, buffering = true, started = false, speed = 0, meanwhile = true))
+        // Paused, switched off, or without internet: none of it.
+        begin(a); auto = false; assertEquals(Action.None, run(60, buffering = true, started = false, speed = 0, meanwhile = true)); auto = true
+        copies = listOf(a, torrent("d", "1080p", 90)); begin(a); assertEquals(Action.None, run(30, buffering = true, started = false, wantsPlay = false, speed = 0, meanwhile = true))
+        internet = false; assertEquals("said right away, not after the whole wait", Action.Offline(restartSwarm = true), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
     }
 
     @Test fun aFilmOnYourOwnNetworkDoesntWaitForTheInternet() {

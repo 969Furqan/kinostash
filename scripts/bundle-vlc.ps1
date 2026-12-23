@@ -2,9 +2,16 @@
 $ErrorActionPreference = "Stop"
 $temp = $env:RUNNER_TEMP ? $env:RUNNER_TEMP : [IO.Path]::GetTempPath()
 $zip = "$temp\vlc.zip"
-curl.exe -fsSL --retry 4 -o $zip "https://download.videolan.org/pub/videolan/vlc/3.0.21/win64/vlc-3.0.21-win64.zip"
-$sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-if ($sha -ne "a0b7ec02b50adf6417eed014fb8df50af39690505a4225b85b3dc2ed17d14843") { throw "VLC download failed verification" }
+# From VideoLAN, or one of its mirrors when that can't be reached: what counts is that it's the very same file.
+$have = $false
+foreach ($from in "https://download.videolan.org/pub/videolan", "https://get.videolan.org", "https://ftp.fau.de/videolan", "https://ftp.osuosl.org/pub/videolan", "https://mirror.init7.net/videolan") {
+  Remove-Item $zip -ErrorAction SilentlyContinue
+  curl.exe -fsSL --retry 2 --connect-timeout 20 -o $zip "$from/vlc/3.0.21/win64/vlc-3.0.21-win64.zip"
+  if (-not (Test-Path $zip)) { "Not from $from"; continue }
+  $have = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -eq "a0b7ec02b50adf6417eed014fb8df50af39690505a4225b85b3dc2ed17d14843"
+  if ($have) { "VLC from $from"; break } else { "Not the right file from $from" }
+}
+if (-not $have) { throw "VLC couldn't be downloaded, or it isn't the file it should be" }
 Expand-Archive $zip -DestinationPath "$temp\vlc"
 $src = "$temp\vlc\vlc-3.0.21"
 $dst = "desktop\resources\windows\vlc"
