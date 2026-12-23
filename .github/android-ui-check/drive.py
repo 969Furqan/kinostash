@@ -967,6 +967,8 @@ def tv_addon():
             if find("Addon link") and any(n[3] > 300 and "Add an addon" not in n[0] for n in nodes(focused=True)): break
             key("KEYCODE_DPAD_DOWN"); time.sleep(1)
         sh(f"input text '{HOST}/manifest.json'"); time.sleep(2); shot("the-addons-link")
+        # (While the TV's own keyboard is open, the remote moves around in that.)
+        if "mInputShown=true" in sh("dumpsys input_method"): key("KEYCODE_BACK"); time.sleep(1.5)
         for _ in range(4):
             if any(n[0].strip() == "Add" for n in nodes(focused=True)): break
             key("KEYCODE_DPAD_DOWN"); time.sleep(1)
