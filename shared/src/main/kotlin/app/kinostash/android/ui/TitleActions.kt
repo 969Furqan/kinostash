@@ -134,7 +134,9 @@ object TitleActions {
                 val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality), quality)
                 if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
             }
-            val best = watched(copies.items) ?: StreamPicker.pick(copies.items, quality) ?: return nothing(copies)
+            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality)
+            var late = copies
+            val best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
             val label = video?.let { label(it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 Core.player.play(
@@ -151,7 +153,22 @@ object TitleActions {
     }
 
     /** Every addon's copies: a download is worth waiting for the best one. */
-    private suspend fun allCopies(meta: MetaDetail, videoId: String) = Core.addons.streamsFlow(meta.type, videoId).last()
+    private suspend fun allCopies(meta: MetaDetail, videoId: String): Partial<StreamItem> {
+        val all = Core.addons.streamsFlow(meta.type, videoId).last()
+        // (One that didn't answer gets a second chance when nobody else has it.)
+        return if (all.items.none { it.isPlayable } && all.failed.isNotEmpty()) Core.addons.askMissing(meta.type, videoId) ?: all else all
+    }
+
+    /** Nothing to play yet, and an addon didn't answer: it's asked once more (often it has it by now), unless it's been failing for a while. */
+    private suspend fun secondChance(meta: MetaDetail, videoId: String, copies: Partial<StreamItem>): Partial<StreamItem>? {
+        if (!app.kinostash.android.data.Connectivity.online.value) return null
+        val worthIt = Core.addons.addons.value.filter { a ->
+            a.name in copies.failed && app.kinostash.android.data.AddonClient.health.statusOf(a.baseUrl)?.state != app.kinostash.android.data.AddonHealth.State.DOWN
+        }.map { it.name }.distinct()
+        if (worthIt.isEmpty()) return null
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Core.platform.toast(StreamsNotice.askingAgain(worthIt)) }
+        return Core.addons.askMissing(meta.type, videoId)
+    }
 
     /** What to say when there's no copy to play or download among [copies]. */
     private fun nothing(copies: Partial<StreamItem>) = StreamsNotice.nothingToPlay(copies.failed, app.kinostash.android.data.Connectivity.online.value)
@@ -173,7 +190,8 @@ object TitleActions {
         val stream = if (have != null) null else {
             val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
             val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(StreamPicker.pick(it, quality), quality) }
-            StreamPicker.pick(copies.items, quality) ?: return nothing(copies)
+            var late = copies
+            StreamPicker.pick(copies.items, quality) ?: secondChance(meta, video.id, copies)?.let { late = it; StreamPicker.pick(it.items, quality) } ?: return nothing(late)
         }
         val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
         app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))

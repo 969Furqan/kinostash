@@ -548,7 +548,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         if (list.isEmpty() && copies.loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed)
+            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed, copies.asking)
             Column(Modifier.padding(16.dp)) {
                 Text(head, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 13.sp)
@@ -556,7 +556,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             }
             return@Column
         }
-        app.kinostash.android.ui.StreamsNotice.missing(copies.failed)?.let { note ->
+        app.kinostash.android.ui.StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }

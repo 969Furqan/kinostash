@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,7 +33,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class FirstLaunchTest {
     @get:Rule(order = -2) val settled = Settled()
-    @get:Rule val rule = createEmptyComposeRule()
+    @get:Rule val rule = appScreens()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val addons = FakeAddons()
     private val cine = addons.catalogs("Cine", "movie/films", "series/shows")

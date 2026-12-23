@@ -169,7 +169,7 @@ class TvPlayerFocusTest {
         // Another copy: the panel fills as addons answer, says who didn't, and Back is where you were.
         press(Key.DirectionRight); press(Key.DirectionCenter)
         until("a copy") { focused("480p") }
-        until("who didn't answer") { there("Down didn't answer") }
+        until("who didn't answer") { (there("Down hasn't answered yet") || there("Down didn't answer")) }
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         until("the button again") { focused("Choose another copy") }
         // It works now: the next press of the remote is for the player, not for finding focus.

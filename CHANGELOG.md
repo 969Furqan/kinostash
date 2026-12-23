@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0
+- **Slow addons get more time, and you don't have to wait for them.** When an addon doesn't answer, Kinostash asks it again by itself while you look at the list, and its streams join the list as soon as they come in. On the phone, Windows and TV, in the player's "Quality and source" too.
+  - "Try again" asks only the addons that are missing, instead of all of them from the start.
+- **Play doesn't give up so quickly.** When no other addon has the film, the one that didn't answer is asked once more before it says "No streams found". The same goes for downloads.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.12.0
 - **Change the quality while you watch.** The player's button now says which quality is on, and opens a choice of every quality there is: 4K, 1080p, 720p and so on, each with its size and how quickly it should start. One tap changes to the best shared copy in that quality, and the film goes on from the same moment. All copies are still listed below.
   - On the phone it's the button with the two arrows at the top, on Windows the same button or the **Q** key, on the TV "Quality · 1080p" next to "Audio & subtitles".

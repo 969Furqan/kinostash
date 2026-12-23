@@ -101,12 +101,12 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         if (list.isEmpty() && copies.loading) { Loading(); return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = StreamsNotice.empty(copies.failed)
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking)
             EmptyState(Icons.Outlined.CloudOff, head, body,
                 action = { androidx.compose.material3.OutlinedButton(onClick = copies.again) { Text("Try again", color = Accent) } })
             return@Column
         }
-        StreamsNotice.missing(copies.failed)?.let { note ->
+        StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }

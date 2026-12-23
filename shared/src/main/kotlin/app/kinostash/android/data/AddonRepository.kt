@@ -279,17 +279,39 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
         return copies.settle(streamRuns.askedAt("$type|$id") ?: System.currentTimeMillis(), waitMs = waitMs)
     }
 
+    /**
+     * Asks only the addons that didn't answer for a video once more, and puts what they have with the
+     * rest, also for whoever looks next. Often an addon's server went on working on it and has it by
+     * now. [now]: someone's waiting, so even one that's being skipped for failing too often is asked.
+     * Null when it wasn't asked for before, or is being asked for afresh.
+     */
+    suspend fun askMissing(type: String, id: String, now: Boolean = false): Partial<StreamItem>? {
+        val key = "$type|$id"
+        val had = streamRuns.ended(key) ?: return null
+        val more = askForStreams(_addons.value.filter { it.name in had.failed && it.supports("stream", type, id) }, type, id, now).last()
+        if (more.items.isEmpty() && more.failed == had.failed) return had
+        return Partial(together(listOf(had.items, more.items)), complete = true, failed = more.failed).also { streamRuns.add(key, had, it) }
+    }
+
     /** Start loading [id]'s streams now, so the list (or Play) is instant when it's needed. */
     fun prefetchStreams(type: String, id: String) = streamRuns.prefetch("$type|$id") { fetchStreams(type, id) }
 
-    private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = fanOut(
+    private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = askForStreams(
         // The links you opened yourself count as one more addon.
-        listOfNotNull(OwnLinks.ADDON.takeIf { links?.hasCopy(id) == true }) + (if (OwnLinks.isOwn(id)) emptyList() else _addons.value.filter { it.supports("stream", type, id) }), timeoutMs = AddonHttp.Kind.STREAM.baseMs,
+        listOfNotNull(OwnLinks.ADDON.takeIf { links?.hasCopy(id) == true }) + (if (OwnLinks.isOwn(id)) emptyList() else _addons.value.filter { it.supports("stream", type, id) }),
+        type, id, fresh,
+    )
+
+    private fun askForStreams(who: List<Addon>, type: String, id: String, fresh: Boolean) = fanOut(
+        who, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
         timeoutFor = { a -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs) },
         name = { a -> a.name },
         fetch = { a -> if (a === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(a, type, id, fresh) },
-        merge = { StreamAggregator.aggregate(it.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true)) },
+        merge = ::together,
     )
+
+    private fun together(lists: List<List<StreamItem>>) =
+        StreamAggregator.aggregate(lists.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true))
 
     init { links?.onChange = { streamRuns.clear() } }
 

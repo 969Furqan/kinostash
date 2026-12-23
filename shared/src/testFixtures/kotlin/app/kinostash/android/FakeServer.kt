@@ -23,12 +23,15 @@ class FakeServer : StreamingServer {
     val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     /** How long the others who have it take to answer. */
     @Volatile var afterMs = 0L
+    /** They answer once this is done. */
+    @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** A torrent called [name] with these files, about a gigabyte each. */
     fun has(hash: String, name: String, vararg files: String) { torrents[hash] = TorrentInfo(name, files.mapIndexed { i, f -> TorrentFile(i, f, 1_000_000_000L + i) }) }
 
     override suspend fun look(infoHash: String, trackers: List<String>, maxMs: Long): TorrentInfo? {
         asked += infoHash
+        gate?.await()
         withContext(Dispatchers.Default) { delay(minOf(afterMs, maxMs)) } // (really that long, also where a test's own clock runs ahead)
         return torrents[infoHash].takeIf { afterMs < maxMs }
     }

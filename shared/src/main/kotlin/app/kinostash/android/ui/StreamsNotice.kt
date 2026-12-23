@@ -4,9 +4,11 @@ import app.kinostash.android.data.TitleFinder
 
 /** What a stream list says when some addons didn't answer (shared by phone and desktop). */
 object StreamsNotice {
-    /** Heading and text for a list with no streams, given the addons that [failed] to answer. */
-    fun empty(failed: List<String>): Pair<String, String> =
-        if (failed.isEmpty()) "No streams found" to
+    /** Heading and text for a list with no streams, given the addons that [failed] to answer. [asking]: they're asked again by themselves. */
+    fun empty(failed: List<String>, asking: Boolean = false): Pair<String, String> =
+        if (failed.isNotEmpty() && asking) "Waiting for ${names(failed)}" to
+            "${if (failed.size == 1) "It hasn't" else "They haven't"} answered yet. Kinostash keeps asking, and shows the streams here as soon as they come in."
+        else if (failed.isEmpty()) "No streams found" to
             "Your stream addons had nothing for this. Try again, or add a stream addon (e.g. Torrentio) in Settings → Addons."
         else "Couldn't reach ${names(failed)}" to
             "${if (failed.size == 1) "It" else "They"} didn't answer, so there may be streams for this after all. Check your connection and try again."
@@ -18,9 +20,15 @@ object StreamsNotice {
         else -> "No streams found: ${names(failed)} didn't answer. Try again in a moment."
     }
 
+    /** While Play waits for the addons that [failed] to answer the first time. */
+    fun askingAgain(failed: List<String>): String = "${names(failed)} ${if (failed.size == 1) "hasn't" else "haven't"} answered yet. Asking once more…"
+
     /** A line above a list that may be missing some addons' streams, or null when every addon answered. */
-    fun missing(failed: List<String>): String? =
-        if (failed.isEmpty()) null else "${names(failed)} didn't answer, so some streams may be missing."
+    fun missing(failed: List<String>, asking: Boolean = false): String? = when {
+        failed.isEmpty() -> null
+        asking -> "${names(failed)} ${if (failed.size == 1) "hasn't" else "haven't"} answered yet. Kinostash keeps asking, so more streams may come in."
+        else -> "${names(failed)} didn't answer, so some streams may be missing."
+    }
 
     /** Heading and text for a search with no results, given the addons that [failed] to answer. */
     fun nothingFound(query: String, failed: List<String>, online: Boolean = true, canSearch: Boolean = true): Pair<String, String> = when {

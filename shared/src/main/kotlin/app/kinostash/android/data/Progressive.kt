@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -164,6 +165,14 @@ class ProgressiveCache<T>(
                 ?: Run(now, start().stateIn(scope, SharingStarted.Eagerly, Partial(emptyList(), false))).also { runs[key] = it }
         }
         return run.flow.transformWhile { emit(it); !it.complete }
+    }
+
+    /** How asking for [key] ended, if it has: what came in, and who's missing. */
+    fun ended(key: String): Partial<T>? = synchronized(runs) { runs[key] }?.flow?.value?.takeIf { it.complete }
+
+    /** More came in for [key] after it had [ended] with [before]: that's what there is from now on (unless it was asked for afresh meanwhile). */
+    fun add(key: String, before: Partial<T>, now: Partial<T>) = synchronized(runs) {
+        if (runs[key]?.flow?.value === before) runs[key] = Run(System.currentTimeMillis(), MutableStateFlow(now))
     }
 
     /** When the sources were asked for [key]'s results, if they were. */

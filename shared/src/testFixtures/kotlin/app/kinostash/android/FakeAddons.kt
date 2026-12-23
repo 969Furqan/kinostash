@@ -71,6 +71,8 @@ class FakeAddons : AutoCloseable {
         /** What it was asked, in order. */
         val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
         @Volatile var down = false
+        /** Its server stumbles over the next so many streams it's asked for (each try counts). */
+        val stumbles = java.util.concurrent.atomic.AtomicInteger()
         /** How long it takes to introduce itself. */
         @Volatile var manifestAfterMs = 0L
         /** It introduces itself once this is open. */
@@ -110,7 +112,7 @@ class FakeAddons : AutoCloseable {
 
         internal fun reply(path: String): MockResponse {
             asked += path
-            if (down) return MockResponse().setResponseCode(500)
+            if (down || (path.startsWith("/stream/") && stumbles.getAndUpdate { maxOf(0, it - 1) } > 0)) return MockResponse().setResponseCode(504)
             if (path == "/manifest.json") manifestGate?.await(30, TimeUnit.SECONDS)
             val (wait, body) = if (path == "/manifest.json") manifestAfterMs to manifest.toString() else answers[path] ?: return MockResponse().setResponseCode(404)
             return MockResponse().setBody(body).addHeader("Content-Type", "application/json").addHeader("Cache-Control", "no-store")

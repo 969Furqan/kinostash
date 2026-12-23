@@ -331,7 +331,7 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (Strea
     }
     if (list.isEmpty()) {
         item(key = "none") {
-            val (head, body) = StreamsNotice.empty(copies.failed)
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(head, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 15.sp)
@@ -351,7 +351,7 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (Strea
             selected = on,
         ) { onPick(s) }
     }
-    StreamsNotice.missing(copies.failed)?.let { note ->
+    StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
         item(key = "missing") {
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(note, color = Muted, fontSize = 14.sp)

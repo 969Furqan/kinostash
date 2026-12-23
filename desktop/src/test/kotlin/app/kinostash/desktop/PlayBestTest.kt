@@ -2,6 +2,9 @@ package app.kinostash.desktop
 
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
+import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.AddonHealth
+import app.kinostash.android.data.AddonHttp
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.Video
@@ -88,6 +91,25 @@ class PlayBestTest {
         assertEquals("another show", "Quick 1080p", next("tt31"))
         Core.settings.quality = QualityPref.of(VideoQuality.P720)
         assertEquals("what you said last", "Quick 720p", next("tt30"))
+    }
+
+    @Test fun anAddonThatStumblesGetsASecondChance() {
+        val slow = addons.streams("Slow"); addons.streams("Empty")
+        slow.has("movie", "tt32", "Slow 720p" to 9)
+        addons.install()
+        slow.stumbles.set(AddonHttp.MAX_ATTEMPTS)
+        assertNull(play("tt32").first)
+        assertEquals("Slow 720p", played!!.stream!!.name)
+        assertEquals(1, addons["Empty"].asked.count { it.startsWith("/stream/") })
+    }
+
+    @Test fun oneThatHasBeenFailingForAWhileIsntWaitedFor() {
+        val dead = addons.streams("Dead")
+        addons.install()
+        dead.down = true
+        repeat(AddonHealth.TRIP_AFTER) { AddonClient.health.failure(dead.url.removeSuffix("/manifest.json"), "HTTP 504") }
+        assertEquals("No streams found: Dead didn't answer. Try again in a moment.", play("tt33").first)
+        assertEquals(0, dead.asked.count { it.startsWith("/stream/") })
     }
 
     @Test fun nothingToPlaySaysWhoDidntAnswer() {

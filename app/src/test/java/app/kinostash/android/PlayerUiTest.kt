@@ -118,7 +118,7 @@ class PlayerUiTest {
             }
             assertTrue("it says which quality is on", there("1080p"))
             rule.onAllNodesWithContentDescription("Quality and source").onFirst().performClick()
-            until("the qualities, and who didn't answer") { there("All copies") && there("Down didn't answer") }
+            until("the qualities, and who didn't answer") { there("All copies") && (there("Down hasn't answered yet") || there("Down didn't answer")) }
             quality("4K").assertIsNotSelected().assert(hasText("2 GB · few sources"))
             quality("1080p").assertIsSelected()
             quality("720p").performClick()

@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -57,7 +56,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class SharedLinkTest {
     @get:Rule(order = -2) val settled = Settled()
-    @get:Rule val rule = createEmptyComposeRule()
+    @get:Rule val rule = appScreens()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val addons = FakeAddons()
     private val cine = addons.catalogs("Cine", "movie/films", "series/shows")
@@ -190,9 +189,11 @@ class SharedLinkTest {
         start(share(magnet(null)))
         until("the message") { there("Nobody who has it answered") }
         server.has(hash, "Calculus.Course", "Calculus/Lecture 1 Limits.mp4", "Calculus/Lecture 2 Continuity.mp4")
-        server.afterMs = 1_500
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        server.gate = gate
         rule.onNodeWithText("Try again").performClick()
         until("why it takes a while") { there("Asking others who have this torrent") }
+        gate.complete(Unit)
         until("a page of its own") { there("Calculus Course") && there("Lecture 1 Limits") && there("Lecture 2 Continuity") }
         assertTrue("no title of that name: nothing about playing a copy", there("From a link you opened"))
     }

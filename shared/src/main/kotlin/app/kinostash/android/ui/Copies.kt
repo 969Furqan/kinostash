@@ -43,23 +43,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
+import app.kinostash.android.data.Connectivity
+import app.kinostash.android.data.Partial
 import app.kinostash.android.data.ReleaseName
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamLabels
 import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.UniqueKeys
 import app.kinostash.android.data.VideoQuality
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * The playable copies of a film or an episode as they stand, best first: [list] grows while addons
  * are still answering ([loading]); [failed] are the ones that didn't. [again] asks them all afresh.
  */
-class Copies(val list: List<StreamItem>, val loading: Boolean, val failed: List<String>, val again: () -> Unit)
+class Copies(val list: List<StreamItem>, val loading: Boolean, val failed: List<String>, /** It goes on asking the [failed] ones by itself. */ val asking: Boolean = false, val again: () -> Unit)
 
 private class CopiesRun {
     var list by mutableStateOf<List<StreamItem>>(emptyList())
     var loading by mutableStateOf(true)
     var failed by mutableStateOf<List<String>>(emptyList())
+    var asking by mutableStateOf(false)
     var attempt by mutableIntStateOf(0)
 }
 
@@ -73,19 +78,35 @@ private class CopiesRun {
 fun rememberCopies(type: String, videoId: String): Copies {
     val run = remember(type, videoId) { CopiesRun() }
     LaunchedEffect(run, run.attempt) {
-        run.loading = true
-        run.failed = emptyList()
-        // "Try again" asks every addon afresh instead of reusing the last answers.
-        Core.addons.streamsFlow(type, videoId, fresh = run.attempt > 0).collect { p ->
+        fun take(p: Partial<StreamItem>) {
             val playable = p.items.filter { it.isPlayable }
             if (if (p.complete) playable.isNotEmpty() || p.failed.isEmpty() else playable.size >= run.list.size) run.list = playable
             run.failed = if (p.complete) p.failed else emptyList()
             run.loading = !p.complete
         }
+        val missing = run.failed.isNotEmpty()
+        run.loading = true
+        run.failed = emptyList()
+        run.asking = false
+        // "Try again" asks the addons that didn't answer; when all did, every one of them afresh instead of reusing the last answers.
+        val more = if (run.attempt > 0 && missing) Core.addons.askMissing(type, videoId, now = true) else null
+        if (more != null) take(more) else Core.addons.streamsFlow(type, videoId, fresh = run.attempt > 0).collect(::take)
+        // An addon that stumbled, or needs longer than anyone waits, often has it a little later: while the list is open, it's asked again by itself.
+        for (pause in ASK_AGAIN_MS) {
+            if (run.failed.isEmpty()) break
+            run.asking = true
+            delay(pause)
+            Connectivity.online.first { it }
+            Core.addons.askMissing(type, videoId)?.let(::take)
+        }
+        run.asking = false
     }
     OnReconnect { if (run.failed.isNotEmpty() || (!run.loading && run.list.isEmpty())) run.attempt++ }
-    return Copies(run.list, run.loading, run.failed) { run.attempt++ }
+    return Copies(run.list, run.loading, run.failed, run.asking) { run.attempt++ }
 }
+
+/** How long after an addon didn't answer it's asked again, and again. */
+private val ASK_AGAIN_MS = longArrayOf(4_000, 15_000, 30_000, 60_000)
 
 /** Opens the phone's and Windows' player's [CopyList]; says which [quality] is on, where there's room ([label]). */
 @Composable
@@ -127,7 +148,7 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, onPi
                 Spacer(Modifier.width(12.dp))
                 Text("Asking your addons…", color = Muted)
             } else {
-                val (head, body) = StreamsNotice.empty(copies.failed)
+                val (head, body) = StreamsNotice.empty(copies.failed, copies.asking)
                 Text(head, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 13.sp)
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
@@ -147,7 +168,7 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, onPi
                     for (s in qualities) QualityChip(s, on = !broken && s.key == playing?.key) { onPick(s) }
                 }
             }
-            StreamsNotice.missing(copies.failed)?.let { note ->
+            StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
                 item(key = "missing") {
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(note, fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
