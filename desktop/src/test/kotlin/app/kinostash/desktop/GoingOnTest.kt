@@ -72,8 +72,12 @@ class GoingOnTest {
         val job = GoingOn.start()
         fun until(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 15_000; while (!ok()) { assertTrue("Never: $what ($shown)", System.currentTimeMillis() < end); Thread.sleep(50) } }
         try {
+            // A few seconds of it are nothing to go on with yet; the rest of its first minute is.
+            fun at(seconds: Int) = Core.history.update(WatchEntry("tt921", "tt921", "movie", "A film", null, null, seconds * 1_000L, 120 * 60_000L, now - hour), force = true)
+            at(5); until("it was looked at") { shown.isNotEmpty() }; Thread.sleep(2_500); assertEquals(emptyList<GoOn>(), shown.last())
+            at(50); until("the film is there") { shown.last().map { it.metaId } == listOf("tt921") }
             saw("tt921", "tt921", "A film", null, 40, 120, hoursAgo = 1)
-            until("the film is there") { shown.lastOrNull()?.map { it.metaId } == listOf("tt921") }
+            until("where you are now") { shown.last().singleOrNull()?.positionMs == 40 * 60_000L }
             val told = shown.size
             // It plays: every few seconds its place is written down, which is no news.
             repeat(10) { Core.history.update(WatchEntry("tt921", "tt921", "movie", "A film", null, null, 40 * 60_000L + it * 1_000, 120 * 60_000L, now - hour)); Thread.sleep(50) }

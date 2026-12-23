@@ -20,6 +20,8 @@ data class WatchEntry(
     val updatedAt: Long,
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    /** Enough of it has been seen to go on with. */
+    val begun: Boolean get() = !finished && positionMs > 30_000
     // The last 3 minutes (credits) count as done; for a short video (an extra, a short film), its last quarter.
     val finished: Boolean get() = durationMs > 0 && (durationMs - positionMs < minOf(3 * 60_000L, durationMs / 4) || positionMs >= durationMs)
 }
@@ -62,7 +64,7 @@ class WatchHistory(platform: Platform) {
 
     /** Most recent unfinished item per title. */
     fun continueWatching(): List<WatchEntry> =
-        _entries.value.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { !it.finished && it.positionMs > 30_000 }
+        _entries.value.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { it.begun }
 
     @Synchronized
     fun update(entry: WatchEntry, force: Boolean = false, notify: Boolean = true) {
