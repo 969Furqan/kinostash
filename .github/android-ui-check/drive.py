@@ -665,8 +665,11 @@ def mobile_data():
         def fetched():
             try: return json.load(urllib.request.urlopen(f"http://127.0.0.1:21470/{HASH}/stats.json", timeout=5)).get("downloaded", 0) / 2**20
             except Exception as e: log(f"(stats: {e})"); return -1
-        time.sleep(40); one = fetched(); time.sleep(15); two = fetched(); all_ = os.path.getsize(FILM) / 2**20
-        check("only the next minutes come in", 5 < one < all_ * 0.8 and two - one < 4, f"{one:.0f} MB after {where():.0f} s of the film, {two:.0f} MB a quarter of a minute later; all of it is {all_:.0f} MB")
+        # It comes in until five minutes are there (that takes a while on this phone), and then not any more.
+        all_ = os.path.getsize(FILM) / 2**20; seen = [fetched()]
+        while time.time() - since < 240 and not (len(seen) > 1 and seen[-1] > 5 and seen[-1] - seen[-2] < 0.5): time.sleep(10); seen.append(fetched())
+        five = all_ / 2 + all_ * where() / 600
+        check("only the next minutes come in", 5 < seen[-1] < min(five * 1.25, all_ * 0.93), f"at rest with {seen[-1]:.0f} MB after {where():.0f} s of the film (five minutes ahead would be {five:.0f}; all of it is {all_:.0f}); every ten seconds: {[round(x) for x in seen]}")
         check("and it plays on", playing(), f"{film()}")
         key("KEYCODE_BACK"); time.sleep(3)
     metered(False)

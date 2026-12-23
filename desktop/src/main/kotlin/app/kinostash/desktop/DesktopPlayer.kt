@@ -976,7 +976,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             MobileData.whileOn(object : MobileData.Film {
                 override val request get() = req
                 override val streams get() = online && opened && arrived && error.value == null
-                override val leftMs get() = this@PlayerSession.durationMs.longValue - where()
+                override val left get() = this@PlayerSession.durationMs.longValue.let { if (it > 0) (1 - where().toFloat() / it).coerceIn(0f, 1f) else 1f }
                 override fun change(to: StreamItem) = copyChange.to(to)
             })
         }

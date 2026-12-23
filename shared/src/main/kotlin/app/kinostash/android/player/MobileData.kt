@@ -83,8 +83,8 @@ object MobileData {
         val request: PlayRequest
         /** It streams (it isn't a download). */
         val streams: Boolean
-        /** How much of it is left, in ms. */
-        val leftMs: Long
+        /** How much of it is left: from 1 (all) to 0. */
+        val left: Float
         fun change(to: StreamItem)
     }
 
@@ -105,14 +105,14 @@ object MobileData {
         val req = film.request
         val now = req.stream ?: return
         val room = room(req.metaType, req.metaId) ?: return
-        if (!film.streams || req.party != null || film.leftMs < WORTH_IT_MS || room.has(now)) return
+        if (!film.streams || req.party != null || room.has(now)) return
         val copies = Core.addons.streams(req.metaType, req.videoId)
         val next = StreamPicker.pick(copies, TrackMemory.quality(req.metaId), sound = Sound.wish(req.metaType, req.metaId, copies), room = room) ?: return
-        // (Hardly smaller: not worth the change.)
-        if (next.key == now.key || room.takes(next) > room.takes(now) * 0.7 || film.request.stream?.key != now.key) return
+        // (Hardly smaller, or nearly over: not worth the change.)
+        if (next.key == now.key || (room.takes(now) - room.takes(next)) * film.left < WORTH_IT || film.request.stream?.key != now.key) return
         Core.platform.toast("On ${Core.platform.meteredName} now: changing to ${about(next)}", long = true)
         film.change(next)
     }
 
-    private const val WORTH_IT_MS = 10 * 60_000L
+    private const val WORTH_IT = 60L * 1024 * 1024
 }

@@ -172,7 +172,7 @@ class MobileDataTest {
             @Volatile var stream = copies.first { it.name == "Film 1080p" }
             override val request get() = PlayRequest(stream, "Film", "movie", "tt7130", "tt7130", "Film", null, null)
             override val streams = true
-            @Volatile override var leftMs = 3_600_000L
+            @Volatile override var left = 0.9f
             override fun change(to: StreamItem) { changes += to.name; stream = to }
         }
         fun wait(ms: Long = 600) = Thread.sleep(ms)
@@ -186,8 +186,8 @@ class MobileDataTest {
         on.stream = copies.first { it.name == "Film 1080p" }; network = false; wait(200); network = true; wait()
         assertEquals(1, changes.size)
         // Nearly over: not worth it. And without a limit nothing happens.
-        metered = false; wait(200); on.leftMs = 300_000; metered = true; wait(); assertEquals(1, changes.size)
-        on.leftMs = 3_600_000; Core.settings.mobileData = DataUse.AS_ON_WIFI; metered = false; wait(200); metered = true; wait(); assertEquals(1, changes.size)
+        metered = false; wait(200); on.left = 0.005f; metered = true; wait(); assertEquals(1, changes.size)
+        on.left = 0.9f; Core.settings.mobileData = DataUse.AS_ON_WIFI; metered = false; wait(200); metered = true; wait(); assertEquals(1, changes.size)
         watch.cancelAndJoin()
     }
 
