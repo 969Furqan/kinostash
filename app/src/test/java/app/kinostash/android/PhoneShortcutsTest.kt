@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.data.GoOn
+import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadService
 import app.kinostash.android.downloads.DownloadStatus
@@ -56,6 +57,15 @@ class PhoneShortcutsTest {
         assertTrue(shown.last().intent!!.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false))
         show(emptyList()); assertEquals(0, shown.size)
         server.shutdown()
+    }
+
+    /** The app is started, a film left halfway: nothing else is needed. */
+    @Test fun theWholeWay() {
+        val now = System.currentTimeMillis()
+        Core.history.update(WatchEntry("tt77", "tt77", "movie", "Left halfway", null, null, 55_000, 600_000, now), force = true)
+        val end = now + 15_000
+        while (shown.isEmpty() && System.currentTimeMillis() < end) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(100) }
+        assertEquals(listOf("Left halfway"), shown.map { it.shortLabel.toString() })
     }
 
     @Test fun aTapGoesOnWithIt() {

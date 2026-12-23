@@ -923,11 +923,15 @@ def icon_menu():
     at = where(); key("KEYCODE_BACK"); time.sleep(1)
     if "PlayerActivity" in front(): key("KEYCODE_BACK")
     def kept(): return sh(f"cmd shortcut get-shortcuts --user 0 {PHONE}")
-    check("the phone has it", wait(lambda: "title:kscheck1" in kept(), 30, 1), re.sub(r"\s+", " ", kept())[:400])
+    log(f"left at {at:.0f} s, now in front: {front()}")
+    if not check("the phone has it", wait(lambda: "title:kscheck1" in kept(), 30, 1), re.sub(r"\s+", " ", kept())[:400]):
+        for f in ("watch_history.json", "going_on.json", "problems.log"): log(f"{f}: {sh(f'tail -c 1500 /data/data/{PHONE}/files/{f}').strip()}")
+        log("Android's own list: " + re.sub(r"[ \t]+", " ", sh("dumpsys shortcut"))[:200])
+        log("\n".join(l for l in sh("dumpsys shortcut").splitlines() if "kinostash" in l.lower())[:1500])
     key("KEYCODE_HOME"); time.sleep(2)
     size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
     sh(f"input swipe {size[0] // 2} {size[1] * 8 // 10} {size[0] // 2} {size[1] // 5} 250"); time.sleep(2)
-    n = wait(lambda: find("Kinostash", True), 10); shot("all-apps")
+    n = wait(lambda: find("Kinostash"), 10); shot("all-apps")
     if not check("(the icon is there)", n, texts()[:300]): return
     sh(f"input swipe {n[1]} {n[2]} {n[1]} {n[2]} 1200"); time.sleep(1.5); shot("holding-the-icon")
     if check("the film is in its menu", wait(lambda: find("Check film"), 8), texts()[:300]):

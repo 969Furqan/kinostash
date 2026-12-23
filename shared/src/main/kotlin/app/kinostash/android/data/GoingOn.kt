@@ -54,7 +54,10 @@ object GoingOn {
     fun start() = Core.appScope.launch {
         delay(4_000) // the app's own start comes first
         combine(Core.history.entries.map(::shape).distinctUntilChanged(), turned) { a, b -> a to b }
-            .collectLatest { delay(2_000); runCatching { now() } }
+            .collectLatest {
+                delay(2_000)
+                runCatching { now() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; ProblemLog.record("Going on", "What you could go on watching couldn't be shown outside the app", it) }
+            }
     }
 
     /** What matters about the history here. (It's written every few seconds while a film plays.) */
