@@ -288,9 +288,9 @@ class PartySession(
         // (Leaving the player pauses it, which has just been said if that's yours to say. From then on
         // the others go on without you, and once you're back you join them where they are.)
         if (away) { prevPlaying = null; return }
-        // Host keeps the stored position fresh for people who join later (not one that's standing still:
-        // everyone would be taken back to it, again and again).
-        if (p.hostId == me && p.playing && !buf && relayNow - p.at > refreshMs) publish(p.copy(positionMs = local, at = relayNow))
+        // Host keeps the stored position fresh for people who join later (not one that's standing still, or that the
+        // others have long gone on from: everyone would be taken back to it. The host catches up first, below).
+        if (p.hostId == me && p.playing && !buf && relayNow - p.at > refreshMs && abs(expected - local) <= 2_000) publish(p.copy(positionMs = local, at = relayNow))
 
         // Follow the party.
         if (p.playing != localPlaying) { if (p.playing) player.play() else player.pause(); lastApplied = now; prevPlaying = p.playing; _status.value = waitingNote(p) }

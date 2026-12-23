@@ -45,7 +45,8 @@ DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The sam
 LEAVING = {**TITLE, "id": "kscheck9", "name": "Check leaving", "description": "The same film, big and small, for leaving Wi-Fi with it on."}
 NOBODY = {**TITLE, "id": "kscheck10", "name": "Check nobody", "description": "The same film; its best shared copy is one that nobody has."}
 HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The same film, with five gigabytes of nothing after it."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE)}
+CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD)}
 
 
 def bencode(v):
@@ -73,6 +74,7 @@ STREAMS = {
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
+    "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
@@ -800,10 +802,10 @@ def memory_card():
     check("(not from the internet)", not any(t > since and p.endswith(".mkv") for t, p, _ in asked))
     key("KEYCODE_BACK"); time.sleep(3)
     # The next one goes there straight away, from start to end; the card comes out halfway.
-    speed = 1_200_000; page(); since = time.time(); download_button()
+    speed = 1_200_000; page("kscheck12", "Check card"); since = time.time(); download_button()
     part = lambda: next((size for n, size in files("card").items() if n.endswith("download.part")), 0)
     check("the next one is written to the card", bool(wait(lambda: part() > 15_000_000, 90, 1)), f"{files('card')}")
-    check("only as much as has come in", part() < os.path.getsize(FILM), f"{part()}"); check("over several connections", sum(1 for t, p, b in asked if t > since and p == "/film.mkv") > 4)
+    check("only as much as has come in", part() < os.path.getsize(FILM), f"{part()}"); check("over several connections", sum(1 for t, p, b in asked if t > since and p == "/card/film.mkv") > 4)
     old, had = pid(), part(); out = time.time()
     log("card out:", sh(f"sm unmount {volume}").strip()); time.sleep(7)
     log(f"the app: {old} -> {pid() or 'none'}, {had} bytes were there")
@@ -812,7 +814,7 @@ def memory_card():
     check("it says that the card is out", "ard is out" in texts(), texts()[:400])
     speed = 0; back = time.time(); log("card in:", sh(f"sm mount {volume}").strip())
     check("it goes on by itself, and finishes", bool(wait(lambda: len(films("card")) == 2, 90, 2)), f"{files('card')}")
-    first = [(round(t - back), b) for t, p, b in asked if t > back and p == "/film.mkv"][:6]
+    first = [(round(t - back), b) for t, p, b in asked if t > back and p == "/card/film.mkv"][:6]
     check("from where it was", bool(first) and min(b for _, b in first if b > 0) > had / 2 and sum(1 for _, b in first if b == 0) <= 1, f"{first}")  # (0: only a look at its size)
     with open(FILM, "rb") as f: right = hashlib.sha1(f.read()).hexdigest()
     sums = [sh(f"sha1sum '{places['card']}/{n}'", 120).split()[0] for n in films("card")]

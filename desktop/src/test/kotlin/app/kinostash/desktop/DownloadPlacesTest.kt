@@ -165,7 +165,8 @@ class DownloadPlacesTest {
         try {
             OfflineDownloads.store.add(wanted("a").copy(sourceUrl = "${app.kinostash.android.server.ServerUrls.BASE_URL}/$hash/0", infoHash = hash, fileIdx = 0)); engine.ensureRunning()
             until("some of it") { item("a").bytesDone > 8_000_000 }
-            OfflineDownloads.pause("a"); until("it lets go") { now.get() == 0 }; val had = File(p.card, "a/download.part").length(); assertEquals("$had", File(p.card, "a/download.sure").readText().toLong(), had)
+            OfflineDownloads.pause("a"); until("it lets go") { now.get() == 0 }; val had = File(p.card, "a/download.part").length()
+            until("it's noted that all of it is there") { runCatching { File(p.card, "a/download.sure").readText().toLong() }.getOrNull() == had }
             asked.clear(); pause = 4; OfflineDownloads.resume("a")
             until("all of it") { item("a").status == DownloadStatus.COMPLETED }
             assertEquals("one connection, from where it was", listOf(had until bytes.size.toLong()), asked.toList()); assertEquals(1, most.get())

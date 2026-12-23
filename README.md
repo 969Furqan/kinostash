@@ -17,6 +17,7 @@ start and buffer like the official app, and adds what the official app lacks: **
 - **Watch now**: torrents stream through Stremio's official streaming server running on the phone; direct (debrid) links play directly.
 - **Download for offline**: one tap per stream. Downloads run in the background, resume after interruptions,
   pause automatically while you stream, and respect a **Wi-Fi only** switch. Grouped by series/movie and season.
+  Keep them on the phone or its memory card (on Windows: in any folder), and move them when space runs low.
 - **Offline playback** with resume position. Picking a stream you've downloaded plays the local file.
 - **Subtitles** from your subtitle addons, plus the video's own audio/subtitle tracks.
 - **Continue watching** row (stored on the phone only).

@@ -241,7 +241,8 @@ class GroupsRelayTest {
         /** A player whose picture stands still while it's stuck, though it's meant to play. */
         class Stuck : PartyPlayer by FakePlayer() {
             val p = FakePlayer(); @Volatile var stuck = false; private var at = 0L
-            fun stick(on: Boolean) { at = p.pos; if (!on) p.seekTo(at); stuck = on }
+            /** (Once it's over it goes on where it stood, as players do.) */
+            fun stick(on: Boolean) { if (on) at = p.pos else p.seekTo(at); stuck = on }
             override fun positionMs() = if (stuck) at else p.pos
             override fun isPlaying() = p.playing
             override fun isBuffering() = stuck
