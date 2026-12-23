@@ -66,15 +66,33 @@ object StreamPicker {
      * in [ladder] that exists, and within it the one with the most seeders. Only playable streams count.
      * For downloads: not ones that come in pieces (those can only be streamed), and with [maxBytes] only
      * files known to fit (or of unknown size); if none fit, the smallest.
-     * A copy from a link you opened yourself is the one you want, whatever it's like.
+     * A copy from a link you opened yourself is the one you want, whatever it's like. After that one
+     * from [release], which the show was last watched in, when it's as good as what would be picked.
      */
-    fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null): StreamItem? {
+    fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null, release: Release? = null): StreamItem? {
         val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
         val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
             else playable.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty {
                 listOfNotNull(playable.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! })
             }
         usable.firstOrNull { it.own }?.let { return it }
+        val best = best(usable, pref) ?: return null
+        return release?.let { same(usable, it, pref, best) } ?: best
+    }
+
+    /** The copy from [release] to take instead of [best]: in the quality wanted, and not much harder to get. */
+    private fun same(usable: List<StreamItem>, release: Release, pref: QualityPref, best: StreamItem): StreamItem? {
+        if (release.has(best)) return best
+        val right = usable.filter { release.has(it) && (release.byHand || pref == QualityPref.BEST || it.videoQuality == best.videoQuality) }
+        // The others who share this torrent are there already.
+        right.filter(release::isPack).maxWithOrNull(BY_PEERS)?.let { return it }
+        val s = right.maxWithOrNull(BY_PEERS) ?: return null
+        val seeds = s.seeders
+        val shared = !s.isTorrent || seeds == null || seeds >= GOOD_SEEDS || (seeds >= THIN_SEEDS && seeds * 4 >= (best.seeders ?: 0) && best.isTorrent)
+        return s.takeIf { shared }
+    }
+
+    private fun best(usable: List<StreamItem>, pref: QualityPref): StreamItem? {
         if (pref == QualityPref.BEST) return usable.maxWithOrNull(BY_PEERS)
         // The first quality in order that exists, unless it's a torrent almost nobody shares: then the
         // next quality that's well shared (a 720p with 300 seeds beats a 1080p with 2 that may never finish).
@@ -112,9 +130,9 @@ object StreamPicker {
      * still come in. Null: nothing to play yet. Counted from when the addons were asked, which is
      * when a title's page opens.
      */
-    fun patienceMs(s: StreamItem?, pref: QualityPref): Long? = when {
+    fun patienceMs(s: StreamItem?, pref: QualityPref, release: Release? = null): Long? = when {
         s == null -> null
-        s.own -> 0
+        s.own || release?.isPack(s) == true -> 0
         isRight(s, pref) -> SHORT_WAIT_MS
         else -> LONG_WAIT_MS
     }

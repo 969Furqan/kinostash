@@ -335,6 +335,8 @@ object AddonClient {
                 trackers = s.optJSONArray("sources").strings()
                     .filter { it.startsWith("tracker:") || it.startsWith("udp://") || it.startsWith("http") } + magnet?.trackers.orEmpty().map { "tracker:$it" },
                 filename = hints?.optStr("filename"),
+                groups = listOfNotNull(hints?.optStr("bingeGroup")?.takeIf { it.isNotBlank() }),
+                videoSize = hints?.optLong("videoSize")?.takeIf { it > 0 },
             )
         }
     }

@@ -72,6 +72,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
     val countdown = mutableStateOf<Int?>(null)
     private var dismissed = false
     private var prefetched = false
+    private var warmed = false
     private var job: Job? = null
     /** Whether the video is playing (paused: the countdown waits). */
     @Volatile private var playing = true
@@ -95,6 +96,11 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         if (left < 3 * 60_000 && !prefetched) {
             prefetched = true
             Core.addons.prefetchStreams(meta.type, video.id)
+        }
+        // About to come up: the others who have it are looked for already.
+        if (left < 80_000 && !warmed) {
+            warmed = true
+            scope.launch { runCatching { Core.warmBest(meta.id, Core.addons.streams(meta.type, video.id)) } }
         }
         when {
             // Sleep timer set to stop after this episode: no countdown to the next one.

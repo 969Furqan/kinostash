@@ -79,7 +79,7 @@ object DesktopPlayer : PlayerLauncher {
     }
 
     override fun play(req: PlayRequest) {
-        Core.lastStreams.record(req.videoId, req.stream)
+        app.kinostash.android.player.notePlayed(req, req.stream)
         if (Core.settings.player != PlayerChoice.BUILT_IN) {
             Core.appScope.launch { openExternally(req, app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)) }
             return
@@ -840,8 +840,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         }
     }, readsExtras = true)
 
+    /** The copy you picked last ([StreamItem.key]). */
+    private var picked: String? = null
+
     /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. This one plays on until it's ready. */
     fun pickSource(stream: StreamItem) {
+        picked = stream.key
         app.kinostash.android.player.TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
         if (stream.key == req.source?.key && error.value == null) copyChange.cancel() else copyChange.to(stream)
     }
@@ -860,7 +864,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
         endedEarlyAt = -1
         req = req.copy(stream = stream, filePath = null, downloadId = null)
-        Core.lastStreams.record(req.videoId, stream) // the one to carry on with another time
+        app.kinostash.android.player.notePlayed(req, stream, byHand || stream.key == picked)
         isBuffering.value = true
         status.value = "Switching source…"
         scope.launch { start(resumeAt = pos) }

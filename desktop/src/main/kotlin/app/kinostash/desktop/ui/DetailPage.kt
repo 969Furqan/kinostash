@@ -531,6 +531,8 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
     LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(m.id, copies.list) }
+    // Another episode of a show: the one from the release you've been watching is what Play would take.
+    val release = remember(m.id, videoId) { app.kinostash.android.player.TrackMemory.release(m.id) }
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
     fun download(s: StreamItem) {
         OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
@@ -562,7 +564,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
-        val best = StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id))
+        val best = StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id), release = release)
         if (best != null) ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
                 Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -590,7 +592,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         app.kinostash.android.ui.KeepTop(listState, list, quality, tag, lastKey)
         LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // What "Play" would pick (by your quality setting and the most seeders), marked in the list.
-            val bestKey = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id))?.key
+            val bestKey = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id), release = release)?.key
             val shown = app.kinostash.android.data.LastStreams.pinFirst(app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, bestKey), lastKey)
             val keys = app.kinostash.android.data.UniqueKeys.of(shown) { it.key }
             items(shown.size, key = { keys[it] }) { i ->
@@ -612,13 +614,13 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 }) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(androidx.compose.animation.animateColorAsState(if (hovered) Surface2 else Color(0x22FFFFFF), app.kinostash.android.ui.Motion.color(), label = "row").value)
-                        .hoverable(hover).clickable { Core.player.play(request(s)) }.padding(12.dp),
+                        .hoverable(hover).clickable { Core.player.play(request(s).copy(byHand = true)) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
-                            if (s.key == bestKey) app.kinostash.android.ui.StreamTag("★ Best pick", strong = true)
+                            if (s.key == bestKey) app.kinostash.android.ui.StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                             app.kinostash.android.ui.StreamFacts(s, maxDetails = 6)
                             if (have) app.kinostash.android.ui.StreamTag("Downloaded", strong = true)
                         }

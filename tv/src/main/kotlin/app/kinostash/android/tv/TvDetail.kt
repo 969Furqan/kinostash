@@ -311,7 +311,7 @@ fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
             Core.player.play(
                 PlayRequest(
                     stream = s, title = listOfNotNull(m.name, label).joinToString(" · "), metaType = m.type, metaId = m.id,
-                    videoId = videoId, metaName = m.name, poster = m.poster, label = label,
+                    videoId = videoId, metaName = m.name, poster = m.poster, label = label, byHand = true,
                 ),
             )
         }

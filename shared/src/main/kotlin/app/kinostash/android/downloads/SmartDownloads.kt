@@ -175,7 +175,7 @@ object SmartDownloads {
     private suspend fun download(meta: MetaDetail, v: Video, now: Long): Boolean {
         val s = Core.settings
         val copies = try { Core.addons.streamsFlow(meta.type, v.id, fresh = true).last().items } catch (e: CancellationException) { throw e } catch (_: Exception) { return false }
-        val best = StreamPicker.pick(copies, s.quality, forDownload = true, maxBytes = s.downloadMaxBytes) ?: return false
+        val best = TitleActions.pickToDownload(meta.id, copies) ?: return false
         // The first copies of a new episode are often poor ones: yours usually follows within hours.
         if (!StreamPicker.isRight(best, s.quality) && now - (v.releasedAt ?: 0) < SETTLE_MS) return false
         return TitleActions.autoDownload(meta, v).let { it.startsWith("Downloading") || it.startsWith("Already") }

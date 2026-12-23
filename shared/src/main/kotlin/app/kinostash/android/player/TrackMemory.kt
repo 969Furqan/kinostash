@@ -2,6 +2,8 @@ package app.kinostash.android.player
 
 import app.kinostash.android.Core
 import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.Release
+import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.VideoQuality
 
 /**
@@ -56,6 +58,20 @@ object TrackMemory {
         if (fit == null) prefs.edit().remove("fit:$metaId").apply() else put(metaId, "fit:$metaId", fit)
     }
 
+    /** The release this show was last watched in. */
+    fun release(metaId: String): Release? = prefs.getString("rel:$metaId", null)?.let(Release::fromJson)?.let { r ->
+        // (The quality setting changed since: that counts now, not what you picked before.)
+        if (r.byHand && prefs.getInt("rel_said:$metaId", 0) != prefs.getInt("rel_said", 0)) r.copy(byHand = false) else r
+    }
+
+    /** [stream] is what this show is watched in now. Carrying on with the same release, it stays your own choice if it was. */
+    fun rememberRelease(metaId: String, stream: StreamItem, byHand: Boolean) {
+        val now = Release.of(stream, byHand) ?: return
+        val before = release(metaId)
+        val hand = byHand || (before?.byHand == true && before.has(stream))
+        prefs.edit().putString("rel:$metaId", now.copy(byHand = hand).toJson()).putInt("rel_said:$metaId", prefs.getInt("rel_said", 0)).apply()
+    }
+
     /** The quality you changed to while watching, and in what. Only while the app runs: it has more to do with the connection you're on than with the show. */
     @Volatile private var changedTo: Pair<String, VideoQuality>? = null
 
@@ -65,6 +81,9 @@ object TrackMemory {
     fun rememberQuality(metaId: String, quality: VideoQuality?) { if (metaId.isNotBlank() && quality != null) changedTo = metaId to quality }
 
     fun forgetQuality() { changedTo = null }
+
+    /** You chose another quality in Settings: what you picked for a show before doesn't count any more. */
+    fun qualitySaid() { forgetQuality(); prefs.edit().putInt("rel_said", prefs.getInt("rel_said", 0) + 1).apply() }
 
     /** [language] null means subtitles were turned off. */
     fun rememberSubtitles(metaId: String, language: String?) {

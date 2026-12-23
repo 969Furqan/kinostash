@@ -19,6 +19,8 @@ data class PlayRequest(
     val downloadId: String? = null,
     /** Set when this is part of a group watch party. */
     val party: app.kinostash.android.groups.PartyRef? = null,
+    /** You picked this very copy from a list. */
+    val byHand: Boolean = false,
 ) {
     /** The copy that's streamed; null for a download. */
     val source: StreamItem? get() = stream.takeIf { filePath == null }
@@ -38,6 +40,12 @@ data class PlayRequest(
             )
         }
     }
+}
+
+/** [stream] is what [req]'s video is watched in now: the copy to carry on with another time, and the release to go on in with the next episode. */
+fun notePlayed(req: PlayRequest, stream: StreamItem?, byHand: Boolean = req.byHand) {
+    app.kinostash.android.Core.lastStreams.record(req.videoId, stream)
+    if (stream != null && req.metaType != "movie" && req.metaId.isNotBlank()) TrackMemory.rememberRelease(req.metaId, stream, byHand)
 }
 
 /** Opens the player (an Activity on Android, a window on desktop). */

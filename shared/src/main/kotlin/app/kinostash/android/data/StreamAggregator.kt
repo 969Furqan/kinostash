@@ -53,6 +53,8 @@ object StreamAggregator {
             fileIdx = fileIdx,
             trackers = copies.flatMap { it.trackers }.distinct(),
             filename = best.filename ?: copies.firstNotNullOfOrNull { it.filename },
+            groups = copies.flatMap { it.groups }.distinct(),
+            videoSize = best.videoSize ?: copies.firstNotNullOfOrNull { it.videoSize },
         )
     }
 }

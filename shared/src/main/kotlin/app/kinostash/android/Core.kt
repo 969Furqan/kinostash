@@ -71,7 +71,7 @@ object Core {
     fun warmBest(metaId: String, streams: List<app.kinostash.android.data.StreamItem>) {
         if (!::server.isInitialized) return
         runCatching {
-            val best = app.kinostash.android.data.StreamPicker.pick(streams, app.kinostash.android.player.TrackMemory.quality(metaId)) ?: return
+            val best = app.kinostash.android.data.StreamPicker.pick(streams, app.kinostash.android.player.TrackMemory.quality(metaId), release = app.kinostash.android.player.TrackMemory.release(metaId)) ?: return
             val hash = best.infoHash ?: return // direct links start instantly anyway
             if (!platform.isUnmetered()) return
             if (app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status.isActive }) return

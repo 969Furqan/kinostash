@@ -84,6 +84,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
     LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(metaId, copies.list) }
 
+    // Another episode of a show: the one from the release you've been watching is what Play would take.
+    val release = remember(metaId, videoId) { app.kinostash.android.player.TrackMemory.release(metaId) }
     fun request(s: StreamItem) = PlayRequest(
         stream = s, title = title, metaType = type, metaId = metaId, videoId = videoId,
         metaName = meta?.name ?: title, poster = meta?.poster, label = label,
@@ -112,7 +114,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
-        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId))
+        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId), release = release)
         if (best != null) {
             ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.material3.Button(
@@ -176,7 +178,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 Card(motionItem(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
                         // Long-press: copy the magnet or link, open it in another app, or share it.
-                        Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s)) }, onLongClick = { linkMenu = s }).padding(12.dp),
+                        Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s).copy(byHand = true)) }, onLongClick = { linkMenu = s }).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The whole card plays; no separate play icon, so the text gets the width.
@@ -186,7 +188,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
-                                if (best != null && s.key == best.key) StreamTag("★ Best pick", strong = true)
+                                if (best != null && s.key == best.key) StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                                 StreamFacts(s)
                                 if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
                             }

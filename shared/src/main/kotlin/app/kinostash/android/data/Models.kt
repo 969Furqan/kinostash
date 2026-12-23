@@ -101,14 +101,21 @@ data class StreamItem(
     val url: String?,
     val trackers: List<String>,
     val filename: String?,
+    /** What the addon calls the copies that belong together, one episode to the next (see [Release]). */
+    val groups: List<String> = emptyList(),
+    /** The file's size in bytes, when the addon gives it apart from its description. */
+    val videoSize: Long? = null,
 ) {
     val isTorrent get() = infoHash != null
     val isPlayable get() = infoHash != null || (url?.startsWith("http") == true)
     // Parsed once per stream (lists sort and redraw by these), with patterns compiled once.
     val seeders: Int? by lazy(LazyThreadSafetyMode.PUBLICATION) { SEEDERS.find(description)?.groupValues?.get(1)?.toIntOrNull() }
-    val sizeLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { SIZE.find(description)?.groupValues?.get(1) }
+    val sizeLabel: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        SIZE.find(description)?.groupValues?.get(1) ?: videoSize?.let { app.kinostash.android.downloads.formatBytes(it) } ?: ANY_SIZE.find(description)?.groupValues?.get(1)
+    }
     /** The file size in bytes when the addon says it ("💾 1.6 GB", or "4.2 GB" in its description), else null. */
     val sizeBytes: Long? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        videoSize?.let { return@lazy it }
         val m = SIZE.find(description) ?: ANY_SIZE.find(description) ?: return@lazy null
         val label = m.groupValues[1]
         val n = Regex("""[\d.,]+""").find(label)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return@lazy null

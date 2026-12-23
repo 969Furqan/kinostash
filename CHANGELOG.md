@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.15.0
+- **The next episode comes from the same release.** Kinostash remembers which season pack or which group's release you're watching a show in, and takes the next episode from it: the same picture, the same audio and subtitles. From a season pack it also starts sooner, because the people who share it are connected already.
+  - It only does that when the copy is in the quality you want and well shared; otherwise you get the best copy, as before.
+  - If you pick a copy yourself from the list, the show goes on in that one, whatever its quality, until you choose another quality in Settings. The lists mark it "★ Same release".
+- **Downloading a season** takes it from one release too, where that has all the episodes.
+- **Up next starts sooner**: a minute before the end, Kinostash already looks for the people who share the next episode (on Wi-Fi).
+- **File sizes** now show for addons that give them separately, like AniScraper.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.14.0
 - **Change the quality without a break in the film.** When you pick another quality or copy, the film now plays on while the new one gets ready in the background, and then changes over by itself, in well under a second on Windows. Until now you looked at a loading screen for as long as the new torrent needed.
   - A small note says "4K is getting ready", with "Change now" if you don't want to wait, and ✕ to stay with what you have.

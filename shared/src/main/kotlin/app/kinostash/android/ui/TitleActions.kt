@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.Partial
+import app.kinostash.android.data.Release
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.Video
@@ -127,14 +128,16 @@ object TitleActions {
             // Carrying on with a video: the copy you were watching (the resume point is in that file);
             // otherwise the best one for your quality setting, or for the quality you changed this show to
             // while watching. One slow addon doesn't hold it up.
+            // The next episode comes from the release you've been watching, when that's as good.
             val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
+            val release = app.kinostash.android.player.TrackMemory.release(meta.id)
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
             fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
             val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
-                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality), quality)
+                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality, release = release), quality, release)
                 if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
             }
-            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality)
+            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality, release = release)
             var late = copies
             val best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
             val label = video?.let { label(it) }
@@ -150,6 +153,13 @@ object TitleActions {
         } finally {
             preparing.value = preparing.value - videoId
         }
+    }
+
+    /** The copy to download: a season comes from one release where it can (one torrent for all of it is quicker, too). */
+    fun pickToDownload(metaId: String, copies: List<StreamItem>): StreamItem? {
+        val last = OfflineDownloads.store.items.value.filter { it.metaId == metaId && it.metaType != "movie" }.maxByOrNull { it.addedAt }
+        val release = last?.let { Release(it.infoHash, it.groups) } ?: app.kinostash.android.player.TrackMemory.release(metaId)
+        return StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, release = release)
     }
 
     /** Every addon's copies: a download is worth waiting for the best one. */
@@ -220,7 +230,7 @@ object TitleActions {
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
         val all = allCopies(meta, videoId)
-        val best = StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return nothing(all)
+        val best = pickToDownload(meta.id, all.items) ?: return nothing(all)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(

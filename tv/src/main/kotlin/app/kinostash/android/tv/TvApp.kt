@@ -20,7 +20,7 @@ class TvApp : Application() {
         Core.player = object : app.kinostash.android.player.PlayerLauncher {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 if (req.filePath == null) Core.warmUp(req.stream)
-                Core.lastStreams.record(req.videoId, req.stream)
+                app.kinostash.android.player.notePlayed(req, req.stream)
                 PlayerActivity.start(this@TvApp, req)
             }
             override fun playDownload(d: app.kinostash.android.downloads.DownloadItem) {} // no downloads on TV

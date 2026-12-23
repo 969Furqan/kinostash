@@ -69,7 +69,7 @@ class AppSettings(platform: Platform) {
     var quality: QualityPref
         get() = runCatching { QualityPref.valueOf(prefs.getString("quality", null)!!) }.getOrDefault(QualityPref.BEST)
         // (Said here last, so it counts for what you're watching, too.)
-        set(v) { prefs.edit().putString("quality", v.name).apply(); app.kinostash.android.player.TrackMemory.forgetQuality() }
+        set(v) { prefs.edit().putString("quality", v.name).apply(); app.kinostash.android.player.TrackMemory.qualitySaid() }
 
     var torrentProfile: TorrentProfile
         get() = runCatching { TorrentProfile.valueOf(prefs.getString("torrent_profile", null)!!) }.getOrDefault(TorrentProfile.FAST)

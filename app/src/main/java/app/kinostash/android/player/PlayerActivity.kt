@@ -755,8 +755,12 @@ open class PlayerActivity : ComponentActivity() {
         }
     })
 
+    /** The copy you picked last ([StreamItem.key]). */
+    private var picked: String? = null
+
     /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. This one plays on until it's ready. */
     fun pickSource(stream: StreamItem) {
+        picked = stream.key
         TrackMemory.rememberQuality(req.metaId, stream.videoQuality)
         if (stream.key == req.source?.key && error.value == null) copyChange.cancel() else copyChange.to(stream)
     }
@@ -782,7 +786,7 @@ open class PlayerActivity : ComponentActivity() {
         }
         req = req.copy(stream = stream, filePath = null, downloadId = null)
         source.value = stream
-        app.kinostash.android.Core.lastStreams.record(req.videoId, stream) // the one to carry on with another time
+        notePlayed(req, stream, byHand || stream.key == picked)
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }
