@@ -37,12 +37,6 @@ fun languageCode(said: String): String {
     return LANGUAGE_NAMES[s.lowercase()] ?: words.firstNotNullOfOrNull { LANGUAGE_NAMES[it] } ?: s
 }
 
-/** The subtitles to choose from once [now] is on instead of [before]: the ones that come with it first, and no longer the other's. */
-fun List<app.kinostash.android.data.SubtitleItem>.with(now: app.kinostash.android.data.StreamItem?, before: app.kinostash.android.data.StreamItem? = null): List<app.kinostash.android.data.SubtitleItem> {
-    fun own(s: app.kinostash.android.data.StreamItem?) = s?.let { app.kinostash.android.server.ownSubtitles(it.url, it.headers, it.subtitles) }.orEmpty()
-    return (own(now) + (this - own(before).toSet())).distinctBy { it.url }
-}
-
 /** "eng"/"en" -> "English" (subtitle addons mostly use 3-letter codes). */
 fun languageDisplayName(code: String): String {
     val c = code.lowercase()

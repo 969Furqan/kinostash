@@ -1,5 +1,6 @@
 package app.kinostash.android.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -44,39 +45,33 @@ object VideoHash {
     }.getOrNull()
 
     /** For a link that serves byte ranges (a direct link, or the streaming server's torrent URL). */
-    suspend fun ofUrl(url: String): Info? = withContext(Dispatchers.IO) {
-        runCatching {
-            fun range(spec: String): Pair<ByteArray, Long?> =
-                AddonClient.http.newCall(Request.Builder().url(url).header("Range", "bytes=$spec").header("User-Agent", "Kinostash").build()).execute().use { r ->
-                    if (r.code != 206) throw IllegalStateException("no ranges")
-                    val total = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                    (r.body?.bytes() ?: ByteArray(0)) to total
-                }
-            val (first, total) = range("0-${CHUNK - 1}")
-            val size = total ?: return@runCatching null
-            if (size < CHUNK || first.size != CHUNK) return@runCatching null
-            val (last, _) = range("${size - CHUNK}-${size - 1}")
-            if (last.size != CHUNK) return@runCatching null
-            Info(compute(first, last, size), size)
-        }.getOrNull()
+    suspend fun ofUrl(url: String): Info? = try {
+        val (first, total) = range(url, "0-${CHUNK - 1}")
+        if (total == null || total < CHUNK || first.size != CHUNK) null
+        else range(url, "${total - CHUNK}-${total - 1}").first.takeIf { it.size == CHUNK }?.let { Info(compute(first, it, total), total) }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    /** Those bytes, and how many the whole file has. (Not waited for any longer once the caller gives up.) */
+    private suspend fun range(url: String, bytes: String): Pair<ByteArray, Long?> = with(AddonHttp) {
+        AddonClient.http.newCall(Request.Builder().url(url).header("Range", "bytes=$bytes").header("User-Agent", "Kinostash").build()).await { r ->
+            if (r.code != 206) throw IllegalStateException("no ranges")
+            (r.body?.bytes() ?: ByteArray(0)) to r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+        }
     }
 
-    /**
-     * The subtitles-request extra for what's playing: [source] is a file path, a file: URI or an
-     * http(s) link. Gives up after [timeoutMs] (then only the file name is sent).
-     */
-    suspend fun extraFor(source: String?, filename: String?, timeoutMs: Long = 6_000): String {
-        val info = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            when {
-                source == null -> null
-                source.startsWith("http://") || source.startsWith("https://") -> ofUrl(source)
-                source.startsWith("file:") -> runCatching { File(java.net.URI(source)) }.getOrNull()?.let { withContext(Dispatchers.IO) { ofFile(it) } }
-                else -> withContext(Dispatchers.IO) { ofFile(File(source)) }
-            }
-        }
-        val name = filename?.takeIf { it.isNotBlank() } ?: source?.takeIf { !it.startsWith("http") }?.substringAfterLast('/')?.substringAfterLast('\\')
-        return extra(info, name)
+    /** Of what's playing: [source] is a file path, a file: URI or an http(s) link. */
+    suspend fun of(source: String?): Info? = if (isLink(source)) ofUrl(source!!) else fileOf(source)?.let { withContext(Dispatchers.IO) { ofFile(it) } }
+
+    private fun isLink(s: String?) = s?.startsWith("http://") == true || s?.startsWith("https://") == true
+    private fun fileOf(s: String?): File? = when {
+        s == null || isLink(s) -> null
+        s.startsWith("file:") -> runCatching { File(java.net.URI(s)) }.getOrNull()
+        else -> File(s)
     }
+
+    /** The subtitles-request extra for what's playing: its fingerprint, when that's known, and its name ([filename], else the file's own). */
+    fun extraFor(info: Info?, source: String?, filename: String?): String =
+        extra(info, filename?.takeIf { it.isNotBlank() } ?: fileOf(source)?.path?.substringAfterLast('/')?.substringAfterLast('\\'))
 
     /** The extra part of a Stremio subtitles request: "videoHash=…&videoSize=…&filename=…". */
     fun extra(info: Info?, filename: String?): String =

@@ -46,6 +46,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -82,7 +84,12 @@ open class PlayerActivity : ComponentActivity() {
     /** The file's own subtitles stop the player, so they're off for this video. */
     private var ownSubtitlesFailed = false
     /** Every subtitle the addons offer for this video; loaded on demand from the CC menu. */
-    val availableSubs = mutableStateOf<List<SubtitleItem>>(emptyList())
+    private val subtitles = SubtitleChoices()
+    val availableSubs get() = subtitles.all
+    /** The addon's subtitle that came on by itself. */
+    private var pickedForYou: SubtitleItem? = null
+    private var subtitleJob: Job? = null
+    private val choosing = Mutex()
     val loadingSubs = mutableStateOf(false)
 
     private var currentUri: Uri? = null
@@ -242,7 +249,7 @@ open class PlayerActivity : ComponentActivity() {
                     override fun onTracksChanged(tracks: Tracks) {
                         tracksVersion.intValue++
                         // Now it's known which subtitles the file has itself.
-                        if (!tracks.isEmpty) lifecycleScope.launch { autoPickSubtitle(); addPreferredSubtitles() }
+                        if (!tracks.isEmpty) lifecycleScope.launch { autoPickSubtitle(); chooseSubtitle() }
                     }
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (shownAddon == null) cues.value = cueGroup.cues }
                 })
@@ -344,8 +351,9 @@ open class PlayerActivity : ComponentActivity() {
         val downloadId = req.downloadId ?: local?.let { f ->
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
-        if (local != null && opened) downloadId?.let { id ->
-            val saved = app.kinostash.android.downloads.OfflineSubtitles.saved(id)
+        if (opened) {
+            val saved = downloadId?.takeIf { local != null }?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
+            subtitles.copyIs(req, saved)
             if (saved.isNotEmpty()) lifecycleScope.launch { addSubtitles(saved); autoPickSubtitle() }
         }
         // Start right away; addon subtitles are fetched in the background (they used to delay playback,
@@ -359,37 +367,57 @@ open class PlayerActivity : ComponentActivity() {
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume
         if (s?.infoHash == null || local != null) status.value = null
         watchPlayback(s?.infoHash?.takeIf { local == null })
-        if (opened) lifecycleScope.launch { fetchAddonSubtitles() }
+        subtitleJob?.cancel()
+        subtitleJob = lifecycleScope.launch { lookForSubtitles() }
     }
 
     /** The subtitle language for this video: what you picked for this show, else the default ("" = off). */
     private fun wantedSubtitleLanguage(): String =
         TrackMemory.subtitles(req.metaId)?.let { if (it == TrackMemory.OFF) "" else it } ?: settings.subtitleLanguage
 
-    /** List the addons' subtitles, and load ones in your language if the video has none of its own. */
-    private suspend fun fetchAddonSubtitles() {
-        // The file's hash, size and name: subtitles timed for this exact copy come first.
-        availableSubs.value = availableSubs.value.with(req.stream)
-        val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUri?.toString(), req.stream?.filename) }.getOrDefault("")
-        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
-            .orEmpty().distinctBy { it.url }
-        availableSubs.value = list.with(req.stream)
+    /** Ask the addons what subtitles there are for this copy, and put one in your language on when the video has none of its own. */
+    private suspend fun lookForSubtitles() = kotlinx.coroutines.coroutineScope {
+        val uri = currentUri?.toString()
+        launch { chooseSubtitle() } // of those that are here already, another one may fit another copy better
+        subtitles.ask(req, uri) { chooseSubtitle() }
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id ->
             app.kinostash.android.downloads.OfflineDownloads.store.get(id)?.let { item ->
                 Core.appScope.launch { runCatching { app.kinostash.android.downloads.OfflineSubtitles.fetch(item) } }
             }
         }
-        addPreferredSubtitles()
+        if (online) {
+            while (!sourceStarted || !isPlaying.value) delay(500)
+            delay(5_000)
+            subtitles.askAgain(req, uri) { chooseSubtitle() }
+        }
     }
+
+    private suspend fun chooseSubtitle() = choosing.withLock { addPreferredSubtitles(); betterSubtitle() }
 
     /** Subtitles in your language from the addons, when neither the file nor the download has any. */
     private suspend fun addPreferredSubtitles() {
         val lang = wantedSubtitleLanguage()
         // (Until the file's own tracks are known this waits: it's called again when they are.)
         if (lang.isBlank() || player?.currentTracks?.isEmpty != false || hasOwnSubtitles(lang) || addonTracks.any { sameLanguage(it.sub.lang, lang) }) return
-        addSubtitles(availableSubs.value.filter { sameLanguage(it.lang, lang) }.take(2))
+        addSubtitles(subtitles.inLanguage(lang).take(2))
+        if (addonTracks.none { sameLanguage(it.sub.lang, lang) }) subtitles.best(lang)?.let { addSubtitles(listOf(it)) } // neither could be read
         autoPickSubtitle()
+    }
+
+    /** The one that came on by itself gives way to one that's timed better for this copy. (Not one you picked, or have re-timed.) */
+    private suspend fun betterSubtitle() {
+        val lang = wantedSubtitleLanguage()
+        fun mayChange() = shownAddon != null && shownAddon?.sub == pickedForYou && subtitleDelayMs.intValue == 0 && wantedSubtitleLanguage() == lang
+        if (lang.isBlank() || !mayChange()) return
+        val best = subtitles.best(lang) ?: return
+        if (best == pickedForYou || !mayChange()) return
+        addSubtitles(listOf(best))
+        val t = addonTracks.firstOrNull { it.sub == best } ?: return
+        if (!mayChange()) return
+        pickedForYou = best
+        // (Often it's word for word the one saved with the download: nothing to see then.)
+        if (t.lines != shownAddon?.lines) showAddon(t) else { shownAddon = t; tracksVersion.intValue++ }
     }
 
     /** The file has usable subtitles of its own in [lang] (ones for foreign parts only don't count). */
@@ -410,6 +438,7 @@ open class PlayerActivity : ComponentActivity() {
         val lang = wantedSubtitleLanguage()
         if (lang.isBlank() || hasOwnSubtitles(lang)) return
         val t = addonTracks.firstOrNull { sameLanguage(it.sub.lang, lang) } ?: return
+        pickedForYou = t.sub
         showAddon(t)
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
     }
@@ -567,7 +596,7 @@ open class PlayerActivity : ComponentActivity() {
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         status.value = "This file's own subtitles aren't supported. Playing without them…"
         load(uri, pos)
-        lifecycleScope.launch { addPreferredSubtitles() }
+        lifecycleScope.launch { chooseSubtitle() }
         lifecycleScope.launch {
             delay(4_000)
             if (error.value == null && status.value?.startsWith("This file") == true) status.value = null
@@ -687,10 +716,11 @@ open class PlayerActivity : ComponentActivity() {
                 list += TrackOption(label, g, i, g.isTrackSelected(i))
             }
         }
-        if (type == C.TRACK_TYPE_TEXT) addonTracks.forEachIndexed { i, t ->
-            val same = addonTracks.filter { it.sub.lang == t.sub.lang }
-            val label = languageName(t.sub.lang) + " · addon" + if (same.size > 1) " ${same.indexOf(t) + 1}" else ""
-            list += TrackOption(label, null, ADDON_INDEX + i, t === shownAddon, t.sub)
+        // Two of the same name (the second is often for the hard of hearing) can be told apart.
+        SubtitleChoices.numbered(list.map { it.label }).forEachIndexed { i, name -> if (name != list[i].label) list[i] = list[i].copy(label = name) }
+        if (type == C.TRACK_TYPE_TEXT) subtitles.names(addonTracks.map { it.sub }).forEachIndexed { i, name ->
+            val t = addonTracks[i]
+            list += TrackOption(name, null, ADDON_INDEX + i, t === shownAddon, t.sub)
         }
         return list
     }
@@ -698,7 +728,7 @@ open class PlayerActivity : ComponentActivity() {
     fun selectTrack(type: Int, option: TrackOption?) {
         val p = player ?: return
         val addon = option?.addon?.let { s -> addonTracks.firstOrNull { it.sub == s } ?: return }
-        if (type == C.TRACK_TYPE_TEXT) { ownSubtitleChosen = option?.group != null; showAddon(addon) }
+        if (type == C.TRACK_TYPE_TEXT) { ownSubtitleChosen = option?.group != null; pickedForYou = null; showAddon(addon) }
         val b = p.trackSelectionParameters.buildUpon()
         if (option?.group == null) {
             b.setTrackTypeDisabled(type, true)
@@ -727,7 +757,7 @@ open class PlayerActivity : ComponentActivity() {
         val d = subtitleDelayMs.intValue
         val note = when {
             shownAddon == null && tracks(C.TRACK_TYPE_TEXT).any { it.selected } ->
-                "This subtitle is part of the video file and can't be re-timed. Pick one marked \"addon\" (they're timed for this copy when available)."
+                "This subtitle is part of the video file and can't be re-timed. Pick one from your addons (they're timed for this copy when available)."
             d == 0 -> "Subtitles back on time"
             else -> "Subtitles %.2f s %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
         }
@@ -783,8 +813,8 @@ open class PlayerActivity : ComponentActivity() {
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
             }
         }
-        availableSubs.value = availableSubs.value.with(stream, before = req.stream)
         req = req.copy(stream = stream, filePath = null, downloadId = null)
+        subtitles.copyIs(req)
         source.value = stream
         notePlayed(req, stream, byHand || stream.key == picked)
         isBuffering.value = true

@@ -93,7 +93,7 @@ fun HomeHero(items: List<MetaPreview>, onOpen: (type: String, id: String) -> Uni
     val accent by androidx.compose.animation.animateColorAsState(tint ?: AppAccent, androidx.compose.animation.core.tween(600), label = "heroTint")
     PageAccent(accent) {
     Box(modifier.fillMaxWidth().height(HERO_HEIGHT)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].id }) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].type + items[it].id }) { page ->
             HeroPage(items[page], onOpen)
         }
         // Page dots: the current one is a longer amber bar that follows the swipe, stretching from one

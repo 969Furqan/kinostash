@@ -206,7 +206,7 @@ object AddonClient {
                     // Older manifests list extras as plain names ("search").
                     val e = extras.optJSONObject(j) ?: JSONObject().put("name", extras.optString(j))
                     if (e.optString("name") == "search") search = true
-                    if (e.optString("name") == "genre") genres = e.optJSONArray("options")?.strings().orEmpty()
+                    if (e.optString("name") == "genre") genres = e.optJSONArray("options")?.strings().orEmpty().filter { it.isNotBlank() }.distinct()
                     if (e.optBoolean("isRequired")) required = true
                 }
                 c.optJSONArray("extraSupported")?.strings()?.let { if ("search" in it) search = true }
@@ -361,7 +361,14 @@ object AddonClient {
         // OpenSubtitles marks how each one matched ("m": "h" = by the file's hash, i.e. timed for this copy): those first.
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.sortedBy { if (it.optString("m") == "h") 0 else 1 }.mapNotNull { s ->
             val url = s.optStr("url") ?: return@mapNotNull null
-            SubtitleItem(s.optString("id", url), url, app.kinostash.android.player.languageCode(s.optString("lang", "und")))
+            SubtitleItem(
+                s.optString("id", url), url, app.kinostash.android.player.languageCode(s.optString("lang", "und")),
+                release = s.optStr("movieReleaseName")?.let { r -> s.optStr("releaseGroup")?.takeIf { it.isNotBlank() && !r.endsWith("-$it", ignoreCase = true) }?.let { "$r-$it" } ?: r }
+                    ?: listOf("releaseName", "release", "title").firstNotNullOfOrNull { s.optStr(it) }
+                    ?: s.optStr("id")?.takeIf { app.kinostash.android.player.SubtitleFit.read(it).source != null },
+                file = listOf("subtitleFileName", "SubFileName", "fileName", "filename").firstNotNullOfOrNull { s.optStr(it) },
+                byFingerprint = s.optString("m") == "h",
+            )
         }
     }
 }

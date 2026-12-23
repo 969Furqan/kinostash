@@ -153,7 +153,17 @@ data class StreamItem(
     }
 }
 
-data class SubtitleItem(val id: String, val url: String, val lang: String)
+data class SubtitleItem(
+    val id: String,
+    val url: String,
+    val lang: String,
+    /** The release it was made for, when its addon says so: "720p.BluRay.x264-CtrlHD". */
+    val release: String? = null,
+    /** What its own file is called: sometimes that says more. */
+    val file: String? = null,
+    /** Its addon found it by the fingerprint of the file it was asked about ([VideoHash]): made for exactly that one. */
+    val byFingerprint: Boolean = false,
+)
 
 /**
  * Picture and sound details shown as tags and filters, in display order. The companion of

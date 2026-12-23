@@ -65,8 +65,8 @@ class TvPlayerFocusTest {
         }
     }
 
-    private fun serve() {
-        val video = javaClass.getResourceAsStream("/player/own-subtitles.mkv")!!.readBytes()
+    private fun serve(film: String = "own-subtitles.mkv") {
+        val video = javaClass.getResourceAsStream("/player/$film")!!.readBytes()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (!internet) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
@@ -113,6 +113,28 @@ class TvPlayerFocusTest {
         internet = true
         until("it carries on") { a.isPlaying.value && !there("No internet") }
         press(Key.MediaStop); assertTrue("Stop closes the player", a.isFinishing)
+        scenario.close()
+    }
+
+    /** A film with two English tracks that don't say what sets them apart (the second is often for the hard of hearing). */
+    @Test fun twoTracksOfTheSameName() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false
+        serve("two-english.mkv")
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "film", "", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Film", "movie", "tt87", "tt87", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 500 }
+        a.firstFrame.value = true // (there's no screen here to show one)
+        press(Key.DirectionUp)
+        until("the controls") { there("Audio & subtitles") }
+        repeat(8) { if (!focused("Audio & subtitles")) press(Key.DirectionRight) }
+        assertTrue(focused("Audio & subtitles"))
+        press(Key.DirectionCenter)
+        until("both, told apart") { there("English (2)") && rule.onAllNodesWithText("English").fetchSemanticsNodes().size == 1 }
         scenario.close()
     }
 

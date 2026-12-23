@@ -199,6 +199,44 @@ class DesktopPlayerLiveTest {
         assertEquals("the copy to carry on with another time", s.source.value!!.key, Core.lastStreams.byVideo.value["tt1"])
     }
 
+    /** The subtitle made for such a copy comes on, not a badly timed one; and the one made for this very file, when there is one. */
+    @Test fun theSubtitleThatFitsThisCopy() = InPieces(File(videos, "big.mkv"), 40, 900).use { torrent ->
+        ServerUrls.base = torrent.base
+        Core.server = app.kinostash.android.FakeServer()
+        val forThis = java.util.concurrent.atomic.AtomicBoolean()
+        server.createContext("/fit/manifest.json") { it.reply("""{"id":"test.fit","name":"Fit","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""") }
+        server.createContext("/fit/subtitles/") { x ->
+            fun sub(name: String, lang: String, release: String, m: String = "i") = """{"id":"$name","url":"$base/fit/srt/$name","lang":"$lang","movieReleaseName":"$release","m":"$m"}"""
+            x.reply(listOfNotNull(
+                sub("DVD", "eng", "Film.2020.DVDRip.XviD-aXXo"), sub("LATE", "eng", "Film.2020.BluRay.x264-LATE"), sub("GOOD", "eng", "Film.2020.720p.BluRay.x264-GOOD"),
+                sub("FR", "fre", "Film.2020.BluRay-FR"), sub("DE", "ger", "Film.2020.BluRay-DE"),
+                sub("EXACT", "eng", "Film", "h").takeIf { forThis.get() && "videoHash=" in x.requestURI.toString() },
+            ).joinToString(",", "{\"subtitles\":[", "]}"))
+        }
+        server.createContext("/fit/srt/") { x ->
+            val name = x.requestURI.path.substringAfterLast('/')
+            // A line every second and a half, for a second, in all of them but the DVD's and the late one at the same moments.
+            fun at(ms: Int) = "%02d:%02d:%02d,%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+            x.reply((0 until 190).joinToString("\n\n") { n -> val ms = n * 1_500 + (n * 37 % 11) * 40 + (if (name == "DVD") n * 13 else if (name == "LATE") 700 else 0); "${n + 1}\n${at(ms)} --> ${at(ms + 1_000)}\n$name $n" })
+        }
+        runBlocking { Core.addons.install("$base/fit/manifest.json") }
+        for ((id, name, label) in listOf(Triple("ttfit1", "GOOD", "BluRay GOOD"), Triple("ttfit2", "EXACT", "made for this file"))) {
+            forThis.set(name == "EXACT")
+            val s = PlayerSession(PlayRequest(StreamItem("Test", "Test 1080p", "", "ab".repeat(20), 0, null, emptyList(), "Film.2020.1080p.BluRay.x264-XYZ.mkv"), "Film", "movie", id, id, "Film", null, null))
+            session = s; DesktopPlayer.session.value = s
+            val seen = LinkedHashSet<String>()
+            until(name, 40) { s.shown().firstOrNull()?.let { seen += it.substringBefore(' ') }; name in seen }
+            assertTrue("$seen", "DVD" !in seen && seen.last() == name)
+            assertEquals("English · $label", s.subtitleTracks().single { it.selected }.label)
+            // One you pick stays, also when the addons are asked again.
+            s.subtitleTracks().firstOrNull { "LATE" in it.label }?.let(s::selectSubtitle) ?: s.loadAddonSubtitle("eng")
+            until("yours") { s.shown().any { it.startsWith("LATE") } }
+            Thread.sleep(if (name == "GOOD") 6_000 else 500)
+            assertEquals("English · BluRay LATE", s.subtitleTracks().single { it.selected }.label)
+            s.close()
+        }
+    }
+
     /** Carrying on in the middle of a torrent: only the pieces it takes for that are waited for. */
     @Test fun resumingATorrentTakesOnlyThePiecesItNeeds() = InPieces(File(videos, "big.mkv"), 40, 700).use { torrent ->
         ServerUrls.base = torrent.base
@@ -344,7 +382,7 @@ class DesktopPlayerLiveTest {
         assertEquals(100.0, s.at, 0.0)
         assertTrue(s.durationMs.longValue > 290_000)
         s.switchSource(copy("video/long.mkv"), byHand = false) // as when a copy is replaced by itself
-        until("the other copy, paused too") { s.req.stream?.name == "video/long.mkv" && s.state() == State.PAUSED }
+        until("the other copy, paused too") { s.req.stream?.name == "video/long.mkv" && s.state() == State.PAUSED && !s.isPlaying.value }
         repeat(10) { assertEquals(100.0, s.at, 0.0); assertTrue(!s.isPlaying.value); Thread.sleep(50) }
         s.play()
         until("it plays from there") { s.at > 101 }

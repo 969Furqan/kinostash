@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0
+- **Subtitles made for your copy come on by themselves.** A subtitle made for the DVD or for TV is seconds, sometimes minutes, off on a BluRay or streaming copy, and Kinostash used to take the first one in the list. Now it looks for the ones made for the copy you're watching (same release, same kind of source, same cut of the film), compares the timing of a few, and takes the one that agrees best with the others. Tried on 14 films and episodes in 13 languages, one with the right timing came on in 87% of the cases, instead of 42%.
+- **Made for exactly your file, if there is one.** With torrents Kinostash used to ask for these too early. Now it asks as soon as the film's first and last pieces are in, and changes over. A subtitle you picked, or moved earlier or later yourself, always stays.
+- **The list says what each subtitle was made for**: "English · made for this file", "English · BluRay CtrlHD".
+- **Downloads save the well-timed ones**, and downloads you already have get better ones the next time you play them with internet.
+- **One subtitle addon that doesn't answer no longer keeps the others' subtitles from you.**
+- **TV: "Audio & subtitles" no longer closes the app** in films with two tracks of the same name, such as two English subtitles.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.16.0
 - **Links that used to end in "This video couldn't be played" now play.** Some addons give links to sites that only answer when they're told where you come from (certain "headers"). Kinostash tells them now, on the phone, Windows and TV, for whole films and for ones that come in pieces, and in downloads.
 - **Subtitles that come with a stream** are in the list, at the top, and come on by themselves when they're in your language. Downloads save them, too.

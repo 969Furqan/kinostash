@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -430,7 +431,7 @@ private fun TracksPanel(a: PlayerActivity, onClose: () -> Unit) {
     SidePanel("Audio & subtitles", onClose = onClose) {
         if (audio.size > 1) {
             item { PanelHeading("Audio") }
-            items(audio, key = { "a" + it.label + it.index }) { t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_AUDIO, t) } }
+            itemsIndexed(audio, key = { i, _ -> "a$i" }) { _, t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_AUDIO, t) } }
         }
         item { PanelHeading("Subtitles") }
         // Subtitles early or late: re-time them (addon subtitles; the file's own can't be).
@@ -443,7 +444,7 @@ private fun TracksPanel(a: PlayerActivity, onClose: () -> Unit) {
             }
         }
         item { PanelRow("Off", selected = text.none { it.selected }) { a.selectTrack(C.TRACK_TYPE_TEXT, null) } }
-        items(text, key = { "t" + it.label + it.index }) { t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_TEXT, t) } }
+        itemsIndexed(text, key = { i, _ -> "t$i" }) { _, t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_TEXT, t) } }
         if (a.loadingSubs.value) item { Text("Loading subtitle…", color = Muted, fontSize = 14.sp) }
         if (addonLangs.isNotEmpty()) {
             item { PanelHeading("More from your addons") }

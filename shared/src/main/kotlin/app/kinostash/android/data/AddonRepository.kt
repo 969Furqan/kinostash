@@ -324,15 +324,24 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      * Subtitles from every addon. With [extra] (the file's hash, size and name, see VideoHash) ones
      * matching this exact file come first; an addon that can't take it is asked without.
      */
-    suspend fun subtitles(type: String, id: String, extra: String = ""): List<SubtitleItem> = coroutineScope {
-        _addons.value.filter { !OwnLinks.isOwn(id) && it.supports("subtitles", type, id) }
-            .map { a ->
-                async {
+    /**
+     * Every addon's subtitles for this video, in the addons' order. [some] gets those that are there each time
+     * another one has answered. One that takes longer than [withinMs] is left out: it mustn't keep the others' from you.
+     */
+    suspend fun subtitles(type: String, id: String, extra: String = "", withinMs: Long = 10_000, some: (List<SubtitleItem>) -> Unit = {}): List<SubtitleItem> = coroutineScope {
+        val asked = _addons.value.filter { !OwnLinks.isOwn(id) && it.supports("subtitles", type, id) }
+        val answers = arrayOfNulls<List<SubtitleItem>>(asked.size)
+        fun there() = answers.filterNotNull().flatten()
+        asked.mapIndexed { i, a ->
+            async {
+                val got = withTimeoutOrNull(withinMs) {
                     (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, id, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
                         ?: runCatching { AddonClient.subtitles(a, type, id) }.getOrDefault(emptyList())
                 }
+                if (!got.isNullOrEmpty()) synchronized(answers) { answers[i] = got; some(there()) }
             }
-            .awaitAll().flatten()
+        }.awaitAll()
+        synchronized(answers) { there() }
     }
 
     companion object {

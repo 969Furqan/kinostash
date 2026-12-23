@@ -26,12 +26,19 @@ object SubtitleFiles {
             // One saved with a download is read where it is: it's replaced there when better-timed ones are found.
             if (sub.url.startsWith("file:")) return@withContext read(File(java.net.URI(sub.url)).readBytes(), sub.lang)
             val kept = File(File(Core.platform.cacheDir, "subs"), "${md5(sub.url)}.orig")
-            if (kept.isFile) read(kept.readBytes(), sub.lang)?.let { return@withContext it }
+            if (kept.isFile) read(kept.readBytes(), sub.lang)?.let { kept.setLastModified(System.currentTimeMillis()); return@withContext it }
             val bytes = download(sub.url) ?: return@withContext null
             // Only kept once it proves to be a subtitle, not an error page.
-            read(bytes, sub.lang)?.also { runCatching { kept.writeAtomic(bytes) } }
+            read(bytes, sub.lang)?.also { runCatching { kept.writeAtomic(bytes); kept.parentFile?.let(::tidy) } }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
+
+    /** The last [KEPT] that were used are enough. */
+    internal fun tidy(dir: File) {
+        val all = dir.listFiles()?.takeIf { it.size > KEPT + KEPT / 5 } ?: return
+        all.map { it to it.lastModified() }.sortedBy { it.second }.take(all.size - KEPT).forEach { it.first.delete() }
+    }
+    private const val KEPT = 400
 
     private fun read(bytes: ByteArray, lang: String): List<Cue>? = SubtitleParser.parse(SubtitleText.decode(bytes, lang)).ifEmpty { null }
 

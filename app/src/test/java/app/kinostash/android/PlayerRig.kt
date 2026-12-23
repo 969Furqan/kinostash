@@ -97,6 +97,7 @@ abstract class PlayerRig {
         val b = PlayerRig::class.java.getResourceAsStream("/player/$name")!!.use { it.readBytes() }
         val from = range?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull()
             ?: return MockResponse().setBody(okio.Buffer().write(b)).addHeader("Accept-Ranges", "bytes")
-        return MockResponse().setResponseCode(206).setBody(okio.Buffer().write(b, from, b.size - from)).addHeader("Content-Range", "bytes $from-${b.size - 1}/${b.size}")
+        val to = range.substringAfterLast('-').toIntOrNull()?.coerceAtMost(b.size - 1) ?: (b.size - 1)
+        return MockResponse().setResponseCode(206).setBody(okio.Buffer().write(b, from, to + 1 - from)).addHeader("Content-Range", "bytes $from-$to/${b.size}")
     }
 }

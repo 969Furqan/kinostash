@@ -1,7 +1,9 @@
 package app.kinostash.android
 
 import androidx.media3.common.C
+import app.kinostash.android.data.StreamItem
 import app.kinostash.android.player.TrackMemory
+import app.kinostash.android.server.ServerUrls
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
@@ -22,6 +24,14 @@ class PlayerSubtitlesTest : PlayerRig() {
         path == "/broken.srt" -> reply("<html>Busy</html>")
         path == "/en.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON ENGLISH\n")
         path == "/fr.srt" -> reply("1\n00:00:00,000 --> 00:03:00,000\nADDON FRENCH\n")
+        path == "/fit/manifest.json" -> reply("""{"id":"test.fit","name":"Fit","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""")
+        path.startsWith("/fit/subtitles/") -> reply((listOf(listOf("DVD", "eng", "Film.2020.DVDRip.XviD-aXXo"), listOf("LATE", "eng", "Film.2020.BluRay.x264-LATE"), listOf("GOOD", "eng", "Film.2020.720p.BluRay.x264-GOOD"),
+            listOf("FR", "fre", "Film.2020.BluRay-FR"), listOf("DE", "ger", "Film.2020.BluRay-DE")) + listOfNotNull(listOf("EXACT", "eng", "Film", "h").takeIf { "videoHash=" in path }))
+            .joinToString(",", "{\"subtitles\":[", "]}") { s -> """{"id":"${s[0]}","url":"$base/fit/srt/${s[0]}","lang":"${s[1]}","movieReleaseName":"${s[2]}","m":"${s.getOrElse(3) { "i" }}"}""" })
+        path.startsWith("/fit/srt/") -> path.substringAfterLast('/').let { name ->
+            fun at(ms: Int) = "%02d:%02d:%02d,%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+            reply((0 until 120).joinToString("\n\n") { n -> val ms = n * 1_500 + (n * 37 % 11) * 40 + (if (name == "DVD") n * 13 else if (name == "LATE") 700 else 0); "${n + 1}\n${at(ms)} --> ${at(ms + 1_000)}\n$name $n" })
+        }
         else -> null
     }
 
@@ -103,5 +113,42 @@ class PlayerSubtitlesTest : PlayerRig() {
         until("the addons' list") { player.availableSubs.value.size == 3 }
         player.switchSource(copy("spanish-only.mkv"))
         until("the addon's English lines") { shown() == listOf("ADDON ENGLISH") }
+    }
+
+    /** A torrent from the streaming server; its first and last pieces (the fingerprint) take a while to come. */
+    override fun film(file: String, range: String?) = if (!file.startsWith("0?")) video(file, range) else {
+        if (range?.substringAfterLast('-')?.toIntOrNull() != null) pieces.await(15, java.util.concurrent.TimeUnit.SECONDS)
+        video("spanish-only.mkv", range)
+    }
+    private val pieces = java.util.concurrent.CountDownLatch(1)
+
+    /** Of the ones made for such a copy the badly timed one gives way, and at last the one made for this very file comes on. */
+    @Test fun theSubtitleThatFitsThisCopy() {
+        runBlocking { Core.addons.addons.value.toList().forEach(Core.addons::remove); Core.addons.install("$base/fit/manifest.json") }
+        val before = Core.server; Core.server = FakeServer(); ServerUrls.base = "$base/video"
+        try {
+            hand(request("x").copy(stream = StreamItem("Test", "Test 1080p", "", "ab".repeat(20), 0, null, emptyList(), "Film.2020.1080p.BluRay.x264-XYZ.mkv"))); open(null)
+            val seen = LinkedHashSet<String>()
+            fun see(what: String, name: String) = until(what) { shown().firstOrNull()?.let { seen += it.substringBefore(' ') }; name in seen }
+            see("the one that's timed well", "GOOD")
+            pass(1_000)
+            assertEquals("English · BluRay GOOD", texts().single { it.selected }.label)
+            pieces.countDown()
+            see("the one made for this very file", "EXACT")
+            assertTrue("$seen", "DVD" !in seen && seen.last() == "EXACT")
+            assertEquals("English · made for this file", texts().single { it.selected }.label)
+        } finally { Core.server = before; ServerUrls.base = ServerUrls.BASE_URL }
+    }
+
+    /** A link's fingerprint is there from the start. One you pick instead stays. */
+    @Test fun oneYouPickStays() {
+        runBlocking { Core.addons.addons.value.toList().forEach(Core.addons::remove); Core.addons.install("$base/fit/manifest.json") }
+        hand(request("spanish-only.mkv").copy(stream = copy("spanish-only.mkv").copy(filename = "Film.2020.1080p.BluRay.x264-ABC.mkv"))); open(null)
+        until("the one made for this very file") { shown().any { it.startsWith("EXACT") } }
+        player.selectTrack(C.TRACK_TYPE_TEXT, texts().first { "LATE" in it.label })
+        until("yours") { shown().any { it.startsWith("LATE") } }
+        pass(7_000)
+        assertEquals("English · BluRay LATE", texts().single { it.selected }.label)
+        assertEquals("EXACT", player.availableSubs.value.first().id)
     }
 }

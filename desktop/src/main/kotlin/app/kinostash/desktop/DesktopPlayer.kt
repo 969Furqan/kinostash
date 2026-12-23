@@ -29,7 +29,6 @@ import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.SubtitleParser
 import app.kinostash.android.player.SubtitleFiles
 import app.kinostash.android.player.languageDisplayName
-import app.kinostash.android.player.with
 import app.kinostash.android.server.ServerUrls
 import app.kinostash.android.server.address
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +42,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Bitmap
@@ -262,7 +263,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val subtitleDelayMs = mutableIntStateOf(0)
     val tracksVersion = mutableIntStateOf(0)
     val subStyleVersion = mutableIntStateOf(0)
-    val availableSubs = mutableStateOf<List<SubtitleItem>>(emptyList())
+    private val subtitles = app.kinostash.android.player.SubtitleChoices()
+    val availableSubs get() = subtitles.all
+    /** The addon's subtitle that came on by itself. */
+    @Volatile private var pickedForYou: SubtitleItem? = null
+    private var subtitleJob: Job? = null
+    private val choosing = Mutex()
     val loadingSubs = mutableStateOf(false)
     /** Subtitle lines currently shown from an addon/offline subtitle file. */
     val cues = mutableStateOf<List<Cue>>(emptyList())
@@ -427,7 +433,11 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
-        if (local != null && resumeAt == null && downloadId != null) OfflineSubtitles.saved(downloadId).forEach { if (it !in attached) attached += it }
+        if (resumeAt == null) {
+            val saved = if (local != null && downloadId != null) OfflineSubtitles.saved(downloadId) else emptyList()
+            subtitles.copyIs(req, saved)
+            saved.forEach { if (it !in attached) attached += it }
+        }
         status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(req.stream, online = online)
@@ -442,8 +452,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         scope.launch { applyRememberedAudio() }
         // One saved with the download (or already loaded) comes on right away; an addon subtitle that's
         // on carries on with another copy.
-        if (activeAddon == null) attachedIn(preferredSubtitleLanguage())?.let { selectAddon(it) }
-        scope.launch { if (resumeAt == null) fetchAddonSubtitles(); pickSubtitles() }
+        if (activeAddon == null) attachedIn(preferredSubtitleLanguage())?.let { pickedForYou = it; selectAddon(it) }
+        subtitleJob?.cancel()
+        subtitleJob = scope.launch { lookForSubtitles() }
     }
 
     /** Open [url] at [resume]: paused, if that's what you want. */
@@ -579,29 +590,40 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     // --- Subtitles ---------------------------------------------------------------------------
 
-    private suspend fun fetchAddonSubtitles() {
-        // The file's hash, size and name: subtitles timed for this exact copy come first.
-        availableSubs.value = availableSubs.value.with(req.stream)
-        val extra = runCatching { app.kinostash.android.data.VideoHash.extraFor(currentUrl, req.stream?.filename) }.getOrDefault("")
-        val list = withTimeoutOrNull(8_000) { runCatching { Core.addons.subtitles(req.metaType, req.videoId, extra) }.getOrNull() }
-            .orEmpty().distinctBy { it.url }
-        availableSubs.value = list.with(req.stream)
+    /** Ask the addons what subtitles there are for this copy, and put one in your language on when the video has none of its own. */
+    private suspend fun lookForSubtitles() = coroutineScope {
+        val url = currentUrl
+        launch { chooseSubtitle() }
+        subtitles.ask(req, url) { chooseSubtitle() }
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.let { item -> Core.appScope.launch { runCatching { OfflineSubtitles.fetch(item) } } } }
+        if (online && tracksKnown()) { delay(5_000); subtitles.askAgain(req, url) { chooseSubtitle() } }
     }
+
+    private suspend fun chooseSubtitle() = choosing.withLock { pickSubtitles(); betterSubtitle() }
 
     /** Subtitles in your language come on by themselves: the file's own if it has them, else an addon's. */
     private suspend fun pickSubtitles() {
         val lang = preferredSubtitleLanguage()
         if (lang.isBlank() || activeAddon != null || ownSubtitleChosen) return
-        attachedIn(lang)?.let { selectAddon(it); return }
+        attachedIn(lang)?.let { pickedForYou = it; selectAddon(it); return }
         if (!tracksKnown() || activeAddon != null || ownSubtitleChosen) return // (or you've picked one meanwhile)
         val own = embeddedSubtitleTracks().firstOrNull { t ->
             OfflineSubtitles.sameLanguage(languageOf(t.label), lang) || t.label.contains(languageDisplayName(lang), true) || t.label.contains(lang, true)
         }
         if (own != null) { mp?.subpictures()?.setTrack(own.id); tracksVersion.intValue++; return }
-        val read = availableSubs.value.filter { OfflineSubtitles.sameLanguage(it.lang, lang) }.take(2).firstOrNull { loadSub(it) } ?: return
-        if (activeAddon == null && !ownSubtitleChosen && preferredSubtitleLanguage() == lang) selectAddon(read)
+        val read = subtitles.inLanguage(lang).take(2).firstOrNull { loadSub(it) } ?: subtitles.best(lang)?.takeIf { loadSub(it) } ?: return
+        if (activeAddon == null && !ownSubtitleChosen && preferredSubtitleLanguage() == lang) { pickedForYou = read; selectAddon(read) }
+    }
+
+    /** The one that came on by itself gives way to one that's timed better for this copy. (Not one you picked, or have re-timed.) */
+    private suspend fun betterSubtitle() {
+        val lang = preferredSubtitleLanguage()
+        fun mayChange() = activeAddon != null && activeAddon == pickedForYou && subtitleDelayMs.intValue == 0 && preferredSubtitleLanguage() == lang
+        if (lang.isBlank() || !mayChange()) return
+        val best = subtitles.best(lang) ?: return
+        if (best == activeAddon || !mayChange() || !loadSub(best) || !mayChange()) return
+        pickedForYou = best; selectAddon(best)
     }
 
     /**
@@ -667,12 +689,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             .map { Track(it.id(), it.description() ?: "Track ${it.id()}", activeAddon == null && mp?.subpictures()?.track() == it.id()) }
 
     fun subtitleTracks(): List<Track> {
-        val labels = attached.groupBy { it.lang }
-        return embeddedSubtitleTracks() + attached.map { s ->
-            val same = labels[s.lang].orEmpty()
-            val n = if (same.size > 1) " ${same.indexOf(s) + 1}" else ""
-            Track(-100 - attached.indexOf(s), languageDisplayName(s.lang) + " · addon" + n, activeAddon == s, s)
-        }
+        val loaded = attached.toList(); val names = subtitles.names(loaded)
+        return embeddedSubtitleTracks() + loaded.mapIndexed { i, s -> Track(-100 - i, names[i], activeAddon == s, s) }
     }
 
     /** The subtitle language for this video: what you picked for this show, else the default ("" = off). */
@@ -701,7 +719,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun selectSubtitleNow(t: Track?) {
         when {
             t == null -> { ownSubtitleChosen = false; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(-1) }
-            t.addon != null -> scope.launch { selectAddon(t.addon) }
+            t.addon != null -> { pickedForYou = null; scope.launch { selectAddon(t.addon) } }
             else -> { ownSubtitleChosen = true; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(t.id) }
         }
         tracksVersion.intValue++
@@ -865,8 +883,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         mp?.controls()?.stop()
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
         endedEarlyAt = -1
-        availableSubs.value = availableSubs.value.with(stream, before = req.stream)
         req = req.copy(stream = stream, filePath = null, downloadId = null)
+        subtitles.copyIs(req)
         app.kinostash.android.player.notePlayed(req, stream, byHand || stream.key == picked)
         isBuffering.value = true
         status.value = "Switching source…"

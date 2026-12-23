@@ -35,6 +35,8 @@ data class DownloadItem(
     val groups: List<String> = emptyList(),
     /** What the link's server wants to be told ("Referer: …"). */
     val headers: Map<String, String> = emptyMap(),
+    /** What its addon called it: the release's name, often with more in it than the file's. */
+    val about: String? = null,
     /** Subtitles that came with it. */
     val subs: List<app.kinostash.android.data.SubtitleItem> = emptyList(),
     /** Series/movie name and episode info, for grouping in the Downloads tab. */
@@ -69,6 +71,7 @@ data class DownloadItem(
         put("episode", episode); put("episodeTitle", episodeTitle)
         if (groups.isNotEmpty()) put("groups", JSONArray(groups))
         if (headers.isNotEmpty()) put("headers", JSONObject(headers))
+        if (about != null) put("about", about)
         if (subs.isNotEmpty()) put("subs", app.kinostash.android.groups.subsJson(subs))
         put("status", status.name); put("bytesDone", bytesDone); put("bytesTotal", bytesTotal)
         put("filePath", filePath); put("error", error); put("positionMs", positionMs); put("addedAt", addedAt)
@@ -97,6 +100,7 @@ data class DownloadItem(
                 trackers = o.optJSONArray("trackers")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 groups = o.optJSONArray("groups")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                 headers = app.kinostash.android.groups.headersFrom(o.optJSONObject("headers")),
+                about = str("about"),
                 subs = app.kinostash.android.groups.subsFrom(o.optJSONArray("subs")),
                 showName = str("showName"),
                 season = if (o.has("season") && !o.isNull("season")) o.getInt("season") else ep?.groupValues?.get(1)?.toIntOrNull(),

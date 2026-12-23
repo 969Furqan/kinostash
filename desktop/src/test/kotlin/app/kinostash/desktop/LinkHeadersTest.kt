@@ -17,7 +17,6 @@ import app.kinostash.android.groups.streamJson
 import app.kinostash.android.player.iso3
 import app.kinostash.android.player.languageCode
 import app.kinostash.android.player.languageDisplayName
-import app.kinostash.android.player.with
 import app.kinostash.android.server.LinkRelay
 import app.kinostash.android.server.ServerUrls
 import app.kinostash.android.server.address
@@ -154,15 +153,6 @@ class LinkHeadersTest {
         assertEquals(s.headers, both.headers); assertEquals(s.subtitles, both.subtitles)
         val d = DownloadItem("x", "Film", "", null, "movie", "tt8201", "tt8201", s.url!!, null, null, null, headers = s.headers, subs = s.subtitles)
         assertEquals(d, DownloadItem.fromJson(JSONObject(d.toJson().toString())))
-    }
-
-    @Test fun subtitlesOfTheCopyThatsOn() {
-        fun sub(n: String) = SubtitleItem(n, "https://x/$n", "eng")
-        fun copy(vararg subs: String) = StreamItem("A", "x", "", null, null, "https://x/${subs.toList()}", emptyList(), null, subtitles = subs.map(::sub))
-        val first = listOf(sub("addon")).with(copy("a1", "a2"))
-        assertEquals(listOf("a1", "a2", "addon"), first.map { it.id })
-        assertEquals(listOf("b1", "addon"), first.with(copy("b1"), before = copy("a1", "a2")).map { it.id })
-        assertEquals(listOf("addon"), first.with(copy(), before = copy("a1", "a2")).map { it.id })
     }
 
     /** The languages in Settings, and what OpenSubtitles and the tracks of an MKV call them. */

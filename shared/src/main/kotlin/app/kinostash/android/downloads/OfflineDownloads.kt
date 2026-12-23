@@ -108,6 +108,7 @@ object OfflineDownloads {
             trackers = stream.trackers,
             groups = stream.groups,
             headers = stream.headers,
+            about = stream.description.lineSequence().firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             subs = stream.subtitles,
             showName = meta.showName,
             season = meta.season,
