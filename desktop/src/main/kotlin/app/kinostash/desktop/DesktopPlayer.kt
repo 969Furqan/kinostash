@@ -23,7 +23,9 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.OfflineSubtitles
 import app.kinostash.android.downloads.formatBytes
+import app.kinostash.android.player.AheadOnly
 import app.kinostash.android.player.Cue
+import app.kinostash.android.player.MobileData
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.SubtitleParser
@@ -516,6 +518,15 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** A better-seeded copy offered while this stream stays stuck (see [app.kinostash.android.player.PlaybackRecovery]). */
     val stallSuggestion = mutableStateOf<StreamItem?>(null)
 
+    /** On a metered connection a torrent comes in only as far ahead as it's needed (see [AheadOnly]). */
+    private var aheadWatch: Job? = null
+    private val ahead = object : AheadOnly.Film {
+        override val positionMs get() = where()
+        override val durationMs get() = this@PlayerSession.durationMs.longValue
+        override val speed get() = if (wantsPlay && arrived) this@PlayerSession.speed.floatValue else 0f
+        override val waiting get() = wantsPlay && (isBuffering.value || !arrived) && error.value == null
+    }
+
     /**
      * Once a second: show what a buffering torrent is doing (peers, speed), and let the recovery
      * rules rescue a copy that won't start, stalls or keeps buffering. [hash] is null for links.
@@ -523,6 +534,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun watchPlayback(hash: String?) {
         recoveryWatch?.cancel()
         stallSuggestion.value = null
+        aheadWatch?.cancel()
+        aheadWatch = hash?.let { h -> scope.launch { AheadOnly(ahead).watch(h, req.stream?.fileIdx) { MobileData.saving } } }
         recoveryWatch = scope.launch {
             var lastPos = -1L
             var frozenSince = 0L
@@ -958,6 +971,15 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     // Last, so that everything above is there before any of this runs.
     init {
+        // You leave Wi-Fi for a phone's hotspot: on with a copy that fits, if that's what you want.
+        scope.launch {
+            MobileData.whileOn(object : MobileData.Film {
+                override val request get() = req
+                override val streams get() = online && opened && arrived && error.value == null
+                override val leftMs get() = this@PlayerSession.durationMs.longValue - where()
+                override fun change(to: StreamItem) = copyChange.to(to)
+            })
+        }
         scope.launch {
             status.value = "Preparing player…"
             try {

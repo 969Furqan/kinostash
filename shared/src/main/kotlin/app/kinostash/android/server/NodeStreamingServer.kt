@@ -116,7 +116,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 c.requestMethod = "POST"; c.doOutput = true
                 c.connectTimeout = 3_000; c.readTimeout = 60_000 // answers once the torrent's metadata is in
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(ServerUrls.createBody(hash, trackers).toByteArray()) }
+                c.outputStream.use { it.write(ServerUrls.createBody(hash, trackers, share = !app.kinostash.android.player.MobileData.saving).toByteArray()) }
                 c.inputStream.use { it.readBytes() }
                 c.disconnect()
             }.onFailure { warmed.remove(hash) }

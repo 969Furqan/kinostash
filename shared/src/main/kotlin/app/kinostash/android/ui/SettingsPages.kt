@@ -109,6 +109,7 @@ fun GeneralSettings() {
         )
         ChoiceChips(app.kinostash.android.data.QualityPref.entries.map { it to it.label }, quality) { quality = it; s.quality = it }
     }
+    MobileDataSection()
     Section("Sound") {
         Text(
             "What films and shows should be in. Play, downloads and the next episode take copies with this sound, and the player " +

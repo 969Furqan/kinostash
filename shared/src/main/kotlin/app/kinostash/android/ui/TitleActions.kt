@@ -43,6 +43,8 @@ import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
+import app.kinostash.android.player.MobileData
+import app.kinostash.android.data.Room
 
 /** Shared logic for titles and episodes: watched marks, downloads, playing local copies. */
 object TitleActions {
@@ -128,7 +130,7 @@ object TitleActions {
      * One tap to watch: your downloaded copy if there is one, otherwise the best stream by your
      * quality setting (the same pick as Download). Returns a message when nothing could play.
      */
-    suspend fun playBest(meta: MetaDetail, video: Video?): String? {
+    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true): String? {
         val videoId = video?.id ?: meta.id
         if (playIfDownloaded(videoId)) return null
         if (videoId in preparing.value) return null
@@ -141,17 +143,26 @@ object TitleActions {
             val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
             val release = app.kinostash.android.player.TrackMemory.release(meta.id)
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
-            fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
+            // On mobile data: only what fits, if that's what you chose.
+            var room = MobileData.room(meta.type, meta.id)
+            fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey && room?.has(it) != false }
+            fun pick(copies: List<StreamItem>, room: Room?) = StreamPicker.pick(copies, quality, release = release, sound = sound(meta, copies), room = room)
             val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
-                val sound = sound(meta, list)
-                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality, release = release, sound = sound), quality, release, sound)
+                val wait = StreamPicker.patienceMs(pick(list, room), quality, release, sound(meta, list), room)
                 if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
             }
-            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality, release = release, sound = sound(meta, copies.items))
+            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: pick(copies.items, room)
             var late = copies
-            val best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
+            var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
+            if (ask && MobileData.mustAsk(best, meta.type, meta.id)) {
+                val hours = MobileData.hours(meta.type, meta.id)
+                MobileData.ask { use -> if (use.mbPerHour == null) best else pick(late.items, use.room(hours)) } ?: return null
+                room = MobileData.room(meta.type, meta.id)
+                best = best(late) ?: best
+            }
             val label = video?.let { label(it) }
-            val note = if (watched(late.items) == null) sound(meta, late.items).note(best) else null
+            val note = if (watched(late.items) != null) null
+                else sound(meta, late.items).note(best) ?: room?.let { MobileData.note(best, pick(late.items, null)) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 note?.let { Core.platform.toast(it) }
                 Core.player.play(
@@ -171,7 +182,7 @@ object TitleActions {
     fun pickToDownload(meta: MetaDetail, copies: List<StreamItem>): StreamItem? {
         val last = OfflineDownloads.store.items.value.filter { it.metaId == meta.id && it.metaType != "movie" }.maxByOrNull { it.addedAt }
         val release = last?.let { Release(it.infoHash, it.groups) } ?: app.kinostash.android.player.TrackMemory.release(meta.id)
-        return StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, release = release, sound = sound(meta, copies))
+        return StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, release = release, sound = sound(meta, copies), hours = MobileData.hours(meta.type, meta.id))
     }
 
     /** What [meta] should sound like. */

@@ -87,7 +87,23 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
     private fun caps() = ctx.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork) }
     override fun isOnline() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     override fun hasNetwork() = caps() != null
-    override fun isUnmetered() = caps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+    override fun isUnmetered() = hasNetwork() && !isMetered()
+    override fun isMetered(): Boolean {
+        val c = caps() ?: return false
+        if (c.free) return false
+        // A VPN can say it's metered whatever it goes through (many leave it at that): what's below it counts.
+        return !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !onFreeWifi()
+    }
+    private val NetworkCapabilities.free get() = hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+        android.os.Build.VERSION.SDK_INT >= 30 && hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
+    private fun onFreeWifi(): Boolean = ctx.getSystemService(ConnectivityManager::class.java).let { cm ->
+        @Suppress("DEPRECATION") // (the others only tell what's below a VPN to its own app)
+        cm.allNetworks.mapNotNull(cm::getNetworkCapabilities).any {
+            !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && it.free && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        }
+    }
+    override val meteredName get() = if (caps()?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) "mobile data" else "a metered connection"
 
     override val downloadsDir: File
         get() = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(ctx.filesDir, "Movies")

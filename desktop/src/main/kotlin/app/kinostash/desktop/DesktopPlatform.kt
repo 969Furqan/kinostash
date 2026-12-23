@@ -106,7 +106,20 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     @Volatile private var lastProbe = 0L
     private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    // (For downloads any connection will do here: many have set their Wi-Fi to "metered" only to keep Windows from updating.)
     override fun isUnmetered() = true
+
+    @Volatile private var metered = false
+    @Volatile private var meteredAt = 0L
+    private val askingCost = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** As Windows said a moment ago; it's asked again in the background. */
+    override fun isMetered(): Boolean {
+        if (isWindows && System.currentTimeMillis() - meteredAt > 5_000 && askingCost.compareAndSet(false, true)) Thread({
+            try { metered = NetworkCost.counts(NetworkCost.ask()) } catch (_: Throwable) {} finally { meteredAt = System.currentTimeMillis(); askingCost.set(false) }
+        }, "network-cost").apply { isDaemon = true }.start()
+        return metered && hasNetwork()
+    }
+    init { isMetered() }
 
     // Laptop battery (Win32_Battery.BatteryStatus: 1 = on battery; 2+ = plugged in / charging / full),
     // read in the background at most every 30 s so nothing waits on PowerShell; null = no battery.

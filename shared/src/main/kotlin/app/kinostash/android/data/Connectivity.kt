@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
 object Connectivity {
     private val _online = MutableStateFlow(true)
     val online: StateFlow<Boolean> = _online
+    private val _metered = MutableStateFlow(false)
+    /** The connection is paid for by the gigabyte (mobile data). A few seconds behind, for what's on screen. */
+    val metered: StateFlow<Boolean> = _metered
 
     /** The app opened without internet (to start on Downloads instead of an empty Home). */
     var startedOffline = false
@@ -42,6 +45,7 @@ object Connectivity {
         Core.appScope.launch {
             var offlineChecks = 0
             var unmetered = runCatching { Core.platform.isUnmetered() }.getOrDefault(true)
+            _metered.value = app.kinostash.android.player.MobileData.on
             while (isActive) {
                 delay(if (_online.value) 10_000 else 3_000)
                 val now = runCatching { Core.platform.isOnline() }.getOrDefault(true)
@@ -55,6 +59,7 @@ object Connectivity {
                 val free = runCatching { Core.platform.isUnmetered() }.getOrDefault(true)
                 if (free && !unmetered) runCatching { app.kinostash.android.downloads.OfflineDownloads.kick() }
                 unmetered = free
+                _metered.value = app.kinostash.android.player.MobileData.on
             }
         }
     }

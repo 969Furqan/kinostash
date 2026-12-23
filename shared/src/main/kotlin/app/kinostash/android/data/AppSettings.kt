@@ -71,6 +71,11 @@ class AppSettings(platform: Platform) {
         // (Said here last, so it counts for what you're watching, too.)
         set(v) { prefs.edit().putString("quality", v.name).apply(); app.kinostash.android.player.TrackMemory.qualitySaid() }
 
+    /** How much watching may take on mobile data; null until it's chosen (it's asked the first time it matters). */
+    var mobileData: DataUse?
+        get() = prefs.getString("mobile_data", null)?.let { n -> DataUse.entries.firstOrNull { it.name == n } }
+        set(v) { prefs.edit().putString("mobile_data", v?.name).apply() }
+
     var torrentProfile: TorrentProfile
         get() = runCatching { TorrentProfile.valueOf(prefs.getString("torrent_profile", null)!!) }.getOrDefault(TorrentProfile.FAST)
         set(v) { prefs.edit().putString("torrent_profile", v.name).apply() }
@@ -145,9 +150,9 @@ class AppSettings(platform: Platform) {
 
     // --- Subtitles ---------------------------------------------------------------------------
 
-    /** ISO language code ("en", "es", …) or "" for off by default. */
     /** The language films and shows should be in ("en", "de"…); "" = the original, whatever that is. */
     var soundLanguage: String get() = prefs.getString("sound_language", "") ?: ""; set(v) = prefs.edit().putString("sound_language", v).apply()
+    /** ISO language code ("en", "es", …) or "" for off by default. */
     var subtitleLanguage: String
         get() = prefs.getString("sub_lang", "en") ?: "en"
         set(v) { prefs.edit().putString("sub_lang", v).apply() }

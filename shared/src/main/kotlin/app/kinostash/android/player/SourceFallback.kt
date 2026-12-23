@@ -26,13 +26,14 @@ interface CopyRanker {
             override fun rank(quality: String?) = VideoQuality.of(quality)?.ordinal
         }
 
-        /** For a title: copies with the sound you want for it, or with that of the one you chose. */
+        /** For a title: copies with the sound you want for it, or with that of the one you chose; on mobile data, ones that fit. */
         fun of(type: () -> String, metaId: () -> String): CopyRanker = object : CopyRanker by Picker {
-            override fun best(copies: List<StreamItem>, pref: QualityPref) = StreamPicker.pick(copies, pref, sound = Sound.wish(type(), metaId(), copies))
+            override fun best(copies: List<StreamItem>, pref: QualityPref) = StreamPicker.pick(copies, pref, sound = Sound.wish(type(), metaId(), copies), room = MobileData.room(type(), metaId()))
             override fun fitting(copies: List<StreamItem>, current: StreamItem?): List<StreamItem> {
                 val wish = Sound.wish(type(), metaId(), copies)
                 val chosen = current?.takeIf { wish.fit(it) < SoundWish.AMONG }?.sound?.languages?.singleOrNull()
-                return StreamPicker.sounding(copies, if (chosen != null) wish.copy(language = chosen) else wish)
+                val right = StreamPicker.sounding(copies, if (chosen != null) wish.copy(language = chosen) else wish)
+                return MobileData.room(type(), metaId())?.let { StreamPicker.within(right, it) } ?: right
             }
         }
     }

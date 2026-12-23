@@ -69,19 +69,30 @@ object StreamPicker {
      * A copy from a link you opened yourself is the one you want, whatever it's like. After that one
      * from [release], which the show was last watched in, when it's as good as what would be picked.
      * Copies that don't sound as you want ([sound]) are only for when there's nothing else.
+     * [room]: how big it may be, on mobile data (see [within]). [hours]: how long the film is, for a download.
      */
     fun pick(
         streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null, release: Release? = null, sound: SoundWish = SoundWish.ANY,
+        room: Room? = null, hours: Double? = null,
     ): StreamItem? {
         val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
         val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
-            else playable.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty {
-                listOfNotNull(playable.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! })
+            else playable.filter { hours == null || !Room.wrong(it, hours) }.ifEmpty { playable }.let { real ->
+                real.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty { listOfNotNull(real.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! }) }
             }
         usable.firstOrNull { it.own }?.let { return it }
-        val right = sounding(usable, sound)
+        val right = sounding(usable, sound).let { if (room != null) within(it, room) else it }
         val best = best(right, pref, sound) ?: return null
-        return release?.let { same(if (it.byHand) usable else right, it, pref, best) } ?: best
+        return release?.let { same(if (it.byHand) usable.filter { s -> room?.has(s) != false } else right, it, pref, best) } ?: best
+    }
+
+    /** Those of [copies] that fit in [room]. When none does that's well shared, the smallest one that is. */
+    fun within(copies: List<StreamItem>, room: Room): List<StreamItem> {
+        val real = copies.filterNot(room::wrong).ifEmpty { return copies }
+        fun shared(s: StreamItem) = !s.isTorrent || (s.seeders ?: THIN_SEEDS) >= THIN_SEEDS
+        val fits = real.filter(room::has)
+        if (fits.any(::shared)) return fits
+        return listOf((real.filter(::shared).ifEmpty { real }).minBy(room::takes))
     }
 
     /** Those of [copies] that sound as wished; with none (that anybody shares), in the original; else whatever there is. */
@@ -149,16 +160,16 @@ object StreamPicker {
      * still come in. Null: nothing to play yet. Counted from when the addons were asked, which is
      * when a title's page opens.
      */
-    fun patienceMs(s: StreamItem?, pref: QualityPref, release: Release? = null, sound: SoundWish = SoundWish.ANY): Long? = when {
+    fun patienceMs(s: StreamItem?, pref: QualityPref, release: Release? = null, sound: SoundWish = SoundWish.ANY, room: Room? = null): Long? = when {
         s == null -> null
         s.own || release?.isPack(s) == true -> 0
-        isRight(s, pref, sound) -> SHORT_WAIT_MS
+        isRight(s, pref, sound, room) -> SHORT_WAIT_MS
         else -> LONG_WAIT_MS
     }
 
-    /** [s] is just what was asked for: that quality and sound, and well shared (or a direct link). */
-    fun isRight(s: StreamItem, pref: QualityPref, sound: SoundWish = SoundWish.ANY): Boolean = s.own || sound.fit(s) >= SoundWish.AMONG &&
-        (pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) && (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS)
+    /** [s] is just what was asked for: that quality and sound (or what there's [room] for), and well shared (or a direct link). */
+    fun isRight(s: StreamItem, pref: QualityPref, sound: SoundWish = SoundWish.ANY, room: Room? = null): Boolean = s.own || sound.fit(s) >= SoundWish.AMONG &&
+        (if (room != null) room.has(s) else pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) && (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS)
 
     const val SHORT_WAIT_MS = 3_000L
     const val LONG_WAIT_MS = 8_000L

@@ -565,7 +565,8 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             }
         }
         val sound = remember(list) { app.kinostash.android.ui.TitleActions.sound(m, list) }
-        val best = StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id), release = release, sound = sound)
+        val metered by app.kinostash.android.data.Connectivity.metered.collectAsState()
+        val best = StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(m.id), release = release, sound = sound, room = remember(list, metered) { app.kinostash.android.player.MobileData.room(m.type, m.id) })
         if (best != null) ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
                 Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

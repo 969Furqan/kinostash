@@ -102,10 +102,14 @@ class FakeAddons : AutoCloseable {
         )
 
         /** Streams for a film or an episode: names with a quality in them ("Quick 480p"), and how many people share each. */
-        fun has(type: String, id: String, vararg streams: Pair<String, Int>, afterMs: Long = 0) = answer(
+        fun has(type: String, id: String, vararg streams: Pair<String, Int>, afterMs: Long = 0) =
+            hasSized(type, id, *streams.map { (n, seeders) -> Triple(n, seeders, "2 GB") }.toTypedArray(), afterMs = afterMs)
+
+        /** The same, and how big each is: "850 MB". */
+        fun hasSized(type: String, id: String, vararg streams: Triple<String, Int, String>, afterMs: Long = 0) = answer(
             "/stream/$type/$id.json",
-            JSONObject().put("streams", JSONArray(streams.map { (n, seeders) ->
-                JSONObject().put("name", n).put("title", "$n.mkv\n👤 $seeders 💾 2 GB")
+            JSONObject().put("streams", JSONArray(streams.map { (n, seeders, size) ->
+                JSONObject().put("name", n).put("title", "$n.mkv\n👤 $seeders 💾 $size")
                     .put("infoHash", java.security.MessageDigest.getInstance("SHA-1").digest(n.toByteArray()).joinToString("") { "%02x".format(it) })
             })).toString(), afterMs,
         )

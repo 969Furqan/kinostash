@@ -62,6 +62,10 @@ interface Platform {
     fun hasNetwork(): Boolean = isOnline()
     /** Wi-Fi/Ethernet (not metered mobile data). */
     fun isUnmetered(): Boolean
+    /** Connected, and it's paid for by the gigabyte: mobile data, a phone's hotspot. */
+    fun isMetered(): Boolean = false
+    /** What that's called: "On …". */
+    val meteredName: String get() = "a metered connection"
     /** Where downloaded videos are stored. */
     val downloadsDir: File
     /** Make sure the downloader is running (on Android: a foreground service, or a background job while the app is closed). */

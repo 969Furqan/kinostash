@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
             KinostashTheme {
                 Root(openDownloads.intValue, openLibrary.intValue, openSettings.intValue)
                 UpdatePrompt()
+                MobileDataQuestion()
                 CrashDialog(lastCrash)
                 TvRemoteHost()
                 WhoIsWatchingGate()

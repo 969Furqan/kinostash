@@ -287,6 +287,15 @@ open class PlayerActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { while (isActive) { delay(5_000); saveProgress() } }
+        // You leave Wi-Fi: on with a copy that fits, if that's what you want.
+        lifecycleScope.launch {
+            MobileData.whileOn(object : MobileData.Film {
+                override val request get() = req
+                override val streams get() = online && error.value == null && firstFrame.value
+                override val leftMs get() = this@PlayerActivity.durationMs.longValue - where()
+                override fun change(to: StreamItem) = copyChange.to(to)
+            })
+        }
         // The chosen addon subtitle, drawn at the current moment minus the delay (ten times a second).
         lifecycleScope.launch {
             var drawnFor: AddonTrack? = null
@@ -519,6 +528,15 @@ open class PlayerActivity : ComponentActivity() {
         applyPlay()
     }
 
+    /** On mobile data a torrent comes in only as far ahead as it's needed (see [AheadOnly]). */
+    private var aheadWatch: Job? = null
+    private val ahead = object : AheadOnly.Film {
+        override val positionMs get() = where()
+        override val durationMs get() = this@PlayerActivity.durationMs.longValue
+        override val speed get() = if (isPlaying.value) this@PlayerActivity.speed.floatValue else 0f
+        override val waiting get() = wantsPlay.value && (isBuffering.value || !sourceStarted) && error.value == null
+    }
+
     /** A better-seeded copy offered while this stream stays stuck (see [app.kinostash.android.player.PlaybackRecovery]). */
     val stallSuggestion = mutableStateOf<StreamItem?>(null)
 
@@ -529,6 +547,8 @@ open class PlayerActivity : ComponentActivity() {
     private fun watchPlayback(hash: String?) {
         recoveryWatch?.cancel()
         stallSuggestion.value = null
+        aheadWatch?.cancel()
+        aheadWatch = hash?.let { h -> lifecycleScope.launch { AheadOnly(ahead).watch(h, req.stream?.fileIdx) { MobileData.saving } } }
         recoveryWatch = lifecycleScope.launch {
             while (isActive) {
                 delay(1_000)

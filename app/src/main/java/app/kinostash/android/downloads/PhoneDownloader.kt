@@ -43,7 +43,7 @@ object PhoneDownloader {
             val cm = app.getSystemService(ConnectivityManager::class.java)
             val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
             if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
-            return !OfflineDownloads.wifiOnly.value || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            return !OfflineDownloads.wifiOnly.value || Core.platform.isUnmetered()
         }
 
         override fun onIdle(): Boolean {

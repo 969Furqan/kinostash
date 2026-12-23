@@ -185,6 +185,7 @@ fun DesktopRoot() {
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status == app.kinostash.android.downloads.DownloadStatus.COMPLETED }
         ) nav.go(Page.Kind.DOWNLOADS)
     }
+    app.kinostash.android.ui.MobileDataQuestion()
     val holder = rememberSaveableStateHolder()
     PlatformBackHandler(enabled = nav.stack.size > 1) { nav.back() }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {

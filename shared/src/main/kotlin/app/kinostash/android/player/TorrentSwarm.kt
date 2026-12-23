@@ -39,7 +39,7 @@ object TorrentSwarm {
             (URL(ServerUrls.createUrl(hash)).openConnection() as HttpURLConnection).run {
                 requestMethod = "POST"; doOutput = true; connectTimeout = 2_000; readTimeout = 30_000
                 setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(ServerUrls.createBody(hash, trackers, minPeers = 60, maxPeers = 250).toByteArray()) }
+                outputStream.use { it.write(ServerUrls.createBody(hash, trackers, minPeers = 60, maxPeers = 250, share = !MobileData.saving).toByteArray()) }
                 try { inputStream.use { it.readBytes() } } finally { disconnect() }
             }
             true

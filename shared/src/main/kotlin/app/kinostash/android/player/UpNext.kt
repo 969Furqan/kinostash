@@ -100,7 +100,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         // About to come up: the others who have it are looked for already.
         if (left < 80_000 && !warmed) {
             warmed = true
-            scope.launch { runCatching { Core.warmBest(meta.type, meta.id, Core.addons.streams(meta.type, video.id)) } }
+            scope.launch { runCatching { Core.warmBest(meta.type, meta.id, Core.addons.streams(meta.type, video.id), sure = true) } }
         }
         when {
             // Sleep timer set to stop after this episode: no countdown to the next one.
@@ -138,7 +138,7 @@ class UpNext(private val req: PlayRequest, private val scope: CoroutineScope, pr
         if (starting) return
         starting = true
         Core.appScope.launch {
-            val problem = try { TitleActions.playBest(meta, video) } finally { starting = false }
+            val problem = try { TitleActions.playBest(meta, video, ask = false) } finally { starting = false }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (problem != null) {
                     Core.platform.toast(problem)

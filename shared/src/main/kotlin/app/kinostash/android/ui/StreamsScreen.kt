@@ -115,7 +115,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             }
         }
         val sound = remember(list, meta) { app.kinostash.android.player.Sound.wish(type, metaId, list) }
-        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId), release = release, sound = sound)
+        val metered by app.kinostash.android.data.Connectivity.metered.collectAsState()
+        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId), release = release, sound = sound, room = remember(list, metered) { app.kinostash.android.player.MobileData.room(type, metaId) })
         if (best != null) {
             ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.material3.Button(

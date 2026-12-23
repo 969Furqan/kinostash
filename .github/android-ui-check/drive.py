@@ -7,7 +7,7 @@ day does to a film: calls, headphone buttons, dark mode, leaving and coming back
 app, no internet, a download with the app gone. Writes shots/*.png and shots/log.txt; lines starting
 with CHECK are asserted. Usage: drive.py phone.apk film.mkv [tv.apk]
 """
-import hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, traceback
+import hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 
 PORT = 8765
@@ -41,7 +41,9 @@ CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "T
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY)}
+DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The same film, big and small."}
+LEAVING = {**TITLE, "id": "kscheck9", "name": "Check leaving", "description": "The same film, big and small, for leaving Wi-Fi with it on."}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING)}
 
 
 def bencode(v):
@@ -70,6 +72,7 @@ STREAMS = {
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
+    **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
     "kscheck5": [{"name": f"Check {q}", "title": f"Check qualities {q}", "url": f"{HOST}/{q}/film.mkv"} for q in ("1080p", "720p")]
                 + [{"name": "Check 480p", "title": "Check qualities 480p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]}],
 }
@@ -631,6 +634,49 @@ def in_pieces():
     check("there's nothing to resume", bool(find("Play", exact=True)) and not find("Resume"), texts()[:300])
 
 
+def wifi(on):
+    """Wi-Fi, or mobile data only (which the emulator has, too). True once it's that."""
+    sh(f"svc data enable; svc wifi {'enable' if on else 'disable'}")
+    def free():
+        out = sh("dumpsys connectivity"); m = re.search(r"Active default network: (\d+)", out)
+        nc = m and re.search(r"NetworkAgentInfo\{network\{" + m[1] + r"\}.*?nc\{\[(.*?)\]", out, re.S)
+        return "NOT_METERED" in nc[1] if nc else None
+    ok = wait(lambda: free() is on, 45, 1)
+    log(f"Wi-Fi {'on' if on else 'off'}: {'free' if free() else 'metered'}")
+    return bool(ok)
+
+
+def mobile_data():
+    """Without Wi-Fi: it's asked once how much a film may take, a copy that fits plays, and of a torrent only the next minutes come in. Leaving Wi-Fi changes over."""
+    if not check("(the phone is on mobile data)", wifi(False)): return
+    page("kscheck8", "Check data")
+    since = time.time(); play_button()
+    asks = wait(lambda: find("You're on mobile data"), 30)
+    check("it asks how much it may take", bool(asks), texts()[:300]); shot("how-much")
+    if asks: tap("Up to 1 GB an hour", 5)
+    check("the copy that fits plays", wait(lambda: playing() and where() > 2, 60) and any(t > since and "/720p/" in p for t, p, _ in asked) and not any(t > since and "/1080p/" in p for t, p, _ in asked), f"{film()} {[p for t, p, _ in asked if t > since][:4]}")
+    key("KEYCODE_BACK"); time.sleep(3)
+    if seed():
+        page("kscheck2", "Check torrent"); play_button()
+        since = time.time()
+        check("the torrent plays", wait(lambda: playing() and where() > 2, 150), f"{film()} after {time.time() - since:.0f} s")
+        adb("forward", "tcp:21470", "tcp:11470")
+        def fetched():
+            try: return json.load(urllib.request.urlopen(f"http://127.0.0.1:21470/{HASH}/stats.json", timeout=5)).get("downloaded", 0) / 2**20
+            except Exception as e: log(f"(stats: {e})"); return -1
+        time.sleep(40); one = fetched(); time.sleep(15); two = fetched(); all_ = os.path.getsize(FILM) / 2**20
+        check("only the next minutes come in", 5 < one < all_ * 0.8 and two - one < 4, f"{one:.0f} MB after {where():.0f} s of the film, {two:.0f} MB a quarter of a minute later; all of it is {all_:.0f} MB")
+        check("and it plays on", playing(), f"{film()}")
+        key("KEYCODE_BACK"); time.sleep(3)
+    wifi(True)
+    page("kscheck9", "Check leaving"); since = time.time(); play_button()
+    check("on Wi-Fi the big one plays, without a question", wait(lambda: playing() and where() > 2, 60) and any(t > since and "/1080p/" in p for t, p, _ in asked), f"{film()}")
+    time.sleep(8); at, since = where(), time.time(); wifi(False)
+    check("leaving Wi-Fi: on with the small one", wait(lambda: any(t > since and "/720p/" in p for t, p, _ in asked) and playing() and where() > at + 2, 90), f"{at:.0f} -> {where():.0f}, {film()} {[p for t, p, _ in asked if t > since][:4]}")
+    shot("left-wifi")
+    key("KEYCODE_BACK"); time.sleep(2); wifi(True)
+
+
 def download_button():
     # The phone can still be on its side from the last film, with the button below the edge. (Turning it upright by hand crashes the emulator.)
     for _ in range(4):
@@ -796,7 +842,7 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, download, tv):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, download, tv):
     if step is tv and len(sys.argv) < 4: continue
     if only and step.__name__ not in only and step is not first_start: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

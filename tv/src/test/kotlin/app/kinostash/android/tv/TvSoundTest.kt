@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Which language films are in, on the TV: the setting, and the list of copies. */
+/** On the TV: which language films are in (the setting, and the list of copies), and how much they may take on a phone's hotspot. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @OptIn(ExperimentalTestApi::class)
@@ -56,6 +56,21 @@ class TvSoundTest {
         assertTrue(top("1080p") < top("In other languages") && top("In other languages") < top("Spanish"))
         press(Key.DirectionDown)
         assertTrue("and the other one is a press away", focused("4K"))
+    }
+
+    @Test fun howMuchAHotspotMayTake() {
+        Core.settings.mobileData = null
+        rule.setContent { KinostashTheme { TvSettings() } }
+        until("the settings") { rule.onAllNodesWithText("Preferred quality").fetchSemanticsNodes().isNotEmpty() || runCatching { press(Key.DirectionDown) }.isFailure }
+        repeat(20) { if (!focused("On a phone's hotspot")) press(Key.DirectionDown) }
+        assertTrue(focused("On a phone's hotspot"))
+        press(Key.DirectionCenter)
+        until("the choices") { rule.onAllNodesWithText("As little as possible").fetchSemanticsNodes().isNotEmpty() }
+        repeat(4) { if (!focused("Up to 1 GB an hour")) press(Key.DirectionDown) }
+        press(Key.DirectionCenter)
+        assertEquals(app.kinostash.android.data.DataUse.GB_1, Core.settings.mobileData)
+        until("back on it") { focused("On a phone's hotspot") && focused("Up to 1 GB an hour") }
+        Core.settings.mobileData = null
     }
 
     @Test fun theSetting() {

@@ -71,7 +71,7 @@ class CopyChange(
             _next.value = stream
             job = scope.launch {
                 val why = prepare(stream)
-                if (taken(stream)) if (why == null) film.change(stream, byHand = false) else film.stay(stream, why)
+                if (taken(stream)) if (why == null) film.change(stream, byHand = false) else { film.stay(stream, why); drop(stream) }
             }
         }
     }
@@ -84,7 +84,16 @@ class CopyChange(
     }
 
     /** Stay with the copy that's on. */
-    fun cancel() = synchronized(this) { job?.cancel(); job = null; _next.value = null }
+    fun cancel() {
+        val dropped = synchronized(this) { _next.value.also { job?.cancel(); job = null; _next.value = null } } ?: return
+        drop(dropped)
+    }
+
+    /** Nothing more of [stream] is needed: on mobile data the streaming server is told so (by itself it goes on for a while). */
+    private fun drop(stream: StreamItem) {
+        val hash = stream.infoHash ?: return
+        if (runCatching { MobileData.saving }.getOrDefault(false)) scope.launch { AheadOnly.Streaming.fetch(hash, false) }
+    }
 
     /** [stream] isn't waited for any more. False: something else happened to it first. */
     private fun taken(stream: StreamItem): Boolean = synchronized(this) { (_next.value === stream).also { if (it) { _next.value = null; job = null } } }

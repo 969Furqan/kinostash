@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
+import app.kinostash.android.data.DataUse
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.LANGUAGES
@@ -49,7 +50,7 @@ import app.kinostash.android.ui.Muted
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-private enum class Panel { SIGN_IN, QUALITY, SOUND, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE, PAIR, LINKS }
+private enum class Panel { SIGN_IN, QUALITY, DATA, SOUND, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE, PAIR, LINKS }
 
 /** Settings: what a TV needs, one list, each choice in a panel on the right. */
 @Composable
@@ -93,6 +94,7 @@ fun TvSettings() {
             if (email != null) item { SettingRow("Sync now", "Bring your library and progress up to date with Stremio") { Core.platform.toast("Syncing with Stremio…"); scope.launch { val n = runCatching { Core.stremioSync.syncNow(full = true) }; Core.platform.toast(if (n.isSuccess) "Up to date with Stremio" else "Sync failed: ${n.exceptionOrNull()?.message}") } } }
             item { Section("Playback") }
             item(key = "q") { SettingRow("Preferred quality", remember(tick) { s.quality.label }) { panel = Panel.QUALITY } }
+            item(key = "data") { SettingRow("On a phone's hotspot", remember(tick) { (s.mobileData ?: DataUse.AS_ON_WIFI).label }) { panel = Panel.DATA } }
             item(key = "sound") { SettingRow("Sound", remember(tick) { SOUND_LANGUAGES.firstOrNull { it.first == s.soundLanguage }?.second ?: s.soundLanguage }) { panel = Panel.SOUND } }
             item(key = "sub") { SettingRow("Subtitles", remember(tick) { LANGUAGES.firstOrNull { it.first == s.subtitleLanguage }?.second ?: s.subtitleLanguage }) { panel = Panel.SUBTITLES } }
             item(key = "res") { SettingRow("Resume where you stopped", remember(tick) { onOff(s.autoResume) }) { s.autoResume = !s.autoResume; tick++ } }
@@ -126,6 +128,11 @@ fun TvSettings() {
             Panel.QUALITY -> SidePanel("Preferred quality", onClose = { panel = null }) {
                 items(QualityPref.entries, key = { it.name }) { q ->
                     PanelRow(q.label, selected = q == s.quality) { s.quality = q; tick++; panel = null }
+                }
+            }
+            Panel.DATA -> SidePanel("On a phone's hotspot", onClose = { panel = null }) {
+                items(DataUse.entries, key = { it.name }) { u ->
+                    PanelRow(u.label, u.hint, selected = u == (s.mobileData ?: DataUse.AS_ON_WIFI)) { s.mobileData = u; tick++; panel = null }
                 }
             }
             Panel.SOUND -> SidePanel("Sound", onClose = { panel = null }) {

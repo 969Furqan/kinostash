@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import app.kinostash.android.Core
 import app.kinostash.android.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,14 +132,8 @@ object AppUpdater {
         val last = prefs(ctx).getLong("last_check", 0)
         if (System.currentTimeMillis() - last < settings.updateFrequency.intervalMs) return null
         val rel = check(ctx, quiet = true) ?: return null
-        if (settings.autoDownloadUpdates && onUnmeteredNetwork(ctx)) prepare(ctx, rel)
+        if (settings.autoDownloadUpdates && Core.platform.isUnmetered()) prepare(ctx, rel)
         return rel
-    }
-
-    private fun onUnmeteredNetwork(ctx: Context): Boolean {
-        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     /** Download and verify without installing (background auto-download). */

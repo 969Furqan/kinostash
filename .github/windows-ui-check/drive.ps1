@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,links,uninstall,update]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,metered,links,uninstall,update]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -235,6 +235,27 @@ $parts = [ordered]@{
     }
     $web | Stop-Process -Force -ErrorAction SilentlyContinue
     Stop-App
+  }
+
+  # Windows knows when the connection is metered, and Kinostash asks it.
+  metered = {
+    $jshell = Get-ChildItem "$env:JAVA_HOME_17_X64\bin\jshell.exe", "$env:JAVA_HOME\bin\jshell.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    # (The app's own code, from where it's installed.)
+    $jars = (Get-ChildItem "$(Split-Path $exe)\app\*.jar").FullName -join ";"
+    'var c = app.kinostash.desktop.NetworkCost.INSTANCE; var a = c.ask(); System.out.println("COST " + a + " " + c.counts(a));', '/exit' | Set-Content "$env:RUNNER_TEMP\cost.jsh"
+    function Cost { (& $jshell --class-path $jars -s "$env:RUNNER_TEMP\cost.jsh" 2>&1 | Out-String).Trim() }
+    $before = Cost
+    Result "as it is, the connection costs nothing" ($before -match "COST 1 false") $before
+    $card = (Get-NetAdapter | Where-Object Status -eq Up | Where-Object { (Get-NetIPConfiguration -InterfaceIndex $_.ifIndex).IPv4DefaultGateway } | Select-Object -First 1)
+    $key = "HKLM:\SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*"
+    "Setting $($card.Name) to metered: $key" | Log
+    New-Item -Force ([regex]::Replace($key, "\\\*$", "")) | Out-Null
+    [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*").SetValue("UserCost", 2, "DWord")
+    Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue; Start-Sleep 5
+    $now = Cost
+    Result "set to metered in Windows' settings: it counts" ($now -match "COST \d+ true") $now
+    [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SOFTWARE\Microsoft\DusmSvc\Profiles\$($card.InterfaceGuid)\*", $true).SetValue("UserCost", 0, "DWord")
+    Restart-Service DusmSvc -Force -ErrorAction SilentlyContinue
   }
 
   # Links and films opened from elsewhere, and Kinostash started again while it runs: always the one Kinostash, in front.

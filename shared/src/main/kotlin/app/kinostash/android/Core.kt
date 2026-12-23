@@ -65,15 +65,15 @@ object Core {
     }
     /**
      * Streams for a title have loaded: start the copy "Play" would pick, so its peers are found
-     * before Play is pressed. Only on Wi-Fi/Ethernet and when no download is running; dropped after
-     * a couple of minutes if it isn't played.
+     * before Play is pressed. Only on Wi-Fi/Ethernet (or when it's [sure] to be played) and when no download
+     * is running; dropped after a couple of minutes if it isn't played.
      */
-    fun warmBest(type: String, metaId: String, streams: List<app.kinostash.android.data.StreamItem>) {
+    fun warmBest(type: String, metaId: String, streams: List<app.kinostash.android.data.StreamItem>, sure: Boolean = false) {
         if (!::server.isInitialized) return
         runCatching {
-            val best = app.kinostash.android.data.StreamPicker.pick(streams, app.kinostash.android.player.TrackMemory.quality(metaId), release = app.kinostash.android.player.TrackMemory.release(metaId), sound = app.kinostash.android.player.Sound.wish(type, metaId, streams)) ?: return
+            val best = app.kinostash.android.data.StreamPicker.pick(streams, app.kinostash.android.player.TrackMemory.quality(metaId), release = app.kinostash.android.player.TrackMemory.release(metaId), sound = app.kinostash.android.player.Sound.wish(type, metaId, streams), room = app.kinostash.android.player.MobileData.room(type, metaId)) ?: return
             val hash = best.infoHash ?: return // direct links start instantly anyway
-            if (!platform.isUnmetered()) return
+            if (!sure && (!platform.isUnmetered() || platform.isMetered())) return
             if (app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status.isActive }) return
             server.prewarm(hash, best.trackers, speculative = true)
         }
