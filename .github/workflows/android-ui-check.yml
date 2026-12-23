@@ -104,8 +104,10 @@ jobs:
             sleep 10
           done
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
+          # With a memory card for the parts about it: FAT32, which can't take files over 4 GB.
+          case "${{ matrix.parts }}" in *card*) mksdcard -l CARD 6G "$PWD/card.img" && export CARD="-sdcard $PWD/card.img";; esac
           # (If it ever ends by itself, the log says how.)
-          nohup sh -c 'emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
+          nohup sh -c 'emulator -avd phone $CARD -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
           phone=$!
           for i in $(seq 1 200); do
             [ "$(timeout 20 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
