@@ -77,11 +77,12 @@ jobs:
         # Side by side, each on a phone of its own: all of it takes as long as the longest.
         parts: >-
           ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '[
-          "open_film calls buttons changes leaving closed_by_android",
+          "open_film calls buttons changes leaving closed_by_android icon_menu",
           "another_quality links_with_a_film_open sleeping mobile_data slow_start",
           "in_pieces guarded shared_film no_internet notices",
           "download memory_card",
-          "tv"]') }}
+          "tv",
+          "tv_home"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -103,13 +104,15 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          image="system-images;android-35;google_apis;x86_64"
+          image="system-images;android-35;google_apis;x86_64"; device=pixel_6
+          # A TV with a home screen of its own.
+          case "${{ matrix.parts }}" in *tv_home*) image="system-images;android-34;android-tv;x86"; device=tv_1080p;; esac
           for try in 1 2 3; do  # (the download breaks off now and then)
             (yes || true) | sdkmanager --install emulator platform-tools "$image" > sdk.log 2>&1 && break
             [ "$try" = 3 ] && { tail -c 2000 sdk.log; exit 1; }
             sleep 10
           done
-          echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
+          echo no | avdmanager create avd -n phone -k "$image" -d $device --force
           # With a memory card for the parts about it: FAT32, which can't take files over 4 GB.
           case "${{ matrix.parts }}" in *card*) mksdcard -l CARD 6G "$PWD/card.img" && export CARD="-sdcard $PWD/card.img";; esac
           # (If it ever ends by itself, the log says how.)
@@ -121,8 +124,17 @@ jobs:
             [ "$i" = 200 ] && { echo "It didn't start:"; tail -40 emulator.log; exit 1; }
             sleep 3
           done
-          adb shell wm size 720x1600; adb shell wm density 280
+          [ $device = pixel_6 ] && { adb shell wm size 720x1600; adb shell wm density 280; }
           sleep 20
+      - name: The TV app for any kind of TV
+        if: contains(matrix.parts, 'tv_home')
+        run: |
+          # (That TV is an x86 one: without the parts made for real TVs' processors the app can be installed there.)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp apps/tv.apk tv-any.apk; zip -qd tv-any.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF' || true
+          "$tools/zipalign" -f 4 tv-any.apk tv-aligned.apk && mv tv-aligned.apk tv-any.apk
+          keytool -genkeypair -keystore any.jks -storepass android -alias check -keyalg RSA -validity 30 -dname CN=check
+          "$tools/apksigner" sign --ks any.jks --ks-pass pass:android tv-any.apk; ls -la tv-any.apk
       - name: A relay, and a friend to watch with
         if: contains(matrix.parts, 'party') && !inputs.version
         run: |

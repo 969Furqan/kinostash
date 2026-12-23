@@ -916,6 +916,54 @@ cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data
         tv_leave()
 
 
+def icon_menu():
+    """A long press on the app's icon: the film you left off in is there, and a tap goes on with it."""
+    play_again()
+    for _ in range(5): headset("next"); time.sleep(1.5)
+    at = where(); key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    def kept(): return sh(f"cmd shortcut get-shortcuts --user 0 {PHONE}")
+    check("the phone has it", wait(lambda: "title:kscheck1" in kept(), 30, 1), re.sub(r"\s+", " ", kept())[:400])
+    key("KEYCODE_HOME"); time.sleep(2)
+    size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
+    sh(f"input swipe {size[0] // 2} {size[1] * 8 // 10} {size[0] // 2} {size[1] // 5} 250"); time.sleep(2)
+    n = wait(lambda: find("Kinostash", True), 10); shot("all-apps")
+    if not check("(the icon is there)", n, texts()[:300]): return
+    sh(f"input swipe {n[1]} {n[2]} {n[1]} {n[2]} 1200"); time.sleep(1.5); shot("holding-the-icon")
+    if check("the film is in its menu", wait(lambda: find("Check film"), 8), texts()[:300]):
+        tap("Check film", 5)
+        check("and goes on where it was", wait(lambda: playing() and where() > at - 3, 60), f"{at:.0f} -> {where():.0f}, {film()}"); shot("gone-on-from-the-icon")
+        headset("pause"); key("KEYCODE_BACK")
+
+
+def tv_home():
+    """A TV with a home screen of its own: what you're watching is in its row for that, and a press goes on with it."""
+    log(adb("install", "-r", "-g", "tv-any.apk", timeout=180).strip())
+    icon(TV, ".tv.TvActivity"); time.sleep(15)
+    with open("addons.json", "w") as f: json.dump([{"transportUrl": HOST + "/manifest.json", "manifest": MANIFEST}], f)
+    adb("push", "addons.json", "/data/local/tmp/addons.json")
+    log(sh(f"am force-stop {TV}; cd /data/data/{TV}; o=$(stat -c %U:%G .); cp /data/local/tmp/addons.json files/ && chown $o files/* && restorecon -R files && ls -l files").strip()[:300])
+    icon(TV, ".tv.TvActivity"); time.sleep(12); shot("the-app-on-a-tv")
+    if not check("the remote gets to the film", go_to("Check film"), front()): return
+    tv_play("film"); check("the film plays", wait(lambda: playing(TV) and where(TV) > 2, 90), f"{film(TV)} {front()}")
+    for _ in range(5): headset("next"); time.sleep(1.5)
+    at = where(TV); tv_leave()
+    def row(): return sh("content query --uri content://android.media.tv/watch_next_program --projection _id:title:internal_provider_id:watch_next_type:last_playback_position_millis:duration_millis:browsable:intent_uri")
+    check("it's in the TV's own row", wait(lambda: "Check film" in row(), 30, 1), row()[:600])
+    key("KEYCODE_HOME"); time.sleep(8); shot("the-tvs-home-screen"); log(f"the TV's home screen: {texts()[:400]}")
+    uri = re.search(r"intent_uri=(intent:.*?;end)", row())
+    if check("(it says what a press starts)", uri):
+        log(sh(f"am start '{uri[1]}'").strip()[:300])
+        check("a press goes on where it was", wait(lambda: playing(TV) and where(TV) > at - 3, 60), f"{at:.0f} -> {where(TV):.0f}, {film(TV)}"); shot("gone-on-from-the-tvs-row")
+        tv_leave()
+    id = re.search(r"_id=(\d+)", row())
+    if id:
+        # Taken off that row with the remote: it doesn't come back by itself.
+        sh(f"content update --uri content://android.media.tv/watch_next_program/{id[1]} --bind browsable:i:0"); log(row()[:300])
+        sh(f"am force-stop {TV}"); icon(TV, ".tv.TvActivity"); time.sleep(20)
+        check("taken off by hand, it stays off", "Check film" not in row(), row()[:300])
+
+
 def friend(what="state"):
     """What the friend does (friend.mjs), and how the party looks to them then."""
     return json.load(urllib.request.urlopen(f"http://127.0.0.1:8790/{what}", timeout=15))
@@ -978,7 +1026,8 @@ def party():
 def crashes():
     """Nothing crashed."""
     out = adb("logcat", "-b", "crash", "-d")
-    ours = [c for c in re.split(r"\n(?=.*(?:FATAL EXCEPTION|CANNOT LINK|\*\*\* \*\*\*))", out) if PHONE in c or TV in c]
+    # (The TV that has a home screen of its own is another kind of computer: the streaming server isn't made for that.)
+    ours = [c for c in re.split(r"\n(?=.*(?:FATAL EXCEPTION|CANNOT LINK|\*\*\* \*\*\*))", out) if (PHONE in c or TV in c) and not ("tv_home" in only and "UnsatisfiedLinkError" in c)]
     for c in ours[:5]: log(c[:3000])
     check("nothing crashed", not ours, f"{len(ours)} crashes")
     with open("shots/logcat.txt", "w") as f: f.write(adb("logcat", "-d", "-v", "time", timeout=120)[-3_000_000:])
@@ -990,9 +1039,9 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, memory_card, download, tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY"): continue
-    if only and step.__name__ not in only and step is not first_start: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step is tv_home and "tv_home" not in only: continue
+    if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
         break

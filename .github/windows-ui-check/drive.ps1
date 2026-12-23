@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,metered,links,uninstall,update]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,uninstall,update]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -40,6 +40,8 @@ public class W {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
   // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
   public static void Media(byte vk) { keybd_event(vk, 0, 1, IntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(vk, 0, 3, IntPtr.Zero); }
+  public static IntPtr Bar() { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(400); mouse_event(8,0,0,0,0); System.Threading.Thread.Sleep(80); mouse_event(16,0,0,0,0); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }
 }
 "@
@@ -89,6 +91,14 @@ function From-Elsewhere($command) {
   [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 1
   Key "go.cmd{ENTER}"
 }
+
+# What's in Windows' own windows (a notification, the taskbar), and pressing it.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Shell($title) { $h = [W]::Shell($title); if ($h -ne $none) { [System.Windows.Automation.AutomationElement]::FromHandle($h) } }
+function Inside($e) { if ($e) { $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } }
+function Says($e) { (Inside $e | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " / " }
+function Press($e) { $r = $e.Current.BoundingRectangle; "Pressing '$($e.Current.Name)' at $r" | Log; [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 2 }
+function Kept-Lists($text) { $u = [Text.Encoding]::GetEncoding(28591); $want = $u.GetString([Text.Encoding]::Unicode.GetBytes($text)); Get-ChildItem "$env:APPDATA\Microsoft\Windows\Recent\CustomDestinations" -ErrorAction SilentlyContinue | Where-Object { $u.GetString([IO.File]::ReadAllBytes($_.FullName)).Contains($want) } }
 
 $parts = [ordered]@{
 
@@ -190,11 +200,6 @@ $parts = [ordered]@{
   # A download that's done while another program is in front: Windows says so, and a click on that leads to it.
   notices = {
     Stop-App
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    function Shell($title) { $h = [W]::Shell($title); if ($h -ne $none) { [System.Windows.Automation.AutomationElement]::FromHandle($h) } }
-    function Inside($e) { if ($e) { $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } }
-    function Says($e) { (Inside $e | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " / " }
-    function Press($e) { $r = $e.Current.BoundingRectangle; "Pressing '$($e.Current.Name)' at $r" | Log; [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 2 }
     # Win+N: the notification centre comes, or goes.
     function Centre { [W]::keybd_event(0x5B, 0, 0, $none); [W]::keybd_event(0x4E, 0, 0, $none); [W]::keybd_event(0x4E, 0, 2, $none); [W]::keybd_event(0x5B, 0, 2, $none); Start-Sleep 3; Shell "Notification Center" }
 
@@ -234,6 +239,37 @@ $parts = [ordered]@{
       Result "a click brings Kinostash to the front" ([W]::Title([W]::GetForegroundWindow()) -like "Kinostash*") "in front: $([W]::Title([W]::GetForegroundWindow()))"
     }
     $web | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-App
+  }
+
+  # A right click on Kinostash in the taskbar: what you were watching is there, and a click goes on with it.
+  taskbar = {
+    Stop-App
+    $id = ("file:" + (Get-Item $film).FullName) | ConvertTo-Json
+    $history = "$env:APPDATA\Kinostash\watch_history.json"
+    New-Item -ItemType Directory -Force (Split-Path $history) | Out-Null
+    ('[{"videoId":' + $id + ',"metaId":' + $id + ',"type":"movie","name":"A film to go on with","positionMs":300000,"durationMs":1200000,"updatedAt":' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + '}]') | Set-Content $history -NoNewline
+    Start-Process $exe; Wait-App | Out-Null
+    Result "Windows has the list" (Until 45 { Kept-Lists "A film to go on with" }) "$((Kept-Lists "A film to go on with").Name)"
+    $bar = [System.Windows.Automation.AutomationElement]::FromHandle([W]::Bar())
+    $button = Inside $bar | Where-Object { $_.Current.Name -match "^Kinostash" } | Select-Object -First 1
+    "On the taskbar: $(Says $bar)" | Log
+    if ($button) {
+      $r = $button.Current.BoundingRectangle; [W]::RightClick([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 3
+      Shot "right-click-on-the-taskbar"
+      $menu = $null; foreach ($t in "Jump List for Kinostash", "Jump List") { if (-not $menu) { $menu = Shell $t } }
+      if (-not $menu) { $menu = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match "Jump List" } | Select-Object -First 1 }
+      "The list says: $(Says $menu)" | Log
+      $line = Inside $menu | Where-Object { $_.Current.Name -match "A film to go on with" } | Select-Object -First 1
+      Result "the film is in it" ($null -ne $line)
+      if ($line) {
+        Press $line
+        Result "a click plays it" (Until 40 { Plays })
+        Start-Sleep 12; Shot "gone-on-from-the-taskbar"
+        $now = ((Get-Content $history -Raw) | ConvertFrom-Json | Where-Object name -match "film to go on|uitest" | Sort-Object updatedAt | Select-Object -Last 1).positionMs
+        Result "from where it was" ($now -gt 300000 -and $now -lt 400000) "$now ms"
+      }
+    } else { Shot "no-button"; Result "its button is on the taskbar" $false }
     Stop-App
   }
 
