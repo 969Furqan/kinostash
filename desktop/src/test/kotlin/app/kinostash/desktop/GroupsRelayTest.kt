@@ -256,14 +256,14 @@ class GroupsRelayTest {
         val stream = StreamItem("Torrentio", "1080p", "", "0123456789abcdef0123456789abcdef01234568", 0, null, emptyList(), "m.mkv")
         val party = app.kinostash.android.groups.Party("p2", a.myId, a.myName, "Film", "movie", "tt9", "tt9", "Film", null, null, stream, true, 60_000, a.relayNow(), 1f, true, lobby = false)
         a.putParty(g.id, party)
-        val session = PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 3_000, refreshMs = 2_500).apply { start() }
+        val session = PartySession(PartyRef(g.id, party.id, host = true), host, scope, a, holdMs = 4_000, refreshMs = 2_500).apply { start() }
         waitFor { b.live.value[g.id]?.party?.id == party.id }
         val guestSession = PartySession(PartyRef(g.id, party.id, host = false), guest, scope, b).apply { start() }
         waitFor(8_000) { guest.playing && abs(guest.pos - host.positionMs()) < 1_000 }
 
         host.stick(true)
-        waitFor(6_000) { !guest.playing && b.live.value[g.id]?.party?.holdFor == "Ann" }
-        waitFor { guestSession.status.value == "Waiting for Ann…" }
+        // (All at once: it's over again after a moment, and this may get its turn late on a busy computer.)
+        waitFor(6_000) { !guest.playing && b.live.value[g.id]?.party?.holdFor == "Ann" && guestSession.status.value == "Waiting for Ann…" }
         assertNull("the host sees their own player's word for it", session.status.value)
         // It takes long: the others go on, and nothing takes them back to where the host is stuck.
         waitFor(8_000) { guest.playing }

@@ -1,6 +1,7 @@
 package app.kinostash.android.ui
 
 import app.kinostash.android.Core
+import app.kinostash.android.PhoneNotices
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private val openLibrary = mutableIntStateOf(0)
     private val openSettings = mutableIntStateOf(0)
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        PhoneNotices.answered(this, granted)
         // Android doesn't ask any more once it was refused twice (it just says no): then its own page is the only way.
         if (!granted && allowing && !couldAsk && !mayAskAgain() && SystemClock.elapsedRealtime() - askedAt < 2_000) openNotificationSettings()
         allowing = false
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     @androidx.annotation.RequiresApi(33)
     private fun ask() {
-        askedAt = SystemClock.elapsedRealtime(); couldAsk = mayAskAgain()
+        askedAt = SystemClock.elapsedRealtime(); couldAsk = mayAskAgain(); PhoneNotices.asking()
         runCatching { notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
 
@@ -131,7 +133,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings.intValue++
         intent.getStringExtra(EXTRA_OPEN_TITLE)?.let { Incoming.openTitle(it.substringBefore('|'), it.substringAfter('|')) }
         intent.getStringExtra(EXTRA_WATCH)?.split('|', limit = 3)?.takeIf { it.size == 3 }?.let { (type, id, video) ->
-            app.kinostash.android.PhoneNotices.clear(this, id) // (a button on a notification leaves it there)
+            PhoneNotices.clear(this, id) // (a button on a notification leaves it there)
             Incoming.openTitle(type, id, watch = video)
         }
     }
@@ -144,7 +146,7 @@ class MainActivity : ComponentActivity() {
         /** The same, and this of it starts right away: "series|tt0903747|tt0903747:1:3". */
         const val EXTRA_WATCH = "app.kinostash.android.WATCH"
         /** The app's page while it's on screen. */
-        var front: MainActivity? = null
+        @Volatile var front: MainActivity? = null
             private set
         internal const val EXTRA_FROM_US = "app.kinostash.android.FROM_US"
 

@@ -33,6 +33,9 @@ public class W {
   public static List<IntPtr> Apps() { return All(h => Title(h).StartsWith("Kinostash") && Width(h) >= 700); }
   public static IntPtr App() { var l = Apps(); return l.Count > 0 ? l[0] : IntPtr.Zero; }
   public static IntPtr Message() { var l = All(h => Title(h) == "Kinostash" && Width(h) > 200 && Width(h) < 700); return l.Count > 0 ? l[0] : IntPtr.Zero; }
+  // Windows' own (a notification, the notification centre): the list of windows leaves them out.
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+  public static IntPtr Shell(string title) { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Windows.UI.Core.CoreWindow", title); }
   public static IntPtr FindLike(string part) { var l = All(h => Title(h).Contains(part)); return l.Count > 0 ? l[0] : IntPtr.Zero; }
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
   // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
@@ -188,21 +191,19 @@ $parts = [ordered]@{
   notices = {
     Stop-App
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    $root = [System.Windows.Automation.AutomationElement]::RootElement
-    function Top($name) { $root.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $name)) }
+    function Shell($title) { $h = [W]::Shell($title); if ($h -ne $none) { [System.Windows.Automation.AutomationElement]::FromHandle($h) } }
     function Inside($e) { if ($e) { $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } }
     function Says($e) { (Inside $e | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " / " }
     function Press($e) { $r = $e.Current.BoundingRectangle; "Pressing '$($e.Current.Name)' at $r" | Log; [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 2 }
     # Win+N: the notification centre comes, or goes.
-    function Centre { [W]::keybd_event(0x5B, 0, 0, $none); [W]::keybd_event(0x4E, 0, 0, $none); [W]::keybd_event(0x4E, 0, 2, $none); [W]::keybd_event(0x5B, 0, 2, $none); Start-Sleep 3; Top "Notification Center" }
+    function Centre { [W]::keybd_event(0x5B, 0, 0, $none); [W]::keybd_event(0x4E, 0, 0, $none); [W]::keybd_event(0x4E, 0, 2, $none); [W]::keybd_event(0x5B, 0, 2, $none); Start-Sleep 3; Shell "Notification Center" }
 
-    # This Windows starts out as "do not disturb", and then only collects them.
-    $centre = Centre
-    "The notification centre: $(Says $centre)" | Log
-    $quiet = Inside $centre | Where-Object { $_.Current.Name -match "disturb" -and $_.Current.ControlType.ProgrammaticName -match "Button" } | Select-Object -First 1
-    if ($quiet) { Press $quiet }
-    Shot "the-notification-centre"
-    "And now: $(Says $centre)" | Log
+    # This Windows starts out as "do not disturb", and shows none then. That button is the one that's selected as the centre opens.
+    "The notification centre: $(Says (Centre))" | Log
+    Shot "do-not-disturb"
+    Key " "
+    Shot "disturb-me"
+    "And now: $(Says (Shell "Notification Center"))" | Log
     Centre | Out-Null
 
     Copy-Item "$env:RUNNER_TEMP\part.mkv" "$env:RUNNER_TEMP\pieces\waiting.mkv"
@@ -216,9 +217,9 @@ $parts = [ordered]@{
     Result "the download is done" (Until 90 { (Get-Content $list -Raw) -match '"status":"COMPLETED"' })
     # A window of its own at the bottom right, for some seconds; after that it's in the notification centre.
     $script:it = $null
-    $banner = Until 8 { $script:it = Inside (Top "New notification") | Where-Object { $_.Current.Name -match "Ready to watch: Check film" } | Select-Object -First 1; $null -ne $script:it }
+    $banner = Until 8 { $script:it = Inside (Shell "New notification") | Where-Object { $_.Current.Name -match "Ready to watch: Check film" } | Select-Object -First 1; $null -ne $script:it }
     Shot "windows-says-its-ready"
-    "On the screen: $(($root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' / ')" | Log
+    "The notification says: $(Says (Shell "New notification"))" | Log
     if (-not $banner) {
       $centre = Centre
       Shot "in-the-notification-centre"

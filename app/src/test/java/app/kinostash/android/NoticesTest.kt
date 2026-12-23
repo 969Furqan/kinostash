@@ -75,6 +75,8 @@ class NoticesTest {
     private fun asked() = page { a -> shadowOf(Looper.getMainLooper()).idle(); shadowOf(a).lastRequestedPermission?.requestedPermissions?.toList() }
     private fun answer(yes: Boolean) = page { a ->
         val q = shadowOf(a).lastRequestedPermission
+        // (As Android does it: this question is over, or it takes no other.)
+        android.app.Activity::class.java.getDeclaredField("mHasCurrentPermissionsRequest").apply { isAccessible = true }.setBoolean(a, false)
         a.onRequestPermissionsResult(q.requestCode, q.requestedPermissions, intArrayOf(if (yes) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED))
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -100,8 +102,11 @@ class NoticesTest {
         assertNull("you've answered that", asked())
         page { Core.platform.askToNotify("downloads") }
         assertEquals("how a download is going is another matter", listOf(Manifest.permission.POST_NOTIFICATIONS), asked())
-        // Allowed: nothing to ask any more.
-        answer(true); shadowOf(nm).setNotificationsEnabled(true)
+        // Allowed, but only after a short one was done already: it's told all the same. From now on there's nothing to ask any more.
+        PhoneNotices.downloaded(app, episode("tt5307", 1))
+        assertEquals(0, notes().size)
+        shadowOf(nm).setNotificationsEnabled(true); answer(true)
+        assertEquals(listOf("Ready to watch: Show: S1E1 Part 1"), notes().map { it.says() })
         scenario!!.recreate()
         page { Core.platform.askToNotify("something else") }
         assertNull(asked())
@@ -167,5 +172,13 @@ class NoticesTest {
         assertEquals(ListenableWorker.Result.success(), run(1))
         assertEquals(listOf("tt5306:1:2"), OfflineDownloads.store.items.value.map { it.videoId })
         assertFalse("nothing that never ends", run(99) == ListenableWorker.Result.retry())
+
+        // Told as new, and then it's here: only that is left. With another new one, both stay.
+        Core.platform.tell(Notice.newEpisodes(listOf(new(2))))
+        PhoneNotices.downloaded(app, episode("tt5306", 2))
+        assertEquals(listOf("Ready to watch: Show: S1E2 Part 2"), notes().map { it.says() })
+        Core.platform.tell(Notice.newEpisodes(listOf(new(1), new(2))))
+        PhoneNotices.downloaded(app, episode("tt5306", 1))
+        assertEquals(2, notes().size)
     }
 }

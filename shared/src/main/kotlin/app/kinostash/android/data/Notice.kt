@@ -19,7 +19,7 @@ data class Notice(
     val watch: Watch?,
     /** What "Download" gets; none when they're here already, or come by themselves. */
     val download: List<String> = emptyList(),
-    /** The downloads it's about, so that the next one of the show can join them. */
+    /** What it's about: the downloads (the next one of the show joins them), or the new episodes (told again when they're here). */
     val items: List<String> = emptyList(),
 ) {
     enum class Kind { DOWNLOADED, NEW_EPISODES }
@@ -54,7 +54,7 @@ data class Notice(
             return Notice(
                 newKey(first.metaId), Kind.NEW_EPISODES, (if (eps.size == 1) "New episode: " else "${eps.size} new episodes: ") + first.showName, list(eps.map(::name)),
                 "series", first.metaId, Watch(upTo.videoId, upTo.code.takeIf { (eps.size > 1 || upTo.videoId != first.videoId) && it.isNotBlank() }),
-                download = if (comeByThemselves) emptyList() else eps.map { it.videoId },
+                download = if (comeByThemselves) emptyList() else eps.map { it.videoId }, items = eps.map { it.videoId },
             )
         }
     }

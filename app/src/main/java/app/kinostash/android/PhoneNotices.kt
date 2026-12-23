@@ -30,10 +30,22 @@ object PhoneNotices {
     private const val ITEMS = "kinostash.items"
     private fun manager(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
 
+    /** While Android asks whether these may be shown: what they'd have been about, for when the answer is yes. */
+    private var meanwhile: MutableList<DownloadItem>? = null
+    @Synchronized fun asking() { if (meanwhile == null) meanwhile = mutableListOf() }
+    fun answered(ctx: Context, yes: Boolean) {
+        val missed = synchronized(this) { meanwhile.orEmpty().also { meanwhile = null } }
+        if (yes) missed.forEach { downloaded(ctx, it) }
+    }
+
     /** [item] is downloaded. The ones of the same show that you haven't looked at yet are told about together. */
     fun downloaded(ctx: Context, item: DownloadItem) {
-        val key = Notice.readyKey(item.groupKey)
-        val before = manager(ctx).activeNotifications.firstOrNull { it.tag == key }?.notification?.extras?.getStringArrayList(ITEMS).orEmpty()
+        if (synchronized(this) { meanwhile?.takeIf { !Core.platform.mayNotify() }?.add(item) } != null) return
+        val shown = manager(ctx).activeNotifications
+        fun about(key: String) = shown.firstOrNull { it.tag == key }?.notification?.extras?.getStringArrayList(ITEMS).orEmpty()
+        val before = about(Notice.readyKey(item.groupKey))
+        // (It was new, and now it's here: one of them will do.)
+        if (about(Notice.newKey(item.groupKey)) == listOf(item.videoId)) manager(ctx).cancel(Notice.newKey(item.groupKey), ID)
         show(ctx, Notice.downloaded((before + item.id).distinct().mapNotNull { OfflineDownloads.store.get(it) }.ifEmpty { listOf(item) }))
     }
 

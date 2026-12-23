@@ -136,6 +136,7 @@ private fun ApplicationScope.Windows(platform: DesktopPlatform) {
     Window(
         onCloseRequest = {
             Opening.closing()
+            DesktopNotices.seen()
             DesktopPlayer.closeAll()
             exitApplication()
         },
