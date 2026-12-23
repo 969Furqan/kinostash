@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Watching on a connection that's paid for by the gigabyte. By your choice ([DataUse]) Play, the next episode
- * and replacements take copies that fit, and a torrent is fetched only a few minutes ahead ([AheadOnly]).
+ * and replacements take copies that fit; torrents are fetched only a few minutes ahead ([AheadOnly]), and aren't shared.
  */
 object MobileData {
     /** You're on one now. */

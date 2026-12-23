@@ -13,9 +13,10 @@ import java.net.URL
 import kotlin.math.abs
 
 /**
- * The streaming server fetches all of a torrent's film as fast as it comes in, however far you are in it: after
- * ten minutes it can have cost the whole two hours. On mobile data it's told to stop asking for more once the
- * next minutes are there, and to go on when half of them are used up.
+ * On a computer the streaming server fetches all of a torrent's film as fast as it comes in, however far you are
+ * in it: after ten minutes it can have cost the whole two hours. On a metered connection it's told to stop asking
+ * for more once the next minutes are there, and to go on when half of them are used up. (On Android it keeps
+ * nothing on the disk, and is never more than a little ahead by itself: there's nothing to do then.)
  */
 class AheadOnly(private val film: Film, private val server: Server = Streaming, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     interface Film {
@@ -33,6 +34,8 @@ class AheadOnly(private val film: Film, private val server: Server = Streaming, 
         suspend fun state(hash: String, file: Int?): State?
         /** Have it ask others for more, or not for now. */
         suspend fun fetch(hash: String, on: Boolean)
+        /** It gets all of a film at once, and keeps it. */
+        suspend fun hoards(): Boolean = true
     }
 
     /** Not asking for more at the moment. */
@@ -45,6 +48,8 @@ class AheadOnly(private val film: Film, private val server: Server = Streaming, 
 
     /** Runs while [hash] plays. [saves]: it's to be used sparingly at the moment. */
     suspend fun watch(hash: String, file: Int?, saves: () -> Boolean) {
+        while (!saves()) delay(3_000)
+        if (!server.hoards()) return
         synchronized(watched) { watched[hash] = (watched[hash] ?: 0) + 1 }
         try {
             while (true) { step(hash, file, saves()); delay(if (resting) 4_000 else 2_000) }
@@ -92,6 +97,15 @@ class AheadOnly(private val film: Film, private val server: Server = Streaming, 
                 val size = o.optLong("streamLen").takeIf { it > 0 } ?: o.optJSONArray("files")?.let { f -> (0 until f.length()).maxOfOrNull { f.getJSONObject(it).optLong("length") } } ?: 0
                 State(o.optLong("downloaded"), o.optDouble("downloadSpeed", 0.0).toLong(), size)
             }.getOrNull()
+        }
+
+        override suspend fun hoards(): Boolean = withContext(Dispatchers.IO) {
+            runCatching {
+                val c = URL("${ServerUrls.base}/settings").openConnection() as HttpURLConnection
+                c.connectTimeout = 1_000; c.readTimeout = 3_000
+                val o = try { JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+                o.optJSONObject("values")?.optLong("cacheSize", -1) != 0L
+            }.getOrDefault(true)
         }
 
         override suspend fun fetch(hash: String, on: Boolean): Unit = withContext(Dispatchers.IO) {

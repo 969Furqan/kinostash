@@ -61,8 +61,9 @@ internal fun MobileDataSection() {
     val phone = Core.platform.runsWhenClosed
     Section(if (phone) "On mobile data" else "On a metered connection") {
         Text(
-            (if (phone) "How much films and shows may take without Wi‑Fi. " else "How much films and shows may take when Windows says the connection is metered, as with a phone's hotspot. ") +
-                "Play and the next episode choose a copy that fits. With a limit, only the next few minutes are fetched instead of the whole film, and nothing is passed on to others.",
+            if (phone) "How much films and shows may take without Wi‑Fi. Play and the next episode choose a copy that fits, and nothing of a torrent is passed on to others."
+            else "How much films and shows may take when Windows says the connection is metered, as with a phone's hotspot. Play and the next episode choose a copy that fits, " +
+                "a torrent is fetched a few minutes ahead instead of all at once, and nothing of it is passed on to others.",
             color = Muted, fontSize = 12.sp,
         )
         ChoiceChips(DataUse.entries.map { it to it.label }, use) { use = it; Core.settings.mobileData = it }

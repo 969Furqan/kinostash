@@ -249,6 +249,9 @@ class MobileDataTest {
         one.cancelAndJoin(); assertEquals("the next episode is in the same torrent", emptyList<Boolean>(), r.told)
         two.cancelAndJoin(); assertEquals(listOf(false), r.told)
         watch("bb", saves = false).let { Thread.sleep(100); it.cancelAndJoin() }; assertEquals(listOf(false), r.told)
+        // One that keeps nothing (on a phone) is left alone.
+        val phone = object : AheadOnly.Server by r { override suspend fun hoards() = false; override suspend fun state(hash: String, file: Int?) = error("not asked") }
+        launch(Dispatchers.Default) { AheadOnly(r, phone).watch("cc", 0) { true } }.join(); assertEquals(listOf(false), r.told)
     }
 
     @Test fun whatTheServerIsTold() {

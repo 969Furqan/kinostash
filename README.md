@@ -13,6 +13,7 @@ start and buffer like the official app, and adds what the official app lacks: **
 - **Browse & search** every catalog from your addons; movie and series pages with seasons and episodes.
 - **Open from a link**: share an IMDb, Letterboxd, TMDB, Netflix, YouTube… link with Kinostash (or paste it into search) and its title opens.
 - **Streams from all your addons** in one list, sorted by quality and seeders, with quality filters.
+- **Easy on mobile data**: choose how much an hour may take, and Play picks copies that fit.
 - **Watch now**: torrents stream through Stremio's official streaming server running on the phone; direct (debrid) links play directly.
 - **Download for offline**: one tap per stream. Downloads run in the background, resume after interruptions,
   pause automatically while you stream, and respect a **Wi-Fi only** switch. Grouped by series/movie and season.
