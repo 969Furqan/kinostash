@@ -81,15 +81,16 @@ class DownloadRoomTest {
         until("it goes on by itself") { item("big-1").status == DownloadStatus.COMPLETED }; whole("big-1")
     }
 
-    /** Each would fit, both don't: one after the other, instead of both stopping halfway. */
+    /** Each would fit, both don't: one after the other, instead of both stopping halfway. (Which one is first: the one whose size is known first.) */
     @Test fun oneOfTwoGetsFinished() {
         disk = StorageGuard.RESERVE + 60 * mb; pause = 60
         want("big-1"); want("big-2"); engine.ensureRunning()
-        until("the first is at it") { item("big-1").bytesDone > 0 }
-        until("the second waits for room") { item("big-2").error == StorageGuard.note(20L * mb) }
-        pause = 5; until("the first is finished") { item("big-1").status == DownloadStatus.COMPLETED }; whole("big-1")
-        assertEquals("the second hasn't begun", 0, asked.count { it == "big-2" }); assertEquals(StorageGuard.note(20L * mb), item("big-2").error)
-        disk += 20 * mb; until("then the second") { item("big-2").status == DownloadStatus.COMPLETED }; whole("big-2")
+        until("one is at it") { item("big-1").bytesDone > 0 || item("big-2").bytesDone > 0 }
+        val (one, other) = if (item("big-1").bytesDone > 0) "big-1" to "big-2" else "big-2" to "big-1"
+        until("the other waits for room") { item(other).error == StorageGuard.note(20L * mb) }
+        pause = 5; until("the one is finished") { item(one).status == DownloadStatus.COMPLETED }; whole(one)
+        assertEquals("the other hasn't begun", 0, asked.count { it == other }); assertEquals(StorageGuard.note(20L * mb), item(other).error)
+        disk += 20 * mb; until("then the other") { item(other).status == DownloadStatus.COMPLETED }; whole(other)
     }
 
     /** One that waits for room doesn't stand in the way of those that fit. */

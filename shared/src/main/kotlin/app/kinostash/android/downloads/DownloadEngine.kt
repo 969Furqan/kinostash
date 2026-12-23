@@ -258,6 +258,8 @@ abstract class DownloadEngine {
         id !in shortOfRoom(store.items.value.filter { d -> d.id == id || d.status.isActive && jobs[d.id]?.isActive == true }) { it.id != id }
 
     private var lastSpaceToast = 0L
+    /** What each one that waits for room was said to lack. */
+    private val lacked = HashMap<String, Long>()
 
     private fun schedule() {
         val items = store.items.value
@@ -294,7 +296,9 @@ abstract class DownloadEngine {
                 // Not enough room: wait (no failed retries), carry on by itself once space is freed.
                 !streaming && netOk && missing != null -> {
                     stopJob(item.id)
-                    val note = StorageGuard.note(missing)
+                    // (While another one runs it's a little more or less every second: that's no news.)
+                    val said = lacked[item.id]?.takeIf { kotlin.math.abs(it - missing) < 5L * 1024 * 1024 + it / 50 && StorageGuard.isNote(item.error) } ?: missing.also { lacked[item.id] = it }
+                    val note = StorageGuard.note(said)
                     if (item.status != DownloadStatus.QUEUED || item.error != note) {
                         if (!StorageGuard.isNote(item.error) && now - lastSpaceToast > 10 * 60_000L) { // once, not per download
                             lastSpaceToast = now

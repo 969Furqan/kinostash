@@ -111,7 +111,8 @@ class WindowsPlacesTest {
             val p = ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", java.util.Base64.getEncoder().encodeToString(command.toByteArray(Charsets.UTF_16LE))).redirectError(ProcessBuilder.Redirect.DISCARD).start()
             return p.inputStream.bufferedReader().readText().trim().also { p.waitFor() }
         }
-        fun written() = ask("(Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\").DiskWriteBytesPersec").toLong() / mb
+        // (Without what's still only in memory.)
+        fun written() = ask("Write-VolumeCache ${pc.usual.absolutePath.take(1)}; (Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\").DiskWriteBytesPersec").toLong() / mb
         fun fetch(id: String, reserved: Boolean): Long {
             val dir = File(pc.usual, id).apply { mkdirs() }; val part = File(dir, "download.part")
             if (reserved) { RandomAccessFile(part, "rw").use { it.setLength(size.toLong() * mb) }; app.kinostash.android.downloads.Segments.plan(size.toLong() * mb).save(File(dir, "download.segments")) }
@@ -123,7 +124,7 @@ class WindowsPlacesTest {
                 if (first == 0L && OfflineDownloads.store.get(id)!!.bytesDone > 100L * mb) { first = System.currentTimeMillis() - began; sparse = ask("fsutil sparse queryflag '${part.path}'") }
                 Thread.sleep(50)
             }
-            val took = System.currentTimeMillis() - began; Thread.sleep(4_000); val wrote = written() - before
+            val took = System.currentTimeMillis() - began; val wrote = written() - before
             val f = File(OfflineDownloads.store.get(id)!!.filePath!!); assertEquals(size.toLong() * mb, f.length())
             RandomAccessFile(f, "r").use { r -> for (i in 0 until size) { r.seek(i.toLong() * mb); assertEquals(i, r.readInt()) } }
             println("RESULT ${if (reserved) "reserved first, as up to 1.22.0" else "now"}: $size MB in $took ms, the first 100 MB after $first ms, $wrote MB written to the disk. $sparse")
