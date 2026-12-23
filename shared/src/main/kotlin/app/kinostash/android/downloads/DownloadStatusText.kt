@@ -152,7 +152,8 @@ object DownloadStatusText {
             DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
             DownloadStatus.COMPLETED -> (if (OfflineDownloads.isAway(i)) OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() } else "Available offline") + " · ${formatBytes(i.bytesTotal)}" +
                 if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
-            DownloadStatus.FAILED -> (friendlyError(i.error) ?: "Something went wrong") + " · retry to try again"
+            // (Where it says to pick another one, trying the same again won't help.)
+            DownloadStatus.FAILED -> (friendlyError(i.error) ?: "Something went wrong").let { if ("Pick " in it) it else "$it · retry to try again" }
         }
     }
 

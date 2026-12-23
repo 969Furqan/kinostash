@@ -108,7 +108,12 @@ object OfflineSubtitles {
             // Deleted meanwhile: take everything back out.
             OfflineDownloads.store.get(item.id) == null -> { fresh.deleteRecursively(); OfflineDownloads.itemDir(item.id).let { if (it.list().isNullOrEmpty()) it.delete() } }
             saved == 0 -> fresh.deleteRecursively() // keep what was saved before
-            else -> { target.deleteRecursively(); if (!fresh.renameTo(target)) { fresh.copyRecursively(target, overwrite = true); fresh.deleteRecursively() } }
+            else -> { // (swapped: there's hardly a moment without any)
+                val old = File(target.parentFile, "subs.old").apply { deleteRecursively() }
+                target.renameTo(old)
+                if (!fresh.renameTo(target)) { fresh.copyRecursively(target, overwrite = true); fresh.deleteRecursively() }
+                old.deleteRecursively()
+            }
         }
         fresh.parentFile?.let { if (it != target.parentFile && it.list()?.isEmpty() == true) it.delete() }
         if (OfflineDownloads.store.get(item.id) == null) 0 else saved

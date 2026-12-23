@@ -217,7 +217,7 @@ class DownloadPlacesTest {
         p.mostOnPhone = 30_000_000; asked.clear()
         OfflineDownloads.store.add(wanted("b")); engine.ensureRunning()
         until("it says so") { item("b").status == DownloadStatus.FAILED }
-        assertTrue(item("b").error, "Pick a smaller copy" in item("b").error!!); assertEquals("nothing was fetched", 0, asked.size)
+        assertTrue(DownloadStatusText.detail(item("b")), DownloadStatusText.detail(item("b")).endsWith("Pick a smaller copy")); assertEquals("nothing was fetched", 0, asked.size)
     }
 
     /** What's there already goes along: finished ones, and one that's halfway, which carries on in the new place. */

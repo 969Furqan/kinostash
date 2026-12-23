@@ -132,10 +132,9 @@ class LinkHeadersTest {
         try {
             engine.ensureRunning()
             val end = System.currentTimeMillis() + 30_000
-            while (now().status !in setOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED) || OfflineSubtitles.saved(item.id).isEmpty()) { assertTrue("${now()}", System.currentTimeMillis() < end); Thread.sleep(50) }
+            while (now().status !in setOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED) || !OfflineSubtitles.hasSaved(item.id, "fr")) { assertTrue("${now()}", System.currentTimeMillis() < end); Thread.sleep(50) }
             assertEquals(null, now().error)
             assertTrue(java.io.File(now().filePath!!).readBytes().contentEquals(site.film))
-            assertTrue(OfflineSubtitles.hasSaved(item.id, "fr"))
         } finally { runBlocking { engine.standDown() }; OfflineDownloads.store.remove(item.id) }
     }
 
