@@ -154,6 +154,26 @@ class DesktopPlayerLiveTest {
         assertEquals(emptyList<String>(), s.shown())
     }
 
+    /** The file begins with English: Japanese is taken when the film was made in it, or when that's what you want in general. */
+    @Test fun theSoundYouWant() {
+        TrackMemory.rememberOriginal("ttsound1", listOf("jpn"), 100)
+        for (id in listOf("ttsound1", "ttsound2")) {
+            if (id == "ttsound2") Core.settings.soundLanguage = "ja"
+            val s = play("video/both.mkv", id = id)
+            until("Japanese") { "Japanese" in s.audio() }
+            s.close()
+        }
+        // Your choice while watching is for this show, and comes first.
+        val s = play("video/both.mkv", id = "ttsound2")
+        until("audio tracks") { "Japanese" in s.audio() }
+        s.selectAudio(s.audioTracks().first { "English" in it.label })
+        until("English") { "English" in s.audio() }
+        s.close()
+        val again = play("video/both.mkv", id = "ttsound2")
+        until("English again") { again.at > 1.5 && "English" in again.audio() }
+        again.close()
+    }
+
     @Test fun anotherCopyKeepsYourAudioAndSubtitles() {
         val s = play("video/both.mkv")
         until("audio tracks") { s.audioTracks().size == 2 }

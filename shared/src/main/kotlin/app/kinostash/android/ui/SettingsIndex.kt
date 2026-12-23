@@ -19,6 +19,7 @@ object SettingsIndex {
         Entry("Appearance: background", SettingsPage.GENERAL, "theme dark black oled amoled midnight blue look"),
         Entry("Open the app on", SettingsPage.GENERAL, "start page startup launch"),
         Entry("Preferred quality", SettingsPage.GENERAL, "resolution " + app.kinostash.android.data.VideoQuality.SEARCH_WORDS),
+        Entry("Sound: original or dubbed", SettingsPage.GENERAL, "audio language dub dubbed dubs voice original english track spoken"),
         Entry("Clear recent searches", SettingsPage.GENERAL, "search history privacy delete"),
         Entry("Clear cached pictures", SettingsPage.GENERAL, "cache images posters storage space"),
         Entry("Forget per-show player choices", SettingsPage.GENERAL, "audio language subtitles speed remembered reset track memory"),

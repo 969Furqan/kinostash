@@ -151,4 +151,24 @@ class PlayerSubtitlesTest : PlayerRig() {
         assertEquals("English · BluRay LATE", texts().single { it.selected }.label)
         assertEquals("EXACT", player.availableSubs.value.first().id)
     }
+
+    /** Of several sound tracks: the original's, unless you want another in general, chose one for this title, or picked a copy in one. */
+    @Test fun theSoundYouWant() {
+        fun wanted() = player.player!!.trackSelectionParameters.preferredAudioLanguages.toList()
+        TrackMemory.rememberOriginal(title, listOf("jpn"), 100)
+        play("own-subtitles.mkv") // (English comes first in it)
+        assertEquals(listOf("ja"), wanted())
+        controller!!.pause().stop().destroy()
+        Core.settings.soundLanguage = "de"
+        try {
+            play("own-subtitles.mkv")
+            assertEquals(listOf("de", "ja"), wanted())
+            until("playing") { player.isPlaying.value }
+            player.switchSource(copy("spanish-only.mkv").copy(description = "Film 2020 Castellano 1080p"), byHand = true)
+            assertEquals(listOf("es", "ja"), wanted())
+            until("the other copy") { reloads >= 1 && player.isPlaying.value }
+            player.switchSource(copy("own-subtitles.mkv").copy(description = "Film 2020 GERMAN 1080p"), byHand = true)
+            assertEquals("back to your setting", listOf("de", "ja"), wanted())
+        } finally { Core.settings.soundLanguage = "" }
+    }
 }

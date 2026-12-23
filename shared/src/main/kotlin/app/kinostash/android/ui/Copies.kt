@@ -47,6 +47,7 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.data.Partial
 import app.kinostash.android.data.ReleaseName
+import app.kinostash.android.data.SoundWish
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamLabels
 import app.kinostash.android.data.StreamPicker
@@ -124,14 +125,14 @@ fun QualityButton(quality: String?, label: Boolean = true, onClick: () -> Unit) 
 
 /** A quality to change to, by way of [s]. It says what that copy is like: a 4K that hardly anybody shares will keep stopping. */
 @Composable
-private fun QualityChip(s: StreamItem, on: Boolean, next: Boolean, onClick: () -> Unit) {
+private fun QualityChip(s: StreamItem, on: Boolean, next: Boolean, sound: SoundWish, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.clip(shape).background(if (on) Accent.copy(alpha = 0.16f) else Color(0x14FFFFFF)).border(1.dp, if (on) Accent else Color(0x26FFFFFF), shape)
             .selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(VideoQuality.label(s.quality).orEmpty(), color = if (on) Accent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(if (on) "Playing now" else if (next) "Getting ready…" else StreamLabels.brief(s), color = Muted, fontSize = 11.sp, maxLines = 1)
+        Text(if (on) "Playing now" else if (next) "Getting ready…" else StreamLabels.brief(s, sound), color = Muted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -156,11 +157,12 @@ fun CopyChangeNote(change: CopyChange, modifier: Modifier = Modifier, buttons: B
 /**
  * What to change to while watching ("Quality and source" in the phone's and Windows' player): one
  * copy for each quality, a tap away, and below them all copies. [playing] is the one on now (null: a
- * download); [broken]: it doesn't play. [next]: the one that's getting ready to take its place.
+ * download); [broken]: it doesn't play. [next]: the one that's getting ready to take its place. [wish]: what it should sound like.
  */
 @Composable
-fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next: StreamItem? = null, onPick: (StreamItem) -> Unit) {
-    val list = copies.list
+fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next: StreamItem? = null, wish: (List<StreamItem>) -> SoundWish = { SoundWish.ANY }, onPick: (StreamItem) -> Unit) {
+    val sound = remember(copies.list) { wish(copies.list) }
+    val list = remember(copies.list) { sound.order(copies.list) }
     Column {
         if (list.isEmpty()) {
             if (copies.loading) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 12.dp)) {
@@ -176,7 +178,7 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next
             return@Column
         }
         if (copies.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
-        val qualities = remember(list, playing, broken) { StreamPicker.perQuality(list, playing, broken).takeIf { it.size > 1 }.orEmpty() }
+        val qualities = remember(list, playing, broken) { StreamPicker.perQuality(list, playing, broken, sound).takeIf { it.size > 1 }.orEmpty() }
         // Better copies from slower addons go in above the ones showing: stay with the best.
         val state = rememberLazyListState()
         KeepTop(state, list)
@@ -185,7 +187,7 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next
         LazyColumn(Modifier.heightIn(max = 400.dp), state) {
             if (qualities.isNotEmpty()) item(key = "qualities") {
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in qualities) QualityChip(s, on = !broken && s.key == playing?.key, next = s.key == next?.key) { onPick(s) }
+                    for (s in qualities) QualityChip(s, on = !broken && s.key == playing?.key, next = s.key == next?.key, sound) { onPick(s) }
                 }
             }
             StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
@@ -200,9 +202,10 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next
             items(list.size, key = { keys[it] }) { i ->
                 val s = list[i]
                 val on = s.key == playing?.key
+                SoundHeading(sound, list, i)
                 Column(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 8.dp)) {
                     Text(
-                        listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (s.key == next?.key) "  (getting ready)" else if (!on) "" else if (broken) "  (doesn't play)" else "  (playing)",
+                        listOfNotNull(VideoQuality.label(s.quality), sound.label(s), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (s.key == next?.key) "  (getting ready)" else if (!on) "" else if (broken) "  (doesn't play)" else "  (playing)",
                         color = if (on) Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                     Text(ReleaseName.readable(s.description), color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

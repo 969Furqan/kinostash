@@ -82,7 +82,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     var linkMenu by remember { mutableStateOf<StreamItem?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
-    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(metaId, copies.list) }
+    LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(type, metaId, copies.list) }
 
     // Another episode of a show: the one from the release you've been watching is what Play would take.
     val release = remember(metaId, videoId) { app.kinostash.android.player.TrackMemory.release(metaId) }
@@ -114,7 +114,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 TextButton(onClick = copies.again) { Text("Try again", color = Accent, maxLines = 1) }
             }
         }
-        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId), release = release)
+        val sound = remember(list, meta) { app.kinostash.android.player.Sound.wish(type, metaId, list) }
+        val best = app.kinostash.android.data.StreamPicker.pick(list, app.kinostash.android.player.TrackMemory.quality(metaId), release = release, sound = sound)
         if (best != null) {
             ButtonPair(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 androidx.compose.material3.Button(
@@ -168,14 +169,16 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         LazyColumn(state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // What you played last time for this video first, marked.
             // Last played first, then the best pick (what Play chooses), then the rest.
-            val pinned = app.kinostash.android.data.LastStreams.pinFirst(list.filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, best?.key)
+            val pinned = app.kinostash.android.data.LastStreams.pinFirst(sound.order(list).filter { (quality == null || it.quality == quality) && (tag == null || tag in it.tags) }, best?.key)
             val shown = app.kinostash.android.data.LastStreams.pinFirst(pinned, lastKey)
             val keys = app.kinostash.android.data.UniqueKeys.of(shown) { it.key }
             items(shown.size, key = { keys[it] }, contentType = { "stream" }) { i ->
                 val s = shown[i]
                 val downloaded = OfflineDownloads.completedFileFor(s) != null
                 val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
-                Card(motionItem(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
+                Column(motionItem()) {
+                SoundHeading(sound, shown, i)
+                Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
                     Row(
                         // Long-press: copy the magnet or link, open it in another app, or share it.
                         Modifier.fillMaxWidth().combinedClickable(onClick = { Core.player.play(request(s).copy(byHand = true)) }, onLongClick = { linkMenu = s }).padding(12.dp),
@@ -189,7 +192,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             ) {
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
                                 if (best != null && s.key == best.key) StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
-                                StreamFacts(s)
+                                StreamFacts(s, sound = sound)
                                 if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
                             }
                             Spacer(Modifier.height(4.dp))
@@ -222,6 +225,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             Icon(if (downloaded || inQueue) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download")
                         }
                     }
+                }
                 }
             }
         }
@@ -280,11 +284,21 @@ internal fun StreamTag(text: String, strong: Boolean = false, quiet: Boolean = f
 
 /** The stream's facts as tags: quality, size, how fast it should start, then picture/sound details. */
 @Composable
-internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: Int = 3) {
+internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: Int = 3, sound: app.kinostash.android.data.SoundWish = app.kinostash.android.data.SoundWish.ANY) {
     app.kinostash.android.data.VideoQuality.label(s.quality)?.let { StreamTag(it, strong = true) }
     s.sizeLabel?.let { StreamTag(it) }
     app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)?.let { StreamTag(it, dot = healthColor(s.seeders)) }
+    sound.label(s)?.let { StreamTag(it) }
     s.tags.take(maxDetails).forEach { StreamTag(it, quiet = true) }
+}
+
+/** Above the first of [shown] that doesn't sound as you want: what these are ("In other languages"). */
+@Composable
+internal fun SoundHeading(sound: app.kinostash.android.data.SoundWish, shown: List<app.kinostash.android.data.StreamItem>, i: Int) {
+    if (sound.any || i == 0) return
+    val group = sound.group(shown[i])
+    if (group == app.kinostash.android.data.SoundWish.AMONG || group == sound.group(shown[i - 1])) return
+    Text(sound.heading(group), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 8.dp))
 }
 
 internal fun healthColor(seeders: Int?): androidx.compose.ui.graphics.Color = when (app.kinostash.android.data.StreamLabels.health(seeders)) {

@@ -469,10 +469,11 @@ private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
     val next = a.copyChange.next.value?.key
     val broken = a.error.value != null
     val better = a.stallSuggestion.value
-    val qualities = remember(copies.list, current, broken) { StreamPicker.perQuality(copies.list, current, broken).takeIf { it.size > 1 }.orEmpty() }
+    val sound = remember(copies.list) { app.kinostash.android.player.Sound.wish(a.req.metaType, a.req.metaId, copies.list) }
+    val qualities = remember(copies.list, current, broken) { StreamPicker.perQuality(copies.list, current, broken, sound).takeIf { it.size > 1 }.orEmpty() }
     val here = remember { FocusRequester() }
     SidePanel(
-        "Quality and copies", onClose = onClose, first = better?.key ?: qualities.firstOrNull()?.quality ?: copies.list.firstOrNull()?.key,
+        "Quality and copies", onClose = onClose, first = better?.key ?: qualities.firstOrNull()?.quality ?: sound.order(copies.list).firstOrNull()?.key,
         start = here.takeIf { better == null && !broken && qualities.any { it.key == current?.key } },
     ) {
         if (better != null) item {
@@ -482,10 +483,10 @@ private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
             item(key = "qualities") { PanelHeading("Quality") }
             items(qualities, key = { "quality " + it.quality }) { s ->
                 val on = !broken && s.key == current?.key
-                PanelRow(VideoQuality.label(s.quality).orEmpty(), if (on) "Playing now" else if (s.key == next) "Getting ready. OK changes to it now" else StreamLabels.brief(s), selected = on, modifier = if (on) Modifier.focusRequester(here) else Modifier) { onClose(); a.pickSource(s) }
+                PanelRow(VideoQuality.label(s.quality).orEmpty(), if (on) "Playing now" else if (s.key == next) "Getting ready. OK changes to it now" else StreamLabels.brief(s, sound), selected = on, modifier = if (on) Modifier.focusRequester(here) else Modifier) { onClose(); a.pickSource(s) }
             }
             item(key = "all") { PanelHeading("All copies") }
         }
-        copies(copies, current?.key.takeIf { !broken }) { s -> onClose(); a.pickSource(s) }
+        copies(copies, current?.key.takeIf { !broken }, sound) { s -> onClose(); a.pickSource(s) }
     }
 }

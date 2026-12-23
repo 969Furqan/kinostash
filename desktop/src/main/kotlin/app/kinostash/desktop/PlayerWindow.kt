@@ -589,7 +589,7 @@ private fun SourcesDialog(s: PlayerSession, onClose: () -> Unit) {
     val copies = app.kinostash.android.ui.rememberCopies(s.req.metaType, s.req.videoId)
     AlertDialog(
         onDismissRequest = onClose, title = { Text("Quality and source") },
-        text = { app.kinostash.android.ui.CopyList(copies, s.source.value, broken = s.error.value != null, next = s.copyChange.next.value) { st -> s.pickSource(st); onClose() } },
+        text = { app.kinostash.android.ui.CopyList(copies, s.source.value, broken = s.error.value != null, next = s.copyChange.next.value, wish = { app.kinostash.android.player.Sound.wish(s.req.metaType, s.req.metaId, it) }) { st -> s.pickSource(st); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

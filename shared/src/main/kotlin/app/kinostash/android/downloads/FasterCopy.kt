@@ -61,10 +61,14 @@ object FasterCopy {
     /** The best-seeded other torrent of the same quality (any quality when the download's isn't known or none match). */
     fun pick(streams: List<StreamItem>, item: DownloadItem): StreamItem? {
         val candidates = streams.filter { it.isTorrent && it.infoHash != item.infoHash && (it.seeders ?: 0) >= MIN_SEEDS }
+            .let { app.kinostash.android.data.StreamPicker.sounding(it, sound(item, streams)) }
         val q = qualityOf(item)
         val same = if (q != null) candidates.filter { it.quality == q } else candidates
         return (same.ifEmpty { candidates }).maxByOrNull { it.seeders ?: 0 }
     }
+
+    /** (Not a dub in place of the original.) */
+    private fun sound(item: DownloadItem, copies: List<StreamItem>) = app.kinostash.android.player.Sound.wish(item.metaType, item.metaId, copies)
 
     /** Replace [item] with a better copy; the message says what happened. */
     suspend fun switch(item: DownloadItem): String {
@@ -92,9 +96,10 @@ object FasterCopy {
     /** Another copy for a download that failed: never one already tried, within your quality and size limit. */
     fun pickReplacement(
         streams: List<StreamItem>, tried: Set<String>, pref: app.kinostash.android.data.QualityPref, maxBytes: Long?,
+        sound: app.kinostash.android.data.SoundWish = app.kinostash.android.data.SoundWish.ANY,
     ): StreamItem? {
         val left = streams.filter { s -> s.isPlayable && OfflineDownloads.sourceUrlOf(s)?.let { it !in tried } == true }
-        return app.kinostash.android.data.StreamPicker.pick(left, pref, forDownload = true, maxBytes = maxBytes)
+        return app.kinostash.android.data.StreamPicker.pick(left, pref, forDownload = true, maxBytes = maxBytes, sound = sound)
     }
 
     /**
@@ -109,7 +114,7 @@ object FasterCopy {
         if (seen.size > MAX_REPLACEMENTS) return false
         scope.launch {
             val streams = runCatching { Core.addons.streams(item.metaType ?: "movie", videoId) }.getOrDefault(emptyList())
-            val next = pickReplacement(streams, seen.toSet(), Core.settings.quality, Core.settings.downloadMaxBytes)
+            val next = pickReplacement(streams, seen.toSet(), Core.settings.quality, Core.settings.downloadMaxBytes, sound(item, streams))
             if (next == null) { onNone(); return@launch }
             OfflineDownloads.sourceUrlOf(next)?.let { seen += it }
             val meta = DownloadMeta(

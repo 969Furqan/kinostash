@@ -61,6 +61,25 @@ class PlayBestTest {
         play("tt1").let { (_, ms) -> assertEquals("Quick 1080p", played!!.stream!!.name); assertTrue("after $ms ms", ms < 1_500) }
     }
 
+    /** The best shared copy is a dub: the one in the film's own language plays, or one in yours. When there's none, it says so. */
+    @Test fun itPlaysInTheRightLanguage() {
+        val said = ArrayList<String>()
+        Core.init(object : TestPlatform("sound-play") { override fun toast(message: String, long: Boolean) { said += message } }); OfflineDownloads.init()
+        Core.settings.quality = QualityPref.of(VideoQuality.P1080)
+        addons.streams("Quick").has("movie", "tt33", "Film 2001 Castellano 1080p" to 500, "Film 2001 1080p" to 60, "Film 2001 GERMAN 720p" to 30)
+        addons["Quick"].has("movie", "tt34", "Film 2001 ITA 1080p" to 40)
+        addons.install()
+        fun play(id: String, language: String): String {
+            said.clear(); Core.settings.soundLanguage = language
+            runBlocking { assertNull(TitleActions.playBest(MetaDetail(id, "movie", "Film", null, null, null, null, null, null, emptyList(), null, emptyList(), countries = listOf("United States")), null)) }
+            return played!!.stream!!.name
+        }
+        assertEquals("Film 2001 1080p", play("tt33", "")); assertTrue(said.isEmpty())
+        assertEquals("Film 2001 GERMAN 720p", play("tt33", "de")); assertTrue(said.isEmpty())
+        assertEquals("Film 2001 1080p", play("tt33", "fr")); assertEquals(listOf("No copy in French: this one has the original sound"), said.map { it.replace("Französisch", "French") })
+        assertEquals("Film 2001 ITA 1080p", play("tt34", "")); assertEquals(listOf("Only found it in Italian"), said)
+    }
+
     @Test fun theCopyYouWereWatchingIsWaitedFor() {
         val slow = addons.streams("Slow"); slow.has("movie", "tt2", "Slow 720p" to 9)
         addons.install()

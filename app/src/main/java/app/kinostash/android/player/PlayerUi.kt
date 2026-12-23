@@ -632,7 +632,7 @@ private fun SourcesDialog(a: PlayerActivity, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Quality and source") },
-        text = { app.kinostash.android.ui.CopyList(copies, a.source.value, broken = a.error.value != null, next = a.copyChange.next.value) { s -> a.pickSource(s); onClose() } },
+        text = { app.kinostash.android.ui.CopyList(copies, a.source.value, broken = a.error.value != null, next = a.copyChange.next.value, wish = { Sound.wish(a.req.metaType, a.req.metaId, it) }) { s -> a.pickSource(s); onClose() } },
         confirmButton = { TextButton(onClick = onClose) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.18.0
+- **Films and shows play in the right language.** Many copies are dubs: Russian, Italian, Spanish, Hindi, French. Kinostash took the best shared one, whatever language it was in. Now Play, the next episode, downloads and quality changes take a copy with the original sound, and if a file has several sound tracks, the player starts with the right one. (In 4K this mattered most: the best shared copies of The Matrix, Oppenheimer and The Lord of the Rings are Russian releases.)
+- **Prefer dubs? Choose your language** in Settings → General → Sound (on the TV: Settings → Sound). When there's no copy in it, you get the original, and Kinostash tells you.
+- **The lists say what language a copy is in**, and those in other languages come last. Pick one of them by hand, and the show's next episodes come in that language too.
+- **A stuck download is no longer replaced by a dub.** Kinostash looked for a better shared copy of it, in any language.
+- **Copies with their size in GiB** count for your download size limit now.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.17.0
 - **Subtitles made for your copy come on by themselves.** A subtitle made for the DVD or for TV is seconds, sometimes minutes, off on a BluRay or streaming copy, and Kinostash used to take the first one in the list. Now it looks for the ones made for the copy you're watching (same release, same kind of source, same cut of the film), compares the timing of a few, and takes the one that agrees best with the others. Tried on 14 films and episodes in 13 languages, one with the right timing came on in 87% of the cases, instead of 42%.
 - **Made for exactly your file, if there is one.** With torrents Kinostash used to ask for these too early. Now it asks as soon as the film's first and last pieces are in, and changes over. A subtitle you picked, or moved earlier or later yourself, always stays.

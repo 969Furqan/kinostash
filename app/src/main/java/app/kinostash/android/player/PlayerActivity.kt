@@ -99,6 +99,7 @@ open class PlayerActivity : ComponentActivity() {
             streams = { wait -> Core.addons.streamsSoon(req.metaType, req.videoId, wait).items },
             autoSwitch = { settings.autoSwitchSource },
             pref = { TrackMemory.quality(req.metaId) },
+            ranker = CopyRanker.of({ req.metaType }, { req.metaId }),
             looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
             internet = app.kinostash.android.data.Connectivity::reachable,
         )
@@ -205,7 +206,8 @@ open class PlayerActivity : ComponentActivity() {
                     val lang = remembered ?: settings.subtitleLanguage
                     if (lang.isBlank() || lang == TrackMemory.OFF) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     else setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(false)
-                    TrackMemory.audio(req.metaId)?.let { setPreferredAudioLanguage(it) }
+                    // The sound you want for it, not a dub that happens to come first in the file.
+                    Sound.tracks(req.metaId).let { if (it.isNotEmpty()) setPreferredAudioLanguages(*it.toTypedArray()) }
                 }.build()
                 // The speed you watch this show at (e.g. 1.25× for a slow-paced series).
                 TrackMemory.speed(req.metaId)?.let { speed.floatValue = it; p.setPlaybackSpeed(it) }
@@ -817,6 +819,8 @@ open class PlayerActivity : ComponentActivity() {
         subtitles.copyIs(req)
         source.value = stream
         notePlayed(req, stream, byHand || stream.key == picked)
+        // (One you picked in another language is to be heard in that.)
+        Sound.tracks(req.metaId).let { l -> if (l.isNotEmpty()) player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*l.toTypedArray()).build() } }
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }

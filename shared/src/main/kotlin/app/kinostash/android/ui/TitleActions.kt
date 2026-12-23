@@ -134,14 +134,17 @@ object TitleActions {
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
             fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey }
             val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
-                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality, release = release), quality, release)
+                val sound = sound(meta, list)
+                val wait = StreamPicker.patienceMs(StreamPicker.pick(list, quality, release = release, sound = sound), quality, release, sound)
                 if (watched(list) != null) 0 else if (lastKey != null && wait != null) StreamPicker.LONG_WAIT_MS else wait
             }
-            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality, release = release)
+            fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: StreamPicker.pick(copies.items, quality, release = release, sound = sound(meta, copies.items))
             var late = copies
             val best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
             val label = video?.let { label(it) }
+            val note = if (watched(late.items) == null) sound(meta, late.items).note(best) else null
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                note?.let { Core.platform.toast(it) }
                 Core.player.play(
                     app.kinostash.android.player.PlayRequest(
                         stream = best, title = listOfNotNull(meta.name, label).joinToString(" · "), metaType = meta.type, metaId = meta.id,
@@ -156,11 +159,14 @@ object TitleActions {
     }
 
     /** The copy to download: a season comes from one release where it can (one torrent for all of it is quicker, too). */
-    fun pickToDownload(metaId: String, copies: List<StreamItem>): StreamItem? {
-        val last = OfflineDownloads.store.items.value.filter { it.metaId == metaId && it.metaType != "movie" }.maxByOrNull { it.addedAt }
-        val release = last?.let { Release(it.infoHash, it.groups) } ?: app.kinostash.android.player.TrackMemory.release(metaId)
-        return StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, release = release)
+    fun pickToDownload(meta: MetaDetail, copies: List<StreamItem>): StreamItem? {
+        val last = OfflineDownloads.store.items.value.filter { it.metaId == meta.id && it.metaType != "movie" }.maxByOrNull { it.addedAt }
+        val release = last?.let { Release(it.infoHash, it.groups) } ?: app.kinostash.android.player.TrackMemory.release(meta.id)
+        return StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, release = release, sound = sound(meta, copies))
     }
+
+    /** What [meta] should sound like. */
+    fun sound(meta: MetaDetail, copies: List<StreamItem>) = app.kinostash.android.player.Sound.wish(meta.type, meta.id, copies, meta.countries)
 
     /** Every addon's copies: a download is worth waiting for the best one. */
     private suspend fun allCopies(meta: MetaDetail, videoId: String): Partial<StreamItem> {
@@ -186,7 +192,8 @@ object TitleActions {
     /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
     suspend fun planNight(meta: MetaDetail, groupId: String, at: Long, video: Video? = null): String {
         val videoId = video?.id ?: meta.id
-        val stream = StreamPicker.pick(Core.addons.streams(meta.type, videoId), Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes)
+        val copies = Core.addons.streams(meta.type, videoId)
+        val stream = StreamPicker.pick(copies, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, copies))
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
         Core.groups.planNight(groupId, stream, dmeta, at)
@@ -199,9 +206,10 @@ object TitleActions {
         val have = downloaded(video.id)
         val stream = if (have != null) null else {
             val quality = app.kinostash.android.player.TrackMemory.quality(meta.id)
-            val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(StreamPicker.pick(it, quality), quality) }
+            fun pick(list: List<StreamItem>) = StreamPicker.pick(list, quality, sound = sound(meta, list))
+            val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(pick(it), quality, sound = sound(meta, it)) }
             var late = copies
-            StreamPicker.pick(copies.items, quality) ?: secondChance(meta, video.id, copies)?.let { late = it; StreamPicker.pick(it.items, quality) } ?: return nothing(late)
+            pick(copies.items) ?: secondChance(meta, video.id, copies)?.let { late = it; pick(it.items) } ?: return nothing(late)
         }
         val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
         app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))
@@ -222,7 +230,7 @@ object TitleActions {
             val stream = existing?.let {
                 StreamItem("Download", it.subtitle, "", it.infoHash, it.fileIdx, if (it.infoHash == null) it.sourceUrl else null, it.trackers, it.filename)
             } ?: allCopies(meta, videoId).let { all ->
-                StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes) ?: return nothing(all)
+                StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, all.items)) ?: return nothing(all)
             }
             Core.groups.shareDownload(groupId, stream, dmeta)
             return "Downloading for the group"
@@ -230,7 +238,7 @@ object TitleActions {
         if (downloaded(videoId) != null) return "Already downloaded"
         if (downloading(videoId) != null) return "Already downloading"
         val all = allCopies(meta, videoId)
-        val best = pickToDownload(meta.id, all.items) ?: return nothing(all)
+        val best = pickToDownload(meta, all.items) ?: return nothing(all)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(
@@ -238,7 +246,8 @@ object TitleActions {
                 showName = meta.name, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
             ),
         ) ?: return "This stream can't be downloaded"
-        return "Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} ${best.sizeLabel ?: ""}".replace(Regex("\\s+"), " ").trim()
+        return "Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} ${best.sizeLabel ?: ""}".replace(Regex("\\s+"), " ").trim() +
+            (sound(meta, all.items).note(best)?.let { ". $it" } ?: "")
     }
 }
 

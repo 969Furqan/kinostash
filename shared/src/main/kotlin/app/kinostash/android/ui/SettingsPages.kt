@@ -95,6 +95,7 @@ fun GeneralSettings() {
     val s = Core.settings
     var start by remember { mutableStateOf(s.startPage) }
     var quality by remember { mutableStateOf(s.quality) }
+    var sound by remember { mutableStateOf(s.soundLanguage) }
     AppearanceSection()
     Section("Open the app on") {
         ChoiceChips(listOf("home" to "Home", "library" to "Library", "downloads" to "Downloads"), start) { start = it; s.startPage = it }
@@ -107,6 +108,14 @@ fun GeneralSettings() {
             color = Muted, fontSize = 12.sp,
         )
         ChoiceChips(app.kinostash.android.data.QualityPref.entries.map { it to it.label }, quality) { quality = it; s.quality = it }
+    }
+    Section("Sound") {
+        Text(
+            "What films and shows should be in. Play, downloads and the next episode take copies with this sound, and the player " +
+                "chooses it when a file has several. What you choose while watching a show stays that way for that show.",
+            color = Muted, fontSize = 12.sp,
+        )
+        ChoiceChips(SOUND_LANGUAGES, sound) { sound = it; s.soundLanguage = it }
     }
     ClearDataSection()
 }
@@ -320,6 +329,7 @@ internal val LANGUAGES = listOf(
     "nl" to "Dutch", "pl" to "Polish", "sv" to "Swedish", "ja" to "Japanese", "ko" to "Korean", "zh" to "Chinese",
     "id" to "Indonesian", "fa" to "Persian", "bn" to "Bengali",
 )
+internal val SOUND_LANGUAGES = listOf("" to "Original") + LANGUAGES.filter { it.first.isNotEmpty() }
 internal val TEXT_COLORS = listOf(0xFFFFFFFF, 0xFFFFEB3B, 0xFFFFB547, 0xFF8FC7FF, 0xFF7CFC9A, 0xFFFF8A80, 0xFF000000).map { it.toInt() }
 internal val BG_COLORS: List<Int> = listOf(0x00000000L, 0x66000000L, 0xAA000000L, 0xFF000000L, 0x99FFFFFFL).map { it.toInt() }
 

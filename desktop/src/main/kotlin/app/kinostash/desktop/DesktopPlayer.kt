@@ -281,6 +281,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         streams = { wait -> Core.addons.streamsSoon(req.metaType, req.videoId, wait).items },
         autoSwitch = { Core.settings.autoSwitchSource },
         pref = { app.kinostash.android.player.TrackMemory.quality(req.metaId) },
+        ranker = app.kinostash.android.player.CopyRanker.of({ req.metaType }, { req.metaId }),
         looking = { reason -> status.value = app.kinostash.android.player.PlaybackRecovery.lookingNote(reason); isBuffering.value = true },
         internet = app.kinostash.android.data.Connectivity::reachable,
     )
@@ -697,12 +698,14 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun preferredSubtitleLanguage(): String =
         app.kinostash.android.player.TrackMemory.subtitles(req.metaId)?.let { if (it == app.kinostash.android.player.TrackMemory.OFF) "" else it } ?: Core.settings.subtitleLanguage
 
-    /** Switch to the audio language picked for this show earlier (or for the copy before this one), once VLC lists the tracks. */
+    /** Once VLC lists the tracks: the sound you want for this title, not a dub that happens to come first in the file. */
     private suspend fun applyRememberedAudio() {
-        val want = app.kinostash.android.player.TrackMemory.audio(req.metaId) ?: return
+        val wanted = app.kinostash.android.player.Sound.tracks(req.metaId).ifEmpty { return }
         if (!tracksKnown()) return
-        audioTracks().firstOrNull { !it.selected && (it.label.contains(want, true) || it.label.contains(languageDisplayName(want), true)) }
-            ?.let { mp?.audio()?.setTrack(it.id); tracksVersion.intValue++ }
+        fun Track.says(code: String) = OfflineSubtitles.sameLanguage(app.kinostash.android.player.languageCode(languageOf(label)), code) || label.contains(languageDisplayName(code), true) || label.contains(code, true)
+        val tracks = audioTracks()
+        val right = wanted.firstNotNullOfOrNull { l -> tracks.filter { it.says(l) }.ifEmpty { null } } ?: return
+        if (right.none { it.selected }) { mp?.audio()?.setTrack(right.first().id); tracksVersion.intValue++ }
     }
 
     fun selectSubtitle(t: Track?) {

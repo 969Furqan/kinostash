@@ -146,6 +146,8 @@ class AppSettings(platform: Platform) {
     // --- Subtitles ---------------------------------------------------------------------------
 
     /** ISO language code ("en", "es", …) or "" for off by default. */
+    /** The language films and shows should be in ("en", "de"…); "" = the original, whatever that is. */
+    var soundLanguage: String get() = prefs.getString("sound_language", "") ?: ""; set(v) = prefs.edit().putString("sound_language", v).apply()
     var subtitleLanguage: String
         get() = prefs.getString("sub_lang", "en") ?: "en"
         set(v) { prefs.edit().putString("sub_lang", v).apply() }

@@ -1,6 +1,7 @@
 package app.kinostash.android.player
 
 import app.kinostash.android.data.QualityPref
+import app.kinostash.android.data.SoundWish
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.StreamPicker
 import app.kinostash.android.data.VideoQuality
@@ -16,10 +17,23 @@ interface CopyRanker {
     /** Where [quality] sits from the highest (0) down, or null when it isn't a known quality. */
     fun rank(quality: String?): Int?
 
+    /** Those of [copies] that can take [current]'s place: they sound as they should. */
+    fun fitting(copies: List<StreamItem>, current: StreamItem?): List<StreamItem> = copies
+
     companion object {
         val Picker: CopyRanker = object : CopyRanker {
             override fun best(copies: List<StreamItem>, pref: QualityPref) = StreamPicker.pick(copies, pref)
             override fun rank(quality: String?) = VideoQuality.of(quality)?.ordinal
+        }
+
+        /** For a title: copies with the sound you want for it, or with that of the one you chose. */
+        fun of(type: () -> String, metaId: () -> String): CopyRanker = object : CopyRanker by Picker {
+            override fun best(copies: List<StreamItem>, pref: QualityPref) = StreamPicker.pick(copies, pref, sound = Sound.wish(type(), metaId(), copies))
+            override fun fitting(copies: List<StreamItem>, current: StreamItem?): List<StreamItem> {
+                val wish = Sound.wish(type(), metaId(), copies)
+                val chosen = current?.takeIf { wish.fit(it) < SoundWish.AMONG }?.sound?.languages?.singleOrNull()
+                return StreamPicker.sounding(copies, if (chosen != null) wish.copy(language = chosen) else wish)
+            }
         }
     }
 }
@@ -93,7 +107,7 @@ class SourceFallback(
     fun candidate(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason): StreamItem? {
         fun free(s: StreamItem) = s.isPlayable && key(s) !in tried && (current == null || key(s) != key(current))
         good?.takeIf { free(it) && (reason != Reason.TOO_SLOW || lighter(listOf(it), current) != null) }?.let { return it }
-        val left = streams.filter(::free)
+        val left = ranker.fitting(streams.filter(::free), current)
         if (left.isEmpty()) return null
         val sameQuality = current?.quality?.let { q -> left.filter { it.quality == q } }.orEmpty()
         return when (reason) {

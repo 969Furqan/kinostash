@@ -294,7 +294,7 @@ class TvSearchTest {
         press(Key.DirectionCenter)
         assertEquals(resume, Core.settings.autoResume)
         // A panel: choosing in it, or Back, goes back to its row.
-        press(Key.DirectionUp); press(Key.DirectionUp)
+        for (i in 0 until 5) { if (focused("Preferred quality")) break; press(Key.DirectionUp) }
         assertTrue(focused("Preferred quality"))
         val quality = Core.settings.quality
         press(Key.DirectionCenter)

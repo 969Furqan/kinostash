@@ -68,16 +68,27 @@ object StreamPicker {
      * files known to fit (or of unknown size); if none fit, the smallest.
      * A copy from a link you opened yourself is the one you want, whatever it's like. After that one
      * from [release], which the show was last watched in, when it's as good as what would be picked.
+     * Copies that don't sound as you want ([sound]) are only for when there's nothing else.
      */
-    fun pick(streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null, release: Release? = null): StreamItem? {
+    fun pick(
+        streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null, release: Release? = null, sound: SoundWish = SoundWish.ANY,
+    ): StreamItem? {
         val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
         val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
             else playable.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty {
                 listOfNotNull(playable.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! })
             }
         usable.firstOrNull { it.own }?.let { return it }
-        val best = best(usable, pref) ?: return null
-        return release?.let { same(usable, it, pref, best) } ?: best
+        val right = sounding(usable, sound)
+        val best = best(right, pref, sound) ?: return null
+        return release?.let { same(if (it.byHand) usable else right, it, pref, best) } ?: best
+    }
+
+    /** Those of [copies] that sound as wished; with none (that anybody shares), in the original; else whatever there is. */
+    fun sounding(copies: List<StreamItem>, sound: SoundWish): List<StreamItem> {
+        val by = copies.groupBy { minOf(sound.fit(it), SoundWish.AMONG) }
+        if (by.size < 2) return copies
+        return by.toSortedMap(reverseOrder()).values.firstOrNull { l -> l.any { !it.isTorrent || it.seeders == null || it.seeders!! >= FEWEST_SEEDS } } ?: copies
     }
 
     /** The copy from [release] to take instead of [best]: in the quality wanted, and not much harder to get. */
@@ -92,13 +103,21 @@ object StreamPicker {
         return s.takeIf { shared }
     }
 
-    private fun best(usable: List<StreamItem>, pref: QualityPref): StreamItem? {
-        if (pref == QualityPref.BEST) return usable.maxWithOrNull(BY_PEERS)
+    /** The one shared best. (One with other languages in it, too, gives way to one without that's nearly as good: that can't go wrong.) */
+    private fun top(copies: List<StreamItem>, sound: SoundWish): StreamItem? {
+        val best = copies.maxWithOrNull(BY_PEERS) ?: return null
+        if (sound.fit(best) == SoundWish.CLEAN) return best
+        val clean = copies.filter { it.isTorrent == best.isTorrent && VideoQuality.rank(it.quality) <= VideoQuality.rank(best.quality) && sound.fit(it) == SoundWish.CLEAN }.maxWithOrNull(BY_PEERS)
+        return clean?.takeIf { !it.isTorrent || (it.seeders ?: 0).let { n -> n >= GOOD_SEEDS && n * 3 >= (best.seeders ?: 0) } } ?: best
+    }
+
+    private fun best(usable: List<StreamItem>, pref: QualityPref, sound: SoundWish): StreamItem? {
+        if (pref == QualityPref.BEST) return top(usable, sound)
         // The first quality in order that exists, unless it's a torrent almost nobody shares: then the
         // next quality that's well shared (a 720p with 300 seeds beats a 1080p with 2 that may never finish).
         var first: StreamItem? = null
         for (q in ladder(pref)) {
-            val best = usable.filter { it.videoQuality == q }.maxWithOrNull(BY_PEERS) ?: continue
+            val best = top(usable.filter { it.videoQuality == q }, sound) ?: continue
             val seeds = best.seeders ?: 0
             if (first == null) {
                 // No seeder count shown (some addons don't): not known to be thin, so it's taken.
@@ -106,21 +125,21 @@ object StreamPicker {
                 first = best // barely shared: look on for a well-shared quality
             } else if (!best.isTorrent || seeds >= GOOD_SEEDS) return best
         }
-        return first ?: usable.maxWithOrNull(BY_PEERS)
+        return first ?: top(usable, sound)
     }
 
     /**
      * One copy for each quality there is, the best quality first, to change to while watching. For the
      * quality that's on it's the copy that's on ([playing]), even when no addon lists it any more; for
      * the others the one shared best, or yours from a link you opened. [broken]: what's on doesn't play,
-     * so it isn't among them. Copies that don't say their quality aren't either.
+     * so it isn't among them. Copies that don't say their quality aren't either. In the [sound] you want, where there is one.
      */
-    fun perQuality(copies: List<StreamItem>, playing: StreamItem? = null, broken: Boolean = false): List<StreamItem> {
+    fun perQuality(copies: List<StreamItem>, playing: StreamItem? = null, broken: Boolean = false, sound: SoundWish = SoundWish.ANY): List<StreamItem> {
         val usable = copies.filter { it.isPlayable && !(broken && it.key == playing?.key) }
         return VideoQuality.entries.mapNotNull { q ->
             val same = usable.filter { it.videoQuality == q }
             playing?.takeIf { !broken && it.videoQuality == q }?.let { on -> same.firstOrNull { it.key == on.key } ?: on }
-                ?: same.firstOrNull { it.own } ?: same.maxWithOrNull(BY_PEERS)
+                ?: same.firstOrNull { it.own } ?: top(sounding(same, sound), sound)
         }
     }
 
@@ -130,20 +149,22 @@ object StreamPicker {
      * still come in. Null: nothing to play yet. Counted from when the addons were asked, which is
      * when a title's page opens.
      */
-    fun patienceMs(s: StreamItem?, pref: QualityPref, release: Release? = null): Long? = when {
+    fun patienceMs(s: StreamItem?, pref: QualityPref, release: Release? = null, sound: SoundWish = SoundWish.ANY): Long? = when {
         s == null -> null
         s.own || release?.isPack(s) == true -> 0
-        isRight(s, pref) -> SHORT_WAIT_MS
+        isRight(s, pref, sound) -> SHORT_WAIT_MS
         else -> LONG_WAIT_MS
     }
 
-    /** [s] is just what was asked for: that quality, and well shared (or a direct link). */
-    fun isRight(s: StreamItem, pref: QualityPref): Boolean = s.own ||
+    /** [s] is just what was asked for: that quality and sound, and well shared (or a direct link). */
+    fun isRight(s: StreamItem, pref: QualityPref, sound: SoundWish = SoundWish.ANY): Boolean = s.own || sound.fit(s) >= SoundWish.AMONG &&
         (pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) && (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS)
 
     const val SHORT_WAIT_MS = 3_000L
     const val LONG_WAIT_MS = 8_000L
 
+    /** With fewer it may well be that nobody has all of it. */
+    private const val FEWEST_SEEDS = 2
     /** A torrent with fewer seeders than this is barely shared… */
     const val THIN_SEEDS = 5
     /** …and is passed over for another quality with at least this many. */

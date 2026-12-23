@@ -74,11 +74,13 @@ fun Welcome(preview: Boolean = false, later: Boolean = false) {
     var anime by remember { mutableStateOf<Boolean?>(null) }
     val suggested = remember { FirstRun.suggestedLanguage() }
     var lang by remember { mutableStateOf(suggested) }
+    var sound by remember { mutableStateOf("") }
     var wifi by remember { mutableStateOf(OfflineDownloads.wifiOnly.value) }
     var restore by remember { mutableStateOf<Pair<String, Backup.Summary>?>(null) }
 
     fun finish() {
         Core.settings.subtitleLanguage = lang
+        Core.settings.soundLanguage = sound
         OfflineDownloads.setWifiOnly(wifi)
         if (anime == true) scope.launch { runCatching { Core.addons.install(FirstRun.ANIME_ADDON) } }
         FirstRun.done()
@@ -103,6 +105,11 @@ fun Welcome(preview: Boolean = false, later: Boolean = false) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("Yes", anime == true) { anime = true }
                         Chip("Not really", anime == false) { anime = false }
+                    }
+                }
+                Choice("Sound", "What films and shows should be in, when there's a copy with it.") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("", suggested, "en").distinct()).forEach { code -> Chip(SOUND_LANGUAGES.first { it.first == code }.second, sound == code) { sound = code } }
                     }
                 }
                 Choice("Subtitles", "Turned on in this language when a video has them.") {

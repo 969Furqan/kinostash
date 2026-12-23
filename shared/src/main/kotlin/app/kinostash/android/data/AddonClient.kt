@@ -314,6 +314,9 @@ object AddonClient {
             // (higher for series across the board) decides where Trakt has nothing.
             popularity = (m.optJSONObject("popularities")?.optDouble("trakt", 0.0) ?: 0.0) + m.optDouble("popularity", 0.0),
             imdbId = m.optStr("imdb_id")?.takeIf { it.startsWith("tt") },
+            // ("France, Germany", or a list of them.)
+            countries = (m.optJSONArray("country")?.strings() ?: m.optStr("country")?.split(',').orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }
+                .ifEmpty { if (type == "anime" || AnimeIds.isAnime(id)) listOf("Japan") else emptyList() },
         )
     }
 

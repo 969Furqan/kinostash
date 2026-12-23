@@ -45,6 +45,7 @@ data class PlayRequest(
 /** [stream] is what [req]'s video is watched in now: the copy to carry on with another time, and the release to go on in with the next episode. */
 fun notePlayed(req: PlayRequest, stream: StreamItem?, byHand: Boolean = req.byHand) {
     app.kinostash.android.Core.lastStreams.record(req.videoId, stream)
+    if (stream != null && byHand) Sound.picked(req.metaId, stream)
     if (stream != null && req.metaType != "movie" && req.metaId.isNotBlank()) TrackMemory.rememberRelease(req.metaId, stream, byHand)
 }
 

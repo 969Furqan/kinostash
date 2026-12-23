@@ -44,11 +44,12 @@ import app.kinostash.android.Core
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.ui.Accent
 import app.kinostash.android.ui.LANGUAGES
+import app.kinostash.android.ui.SOUND_LANGUAGES
 import app.kinostash.android.ui.Muted
 import app.kinostash.android.update.UpdateState
 import kotlinx.coroutines.launch
 
-private enum class Panel { SIGN_IN, QUALITY, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE, PAIR, LINKS }
+private enum class Panel { SIGN_IN, QUALITY, SOUND, SUBTITLES, ADDONS, ADD_ADDON, DEBRID, PROFILES, ADD_PROFILE, PAIR, LINKS }
 
 /** Settings: what a TV needs, one list, each choice in a panel on the right. */
 @Composable
@@ -92,6 +93,7 @@ fun TvSettings() {
             if (email != null) item { SettingRow("Sync now", "Bring your library and progress up to date with Stremio") { Core.platform.toast("Syncing with Stremio…"); scope.launch { val n = runCatching { Core.stremioSync.syncNow(full = true) }; Core.platform.toast(if (n.isSuccess) "Up to date with Stremio" else "Sync failed: ${n.exceptionOrNull()?.message}") } } }
             item { Section("Playback") }
             item(key = "q") { SettingRow("Preferred quality", remember(tick) { s.quality.label }) { panel = Panel.QUALITY } }
+            item(key = "sound") { SettingRow("Sound", remember(tick) { SOUND_LANGUAGES.firstOrNull { it.first == s.soundLanguage }?.second ?: s.soundLanguage }) { panel = Panel.SOUND } }
             item(key = "sub") { SettingRow("Subtitles", remember(tick) { LANGUAGES.firstOrNull { it.first == s.subtitleLanguage }?.second ?: s.subtitleLanguage }) { panel = Panel.SUBTITLES } }
             item(key = "res") { SettingRow("Resume where you stopped", remember(tick) { onOff(s.autoResume) }) { s.autoResume = !s.autoResume; tick++ } }
             item(key = "skip") { SettingRow("Skip intros by themselves", remember(tick) { onOff(s.autoSkipIntro) }) { s.autoSkipIntro = !s.autoSkipIntro; tick++ } }
@@ -124,6 +126,11 @@ fun TvSettings() {
             Panel.QUALITY -> SidePanel("Preferred quality", onClose = { panel = null }) {
                 items(QualityPref.entries, key = { it.name }) { q ->
                     PanelRow(q.label, selected = q == s.quality) { s.quality = q; tick++; panel = null }
+                }
+            }
+            Panel.SOUND -> SidePanel("Sound", onClose = { panel = null }) {
+                items(SOUND_LANGUAGES, key = { it.first }) { (code, name) ->
+                    PanelRow(name, if (code.isEmpty()) "The way it was made" else null, selected = code == s.soundLanguage) { s.soundLanguage = code; tick++; panel = null }
                 }
             }
             Panel.SUBTITLES -> SidePanel("Subtitles", onClose = { panel = null }) {

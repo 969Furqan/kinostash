@@ -312,6 +312,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
 
     private fun together(lists: List<List<StreamItem>>) =
         StreamAggregator.aggregate(lists.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true))
+            .onEach { it.sound } // (read here, not when the list is drawn)
 
     init { links?.onChange = { streamRuns.clear() } }
 

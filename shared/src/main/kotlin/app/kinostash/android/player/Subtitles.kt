@@ -37,6 +37,11 @@ fun languageCode(said: String): String {
     return LANGUAGE_NAMES[s.lowercase()] ?: words.firstNotNullOfOrNull { LANGUAGE_NAMES[it] } ?: s
 }
 
+private val ALL_LANGUAGES: Set<String> by lazy { java.util.Locale.getISOLanguages().mapTo(HashSet(), ::iso3) }
+
+/** [iso3] of a language written any way (a code, or "Japanese"); null for what's no language ("Track 1", "und"). */
+fun knownLanguage(said: String?): String? = said?.let { iso3(languageCode(it)) }?.takeIf { it in ALL_LANGUAGES }
+
 /** "eng"/"en" -> "English" (subtitle addons mostly use 3-letter codes). */
 fun languageDisplayName(code: String): String {
     val c = code.lowercase()

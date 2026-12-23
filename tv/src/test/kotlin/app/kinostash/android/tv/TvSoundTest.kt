@@ -1,0 +1,73 @@
+package app.kinostash.android.tv
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import app.kinostash.android.Core
+import app.kinostash.android.FakeAddons
+import app.kinostash.android.Settled
+import app.kinostash.android.data.MetaDetail
+import app.kinostash.android.ui.KinostashTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Which language films are in, on the TV: the setting, and the list of copies. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@OptIn(ExperimentalTestApi::class)
+class TvSoundTest {
+    @get:Rule(order = -2) val settled = Settled()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val addons = FakeAddons()
+
+    @Before fun setUp() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        app.kinostash.android.data.Connectivity.ask = { true }
+    }
+    @After fun tearDown() { Core.settings.soundLanguage = ""; addons.close() }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        try { rule.waitUntil(15_000) { runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+    }
+    private fun press(key: Key) { rule.onRoot().performKeyInput { pressKey(key) }; rule.waitForIdle() }
+    private fun focused(text: String) = rule.onAllNodes(isFocused() and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun top(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+
+    @Test fun otherLanguagesComeLast() {
+        addons.streams("Quick").has("movie", "tt88", "Film 2001 Castellano 4K" to 500, "Film 2001 1080p" to 60)
+        addons.install()
+        val film = MetaDetail("tt88", "movie", "Film", null, null, null, null, null, null, emptyList(), null, emptyList(), countries = listOf("United States"))
+        rule.setContent { KinostashTheme { SourcesPanel(film, null) {} } }
+        until("the one in English first") { focused("1080p") }
+        assertTrue(top("1080p") < top("In other languages") && top("In other languages") < top("Spanish"))
+        press(Key.DirectionDown)
+        assertTrue("and the other one is a press away", focused("4K"))
+    }
+
+    @Test fun theSetting() {
+        rule.setContent { KinostashTheme { TvSettings() } }
+        until("the settings") { rule.onAllNodesWithText("Preferred quality").fetchSemanticsNodes().isNotEmpty() || runCatching { press(Key.DirectionDown) }.isFailure }
+        repeat(20) { if (!focused("The way") && !focused("Sound")) press(Key.DirectionDown) }
+        assertTrue(focused("Sound"))
+        press(Key.DirectionCenter)
+        until("the choices") { focused("Original") || rule.onAllNodesWithText("The way it was made").fetchSemanticsNodes().isNotEmpty() }
+        repeat(30) { if (!focused("German")) press(Key.DirectionDown) }
+        press(Key.DirectionCenter)
+        assertEquals("de", Core.settings.soundLanguage)
+        until("back on it") { rule.onAllNodesWithText("German").fetchSemanticsNodes().isNotEmpty() }
+    }
+}

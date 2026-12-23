@@ -89,6 +89,8 @@ data class MetaDetail(
     val popularity: Double = 0.0,
     /** Its IMDb id, where [id] is another site's (Kitsu, TMDB). */
     val imdbId: String? = null,
+    /** Where it was made, as the addon writes it: "South Korea", "France". */
+    val countries: List<String> = emptyList(),
 )
 
 /** A stream from a stream addon: a torrent ([infoHash]) or a direct link ([url]). */
@@ -123,11 +125,13 @@ data class StreamItem(
         val m = SIZE.find(description) ?: ANY_SIZE.find(description) ?: return@lazy null
         val label = m.groupValues[1]
         val n = Regex("""[\d.,]+""").find(label)?.value?.replace(',', '.')?.toDoubleOrNull() ?: return@lazy null
-        val unit = when (label.trim().last { it.isLetter() && it != 'B' && it != 'b' }.uppercaseChar()) { 'K' -> 1L shl 10; 'M' -> 1L shl 20; 'G' -> 1L shl 30; 'T' -> 1L shl 40; else -> return@lazy null }
+        val unit = when (label.first { it.isLetter() }.uppercaseChar()) { 'K' -> 1L shl 10; 'M' -> 1L shl 20; 'G' -> 1L shl 30; 'T' -> 1L shl 40; else -> return@lazy null }
         (n * unit).toLong()
     }
     /** Its resolution, from the addon's name and description; null when they don't say. */
     val videoQuality: VideoQuality? by lazy(LazyThreadSafetyMode.PUBLICATION) { VideoQuality.parse("$name $description") }
+    /** What its names say about the languages of its sound. */
+    val sound: SoundLanguages.Said by lazy(LazyThreadSafetyMode.PUBLICATION) { SoundLanguages.read(description, name, filename) }
     /** [videoQuality]'s key: "2160p", "1440p", "1080p"…, or null. */
     val quality: String? get() = videoQuality?.key
 

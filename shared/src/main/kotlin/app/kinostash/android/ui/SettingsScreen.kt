@@ -73,7 +73,7 @@ import app.kinostash.android.server.ServerState
 import kotlinx.coroutines.launch
 
 enum class SettingsPage(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    GENERAL("General", "Theme, text size, start page, quality", androidx.compose.material.icons.Icons.Outlined.Tune),
+    GENERAL("General", "Theme, text size, start page, quality, sound", androidx.compose.material.icons.Icons.Outlined.Tune),
     HOME("Home rows", "Which rows show, and their order", androidx.compose.material.icons.Icons.Outlined.Home),
     PLAYER("Player", "Gestures, seeking, external players", androidx.compose.material.icons.Icons.Outlined.PlayCircle),
     SUBTITLES("Subtitles", "Language, size, colours, position, delay", androidx.compose.material.icons.Icons.Outlined.ClosedCaption),

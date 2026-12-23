@@ -304,9 +304,10 @@ private fun SeasonChip(label: String, selected: Boolean, onSelect: () -> Unit) {
 fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
     val videoId = video?.id ?: m.id
     val copies = rememberCopies(m.type, videoId)
+    val sound = remember(copies.list) { app.kinostash.android.ui.TitleActions.sound(m, copies.list) }
     val label = video?.let { app.kinostash.android.ui.TitleActions.label(it) }
-    SidePanel(title = listOfNotNull("Copies", label?.substringBefore(" · ")).joinToString(" · "), onClose = onClose, first = copies.list.firstOrNull()?.key) {
-        copies(copies) { s ->
+    SidePanel(title = listOfNotNull("Copies", label?.substringBefore(" · ")).joinToString(" · "), onClose = onClose, first = sound.order(copies.list).firstOrNull()?.key) {
+        copies(copies, sound = sound) { s ->
             onClose()
             Core.player.play(
                 PlayRequest(
@@ -318,9 +319,9 @@ fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
     }
 }
 
-/** The rows of a panel to pick a copy from: each addon's as it answers, and which addons didn't. [playing]: the [StreamItem.key] of the one on now. */
-fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (StreamItem) -> Unit) {
-    val list = copies.list
+/** The rows of a panel to pick a copy from: each addon's as it answers, and which addons didn't. [playing]: the [StreamItem.key] of the one on now. Those that don't sound as wished ([sound]) come last. */
+fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kinostash.android.data.SoundWish = app.kinostash.android.data.SoundWish.ANY, onPick: (StreamItem) -> Unit) {
+    val list = sound.order(copies.list)
     if (list.isEmpty() && copies.loading) {
         item(key = "wait") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -343,11 +344,12 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, onPick: (Strea
     }
     if (copies.loading) item(key = "more") { Text("More are still coming in…", color = Muted, fontSize = 13.sp) }
     val keys = UniqueKeys.of(list) { it.key }
-    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, s ->
+    itemsIndexed(list, key = { i, _ -> keys[i] }) { i, s ->
         val on = s.key == playing
+        app.kinostash.android.ui.SoundHeading(sound, list, i)
         PanelRow(
             title = listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
-            subtitle = listOfNotNull(if (on) "Playing now" else null, s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
+            subtitle = listOfNotNull(if (on) "Playing now" else null, sound.label(s), s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
             selected = on,
         ) { onPick(s) }
     }

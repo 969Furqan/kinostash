@@ -220,11 +220,12 @@ class PartySession(
             if (readySent != meReady) { readySent = meReady; groups.send(ref.groupId, "ready", JSONObject().put("on", meReady)) }
             val others = present.keys.filter { it != me }
             val othersReady = others.count { ready[it]?.second == true }
-            lobby.value = LobbyState(
+            val here = LobbyState(
                 othersReady + (if (meReady) 1 else 0), others.size + 1,
                 others.filter { ready[it]?.second != true }.mapNotNull { ready[it]?.first ?: groups.live.value[ref.groupId]?.members?.find { m -> m.id == it }?.name },
             )
-            _status.value = "Getting ready · ${lobby.value!!.ready} of ${lobby.value!!.total}"
+            lobby.value = here
+            _status.value = "Getting ready · ${here.ready} of ${here.total}"
             // Players start on their own once loaded: hold them at the party's start point.
             if (!buf) {
                 if (player.isPlaying()) player.pause()
