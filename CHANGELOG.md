@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.0
+- **Films start much sooner when the first copy doesn't.** Some torrents claim to have many people sharing them, but nobody answers. Kinostash waited 45 seconds for such a copy before it tried another one. Now the next best copy is tried alongside after eight seconds, and the one that comes in first plays. In tests with a torrent that nobody shares, the film played after about 13 seconds.
+- **Links that never answer** are replaced after about 13 seconds, too. A link that does come in, only slowly (on a slow connection, or an anime that begins with many fonts), is kept.
+- **A copy you picked from the list yourself, or a link you added, keeps its full wait** (45 seconds for a torrent, 30 for a link): one that only two people share can take a while.
+- **No internet when you play a torrent:** Kinostash says so after about eight seconds instead of 45, and carries on by itself once it's back.
+- **Changing the quality of a film with its own subtitles gets ready sooner.** The part the film is at was asked for over and over.
+- Copies that turn out not to be needed are let go right away, so they don't slow down the one you're watching.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.20.0
 - **Mobile data lasts longer.** The first time you play something without Wi-Fi, Kinostash asks how much it may take, and shows what each choice means for that film: as on Wi-Fi, up to 1 GB an hour (mostly 1080p), up to 500 MB an hour (mostly 720p), or as little as possible. From then on Play and the next episode choose a copy that fits. You can change it in Settings → General.
 - **Leaving Wi-Fi with a film on:** it goes on in a smaller copy by itself.

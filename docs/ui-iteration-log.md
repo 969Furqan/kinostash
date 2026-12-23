@@ -915,3 +915,13 @@ Watching on mobile data (1.20.0).
 - AheadOnly (Windows only: on Android the server keeps no cache, and is about 15 MB ahead by itself): the streaming server selects all of the file as soon as it's opened, whatever range is asked for. Its own throttle (growler pulse, -1 = ask for nothing) rests it once five minutes are there, and wakes it at two and a half; a new request from the player wakes it too. Tried with the real server, eight sharers and rests of three and a half minutes.
 - Without uploads when it's started on a metered connection.
 - Metered: Android's own word, except for a VPN over free Wi-Fi; Windows' INetworkCostManager.
+
+When a copy doesn't get going (1.21.0).
+
+- PlaybackRecovery: after 8 seconds without a picture and with less than 96 KB/s, the next best copy is tried next to it (CopyChange.alongside: 20 seconds at most, then the next one's turn). As soon as its first 64 KB are there it plays, unless the first one has started, or has begun to come in (then that one has 6 seconds more).
+- A link: the player doesn't say how much of it comes in (VLC nothing at all until the file is open, and it reads an anime's fonts first), so the link is asked itself, for as long as the other copy takes and 3 seconds more. Does it answer, it's kept for its whole wait, as before. "No internet" is only said early for torrents: a link that fills a slow connection makes that question late as well.
+- Only for copies Kinostash chose: one you picked from the list, or a link you added, has the whole wait. A next copy that's downloaded already is taken at once (on Windows its file isn't an address that can be asked, so it counted as dead).
+- A torrent that sent nothing counts as dead with all its files. The copy that loses is removed from the streaming server.
+- Real server, a dead torrent and one with eight sharers: plays after 12.7 seconds (before, only the wait was 45). Android emulator: 14 seconds. Real VLC with 5 MB of fonts at 450 KB/s: stays with its link, plays after 12.7 seconds; without asking the link itself it went to the other copy.
+- CopyChange asked for the same part over and over where a file's index lists several moments in one part of it (every line of its subtitles, say), until the film had passed the last of them.
+- The build takes VLC from a mirror when VideoLAN's own server can't be reached (1.20.0's first try failed on that).
