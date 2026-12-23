@@ -14,6 +14,7 @@ import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.ui.ProfileGate
 import app.kinostash.android.ui.appState
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.awt.Frame
 import java.awt.Window
 import java.io.File
@@ -27,6 +28,9 @@ import javax.swing.SwingUtilities
  * a video's address. It may be asked before its window is there, and again and again while it runs ([OneCopy]).
  */
 object Opening {
+    /** What the list on the taskbar starts Kinostash with ([JumpList]): this, and [app.kinostash.android.data.GoOn.link]. */
+    const val GO_ON = "goon:"
+
     /** What's still to be opened. */
     var next by appState { mutableStateOf<String?>(null) }
         private set
@@ -81,8 +85,14 @@ object Opening {
             snapshotFlow { ProfileGate.show }.first { !it }
             next = null
             val film = film(what)
+            val goOn = what.takeIf { it.startsWith(GO_ON) }?.let { app.kinostash.android.data.GoOn.read(it.removePrefix(GO_ON)) }
             // (The film that's on stays where it is, in Continue watching.)
-            if (film != null) Core.player.play(film) else { DesktopPlayer.closeAll(); search(what) }
+            if (film != null) Core.player.play(film)
+            else if (goOn != null) goOn.let { (type, id, video) ->
+                DesktopPlayer.closeAll()
+                Core.appScope.launch(kotlinx.coroutines.Dispatchers.Main) { app.kinostash.android.ui.TitleActions.goOn(type, id, video)?.let { Core.platform.toast(it, long = true) } }
+            }
+            else if (!what.startsWith(GO_ON)) { DesktopPlayer.closeAll(); search(what) }
         }
     }
 

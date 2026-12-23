@@ -137,6 +137,10 @@ class MainActivity : ComponentActivity() {
             PhoneNotices.clear(this, id) // (a button on a notification leaves it there)
             Incoming.openTitle(type, id, watch = video)
         }
+        intent.getStringExtra(EXTRA_GO_ON)?.let(app.kinostash.android.data.GoOn::read)?.let { (type, id, video) ->
+            androidx.core.content.pm.ShortcutManagerCompat.reportShortcutUsed(this, "title:$id")
+            Incoming.openTitle(type, id, watch = video, goOn = true)
+        }
     }
 
     companion object {
@@ -146,6 +150,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TITLE = "app.kinostash.android.OPEN_TITLE"
         /** The same, and this of it starts right away: "series|tt0903747|tt0903747:1:3". */
         const val EXTRA_WATCH = "app.kinostash.android.WATCH"
+        /** Go on with a title: the same, with what was up in it when this was made ([app.kinostash.android.data.GoOn.link]). */
+        const val EXTRA_GO_ON = "app.kinostash.android.GO_ON"
         /** The app's page while it's on screen. */
         @Volatile var front: MainActivity? = null
             private set

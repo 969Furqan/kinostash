@@ -42,6 +42,7 @@ class App : Application() {
         Core.groups.start()
         app.kinostash.android.downloads.AutoClean.run()
         app.kinostash.android.downloads.SmartDownloads.start()
+        app.kinostash.android.data.GoingOn.start()
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }
         app.kinostash.android.update.AppUpdater.init(this)
         runCatching { app.kinostash.android.update.UpdateWorker.schedule(this) }

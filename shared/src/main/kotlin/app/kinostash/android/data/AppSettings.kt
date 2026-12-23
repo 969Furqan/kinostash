@@ -66,6 +66,9 @@ class AppSettings(platform: Platform) {
         get() = prefs.getString("start_page", "home") ?: "home"
         set(v) { prefs.edit().putString("start_page", v).apply() }
 
+    /** What you could go on watching, also outside the app (see [GoingOn]). */
+    var goingOnOutside: Boolean get() = bool("going_on_outside", true); set(v) = setBool("going_on_outside", v)
+
     var quality: QualityPref
         get() = runCatching { QualityPref.valueOf(prefs.getString("quality", null)!!) }.getOrDefault(QualityPref.BEST)
         // (Said here last, so it counts for what you're watching, too.)

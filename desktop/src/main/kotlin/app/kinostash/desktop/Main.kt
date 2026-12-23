@@ -48,6 +48,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == UNINSTALLING) {
         Thread { Thread.sleep(15_000); Runtime.getRuntime().halt(0) }.apply { isDaemon = true }.start()
         WindowsLinks.forget()
+        runCatching { app.kinostash.desktop.DesktopUpdates.appExe()?.let { JumpList.show(emptyList(), it) } }
         cacheFolder().deleteRecursively()
         exitProcess(0)
     }
@@ -86,6 +87,7 @@ fun main(args: Array<String>) {
     }
     OfflineDownloads.kick() // continue unfinished downloads
     app.kinostash.android.downloads.SmartDownloads.start()
+    app.kinostash.android.data.GoingOn.start()
     // "Open with Kinostash", a link in the browser, or the command line.
     Opening.start(asked)
     Core.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { WindowsLinks.register() }
@@ -98,6 +100,8 @@ fun main(args: Array<String>) {
     // devices, if that's quick (else it goes with the next start).
     val server = Thread { runCatching { (Core.server as DesktopServer).stop() } }.apply { start() }
     runCatching { Core.watchSync.sendNow() }
+    // What you were watching just now is on the taskbar for next time.
+    runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000) { app.kinostash.android.data.GoingOn.now() } } }
     server.join()
     runCatching { (Core.updates as DesktopUpdates).installOnExit() } // ends this when it installs
     exitProcess(0)

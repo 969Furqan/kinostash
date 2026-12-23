@@ -34,14 +34,14 @@ import kotlinx.coroutines.launch
 /** What another app sent to Kinostash (a link or message shared with it, selected words, a Stremio link), until its title is open. */
 object Incoming {
     /** [text], and the line the other app sent along with it (a browser: the page's name); or the [title] itself. */
-    class Item(val text: String, val subject: String?, val title: TitleFinder.Title? = null, /** This of it is to be played right away. */ val watch: String? = null)
+    class Item(val text: String, val subject: String?, val title: TitleFinder.Title? = null, /** This of it is to be played right away. */ val watch: String? = null, /** Or whatever is up in it by now. */ val goOn: Boolean = false)
 
     var item by appState { mutableStateOf<Item?>(null) }
         private set
 
     fun open(text: String, subject: String? = null) { item = Item(text, subject) }
     /** A title that's known, like the show of a "New episode" notification: nothing to look up. */
-    fun openTitle(type: String, id: String, watch: String? = null) { item = Item("stremio:///detail/$type/$id", null, TitleFinder.Title(MetaPreview(id, type, "", null, null)), watch) }
+    fun openTitle(type: String, id: String, watch: String? = null, goOn: Boolean = false) { item = Item("stremio:///detail/$type/$id", null, TitleFinder.Title(MetaPreview(id, type, "", null, null)), watch, goOn) }
     fun done() { item = null }
 
     private val prefs get() = Core.device.prefs("incoming")
@@ -75,7 +75,11 @@ fun IncomingHost(onTitle: (TitleFinder.Title) -> Unit, onWords: (String) -> Unit
         snapshotFlow { ProfileGate.show }.first { !it } // who's watching comes first
         item.title?.let { t ->
             Incoming.done(); onTitle(t)
-            item.watch?.let { v -> Core.appScope.launch(kotlinx.coroutines.Dispatchers.Main) { TitleActions.watch(t.item.type, t.item.id, v)?.let { Core.platform.toast(it) } } }
+            item.watch?.let { v ->
+                Core.appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    (if (item.goOn) TitleActions.goOn(t.item.type, t.item.id, v) else TitleActions.watch(t.item.type, t.item.id, v))?.let { Core.platform.toast(it) }
+                }
+            }
             return@LaunchedEffect
         }
         if (clue == null || none != null) return@LaunchedEffect

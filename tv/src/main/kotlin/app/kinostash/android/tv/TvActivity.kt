@@ -75,7 +75,17 @@ class TvActivity : ComponentActivity() {
         if (openedTwice()) return finish()
         lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { runCatching { app.kinostash.android.update.AppUpdater.checkIfDue(this@TvActivity, Core.settings) } }
+        // (Once: not when the app is opened from the recent apps later.)
+        if (savedInstanceState == null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
         setContent { KinostashTheme { TvRoot(onExit = { finish() }) } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); handle(intent) }
+
+    /** Something to go on with, from the TV's home screen ([WatchNext]). */
+    private fun handle(intent: android.content.Intent) {
+        intent.getStringExtra(app.kinostash.android.ui.MainActivity.EXTRA_GO_ON)?.let(app.kinostash.android.data.GoOn::read)
+            ?.let { (type, id, video) -> app.kinostash.android.ui.Incoming.openTitle(type, id, watch = video, goOn = true) }
     }
 
     override fun onResume() {
@@ -177,6 +187,8 @@ fun TvRoot(onExit: () -> Unit, nav: TvNav = remember { TvNav() }) {
             androidx.compose.runtime.key(nav.stack.size, ref) { TvDetail(ref, nav) }
         }
         TvUpdatePrompt()
+        // Opened with something to go on with: its page, and it plays.
+        app.kinostash.android.ui.IncomingHost(onTitle = { t -> nav.open(TitleRef(t.item.type, t.item.id)) }, onWords = {})
         // Who's watching, when the app opens on a TV shared by several people (or from the menu).
         LaunchedEffect(Unit) { app.kinostash.android.ui.ProfileGate.decideOnce() }
         if (app.kinostash.android.ui.ProfileGate.show) TvWhoIsWatching { app.kinostash.android.ui.ProfileGate.show = false }

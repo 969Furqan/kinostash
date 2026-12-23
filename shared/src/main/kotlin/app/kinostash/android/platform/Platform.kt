@@ -40,6 +40,13 @@ interface Platform {
     /** The system, for problem reports: OS version and, on phones, the model. */
     val deviceInfo: String get() = app.kinostash.android.data.ProblemLog.systemLine()
     fun prefs(name: String): Prefs
+    /**
+     * Where the system shows what you could go on watching outside the app, in words for Settings: a title and what it does.
+     * Null: nowhere.
+     */
+    val goingOnWords: Pair<String, String>? get() = null
+    /** What there is to go on with has changed ([app.kinostash.android.data.GoingOn]): the latest first, or nothing. Not on the main thread. */
+    suspend fun goingOn(list: List<app.kinostash.android.data.GoOn>) {}
     /** A short message to the user. */
     fun toast(message: String, long: Boolean = false)
     fun openUrl(url: String)

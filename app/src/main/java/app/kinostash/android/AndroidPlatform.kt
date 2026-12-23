@@ -32,6 +32,9 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun prefs(name: String): Prefs = SharedPrefs(ctx.getSharedPreferences(name, Context.MODE_PRIVATE))
 
+    override val goingOnWords: Pair<String, String>? get() = "Go on from the app's icon" to "Hold Kinostash's icon on your home screen: the last things you watched are there, a tap away from playing."
+    override suspend fun goingOn(list: List<app.kinostash.android.data.GoOn>) = PhoneShortcuts.update(ctx, list)
+
     override fun toast(message: String, long: Boolean) {
         Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() }
     }

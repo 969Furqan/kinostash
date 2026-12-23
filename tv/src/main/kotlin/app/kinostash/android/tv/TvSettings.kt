@@ -98,6 +98,9 @@ fun TvSettings() {
             item(key = "sound") { SettingRow("Sound", remember(tick) { SOUND_LANGUAGES.firstOrNull { it.first == s.soundLanguage }?.second ?: s.soundLanguage }) { panel = Panel.SOUND } }
             item(key = "sub") { SettingRow("Subtitles", remember(tick) { LANGUAGES.firstOrNull { it.first == s.subtitleLanguage }?.second ?: s.subtitleLanguage }) { panel = Panel.SUBTITLES } }
             item(key = "res") { SettingRow("Resume where you stopped", remember(tick) { onOff(s.autoResume) }) { s.autoResume = !s.autoResume; tick++ } }
+            Core.platform.goingOnWords?.let { (title, hint) ->
+                item(key = "out") { SettingRow(title, remember(tick) { onOff(app.kinostash.android.data.GoingOn.on) + " · $hint" }) { app.kinostash.android.data.GoingOn.run { on = !on }; tick++ } }
+            }
             item(key = "skip") { SettingRow("Skip intros by themselves", remember(tick) { onOff(s.autoSkipIntro) }) { s.autoSkipIntro = !s.autoSkipIntro; tick++ } }
             item(key = "sw") { SettingRow("Switch copies when one stalls", remember(tick) { onOff(s.autoSwitchSource) }) { s.autoSwitchSource = !s.autoSwitchSource; tick++ } }
             item { Section("Addons") }

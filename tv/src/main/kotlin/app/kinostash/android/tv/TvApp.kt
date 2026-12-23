@@ -30,6 +30,7 @@ class TvApp : Application() {
         // The download list stays empty on TV; the player and Home only look it up.
         OfflineDownloads.init()
         app.kinostash.android.update.AppUpdater.init(this)
+        app.kinostash.android.data.GoingOn.start()
         // Play on TV and the remote, from linked phones and computers.
         registerActivityLifecycleCallbacks(Foreground)
         app.kinostash.android.data.TvLink.receiver = TvReceiver
@@ -37,7 +38,9 @@ class TvApp : Application() {
 }
 
 /** The phone's platform, minus what a TV doesn't do. */
-class TvPlatform(ctx: android.content.Context) : AndroidPlatform(ctx) {
+class TvPlatform(private val ctx: android.content.Context) : AndroidPlatform(ctx) {
+    override val goingOnWords get() = "Go on from the TV's home screen" to "What you're watching is in the TV's own row for that (Continue watching or Play next), too"
+    override suspend fun goingOn(list: List<app.kinostash.android.data.GoOn>) = WatchNext.update(ctx, list)
     override fun startDownloads() {}
     override fun hasBattery() = false
     override fun isCharging() = true

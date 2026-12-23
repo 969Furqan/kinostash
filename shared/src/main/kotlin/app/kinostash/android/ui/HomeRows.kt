@@ -410,7 +410,7 @@ object HomeRows {
     }
 
     /** Series you've finished an episode of lately (and aren't in the middle of an episode of). */
-    private fun upNextShows(): List<String> {
+    internal fun upNextShows(): List<String> {
         val inProgress = Core.history.continueWatching().map { it.metaId }.toSet()
         return Core.history.entries.value.filter { it.type == "series" && it.finished }
             .sortedByDescending { it.updatedAt }.map { it.metaId }.distinct()
@@ -423,25 +423,31 @@ object HomeRows {
     /** The next unwatched, already released episode of each series you've finished an episode of lately. */
     private suspend fun upNext(): Loaded = cachedLoad(upNextKey(), keepEmpty = true) { upNextNow(upNextShows()) }
 
-    private suspend fun upNextNow(shows: List<String>): Loaded {
+    private suspend fun upNextNow(shows: List<String>): Loaded = Loaded(nextEpisodes(shows).mapNotNull { n ->
+        val next = n.video ?: return@mapNotNull null; val m = n.meta ?: return@mapNotNull null
+        Item("series", n.show, m.name, m.poster, "S${next.season}E${next.episode}" + next.title.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+    })
+
+    /** What comes next in a [show]: no [video] when there's nothing (yet), no [meta] when its page can't be loaded. */
+    internal class Next(val show: String, val meta: MetaDetail?, val video: app.kinostash.android.data.Video?)
+
+    /** The next unwatched episode that's out, for each of [shows]. */
+    internal suspend fun nextEpisodes(shows: List<String>): List<Next> {
         val now = System.currentTimeMillis()
         val gate = Semaphore(4)
-        val items = coroutineScope {
+        return coroutineScope {
             shows.map { id ->
                 async {
                     gate.withPermit {
-                        val m = runCatching { meta("series", id) }.getOrNull() ?: return@withPermit null
+                        val m = runCatching { meta("series", id) }.getOrNull() ?: return@withPermit Next(id, null, null)
                         val eps = m.videos.filter { (it.season ?: 0) > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))
                         val last = eps.indexOfLast { Core.history.isWatched(it.id) }
-                        if (last < 0) return@withPermit null
-                        val next = eps.drop(last + 1).firstOrNull { !Core.history.isWatched(it.id) } ?: return@withPermit null
-                        if ((next.releasedAt ?: Long.MAX_VALUE) > now) return@withPermit null
-                        Item("series", id, m.name, m.poster, "S${next.season}E${next.episode}" + next.title.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                        val next = if (last < 0) null else eps.drop(last + 1).firstOrNull { !Core.history.isWatched(it.id) }
+                        Next(id, m, next?.takeIf { (it.releasedAt ?: Long.MAX_VALUE) <= now })
                     }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll()
         }
-        return Loaded(items)
     }
 }
 

@@ -92,6 +92,17 @@ object TitleActions {
         return true
     }
 
+    /**
+     * Going on with something from outside the app: [videoId] was up when the list was made. You may have watched it since,
+     * here or on another device; then it's whatever you left off in or comes next.
+     */
+    suspend fun goOn(type: String, metaId: String, videoId: String): String? {
+        val now = Core.history.continueWatching().firstOrNull { it.metaId == metaId }?.videoId
+            ?: if (!Core.history.isWatched(videoId)) videoId
+            else runCatching { app.kinostash.android.ui.HomeRows.nextEpisodes(listOf(metaId)) }.getOrNull()?.firstOrNull()?.video?.id ?: videoId
+        return watch(type, metaId, now)
+    }
+
     /** "Watch" on a notification: the downloaded copy, else the best stream. Returns a message when nothing could play. */
     suspend fun watch(type: String, metaId: String, videoId: String): String? {
         if (playIfDownloaded(videoId)) return null

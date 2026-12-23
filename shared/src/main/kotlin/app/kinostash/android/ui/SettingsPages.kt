@@ -100,6 +100,11 @@ fun GeneralSettings() {
     Section("Open the app on") {
         ChoiceChips(listOf("home" to "Home", "library" to "Library", "downloads" to "Downloads"), start) { start = it; s.startPage = it }
         Text("Takes effect the next time the app starts.", color = Muted, fontSize = 12.sp)
+        Core.platform.goingOnWords?.let { (title, what) ->
+            var on by remember { mutableStateOf(app.kinostash.android.data.GoingOn.on) }
+            Spacer(Modifier.height(8.dp))
+            ToggleRow(title, what, on) { on = it; app.kinostash.android.data.GoingOn.on = it }
+        }
     }
     Section("Preferred quality") {
         Text(

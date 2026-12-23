@@ -39,6 +39,13 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     private val prefsCache = mutableMapOf<String, Prefs>()
     override fun prefs(name: String): Prefs = synchronized(prefsCache) { prefsCache.getOrPut(name) { FilePrefs(File(filesDir, "prefs/$name.properties")) } }
 
+    /** (Not when it runs from Gradle: there's no program the taskbar could start.) */
+    override val goingOnWords: Pair<String, String>? get() = if (!isWindows || DesktopUpdates.appExe() == null) null else
+        "Go on from the taskbar" to "Right-click Kinostash in the taskbar: the last things you watched are there, a click away from playing."
+    override suspend fun goingOn(list: List<app.kinostash.android.data.GoOn>) {
+        if (isWindows) DesktopUpdates.appExe()?.let { JumpList.show(JumpList.lines(list), it) }
+    }
+
     /** Messages for the window's snackbar. */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override fun toast(message: String, long: Boolean) { messages.tryEmit(message) }
