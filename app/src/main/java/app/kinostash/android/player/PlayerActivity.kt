@@ -169,6 +169,7 @@ open class PlayerActivity : ComponentActivity() {
         // Back again after Android closed the app meanwhile: the same film, where it was.
         val back = savedInstanceState?.getString(SAVED_REQUEST)?.let { runCatching { PlayRequest.fromJson(org.json.JSONObject(it)) }.getOrNull() }
         req = back ?: pending ?: return finish()
+        picked = req.stream?.key.takeIf { req.byHand }
         source.value = req.source
         if (back != null) { wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true; leftAt = savedInstanceState?.getLong(SAVED_LEFT) ?: 0 }
         title.value = req.title
@@ -372,7 +373,7 @@ open class PlayerActivity : ComponentActivity() {
         sourceStarted = false
         startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
-        recovery.beginSource(s, online = local == null)
+        recovery.beginSource(s, online = local == null, yours = s != null && s.key == picked)
         if (resume > 0) skip.value?.resumingAt(resume)
         load(uri, resume)
         if (resume > 0 && resumeAt == null) resumedFrom.longValue = resume

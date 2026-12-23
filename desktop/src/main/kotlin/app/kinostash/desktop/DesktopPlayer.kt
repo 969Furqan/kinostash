@@ -443,7 +443,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         }
         status.value = if (req.stream?.infoHash != null && local == null) "Finding peers…" else "Loading…"
         // Downloaded files are never switched; streams are watched for stalls from here on.
-        recovery.beginSource(req.stream, online = online)
+        recovery.beginSource(req.stream, online = online, yours = req.stream != null && req.stream?.key == picked)
         // Until playback reaches where it resumes, the player reads 0:00: no intro to offer (or skip) there.
         if (resume > 0) skip.value?.resumingAt(resume)
         open(url, resume)
@@ -884,7 +884,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     }, readsExtras = true)
 
     /** The copy you picked last ([StreamItem.key]). */
-    private var picked: String? = null
+    private var picked: String? = initial.stream?.key.takeIf { initial.byHand }
 
     /** Another copy, picked from the list, by its quality or by itself: the show goes on in that quality. This one plays on until it's ready. */
     fun pickSource(stream: StreamItem) {

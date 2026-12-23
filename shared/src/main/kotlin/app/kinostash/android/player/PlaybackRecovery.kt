@@ -98,6 +98,7 @@ class PlaybackRecovery(
         private set
     private var lastTick = 0L
     private var startElapsed = 0L
+    private var yours = false
     /** The copy that's getting ready next to this one. */
     private var beside: StreamItem? = null
     /** [startElapsed] from which the next one may. */
@@ -115,9 +116,10 @@ class PlaybackRecovery(
 
     /**
      * A copy is starting (a new one, or the same one again after a reconnect). [online] is false for
-     * a downloaded file, which is never switched.
+     * a downloaded file, which is never switched. [yours]: you picked this very copy.
      */
-    suspend fun beginSource(stream: StreamItem?, online: Boolean) = lock.withLock {
+    suspend fun beginSource(stream: StreamItem?, online: Boolean, yours: Boolean = false) = lock.withLock {
+        this.yours = yours || stream?.own == true
         current?.let { prev ->
             if (stream == null || SourceFallback.key(prev) != SourceFallback.key(stream)) {
                 if (goodMs >= GOOD_MS && !switching) fallback.noteGood(prev) else fallback.noteTried(prev)
@@ -224,6 +226,7 @@ class PlaybackRecovery(
         besideFrom = startElapsed + ALONGSIDE_MS
         // (A link that comes in over a slow connection makes everything else late, this question too: that's not "no internet".)
         if (!reachable()) return if (torrent) offline(restartSwarm = true) else Action.None
+        if (yours) return Action.None // with only a few people sharing it, it can take a while: it has the whole wait
         val next = fallback.candidate(load(Reason.NOT_STARTING), current, pref(), Reason.NOT_STARTING) ?: return Action.None
         beside = next
         return Action.Alongside(next, current.takeIf { !torrent })

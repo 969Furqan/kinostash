@@ -84,7 +84,22 @@ class PlaybackRecoveryTest {
         assertEquals(Action.Offline(restartSwarm = false), run(1, buffering = true, started = false, meanwhile = true))
     }
 
-    /** Nobody sends anything of the one you picked: the next one plays as soon as it can, long before the wait for the first is over. */
+    /** A copy you picked yourself, or a link you added: with two people sharing it, it can take a while, so it has the whole wait. */
+    @Test fun theOneYouPickedHasTheWholeWait() {
+        val a = torrent("a", "1080p", 2); val b = torrent("b", "1080p", 90); copies = listOf(a, b)
+        runBlocking { r.beginSource(a, online = true, yours = true) }
+        assertEquals(Action.None, run(45, buffering = true, started = false, speed = 0, meanwhile = true))
+        assertEquals(Action.Switch(b, Reason.NOT_STARTING), run(1, buffering = true, started = false, speed = 0, meanwhile = true))
+        val mine = a.copy(addonName = app.kinostash.android.data.OwnLinks.NAME); copies = listOf(mine, b); r.fallback.noteGood(b)
+        begin(mine); assertEquals(Action.None, run(45, buffering = true, started = false, speed = 0, meanwhile = true))
+        // That there's no internet is said early all the same; and the one that came in its place is Kinostash's choice.
+        runBlocking { r.beginSource(a, online = true, yours = true) }; internet = false
+        assertEquals(Action.Offline(restartSwarm = true), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+        internet = true; begin(b); copies = listOf(b, torrent("c", "1080p", 40))
+        assertEquals(Action.Alongside(copies[1]), run(9, buffering = true, started = false, speed = 0, meanwhile = true))
+    }
+
+    /** Nobody sends anything of the one Kinostash chose: the next one plays as soon as it can, long before the wait for the first is over. */
     @Test fun theNextOneGetsReadyMeanwhile() {
         val a = torrent("a", "1080p", 6); val b = torrent("b", "1080p", 90); val c = torrent("c", "1080p", 40)
         // (Another file of the same torrent has the same people behind it.)

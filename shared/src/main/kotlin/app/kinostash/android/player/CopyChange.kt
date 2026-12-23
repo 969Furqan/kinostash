@@ -102,6 +102,7 @@ class CopyChange(
     }
 
     private suspend fun beside(stream: StreamItem, own: StreamItem?): Beside = coroutineScope {
+        if (OfflineDownloads.completedFileFor(stream) != null) return@coroutineScope Beside.READY // it's here already
         // (The film's own gives nothing at all: as soon as something of this one is there, it's the better one.)
         val other = async { withTimeoutOrNull(BESIDE_MOST_MS) { comesIn(stream) } == true }
         if (own != null) {

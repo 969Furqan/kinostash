@@ -139,6 +139,16 @@ class CopyChangeTest {
         silent += "B"; assertEquals("neither has said anything yet, then this one does", PlaybackRecovery.Beside.NOT_NEEDED, beside("slow"))
     }
 
+    /** The next one is downloaded already: it can play at once, whether anyone still shares it or not. */
+    @Test fun nextToOneThatsDownloaded() {
+        silent += "Kept"
+        OfflineDownloads.store.add(app.kinostash.android.downloads.DownloadItem("kept", "Kept", "", null, "movie", "tt1", "tt1", "${app.kinostash.android.server.ServerUrls.BASE_URL}/hash-Kept/0", "hash-Kept", 0, null,
+            status = app.kinostash.android.downloads.DownloadStatus.COMPLETED, filePath = video.path))
+        val film = Film().apply { shows = false }; val said = java.util.concurrent.atomic.AtomicReference<PlaybackRecovery.Beside>()
+        change(film).alongside(torrent("Kept")) { said.set(it) }
+        until("it can play", 2) { said.get() == PlaybackRecovery.Beside.READY }
+    }
+
     private fun change(film: Film, mostMs: Long = 20_000, stuckMs: Long = 3_000) = CopyChange(scope, film, readsExtras = true, mostMs, stuckMs)
 
     @Test fun thePartTheFilmIsAtIsThereFirst() {
