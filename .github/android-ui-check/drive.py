@@ -1186,7 +1186,12 @@ def memory_card():
     check("byte for byte", sums == [right] * 2, f"{sums} {right}")
     # Five gigabytes: more than such a card takes in one file.
     page("kscheck11", "Check huge"); since = time.time(); download_button(); time.sleep(8)
-    downloads_page(); tap("Check huge", 15, needed=False); time.sleep(2); shot("too-big"); log(texts()[:500])
+    downloads_page()
+    for _ in range(3):
+        tap("Check huge", 15, needed=False); time.sleep(2)
+        if "Check huge" in texts(): break
+        key("KEYCODE_BACK"); time.sleep(2)  # (one that fails goes to another place in the list, maybe just as it's tapped)
+    shot("too-big"); log(texts()[:500])
     huge = [n for n in files("card") if "/" in n and n not in films("card") and not n.endswith((".srt", ".json"))]
     check("one that's too big isn't begun on the card", not huge, f"{huge}")
     check("and it's said, or it's on the phone", "takes in one file" in texts() or bool(files("phone")), texts()[:400])

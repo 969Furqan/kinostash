@@ -4,9 +4,11 @@
 Usage: swarm.py server.js <torrent address or magnet hash> <variant,variant,…> <times>
 It opens the "film" as players do (its start, its end, the place it goes on at), plays for a while and jumps. Per step: seconds
 to the first byte, and the longest wait after that. A variant: "memory" (as on the phone and the TV), "disk" (as on Windows),
-with "+keep" for one connection that's kept open meanwhile, "+window" for a window on the disk.
+with "+keep" for one connection that's kept open meanwhile, "+8of45" for a look-ahead of 8 MB in a window of 45 (as Kinostash
+asks for on the phone), "+330of512" for one like that in a computer's memory. At last it downloads for half a minute, in four
+parts, onto something that takes 10 MB a second: what's got of that, and how often the server ran out of room.
 """
-import hashlib, http.client, json, os, shutil, socket, statistics, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import hashlib, http.client, json, os, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
 server, what, variants, times = sys.argv[1], sys.argv[2], sys.argv[3].split(","), int(sys.argv[4])
 FAST = {"btMaxConnections": 200, "btHandshakeTimeout": 20000, "btRequestTimeout": 4000, "btDownloadSpeedSoftLimit": 4194304, "btDownloadSpeedHardLimit": 39321600, "btMinPeersForStable": 10}
@@ -50,9 +52,9 @@ def run(variant):
                 if "started at http://127.0.0.1:" in l: port = int(l.split("127.0.0.1:")[1].split()[0].strip("/"))
         def ask(method, path, body=None, timeout=90):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout); c.request(method, path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json"}); r = c.getresponse().read(); c.close(); return json.loads(r) if r else None
-        window = "+window" in variant
-        ask("POST", "/settings", {**FAST, **({"cacheSize": 0} if "memory" in variant or window else {})})
-        options = {"swarmCap": None, "circularBuffer": {"type": "fs", "size": 1 << 30}, "buffer": 200 << 20} if window else {}
+        ask("POST", "/settings", {**FAST, **({"cacheSize": 0} if "memory" in variant else {})})
+        window = re.search(r"\+(\d+)of(\d+)", variant)
+        options = {"circularBuffer": {"type": "memory", "size": int(window[2]) << 20}, "buffer": int(window[1]) << 20} if window else {}
         t0 = time.time(); made = ask("POST", f"/{HASH}/create", {"torrent": {"infoHash": HASH}, "peerSearch": {"sources": SOURCES, "min": 40, "max": 200}, "guessFileIdx": {}, **options})
         out["details"] = round(time.time() - t0, 1); files = made["files"]; idx = max(range(len(files)), key=lambda i: files[i]["length"]); size = files[idx]["length"]
         path = f"/{HASH}/{idx}?" + "&".join("tr=" + urllib.parse.quote(s, safe="") for s in SOURCES)
@@ -79,6 +81,24 @@ def run(variant):
         t0 = time.time()
         for i, share in enumerate((0.6, 0.2, 0.8)): read(f"jump{i + 1}", int(size * share), 5 << 20)
         out["jumps"] = round(time.time() - t0, 1)
+        # The download: four parts at once, 10 MB a second together.
+        got = [0] * 4; errors = []; quarter = size // 4; t0 = time.time(); worst = [0.0] * 4; total = 10e6
+        def part(i):
+            at = i * quarter; last = time.time()
+            while time.time() - t0 < 30:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=40)
+                try:
+                    c.request("GET", path + "&download=1", headers={"Range": f"bytes={at}-{(i + 1) * quarter - 1}"}); r = c.getresponse()
+                    while time.time() - t0 < 30:
+                        x = r.read(1 << 16); now = time.time()
+                        if not x: return
+                        worst[i] = max(worst[i], now - last); at += len(x); got[i] += len(x); ahead = got[i] / (total / 4) - (now - t0)
+                        if ahead > 0: time.sleep(ahead)
+                        last = time.time()
+                except Exception as e: errors.append(type(e).__name__)
+                finally: c.close()
+        ts = [threading.Thread(target=part, args=(i,)) for i in range(4)]; [t.start() for t in ts]; [t.join() for t in ts]
+        out["download"] = round(sum(got) / (time.time() - t0) / 1e6, 1); out["stood still"] = round(max(worst), 1); out["full"] = open(home + "/log", errors="replace").read().count("circular buf is full"); out["errors"] = len(errors)
         s = ask("GET", f"/{HASH}/{idx}/stats.json", timeout=10) or {}; out["peers"] = s.get("peers"); out["open"] = s.get("unchoked"); out["MB"] = (s.get("downloaded") or 0) >> 20
     except Exception as e: out["failed"] = f"{type(e).__name__} {e}"
     finally:
@@ -95,4 +115,4 @@ print("RESULT " + what.rsplit("/", 1)[-1][:60])
 for v, l in all.items():
     ok = [o for o in l if "jumps" in o]; mid = lambda k: statistics.median(o[k] for o in ok) if ok else -1
     waits = sorted(o["plays"][1] for o in ok); ends = sorted(o["end"][0] for o in ok); jumps = sorted(o[f"jump{i}"][0] for o in ok for i in (1, 2, 3))
-    print(f"RESULT {v:14} {len(ok)}/{len(l)} runs: opened in {mid('opened')} s ({sorted(o['opened'] for o in ok)}); its end after {ends}; longest waits while playing {waits}; first byte after a jump {jumps}; {mid('peers')} peers", flush=True)
+    print(f"RESULT {v:14} {len(ok)}/{len(l)} runs: opened in {mid('opened')} s ({sorted(o['opened'] for o in ok)}); its end after {ends}; longest waits while playing {waits}; first byte after a jump {jumps}; {mid('peers')} peers; download {sorted(o.get('download', -1) for o in ok)} MB/s, stood still for {sorted(o.get('stood still', -1) for o in ok)} s, full {[o.get('full') for o in ok]}", flush=True)
