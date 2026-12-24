@@ -22,7 +22,7 @@ object LinkRelay {
     private val secrets = ConcurrentHashMap<Map<String, String>, String>()
     private val headersOf = ConcurrentHashMap<String, Map<String, String>>()
 
-    private val server = PlayerServer("link-relay", ::serve)
+    private val server = PlayerServer("link-relay", serve = ::serve)
     private val http: OkHttpClient by lazy {
         AddonClient.http.newBuilder().cache(null).callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }

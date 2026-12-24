@@ -144,11 +144,11 @@ object TitleActions {
     /**
      * One tap to watch: your downloaded copy if there is one, otherwise the best stream by your
      * quality setting (the same pick as Download). Returns a message when nothing could play.
-     * [party]: the watch party it's for.
+     * [party]: the watch party it's for. [open]: what plays it, when that isn't this device's player.
      */
-    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true, party: app.kinostash.android.groups.PartyRef? = null): String? {
+    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true, party: app.kinostash.android.groups.PartyRef? = null, open: ((app.kinostash.android.player.PlayRequest) -> Unit)? = null): String? {
         val videoId = video?.id ?: meta.id
-        if (party == null && playIfDownloaded(videoId)) return null
+        if (party == null && open == null && playIfDownloaded(videoId)) return null
         if (videoId in preparing.value) return null
         preparing.value = preparing.value + videoId
         try {
@@ -185,7 +185,7 @@ object TitleActions {
                 else sound(meta, late.items).note(best) ?: room?.let { MobileData.note(best, pick(late.items, null)) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 note?.let { Core.platform.toast(it) }
-                Core.player.play(
+                (open ?: Core.player::play)(
                     app.kinostash.android.player.PlayRequest(
                         stream = best, title = listOfNotNull(meta.name, label).joinToString(" · "), metaType = meta.type, metaId = meta.id,
                         videoId = videoId, metaName = meta.name, poster = meta.poster, label = label, party = party,

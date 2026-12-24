@@ -21,6 +21,7 @@ class DesktopServer(folder: File = File(Core.platform.filesDir, "stremio-server"
         override suspend fun limit(bytes: Long) { ask("/settings", org.json.JSONObject().put("cacheSize", bytes)) }
     }, File(folder, "stremio-cache"), Core.appScope, free)
     override val keeping get() = films
+    override fun reading(who: Any, stream: app.kinostash.android.data.StreamItem?) = films.playing(who, stream?.infoHash, stream?.trackers.orEmpty())
 
     override fun nodeCommand(script: File): List<String> = listOf(NodeRuntime.ensure(Core.platform.filesDir).absolutePath)
 

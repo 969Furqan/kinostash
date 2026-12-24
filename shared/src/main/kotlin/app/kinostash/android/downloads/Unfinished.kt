@@ -117,7 +117,7 @@ object Unfinished {
     // --- What the player reads -----------------------------------------------------------------
 
     private val secret = PlayerServer.secret()
-    private val server = PlayerServer("unfinished", ::serve)
+    private val server = PlayerServer("unfinished", serve = ::serve)
 
     fun address(d: DownloadItem): String =
         "http://127.0.0.1:${server.port}/$secret/${d.id}/film" + (d.filename ?: "").substringAfterLast('.', "").lowercase().takeIf { it in TYPES }?.let { ".$it" }.orEmpty()

@@ -53,6 +53,8 @@ interface Platform {
     fun started(steps: String) {}
     /** A short message to the user. */
     fun toast(message: String, long: Boolean = false)
+    /** Something plays on a TV at home, led from here: it needs this app until it's over (null). */
+    fun onTv(casting: app.kinostash.android.cast.Casting?) {}
     fun openUrl(url: String)
     /** Share or save some text (e.g. a log). */
     fun shareText(title: String, text: String)

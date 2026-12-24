@@ -8,16 +8,21 @@ import java.net.Socket
 import java.security.SecureRandom
 import kotlin.concurrent.thread
 
-/** A small web server for this device's players, and nobody else: [serve] answers one question, and then that connection is over. */
-internal class PlayerServer(private val name: String, private val serve: (Question, Socket) -> Unit) {
+/**
+ * A small web server for this device's players, and nobody else: [serve] answers one question, and then that connection is over.
+ * (At another [address] of this device it's for a TV at home: see [app.kinostash.android.cast.CastServer].)
+ */
+internal class PlayerServer(private val name: String, private val address: InetAddress = InetAddress.getByName("127.0.0.1"), private val serve: (Question, Socket) -> Unit) {
     class Question(val method: String, val path: String, val headers: Map<String, String>)
 
     private val server: ServerSocket by lazy {
-        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { s ->
-            thread(isDaemon = true, name = name) { while (true) { val c = s.accept(); thread(isDaemon = true, name = name) { c.use { runCatching { hear(it) } } } } }
+        ServerSocket(0, 50, address).also { s ->
+            thread(isDaemon = true, name = name) { while (true) { val c = try { s.accept() } catch (e: java.io.IOException) { if (s.isClosed) return@thread else continue }; thread(isDaemon = true, name = name) { c.use { runCatching { hear(it) } } } } }
         }
     }
     val port: Int get() = server.localPort
+    /** Nobody gets in any more. */
+    fun close() { runCatching { server.close() } }
 
     private fun hear(s: Socket) {
         s.soTimeout = 30_000

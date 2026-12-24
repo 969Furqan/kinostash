@@ -34,6 +34,9 @@ interface StreamingServer {
      */
     suspend fun windowFor(infoHash: String, size: Long? = null, download: Boolean = false): Window? = null
 
+    /** [who] reads this torrent now, and it isn't one of the app's own players; null: no longer. */
+    fun reading(who: Any, stream: app.kinostash.android.data.StreamItem?) {}
+
     /**
      * What's in a torrent, as the others who have it say; null when nobody answers within [maxMs].
      * It's dropped again like a speculative [prewarm] unless it's played.
