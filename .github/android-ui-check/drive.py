@@ -644,7 +644,8 @@ def glances_tv():
     if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
     tv_play("film")
     if not check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 3, 90), f"{film(TV)}"): return shot("tv-no-film")
-    key("KEYCODE_MEDIA_PAUSE"); time.sleep(3); began = where(TV); key("KEYCODE_BACK"); time.sleep(2)
+    key("KEYCODE_MEDIA_PAUSE"); time.sleep(3); began = where(TV); shows = "Audio & subtitles" in texts(); key("KEYCODE_BACK"); time.sleep(2)
+    check("the first Back takes the buttons away", shows and "Audio & subtitles" not in texts(), f"there before: {shows}")
     key("KEYCODE_DPAD_RIGHT"); check("a press goes ten seconds on", wait(lambda: abs(where(TV) - began - 10) < 1, 5, 0.2), f"{began:.1f} -> {where(TV):.1f}")
     time.sleep(3); key("KEYCODE_DPAD_UP"); time.sleep(1); key("KEYCODE_DPAD_UP"); time.sleep(2); d = dp(); before = picture("tv-bar"); began = where(TV); seen = []
     hold = threading.Thread(target=lambda: sh("for n in $(seq 1 24); do input keyevent KEYCODE_DPAD_RIGHT; done")); hold.start(); time.sleep(4)

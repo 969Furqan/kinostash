@@ -10,7 +10,14 @@ package app.kinostash.android.data
  *   from links you opened yourself come first, ones this device can't show last.
  */
 object StreamAggregator {
-    private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
+    private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|hdts|telesync|hdtc|scr|screener|dvdscr)(?![a-z])""")
+
+    /** These can mean something else: the theatrical cut, traditional Chinese, somebody's scan of the film itself … */
+    private val PERHAPS = Regex("""(?i)(?<![a-z])(ts|tc|telecine)(?![a-z])""")
+    /** … and do when the picture comes from a disc or the web, or the name is Chinese. */
+    private val PROPER = Regex("""(?i)(?<![a-z])(blu ?ray|b[dr] ?rip|(bd ?)?remux|uhd|web ?dl(rip)?|web ?rip|35mm|sc|chs|cht|gb|big5)(?![a-z])|[\u4E00-\u9FFF]""")
+    /** (How a file ends says nothing about where it's from: "film.ts" is a film like any other.) */
+    private val ENDING = Regex("""(?i)\.(m2)?ts$""")
 
     // Bonus material and samples, not the film itself.
     private val EXTRAS = Regex("""(?i)(?<![a-z])(featurettes?|sample|bonus disc|special features)(?![a-z])""")
@@ -19,11 +26,9 @@ object StreamAggregator {
     fun isJunk(s: StreamItem): Boolean {
         // Release names start with the film's own title, which can be a tag word ("Cam" (2018),
         // "Sample"): only what follows the year counts, when there is one.
-        val text = listOfNotNull(s.filename, s.description.lineSequence().firstOrNull(), s.name).joinToString(" ") { part ->
-            val words = part.replace('.', ' ').replace('_', ' ').replace('-', ' ')
-            YEAR.find(words)?.let { words.substring(it.range.last + 1) } ?: words
-        }
-        return JUNK.containsMatchIn(text) || EXTRAS.containsMatchIn(text)
+        val whole = listOfNotNull(s.filename, s.description.lineSequence().firstOrNull(), s.name).map { it.trim().replace(ENDING, "").replace('.', ' ').replace('_', ' ').replace('-', ' ') }
+        val text = whole.joinToString(" ") { words -> YEAR.find(words)?.let { words.substring(it.range.last + 1) } ?: words }
+        return JUNK.containsMatchIn(text) || EXTRAS.containsMatchIn(text) || PERHAPS.containsMatchIn(text) && whole.none(PROPER::containsMatchIn)
     }
 
     private val YEAR = Regex("""(?<![0-9a-z])(19|20)\d\d(?![0-9a-z])""", RegexOption.IGNORE_CASE)

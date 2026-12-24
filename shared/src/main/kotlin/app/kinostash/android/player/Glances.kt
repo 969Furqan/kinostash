@@ -10,9 +10,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -43,14 +45,17 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
         }
     }
 
-    /** Where a film can be read. [near]: on this device, where it takes no time and nobody waits for it. */
-    class Source(val name: String, val near: Boolean, val size: suspend () -> Long?, val reader: FilmIndex.Reader) {
+    /**
+     * Where a film can be read. [near]: on this device, where it takes no time and nobody waits for it. [shared]: by others, as a torrent.
+     * There a picture comes with some megabytes around it: only where somebody stays.
+     */
+    class Source(val name: String, val near: Boolean, val size: suspend () -> Long?, val shared: Boolean = false, val reader: FilmIndex.Reader) {
         companion object {
             fun file(f: File) = Source(f.path, true, { f.length() }) { from, count ->
                 RandomAccessFile(f, "r").use { r -> r.seek(from); ByteArray(minOf(count.toLong(), f.length() - from).coerceAtLeast(0).toInt()).also(r::readFully) }
             }
-            /** From the streaming server, or wherever a link leads. */
-            fun link(url: String) = RangeFile(url).let { r -> Source(url, false, r::size, r) }
+            /** From wherever a link leads, or [shared], from the streaming server. */
+            fun link(url: String, shared: Boolean) = RangeFile(url).let { r -> Source(url, false, r::size, shared, r) }
         }
     }
 
@@ -71,7 +76,7 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
     private val kept = object : LinkedHashMap<Int, Glance>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Glance>?) = size > KEPT
     }
-    /** Two in a row that never came: it isn't asked again for a while. */
+    /** So many in a row that never came: after two it isn't asked again for a while. */
     private var missed = 0
     private var quietUntil = 0L
 
@@ -83,20 +88,25 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
         synchronized(kept) { kept.clear() }
     }
 
+    /** Somebody may be about to look for a place: what's to know about the film first gets read. */
+    fun ready() {
+        val film = source ?: return
+        if (work == null && decoder.knows(Native.H264) && (film.near || mayFetch())) work = scope.launch(slowly) { run(film) }
+    }
+
     /** Somebody's looking for a place, and is at [ms]. */
     fun look(ms: Long) {
         _looking.value = true
         val film = source ?: return
-        if (!decoder.knows(Native.H264)) return
         wanted.value = ms
         val v = video
         if (v != null) {
             // What's there already, at once. One from somewhere else would tell a lie, unless the right one is about to come.
             val i = v.at(ms)
-            val has = synchronized(kept) { kept[i] ?: if (film.near) null else kept.values.minByOrNull { abs(it.ms - ms) }?.takeIf { abs(it.ms - ms) < CLOSE_MS } }
-            if (has != null) _now.value = has else if (!film.near) _now.value = null
+            val has = synchronized(kept) { kept[i] ?: if (!film.shared) null else kept.values.minByOrNull { abs(it.ms - ms) }?.takeIf { abs(it.ms - ms) < CLOSE_MS } }
+            if (has != null) _now.value = has else if (film.shared) _now.value = null
         }
-        if (work == null) work = scope.launch(slowly) { run(film) }
+        ready()
     }
 
     /** The place is found, or nobody's looking any more. */
@@ -110,28 +120,33 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
             delay(AGAIN_MS); if (source === film) work = null; return // (the next one who looks tries again)
         }
         video = v.video?.takeIf { decoder.knows(it.kind) } ?: return // it hasn't any that can be shown, and won't
-        // On this device each is there in a moment: one after the other, always the one that's wanted by then. From elsewhere it takes
-        // longer, and may cost something: only where somebody stays for a moment, and no longer than that.
-        if (film.near) wanted.collect { ms -> if (ms != null) show(film, ms) }
-        else wanted.collectLatest { ms -> if (ms != null) { delay(REST_MS); show(film, ms) } }
+        // One after the other, always the one that's wanted by then: that way they go along with you. Where it takes longer, and may keep
+        // others busy, only where somebody stays for a moment, and no longer than that.
+        if (film.shared) wanted.collectLatest { ms -> if (ms != null) { delay(REST_MS); show(film, ms) } }
+        else wanted.collect { ms -> if (ms != null) coroutineScope {
+            val one = launch { show(film, ms) }
+            // One that takes its time: what's shown by then is from somewhere else, and nobody waits for it who has gone on.
+            val slow = launch { delay(PATIENCE_MS); wanted.value?.let(::nothingFor); wanted.first { it != ms }; one.cancel() }
+            one.join(); slow.cancel()
+        } }
     }
 
     private suspend fun show(film: Source, ms: Long) {
         val v = video ?: return; val i = v.at(ms)
-        val g = synchronized(kept) { kept[i] } ?: make(film, v, i) ?: return
+        val g = synchronized(kept) { kept[i] } ?: make(film, v, i)
         val at = wanted.value ?: return
-        if (source === film && (film.near || v.at(at) == i)) _now.value = g
+        if (source !== film) return
+        if (g == null) { if (v.at(at) == i) nothingFor(at) } else if (v.at(at) == i || !film.shared) _now.value = g
     }
+
+    /** There's none for [ms], for now. One from right beside it is better than none; any other would tell a lie. */
+    private fun nothingFor(ms: Long) { if (_now.value?.let { abs(it.ms - ms) > CLOSE_MS } == true) _now.value = null }
 
     private suspend fun make(film: Source, v: FilmIndex.Video, i: Int): Glance? {
         if (!film.near && (System.currentTimeMillis() < quietUntil || !mayFetch())) return null
-        val data = try {
-            if (film.near) v.picture(i, film.reader) else {
-                val got = withTimeoutOrNull(READ_MS) { v.picture(i, film.reader) ?: ByteArray(0) }
-                if (got != null) missed = 0 else if (++missed >= 2) { missed = 0; quietUntil = System.currentTimeMillis() + QUIET_MS }
-                got
-            }
-        } catch (e: java.io.IOException) { null }
+        val data = try { if (film.near) v.picture(i, film.reader) else withTimeoutOrNull(READ_MS) { v.picture(i, film.reader) ?: ByteArray(0) } } catch (e: java.io.IOException) { null }
+        // (A site that lets nobody in twice, or a torrent nobody has that part of.)
+        if (data != null) missed = 0 else if (!film.near && ++missed >= 2) { missed = 0; quietUntil = System.currentTimeMillis() + QUIET_MS }
         if (data == null || data.isEmpty()) return null
         val size = IntArray(2)
         val points = decoder.picture(v, data, MOST, size) ?: return null
@@ -147,6 +162,7 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
         private const val KEPT = 60
         private const val CLOSE_MS = 15_000L
         private const val REST_MS = 150L
+        private const val PATIENCE_MS = 600L
         private const val READ_MS = 8_000L
         private const val AGAIN_MS = 10_000L
         private const val QUIET_MS = 60_000L

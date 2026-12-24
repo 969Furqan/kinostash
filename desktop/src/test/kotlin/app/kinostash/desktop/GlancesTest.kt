@@ -42,7 +42,7 @@ class GlancesTest {
 
     /** The film from elsewhere: where it was read, and how that goes. */
     private val read = Collections.synchronizedList(ArrayList<Long>())
-    private fun far(name: String = "far", answer: suspend (Long) -> Unit = {}) = Glances.Source.file(film).let { f -> Glances.Source(name, false, f.size) { from, count -> read += from; answer(from); f.reader.read(from, count) } }
+    private fun far(name: String = "far", shared: Boolean = true, answer: suspend (Long) -> Unit = {}) = Glances.Source.file(film).let { f -> Glances.Source(name, false, f.size, shared) { from, count -> read += from; answer(from); f.reader.read(from, count) } }
 
     @Test fun onThisDeviceItFollowsYou() {
         glances.of(Glances.Source.file(film))
@@ -75,6 +75,30 @@ class GlancesTest {
         // No room for it now: what's there is shown, and nothing is read.
         may = false; read.clear()
         glances.look(50_100); assertEquals(50_000L, shown); glances.look(8_100); Thread.sleep(400); assertEquals(0L, shown); assertEquals(0, read.size)
+    }
+
+    /** A link's go along with you, as this device's own do. One that takes its time is left, and what was shown before it doesn't stay. */
+    @Test fun aLinkGoesAlong() {
+        var takes = 40L
+        glances.of(far(shared = false) { kotlinx.coroutines.delay(takes) })
+        glances.look(1_000); until("the first") { shown == 0L }
+        val seen = LinkedHashSet<Long>()
+        for (ms in 1_000L..57_000L step 500) { glances.look(ms); Thread.sleep(4); shown?.let { seen += it } }
+        until("where it stopped") { shown == 56_000L }
+        assertTrue("some on the way: $seen", seen.size in 5..25)
+        // A slow one: nothing old in its place, and on to where you are by then.
+        takes = 100_000; glances.look(20_500); assertEquals(56_000L, shown); until("not the old one") { shown == null }
+        takes = 40; glances.look(41_000); until("the other") { shown == 40_000L }
+        // Twice nothing: it's left alone for a while.
+        var refused = 0; glances.of(far("refuses", shared = false) { if (made > 0 && refused >= 0) { refused++; throw IOException("429") } })
+        glances.look(5_000); Thread.sleep(300); assertNull(shown)
+    }
+
+    /** Before anybody looks: only what's to know about the film, and only when there's room for that. */
+    @Test fun readyBefore() {
+        may = false; glances.of(far()); glances.ready(); glances.look(3_000); Thread.sleep(200); assertEquals("nothing is read", 0, read.size); glances.done()
+        may = true; glances.ready(); until("the index") { read.size >= 2 }; Thread.sleep(100); val n = read.size; assertEquals(0, made)
+        glances.look(31_000); until("the picture") { shown == 30_000L }; assertTrue("only the picture: ${read.size - n}", read.size - n <= 2)
     }
 
     @Test fun oneThatTakesTooLongIsLeft() {

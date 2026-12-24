@@ -146,6 +146,8 @@ fun PlayerUi(a: PlayerActivity) {
     LaunchedEffect(controls, lastInteraction, a.isPlaying.value, sheet) {
         if (controls && a.isPlaying.value && sheet == Sheet.NONE) { delay(3_500); controls = false }
     }
+    // (What's to know about the film before there can be small pictures of it: read when they're likely to be needed.)
+    LaunchedEffect(controls, a.firstFrame.value) { if (controls && a.firstFrame.value) a.glances.ready() }
     LaunchedEffect(lastSeekAt) { if (lastSeekAt > 0) { delay(900); seekSide = 0; seekTotal = 0 } }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(unlockHint) { if (unlockHint) { delay(2_500); unlockHint = false } }

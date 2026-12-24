@@ -256,6 +256,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
         // The frame is read while drawing, so a new frame only redraws this canvas instead of
         // recomposing the whole player (controls, subtitles, overlays) 30–60 times a second.
         val hasFrame by remember(s) { derivedStateOf { s.frame.value != null } }
+        // (What's to know about the film before there can be small pictures of it: read when they're likely to be needed.)
+        LaunchedEffect(controls, hasFrame) { if (controls && hasFrame) s.glances.ready() }
         // "Resumed at … Start over": while the film has only just started.
         LaunchedEffect(s.resumedFrom.longValue, hasFrame) { if (s.resumedFrom.longValue > 0 && hasFrame) { delay(15_000); s.resumedFrom.longValue = 0 } }
         Canvas(Modifier.fillMaxSize()) {

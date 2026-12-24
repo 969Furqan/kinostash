@@ -81,6 +81,9 @@ class TvActivity : ComponentActivity() {
         setContent { KinostashTheme { TvRoot(onExit = { finish() }) } }
     }
 
+    private val back = BackKey()
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean = back.takes(e) { onBackPressedDispatcher.onBackPressed() } || super.dispatchKeyEvent(e)
+
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); handle(intent) }
 
     /** Something to go on with, from the TV's home screen ([WatchNext]). */

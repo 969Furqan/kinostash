@@ -215,6 +215,7 @@ class OwnDecodersTest {
 
     /** What goes to Android's own decoders for the small pictures on the TV: the same picture with start codes instead of lengths. (Here ours reads it; it can both.) */
     @Test fun asAndroidsDecodersWantIt() = kotlinx.coroutines.runBlocking {
+        assertTrue(Native.there)
         for ((name, how) in mapOf("a.mkv" to arrayOf("-c:v", "libx264", "-pix_fmt", "yuv420p"), "a.mp4" to arrayOf("-c:v", "libx264", "-pix_fmt", "yuv420p"), "h.mkv" to arrayOf("-c:v", "libx265", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p10le"), "h.mp4" to arrayOf("-c:v", "libx265", "-x265-params", "log-level=error", "-tag:v", "hvc1", "-pix_fmt", "yuv420p"))) {
             val f = File.createTempFile("glance", name); ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-t", "3", *how, "-g", "24", f.path)
             val r = app.kinostash.android.player.Glances.Source.file(f).reader; val v = app.kinostash.android.data.FilmIndex.of(f.length(), r)!!.video!!
@@ -228,5 +229,32 @@ class OwnDecodersTest {
         // Odd ones: nothing, and no crash.
         val r = java.util.Random(3)
         repeat(300) { val b = ByteArray(r.nextInt(60)).also(r::nextBytes); if (b.isNotEmpty()) b[0] = 1; for (k in listOf(Native.H264, Native.HEVC)) app.kinostash.android.player.own.SystemGlance.heads(k, b); app.kinostash.android.player.own.SystemGlance.starts(b, 1 + r.nextInt(4)) }
+    }
+
+    /** The TV makes the small ones itself out of what Android's decoder gives: they look like ours, also from a film for bright screens. */
+    @Test fun theTvsSmallOnesLookTheSame() = kotlinx.coroutines.runBlocking {
+        assertTrue(Native.there)
+        for ((name, how) in mapOf(
+            "sdr" to listOf("-pix_fmt", "yuv420p", "-c:v", "libx264", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"),
+            "pq" to listOf("-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc"),
+            "hlg" to listOf("-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc"),
+        )) {
+            val f = File.createTempFile("small", ".mkv"); ffmpeg("-f", "lavfi", "-i", "gradients=s=1280x720:c0=red:c1=blue:c2=yellow:c3=white:x0=0:y0=0:x1=1280:y1=720:n=4:d=1:r=2", "-t", "1", *how.toTypedArray(), f.path)
+            val r = app.kinostash.android.player.Glances.Source.file(f).reader; val v = app.kinostash.android.data.FilmIndex.of(f.length(), r)!!.video!!
+            val size = IntArray(2); val ours = Native.glance(v.kind, v.extra, v.picture(0, r)!!, 320, size)!!
+            // As Android's decoder gives it: brightness, and both colours point by point (of ten bits, in the upper part of sixteen).
+            val deep = name != "sdr"; val one = if (deep) 2 else 1
+            val raw = java.nio.ByteBuffer.wrap(ffmpeg("-i", f.path, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", if (deep) "p010le" else "nv12", "-"))
+            fun from(at: Int): java.nio.ByteBuffer { raw.position(at); return raw.slice() }
+            val row = 1280 * one; val p = app.kinostash.android.player.own.SystemGlance.Planes(
+                listOf(from(0), from(row * 720), from(row * 720 + one)), listOf(row, row, row), listOf(one, 2 * one, 2 * one), 0, 0, 1280, 720, deep,
+                if (deep) android.media.MediaFormat.COLOR_STANDARD_BT2020 else android.media.MediaFormat.COLOR_STANDARD_BT709, false,
+                when (name) { "pq" -> android.media.MediaFormat.COLOR_TRANSFER_ST2084; "hlg" -> android.media.MediaFormat.COLOR_TRANSFER_HLG; else -> android.media.MediaFormat.COLOR_TRANSFER_SDR_VIDEO },
+            )
+            val t = System.nanoTime(); val theirs = app.kinostash.android.player.own.SystemGlance.small(p, 320, size); val took = (System.nanoTime() - t) / 1_000_000
+            assertEquals(320 to 180, size[0] to size[1])
+            val off = ours.indices.sumOf { i -> (0..2).sumOf { c -> kotlin.math.abs((ours[i] shr (8 * c) and 255) - (theirs[i] shr (8 * c) and 255)) } }.toDouble() / ours.size / 3
+            println("RESULT small $name: $off off, $took ms"); assertTrue("$name: $off", off < 3); f.delete()
+        }
     }
 }

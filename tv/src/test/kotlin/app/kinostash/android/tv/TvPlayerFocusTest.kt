@@ -116,6 +116,41 @@ class TvPlayerFocusTest {
         scenario.close()
     }
 
+    /** The remote's Back as Android passes it on: to what has the focus first, and only then to whoever waits for it. */
+    private fun backKey(a: android.app.Activity) {
+        for (down in listOf(true, false)) a.runOnUiThread { a.dispatchKeyEvent(android.view.KeyEvent(if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)) }
+        shadowOf(Looper.getMainLooper()).idle(); rule.waitForIdle()
+    }
+
+    /** Back takes the buttons away with the first press, a panel too, and the remote goes on working after each. */
+    @Test fun backWithTheRemote() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false
+        serve()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "film", "", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Film", "movie", "tt87", "tt87", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 200 }
+        a.firstFrame.value = true
+        press(Key.MediaPause); until("the buttons") { there("Audio & subtitles") && rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        backKey(a); until("gone with one press") { !there("Audio & subtitles") }
+        val at = a.player!!.currentPosition
+        press(Key.DirectionRight); assertEquals("the remote works", at + 10_000, a.player!!.currentPosition)
+        // From a button further along, and out of a panel.
+        press(Key.DirectionUp); until("the buttons") { there("Audio & subtitles") }; until("one of them has the focus") { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        repeat(8) { if (!focused("Audio & subtitles")) press(Key.DirectionRight) }
+        press(Key.DirectionCenter); until("the panel") { there("SUBTITLES") }
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        backKey(a); until("the panel is gone with one press") { !there("SUBTITLES") }
+        assertTrue("the buttons are still there", there("Audio & subtitles")); until("where it was") { focused("Audio & subtitles") }
+        backKey(a); until("the buttons, too") { !there("Audio & subtitles") }; assertTrue(!a.isFinishing)
+        backKey(a); until("and then the player") { a.isFinishing }
+        scenario.close()
+    }
+
     /** ◀ ▶: a press jumps at once, holding looks for a place and the film goes there once, OK goes there sooner, and Back not at all. */
     @Test fun lookingForAPlace() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)

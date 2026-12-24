@@ -383,7 +383,7 @@ open class PlayerActivity : ComponentActivity() {
         }
         if (uri != currentUri) { kind = null; live.value = false }
         currentUri = uri
-        glances.of(when { local != null -> Glances.Source.file(local); coming != null -> Unfinished.look(coming); uri.scheme?.startsWith("http") == true -> Glances.Source.link(uri.toString()); else -> null })
+        glances.of(when { local != null -> Glances.Source.file(local); coming != null -> Unfinished.look(coming); uri.scheme?.startsWith("http") == true -> Glances.Source.link(uri.toString(), shared = req.stream?.infoHash != null); else -> null })
         styled.film("${req.videoId} ${s?.key ?: local?.name}")
         val resume = resumeAt ?: ResumePoint.of(req.videoId, req.downloadId, settings.autoResume)
 

@@ -394,3 +394,26 @@ fun EmptyNote(title: String, body: String? = null, modifier: Modifier = Modifier
         body?.let { Text(it, color = Muted, fontSize = 15.sp) }
     }
 }
+
+/**
+ * The remote's Back is always "back". Left to Compose it's "out of this button, to what's around it" first: that press seemed to do
+ * nothing, and in the player the arrow keys had nowhere to go from there, until Back was pressed again.
+ */
+class BackKey {
+    private var down = false
+
+    /** Whether [e] was for this; [back] once it's let go of. */
+    fun takes(e: android.view.KeyEvent, back: () -> Unit): Boolean {
+        if (e.keyCode != android.view.KeyEvent.KEYCODE_BACK) return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) { if (e.repeatCount == 0) down = true }
+        // (Pressed somewhere else, a dialog that's gone since: that was all.)
+        else if (down) { down = false; if (!e.isCanceled) back() }
+        return true
+    }
+}
+
+/** Puts the focus there once it's on screen: on a slow TV that can take a moment. False: it never was. */
+suspend fun FocusRequester.takeWhenThere(tries: Int = 40): Boolean {
+    repeat(tries) { if (runCatching { requestFocus() }.isSuccess) return true; delay(25) }
+    return false
+}

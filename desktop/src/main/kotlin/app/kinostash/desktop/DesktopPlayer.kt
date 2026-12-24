@@ -499,7 +499,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (url != currentUrl) live.value = false
         currentUrl = url
         online = local == null
-        glances.of(if (local != null) Glances.Source.file(local) else coming?.let(Unfinished::look) ?: Glances.Source.link(url))
+        glances.of(if (local != null) Glances.Source.file(local) else coming?.let(Unfinished::look) ?: Glances.Source.link(url, shared = req.stream?.infoHash != null))
         if (online && req.stream?.infoHash == null && coming == null) askIfLive(url)
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.

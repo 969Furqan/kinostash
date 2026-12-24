@@ -304,8 +304,8 @@ $parts = [ordered]@{
     $dll = Get-ChildItem (Split-Path $exe) -Recurse -Filter decoders.dll | Select-Object -First 1
     Result "what decodes them came with the app" ($null -ne $dll) $(if ($dll) { "$($dll.FullName), {0:N1} MB" -f ($dll.Length / 1MB) })
     Start-Process $exe -ArgumentList "`"$film`""
-    if (-not (Until 60 { Plays })) { throw "The film isn't on (nothing after this counts)" }
-    $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 6
+    if (-not (Wait-App) -or -not (Until 60 { Plays })) { throw "The film isn't on (nothing after this counts)" }
+    Start-Sleep 5; $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 4
     Key " "; Check "paused" $false
     $c = [W]::Client($main); $y = $c.B - 38; $w = $c.R - $c.L; $x = $c.L + [int]($w * 0.5)
     [W]::SetCursorPos($c.L + 200, $c.T + 200); Start-Sleep 1; [W]::SetCursorPos($c.L + 230, $c.T + 210); Start-Sleep 1
