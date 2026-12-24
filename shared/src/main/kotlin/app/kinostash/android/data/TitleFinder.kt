@@ -340,11 +340,11 @@ object TitleFinder {
 
     internal fun parsePage(text: String): Page {
         // A page about one title links to it on IMDb; one that links to several is about something else.
-        val id = IMDB_LINK.findAll(text).map { it.groupValues[1] }.distinct().take(2).toList().singleOrNull()
+        val id = IMDB_LINK.inLong(text) { it.group(1) }.distinct().take(2).toList().singleOrNull()
         // YouTube tells what a video is called in JSON.
         if (text.startsWith("{")) return Page(id, runCatching { JSONObject(text).optString("title") }.getOrNull()?.let { TitleLinks.pageTitle(it)?.first })
         val head = text.take(HEAD)
-        val tags = META.findAll(head).map { it.value }.toList()
+        val tags = META.inLong(head) { it.group() }.toList()
         fun meta(name: String) = tags.firstOrNull { attribute(it, "property") == name || attribute(it, "name") == name }?.let { attribute(it, "content") }?.let(::unescape)
         val site = meta("og:site_name")
         val shared = meta("og:title")?.let { TitleLinks.pageTitle(it, site) }

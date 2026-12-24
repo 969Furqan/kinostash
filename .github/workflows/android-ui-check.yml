@@ -82,6 +82,7 @@ jobs:
           "in_pieces guarded shared_film no_internet notices",
           "download memory_card",
           "tv",
+          "quiet opening quiet_tv",
           "tv_home"]') }}
     steps:
       - uses: actions/checkout@v4

@@ -462,6 +462,41 @@ def scrolled():
     shot("scrolled")
 
 
+def busy(pkg, secs=10):
+    """How much of one of the processor's cores the app keeps busy (its streaming server is a process of its own)."""
+    def used():
+        out = sh(f"cat /proc/$(pidof -s {pkg})/stat").rsplit(")", 1)[-1].split()
+        return (int(out[11]) + int(out[12])) / 100 if len(out) > 13 else 0.0
+    a, t = used(), time.time(); time.sleep(secs); return (used() - a) / (time.time() - t)
+
+
+def at_rest(pkg, where, most, memory_most=330):
+    share = busy(pkg); mb = memory(pkg)
+    threads = sh(f"top -H -b -n 1 -m 4 -p $(pidof -s {pkg})", timeout=20).strip().splitlines()[-4:] if share > most else []
+    check(f"{where}: it comes to rest", share < most, f"{share:.0%} of a core; {mb}" + "".join("\n          " + x.strip()[:110] for x in threads))
+    total = int((re.search(r"'TOTAL PSS': (\d+)", mb) or [0, 0])[1])
+    check(f"{where}: it needs little memory", 0 < total < memory_most, f"{total} MB")
+
+
+def quiet():
+    """Opened and left alone, it comes to rest: on Home, on a title's page, with a paused film, and in the background."""
+    # (A list of all anime comes in once a week. Going through it once kept a phone busy for a quarter of an hour.)
+    sh(f"am force-stop {PHONE}; rm -f /data/data/{PHONE}/files/anime_ids.txt"); icon(); since = time.time()
+    there_now = wait(lambda: "anime_ids" in sh(f"ls /data/data/{PHONE}/files"), 60, 1)
+    check("the list of all anime is there soon", there_now, f"after {time.time() - since:.0f} s, {sh(f'wc -l < /data/data/{PHONE}/files/anime_ids.txt').strip()} ids")
+    time.sleep(12); at_rest(PHONE, "Home", 0.35)
+    page(); time.sleep(8); at_rest(PHONE, "a title's page", 0.25)
+    play_button(); wait(playing, 60); time.sleep(5); headset("pause"); wait(paused, 8); time.sleep(6); at_rest(PHONE, "a paused film", 0.25)
+    key("KEYCODE_HOME"); time.sleep(15); at_rest(PHONE, "in the background", 0.08)
+    shot("quiet")
+
+
+def quiet_tv():
+    """The same for the TV app."""
+    tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(45); at_rest(TV, "the TV's Home", 0.35)
+    key("KEYCODE_HOME"); time.sleep(15); at_rest(TV, "the TV app in the background", 0.08)
+
+
 def heap():
     """Who asks for memory while the app opens and Home fills with pictures, and how much of it there is at most."""
     for _ in range(2): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=12)
@@ -1106,8 +1141,13 @@ def icon_menu():
         log("\n".join(l for l in sh("dumpsys shortcut").splitlines() if "kinostash" in l.lower())[:1500])
     key("KEYCODE_HOME"); time.sleep(2)
     size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
-    sh(f"input swipe {size[0] // 2} {size[1] * 8 // 10} {size[0] // 2} {size[1] // 5} 250"); time.sleep(2)
-    n = wait(lambda: find("Kinostash"), 10); shot("all-apps")
+    # (The launcher may have put it among its suggestions at the bottom, too: there it only explains what those are.)
+    def in_all_apps(): return next((n for n in nodes() if "Kinostash" in n[0] and "Predicted" not in n[0]), None)
+    for _ in range(3):
+        sh(f"input swipe {size[0] // 2} {size[1] * 8 // 10} {size[0] // 2} {size[1] // 5} 250"); time.sleep(2)
+        n = wait(in_all_apps, 5)
+        if n: break
+    shot("all-apps")
     if not check("(the icon is there)", n, texts()[:300]): return
     sh(f"input swipe {n[1]} {n[2]} {n[1]} {n[2]} 1200"); time.sleep(1.5); shot("holding-the-icon")
     if check("the film is in its menu", wait(lambda: find("Check film"), 8), texts()[:300]):
@@ -1264,8 +1304,8 @@ sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewin
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

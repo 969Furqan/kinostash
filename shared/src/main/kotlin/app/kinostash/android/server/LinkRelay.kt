@@ -1,5 +1,6 @@
 package app.kinostash.android.server
 
+import app.kinostash.android.data.rewrite
 import app.kinostash.android.data.AddonClient
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -98,7 +99,7 @@ object LinkRelay {
     }
 
     /** A DASH manifest: what it names in full leads here (the rest does already). */
-    internal fun manifest(text: String, secret: String): String = FULL.replace(text) { it.groupValues[1] + at(secret, it.groupValues[2] + "://") }
+    internal fun manifest(text: String, secret: String): String = FULL.rewrite(text) { it.group(1) + at(secret, it.group(2) + "://") }
 
     private val URI = Regex("""URI="([^"]+)"""")
     private val FULL = Regex("""(<BaseURL[^>]*>\s*|\b(?:media|initialization|sourceURL)=")(https?)://""")

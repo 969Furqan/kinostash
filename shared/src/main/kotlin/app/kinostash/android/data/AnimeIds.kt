@@ -59,11 +59,38 @@ object AnimeIds {
         }
     }
 
-    // The file is a few MB of JSON; only the IMDb ids matter, so pick them out without parsing it.
+    // The file is some MB of JSON; only the IMDb ids matter, so pick them out without parsing it.
     private suspend fun download(): Set<String> = withContext(Dispatchers.IO) {
         AddonClient.http.newCall(Request.Builder().url(LIST_URL).build()).execute().use { res ->
             if (!res.isSuccessful) error("HTTP ${res.code}")
-            Regex("tt\\d{7,}").findAll(res.body?.string().orEmpty()).map { it.value }.toHashSet()
+            res.body?.byteStream()?.use(::idsIn).orEmpty()
         }
+    }
+
+    /**
+     * Every "tt" with seven digits or more in [source], which is read piece by piece. (A pattern would do, but Android copies
+     * the whole text for each hit: with 11 MB and tens of thousands of them a phone was at it for a quarter of an hour, with
+     * hundreds of megabytes in use, each week, and from the beginning again if the app was closed meanwhile.)
+     */
+    internal fun idsIn(source: java.io.InputStream): Set<String> {
+        val found = HashSet<String>()
+        val piece = ByteArray(1 shl 16)
+        var ts = 0 // how much of "tt" is right before this
+        val digits = StringBuilder()
+        fun end() { if (digits.length >= 7) found += "tt$digits"; digits.setLength(0) }
+        while (true) {
+            val n = source.read(piece)
+            if (n < 0) break
+            for (i in 0 until n) {
+                val c = piece[i].toInt().toChar()
+                when {
+                    c == 't' -> { ts = if (digits.isEmpty()) minOf(ts + 1, 2) else 1; end() }
+                    ts == 2 && c in '0'..'9' -> digits.append(c)
+                    else -> { end(); ts = 0 }
+                }
+            }
+        }
+        end()
+        return found
     }
 }
