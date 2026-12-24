@@ -27,6 +27,18 @@ class SavedFile(private val file: File) {
 
     fun save(text: String) { runCatching { file.writeAtomic(text) } }
 
+    /** A long list, one after the other: all of it as one text would take a lot of memory. */
+    fun <T> save(entries: List<T>, json: (T) -> JSONObject) {
+        runCatching {
+            file.writeAtomic { out ->
+                val w = out.bufferedWriter()
+                entries.forEachIndexed { i, e -> w.append(if (i == 0) '[' else ',').append(json(e).toString()) }
+                if (entries.isEmpty()) w.append('[')
+                w.append(']').flush()
+            }
+        }
+    }
+
     /** Tried a few times: on Windows a virus scanner can hold a file for a moment. */
     private fun readText(): String? {
         repeat(5) { i ->

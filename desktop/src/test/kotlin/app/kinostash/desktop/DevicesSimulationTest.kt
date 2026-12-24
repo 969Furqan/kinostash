@@ -149,9 +149,9 @@ class DevicesSimulationTest {
             /** Closed, or [killed]: then nothing gets to finish what it was at. */
             fun close(killed: Boolean = false) {
                 if (!open) return
-                val file = File(kept.profileDir, "watch_history.json"); val now = if (killed && file.exists()) file.readText() else null
+                val files = listOf("watch_history.json", "watching.json").map { File(kept.profileDir, it) }.associateWith { if (it.exists()) it.readText() else null }
                 open = false; scope.cancel(); clock.pass(0)
-                if (now != null) file.writeText(now)
+                if (killed) files.forEach { (f, text) -> if (text == null) f.delete() else f.writeText(text) }
             }
 
             /**

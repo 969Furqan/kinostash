@@ -26,11 +26,14 @@ fun replaceFile(from: File, to: File): Boolean = runCatching {
  */
 fun File.writeAtomic(text: String) = writeAtomic(text.toByteArray(Charsets.UTF_8))
 
-fun File.writeAtomic(bytes: ByteArray) {
+fun File.writeAtomic(bytes: ByteArray) = writeAtomic { it.write(bytes) }
+
+/** The same for something long, which [write] puts down piece by piece. */
+fun File.writeAtomic(write: (java.io.OutputStream) -> Unit) {
     parentFile?.mkdirs()
     val tmp = File(parentFile, "$name.${java.util.UUID.randomUUID().toString().take(8)}.tmp")
     try {
-        tmp.outputStream().use { it.write(bytes); it.fd.sync() }
+        tmp.outputStream().use { file -> file.buffered().let { write(it); it.flush() }; file.fd.sync() }
         if (!replaceFile(tmp, this)) throw java.io.IOException("Couldn't replace $name")
     } finally {
         tmp.delete()

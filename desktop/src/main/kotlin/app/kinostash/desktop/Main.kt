@@ -57,6 +57,8 @@ fun main(args: Array<String>) {
     val asked = Opening.words(args)
     if (!Opening.first(platform.filesDir, asked)) exitProcess(0)
     Core.init(platform)
+    // (However it ends.)
+    Runtime.getRuntime().addShutdownHook(Thread { Core.saveNow() })
     // Anything that would crash a background thread goes into the problem log (Settings → About).
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { t, e ->

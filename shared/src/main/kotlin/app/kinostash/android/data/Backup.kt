@@ -38,6 +38,7 @@ object Backup {
         "kinostash-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now)) + ".json"
 
     fun export(platform: Platform, now: Long = System.currentTimeMillis()): String {
+        app.kinostash.android.Core.saveNow()
         val files = JSONObject()
         FILES.forEach { name -> File(dirFor(platform, name), name).takeIf { it.isFile }?.let { files.put(name, it.readText()) } }
         val prefs = JSONObject()
@@ -85,7 +86,10 @@ object Backup {
      * Put a backup in place. Restored settings stores are replaced as a whole; data files are
      * swapped in atomically. The app should restart afterwards so everything reloads from disk.
      */
-    fun restore(platform: Platform, text: String): Boolean = runCatching { restoreOrThrow(platform, text) }.getOrDefault(false)
+    fun restore(platform: Platform, text: String): Boolean {
+        app.kinostash.android.Core.saveNow()
+        return runCatching { restoreOrThrow(platform, text) }.getOrDefault(false)
+    }
 
     private fun restoreOrThrow(platform: Platform, text: String): Boolean {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return false
@@ -117,6 +121,7 @@ object Backup {
             staged.forEach { it.second.delete() }
         }
         swapped.forEach { it.first?.delete() }
+        if (files.has(WatchHistory.FILE)) File(platform.profileDir, WatchHistory.PLAYING).delete() // (that belonged to the one it replaced)
         val prefs = o.optJSONObject("prefs") ?: JSONObject()
         for (store in PREFS) {
             val values = prefs.optJSONObject(store) ?: continue

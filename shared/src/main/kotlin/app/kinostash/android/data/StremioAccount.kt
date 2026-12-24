@@ -66,29 +66,27 @@ class StremioAccount(
         val res = call("login", JSONObject().put("type", "Login").put("email", email).put("password", password).put("facebook", false))
             .optJSONObject("result") ?: throw IOException("Unexpected response")
         val key = res.optString("authKey").takeIf { it.isNotBlank() } ?: throw IOException("Login failed")
+        become(key, email)
+    }
+
+    /** Whose account this is changes. (Twice, as something could just be beginning with the one before.) */
+    private fun become(key: String?, email: String?) {
         onAccountChanged?.invoke()
-        prefs.edit().putString("authKey", key).putString("email", email).apply()
+        prefs.edit().apply { if (key == null) clear() else putString("authKey", key).putString("email", email) }.apply()
         _email.value = email
+        onAccountChanged?.invoke()
     }
 
     /** The sign-in to hand to your TV (see TvLink), or null when not signed in. */
     fun shareable(): Pair<String, String>? = authKey?.let { k -> _email.value?.let { k to it } }
 
     /** Signed in by another of your devices: use its sign-in here. */
-    fun useSignIn(authKey: String, email: String) {
-        onAccountChanged?.invoke()
-        prefs.edit().putString("authKey", authKey).putString("email", email).apply()
-        _email.value = email
-    }
+    fun useSignIn(authKey: String, email: String) = become(authKey, email)
 
     /** Signing in or out changes whose account this is: sync state from before must go (set by Core). */
     var onAccountChanged: (() -> Unit)? = null
 
-    fun logout() {
-        onAccountChanged?.invoke()
-        prefs.edit().clear().apply()
-        _email.value = null
-    }
+    fun logout() = become(null, null)
 
     /** Your Stremio account's addons as (transportUrl, manifest). */
     suspend fun addons(): List<Pair<String, JSONObject>> {

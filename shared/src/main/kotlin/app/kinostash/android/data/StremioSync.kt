@@ -106,9 +106,14 @@ class StremioSync(
     private suspend fun trySend(id: String) { runCatching { send(id) }.onFailure { if (it is CancellationException) throw it } }
 
     /** What's new about this title here goes to the account, and the other way round. */
-    suspend fun send(id: String) { if (account.isSignedIn) bringTogether(id, account.libraryItem(id)) }
+    suspend fun send(id: String) { val began = era; if (account.isSignedIn) bringTogether(id, account.libraryItem(id), began) }
 
     // --- One title ------------------------------------------------------------------------------------
+
+    /** Counted up when somebody signs in or out: what was begun with the account before must not go to this one. */
+    @Volatile private var era = 0
+    private class AccountChanged : java.io.IOException("Somebody else signed in meanwhile")
+    private fun still(began: Int) { if (began != era) throw AccountChanged() }
 
     private val locks = ConcurrentHashMap<String, Mutex>()
     /** The version of a title this device sent last, and what it says. */
@@ -124,13 +129,15 @@ class StremioSync(
      * Returns whether anything of it was new here, and whether all of it could be told. That it's done is noted in the end,
      * or with [after]: only what's been saved here is done, in case the app is killed.
      */
-    private suspend fun bringTogether(id: String, asked: JSONObject?, thorough: Boolean = false, after: MutableCollection<() -> Unit>? = null): Pair<Boolean, Boolean> = locks.getOrPut(id) { Mutex() }.withLock {
+    private suspend fun bringTogether(id: String, asked: JSONObject?, began: Int, thorough: Boolean = false, after: MutableCollection<() -> Unit>? = null): Pair<Boolean, Boolean> = locks.getOrPut(id) { Mutex() }.withLock {
+        still(began)
         // (Sent from here since it was asked for.)
         val there = if ((wrote[id] ?: 0) > version(asked)) account.libraryItem(id) else asked
         val lost = lost(id, there)
         val wish = synchronized(libOut) { libOut[id] }
         val lib = wish ?: lost?.let { it.item to it.added }
         // (In a sync the whole library has come in at once already.)
+        still(began)
         if (there != null && lib == null && (after == null || there !== asked)) bringLibrary(listOf(there))
         val o = if (watch.concerns(id, there)) watch.settle(id, there, lib?.first, thorough) else null
         var out = o?.send
@@ -143,15 +150,17 @@ class StremioSync(
                 if (added || !out.optBoolean("temp")) out.put("temp", false)
             }
         }
+        still(began)
         if (out != null) {
             val stamp = account.stamp(version(there))
             account.putLibraryItem(out.put("_mtime", java.time.Instant.ofEpochMilli(stamp).toString()))
+            still(began)
             wrote[id] = stamp; said[id] = gist(out); remember(id, stamp); check(id)
             if (lib != null) libSent[id] = LibSent(lib.first, lib.second, stamp, 1 + (if (wish == null) lost?.times ?: 0 else 0))
         }
         val now = if (out != null) wrote.getValue(id) else version(there)
         val done = { o?.done?.invoke(now); Unit }
-        if (after != null) after += done else done()
+        if (after != null) after += done else { if (o?.news == true) history.flush(); done() }
         if (wish != null) { synchronized(libOut) { if (libOut[id] == wish) libOut.remove(id) }; saveOutbox() } else tellPending() // unless it changed again meanwhile
         (o?.news ?: false) to !(o?.again ?: false)
     }
@@ -171,7 +180,7 @@ class StremioSync(
         synchronized(unsure) {
             if (checking?.isActive == true) return
             checking = scope.launch {
-                var rounds = 0
+                var rounds = 0; val began = era
                 while (unsure.isNotEmpty()) {
                     delay(CHECK_MS + account.dice.nextLong(4_000L shl minOf(rounds++, 2))) // (not all at the same moment again)
                     val now = unsure.toList().filter { account.toThere(clock()) - (wrote[it] ?: 0) >= CHECK_MS - 1_000 }
@@ -180,7 +189,7 @@ class StremioSync(
                         for (o in account.libraryItems(now)) {
                             val one = o.optString("_id")
                             // (In the same millisecond, even: then it's only what it says that tells them apart.)
-                            if (version(o) != wrote[one]) bringTogether(one, o) else if (gist(o) != said[one]) { watch.notOurs(one, version(o)); libSent.computeIfPresent(one) { _, l -> LibSent(l.item, l.added, l.version - 1, l.times) }; bringTogether(one, o) }
+                            if (version(o) != wrote[one]) bringTogether(one, o, began) else if (gist(o) != said[one]) { watch.notOurs(one, version(o)); libSent.computeIfPresent(one) { _, l -> LibSent(l.item, l.added, l.version - 1, l.times) }; bringTogether(one, o, began) }
                         }
                         unsure -= now.toSet()
                     }.onFailure { if (it is CancellationException) throw it; unsure.clear() }
@@ -219,6 +228,7 @@ class StremioSync(
         if (!account.isSignedIn) return Done()
         return mutex.withLock {
             _status.value = _status.value.copy(syncing = true, error = null)
+            val began = era
             try {
                 val known = synchronized(times) { times.toMap() }
                 // The first time with this account, and once after an update that sees more: everything. (Also when this device's own list is gone.)
@@ -227,6 +237,7 @@ class StremioSync(
                 val mine = waiting + watch.movedSince(prefs.getLong("last_sync", 0)) + watch.strangers().filter { (later[it] ?: 0) < clock() }
                 val objs = if (meta == null) account.allLibraryItems() // (or an older API)
                     else account.libraryItems((changedIds(meta, known) + mine.filter { it in meta }).distinct().filter { (later[it] ?: 0) < clock() || it in mine })
+                still(began)
                 if (all) meetLibrary(objs)
                 val byId = objs.associateBy { it.optString("_id") }
                 val toSend = synchronized(libOut) { libOut.keys.toSet() }
@@ -244,12 +255,12 @@ class StremioSync(
                             some.map { id ->
                                 async {
                                     gate.withPermit {
-                                        runCatching { bringTogether(id, byId[id], thorough = full, after = after) }.fold({ (news, told) ->
+                                        runCatching { bringTogether(id, byId[id], began, thorough = full, after = after) }.fold({ (news, told) ->
                                             if (told) later.remove(id) else later[id] = clock() + TRY_AGAIN_MS
                                             byId[id]?.let { o -> if (told && (wrote[id] ?: 0) < version(o)) after += { remember(id, version(o)) } }
                                             news
                                         }, { e ->
-                                            if (e is CancellationException) throw e
+                                            if (e is CancellationException || e is AccountChanged) throw e
                                             failed[id] = e; later[id] = clock() + TRY_AGAIN_MS; false
                                         })
                                     }
@@ -257,8 +268,10 @@ class StremioSync(
                             }.awaitAll().count { it }
                         }
                     }
+                    still(began)
                     after.forEach { it() }; saveTimes()
                 }
+                still(began)
                 junk(objs)
                 synchronized(times) { if (meta != null) times.keys.retainAll(meta.keys) }
                 saveTimes()
@@ -269,6 +282,7 @@ class StremioSync(
                 Done(added, toSend.count { id -> synchronized(libOut) { id !in libOut } }, watched)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
+                if (t is AccountChanged) { _status.value = _status.value.copy(syncing = false); return@withLock Done() }
                 _status.value = _status.value.copy(syncing = false, pending = waiting.size, error = t.message ?: "Couldn't reach Stremio")
                 throw t
             }
@@ -316,11 +330,12 @@ class StremioSync(
         val now = clock()
         if (!account.isSignedIn || OwnLinks.onlyHere(id) || now - (looked[id] ?: 0) < MIN_GAP_MS || mutex.isLocked) return
         looked[id] = now
+        val began = era
         scope.launch {
             runCatching {
                 val there = account.libraryItem(id) ?: return@launch
                 if (version(there) == synchronized(times) { times[id] }) return@launch
-                if (bringTogether(id, there).second) { if ((wrote[id] ?: 0) < version(there)) remember(id, version(there)); saveTimes() }
+                if (bringTogether(id, there, began).second) { if ((wrote[id] ?: 0) < version(there)) remember(id, version(there)); saveTimes() }
             }
         }
     }
@@ -348,6 +363,7 @@ class StremioSync(
 
     /** Signed in or out: forget what's waiting and what was synced. */
     fun reset() {
+        era++
         synchronized(libOut) { libOut.clear() }
         synchronized(soon) { soon.values.forEach(Job::cancel); soon.clear() }
         synchronized(times) { times.clear() }

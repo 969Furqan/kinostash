@@ -1,11 +1,14 @@
 package app.kinostash.android.data
 
 import app.kinostash.android.platform.Platform
+import app.kinostash.android.platform.writeAtomic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** One entry per video watched: powers resume and the "Continue watching" row. Stored locally only. */
 data class WatchEntry(
@@ -58,11 +61,13 @@ fun List<WatchEntry>.nextIn(order: List<String>): String? {
     if (last?.upNext == true && last.videoId !in watched) return last.videoId
     // (Many at the same moment, that's a list that was marked at once: the furthest of them.)
     val at = said.filter { it.updatedAt > last!!.updatedAt - 1_000 }.maxByOrNull { place.getValue(it.videoId) }
+    if (at?.upNext == true && at.videoId !in watched) return at.videoId
     val from = at?.let { place.getValue(it.videoId) } ?: order.indexOfLast { it in watched }
     return if (from < 0) null else order.drop(from + 1).firstOrNull { it !in watched }
 }
 
-class WatchHistory(platform: Platform, private val clock: () -> Long = System::currentTimeMillis) {
+/** [writer]: writes it to the disk. (That of a long list takes a slow device a second, which nobody should have to wait for.) */
+class WatchHistory(platform: Platform, private val clock: () -> Long = System::currentTimeMillis, private val writer: Executor = Executor(Runnable::run)) {
     /** What you did with a title here, for your other devices (see [WatchSync]). */
     class Change(
         /** These videos are watched now, or not any more. */
@@ -75,7 +80,11 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
     var onChange: ((metaId: String, what: Change) -> Unit)? = null
     /** Called once when a video is watched to the end in the player (not when marked by hand). */
     var onFinished: ((WatchEntry) -> Unit)? = null
-    private val file = SavedFile(File(platform.profileDir, "watch_history.json"))
+    private val file = SavedFile(File(platform.profileDir, FILE))
+    /** Where you are in what's playing: only this is written every few seconds, and the whole list when something else changes. */
+    private val playing = File(platform.profileDir, PLAYING)
+    /** Counted up with every change to the list. */
+    private val changes = AtomicLong()
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<WatchEntry>> = _entries
 
@@ -87,22 +96,32 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
 
     private fun watchedIn(list: List<WatchEntry>) = list.asSequence().filter { it.watched }.map { it.videoId }.toHashSet()
 
-    private fun publish(list: List<WatchEntry>) {
+    private fun publish(list: List<WatchEntry>, sameMarks: Boolean = false) {
         _entries.value = list
+        if (sameMarks) return
         watched = watchedIn(list)
         _watchedIds.value = watched // StateFlow skips equal sets
     }
     private var lastSave = 0L
+    /** What's playing, as far as the list on the disk has it. */
+    private var ticking: String? = null
 
-    private fun load(): List<WatchEntry> = file.load { text ->
-        SavedFile.list(text) { arr, i ->
-            val o = arr.getJSONObject(i)
-            WatchEntry(
-                o.getString("videoId"), o.getString("metaId"), o.getString("type"), o.getString("name"),
-                o.optStr("poster"), o.optStr("label"), o.optLong("positionMs"), o.optLong("durationMs"), o.optLong("updatedAt"), o.optBoolean("seen"), o.optBoolean("byHand"),
-            )
-        }
-    }.orEmpty()
+    private fun load(): List<WatchEntry> {
+        val all = file.load { text -> SavedFile.list(text) { arr, i -> read(arr.getJSONObject(i)) } }.orEmpty()
+        // The app didn't get to write the rest of it (it was killed, or the battery ran out).
+        val last = if (playing.isFile) runCatching { read(JSONObject(playing.readText())) }.getOrNull() ?: return all else return all
+        if (all.any { it.videoId == last.videoId && it.updatedAt >= last.updatedAt }) return all
+        changes.incrementAndGet()
+        return listOf(last) + all.filterNot { it.videoId == last.videoId }
+    }
+
+    private fun read(o: JSONObject) = WatchEntry(
+        o.getString("videoId"), o.getString("metaId"), o.getString("type"), o.getString("name"),
+        o.optStr("poster"), o.optStr("label"), o.optLong("positionMs"), o.optLong("durationMs"), o.optLong("updatedAt"), o.optBoolean("seen"), o.optBoolean("byHand"),
+    )
+    private fun json(e: WatchEntry) = JSONObject().put("videoId", e.videoId).put("metaId", e.metaId).put("type", e.type).put("name", e.name)
+        .put("poster", e.poster).put("label", e.label).put("positionMs", e.positionMs)
+        .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt).apply { if (e.seen) put("seen", true); if (e.byHand) put("byHand", true) }
 
     fun positionFor(videoId: String): Long = _entries.value.find { it.videoId == videoId }?.takeIf { !it.finished }?.positionMs ?: 0L
 
@@ -117,12 +136,13 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
         // A look at something you've watched, or at the next one, changes nothing about where you are.
         if (before != null && (before.upNext || before.finished) && !entry.begun && !entry.finished) return
         val e = entry.copy(seen = !entry.finished && (entry.seen || before?.watched == true))
-        publish(trim(_entries.value.filterNot { it.videoId == e.videoId } + e))
+        publish(trim(listOf(e) + _entries.value.filterNot { it.videoId == e.videoId }), sameMarks = e.watched == (before?.watched ?: false))
         val now = clock()
-        if (force || now - lastSave > 10_000) { lastSave = now; save() }
+        val done = e.finished && before?.finished != true
+        if (force || done || e.videoId != ticking) { ticking = e.videoId; lastSave = now; save() }
+        else { tick.set(e); if (now - lastSave > 10_000) { lastSave = now; writer.execute(::flush) } }
         // Sync on player exit (force) and when an episode becomes watched, not on every progress tick.
         // (Watched to its end once more counts, too: it may have been marked as unwatched on another device meanwhile.)
-        val done = e.finished && before?.finished != true
         if (done || force && e.counts) onChange?.invoke(e.metaId, Change(if (done) mapOf(e.videoId to true) else emptyMap(), Place.MOVED))
         if (done) runCatching { onFinished?.invoke(e) }
     }
@@ -132,6 +152,7 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
      * entries used for resume positions.
      */
     private fun trim(list: List<WatchEntry>): List<WatchEntry> {
+        if (list.count { !it.watched } <= 500) return list
         val sorted = list.sortedByDescending { it.updatedAt }
         val unfinished = sorted.filterNot { it.watched }.take(500).toSet()
         return sorted.filter { it.watched || it in unfinished }
@@ -222,17 +243,31 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
     /** Many titles at once ([fromElsewhere]): the file is written when they're all in, and not for each of them. (What you do here meanwhile is written at once.) */
     suspend fun <T> together(block: suspend () -> T): T {
         synchronized(this) { holding++ }
-        try { return block() } finally { synchronized(this) { if (--holding == 0 && unsaved) save() } }
+        try { return block() } finally { synchronized(this) { if (--holding == 0 && unsaved) save() }; flush() }
     }
 
     private fun save() {
         unsaved = false
-        val arr = JSONArray()
-        _entries.value.forEach { e ->
-            arr.put(JSONObject().put("videoId", e.videoId).put("metaId", e.metaId).put("type", e.type).put("name", e.name)
-                .put("poster", e.poster).put("label", e.label).put("positionMs", e.positionMs)
-                .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt).apply { if (e.seen) put("seen", true); if (e.byHand) put("byHand", true) })
-        }
-        file.save(arr.toString())
+        changes.incrementAndGet()
+        writer.execute(::flush)
+    }
+
+    private val disk = Any()
+    private var saved = 0L
+    private val tick = AtomicReference<WatchEntry?>()
+
+    /** Everything that's new is on the disk once this returns. (Several changes in a row are written once.) */
+    fun flush() = synchronized(disk) {
+        val upTo = changes.get(); val place = tick.getAndSet(null)
+        if (saved != upTo) {
+            file.save(_entries.value, ::json); saved = upTo
+            playing.delete()
+        } else if (place != null) runCatching { playing.writeAtomic(json(place).toString()) }
+        Unit
+    }
+
+    companion object {
+        const val FILE = "watch_history.json"
+        const val PLAYING = "watching.json"
     }
 }

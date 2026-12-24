@@ -34,6 +34,21 @@ class BackupTest {
         assertFalse(laptop.prefs("stremio_account").contains("token"))
     }
 
+    /** Made while a film plays: it has where you are in it, and restored elsewhere it isn't mixed with what played there. */
+    @Test fun madeInTheMiddleOfAFilm() {
+        fun at(id: String, minutes: Int) = app.kinostash.android.data.WatchEntry(id, id, "movie", id, null, null, minutes * 60_000L, 6_000_000, System.currentTimeMillis())
+        val laptop = TestPlatform("backup-playing"); app.kinostash.android.Core.init(laptop)
+        listOf(10, 11, 12).forEach { app.kinostash.android.Core.history.update(at("ttbackup1", it)) }
+        val text = Backup.export(laptop)
+        assertEquals(1, Backup.summary(text)!!.historyItems)
+
+        val phone = TestPlatform("backup-playing-to"); val there = app.kinostash.android.data.WatchHistory(phone)
+        there.update(at("ttbackup2", 5)); there.update(at("ttbackup2", 6)); there.flush()
+        assertTrue(File(phone.profileDir, "watching.json").exists())
+        assertTrue(Backup.restore(phone, text))
+        assertEquals(mapOf("ttbackup1" to 12 * 60_000L), app.kinostash.android.data.WatchHistory(phone).entries.value.associate { it.videoId to it.positionMs })
+    }
+
     @Test fun windowsBackupsStoreText() {
         // Windows keeps every setting as text; the backup carries it as text and Android reads it forgivingly.
         val text = """{"kinostash_backup":1,"created":1,"from":"Windows 11","version":"0.21.91","files":{},

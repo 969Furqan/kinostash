@@ -35,6 +35,71 @@ class WatchHistoryTest {
         assertEquals(1, h.entries.value.count { it.videoId == "tt1:1:2" })
     }
 
+    /** Only the place is written every few seconds: a long list took a TV a second each time, in the middle of the film. */
+    @Test fun whilePlayingOnlyThePlaceIsWritten() {
+        val p = TestPlatform("wh4"); var now = 1_000_000_000_000L; val h = WatchHistory(p, { now })
+        val list = java.io.File(p.profileDir, WatchHistory.FILE); val place = java.io.File(p.profileDir, WatchHistory.PLAYING)
+        fun watch(n: Int, minutes: Int, force: Boolean = false) { now += 60_000; h.update(e("tt1:1:$n", minutes * 60_000L, 2_400_000, now), force) }
+        fun started() = WatchHistory(p, { now }) // (also when it was killed)
+        h.setWatched(listOf(e("tt1:1:1", 1, 1, now)), true)
+        watch(2, 1); val before = list.readText()
+        for (m in 2..20) { watch(2, m); assertEquals(before, list.readText()); assertEquals(m * 60_000L, started().positionFor("tt1:1:2")) }
+        assertTrue(started().isWatched("tt1:1:1"))
+        // Something else changes: then all of it is, and nothing is left to go by twice.
+        h.setWatched(listOf(e("tt1:1:9", 1, 1, now)), true)
+        assertTrue(!place.exists() && started().let { it.isWatched("tt1:1:9") && it.positionFor("tt1:1:2") == 20 * 60_000L })
+        // The next one begins: where you were in the one before isn't forgotten.
+        watch(2, 25); watch(2, 26); watch(3, 1); watch(3, 2)
+        assertEquals(listOf(26 * 60_000L, 2 * 60_000L), started().let { listOf(it.positionFor("tt1:1:2"), it.positionFor("tt1:1:3")) })
+        // Taken off while it's playing: it doesn't come back with the next start.
+        h.dismissContinue("tt1"); assertTrue(started().continueWatching().isEmpty())
+        // At its end it's watched, whatever happens after that.
+        watch(4, 1); watch(4, 2); watch(4, 38)
+        assertTrue(started().isWatched("tt1:1:4"))
+        // A damaged one costs only the last few seconds.
+        watch(5, 3); watch(5, 4); place.writeText("{\"videoId\":\"tt1:1")
+        assertEquals(3 * 60_000L, started().positionFor("tt1:1:5"))
+        // The list has a newer one: it's that.
+        place.writeText(org.json.JSONObject().put("videoId", "tt1:1:5").put("metaId", "tt1").put("type", "series").put("name", "x").put("positionMs", 1).put("durationMs", 9).put("updatedAt", 5).toString())
+        assertEquals(3 * 60_000L, started().positionFor("tt1:1:5"))
+    }
+
+    /** It's written by somebody else, a little later: nobody waits for it, and several changes are written once. */
+    @Test fun writtenAMomentLater() {
+        val p = TestPlatform("wh5"); val jobs = ArrayDeque<Runnable>(); val now = System.currentTimeMillis()
+        val h = WatchHistory(p, writer = { jobs += it }); val list = java.io.File(p.profileDir, WatchHistory.FILE)
+        for (n in 1..5) h.setWatched(listOf(e("tt1:1:$n", 1, 1, now)), true)
+        assertTrue(!list.exists() && jobs.size == 5)
+        jobs.removeFirst().run(); assertEquals(5, WatchHistory(p).entries.value.size)
+        list.writeText("[]"); while (jobs.isNotEmpty()) jobs.removeFirst().run()
+        assertEquals("once is enough", "[]", list.readText())
+        h.update(e("tt1:1:6", 600_000, 2_400_000, now)); h.flush()
+        assertEquals("on its way out", 600_000L, WatchHistory(p).positionFor("tt1:1:6"))
+        jobs.clear()
+
+        // Many at once from several sides, with a writer of its own: in the end the disk has what the app has.
+        val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val busy = WatchHistory(p, writer = writer)
+        (1..4).map { t ->
+            kotlin.concurrent.thread {
+                val r = kotlin.random.Random(t)
+                repeat(300) { i ->
+                    val v = "tt$t:1:${r.nextInt(8)}"
+                    when (r.nextInt(5)) {
+                        0 -> busy.setWatched(listOf(e(v, 1, 1, now).copy(metaId = "tt$t")), r.nextBoolean())
+                        1 -> busy.restore(busy.dismissContinue("tt$t"))
+                        else -> busy.update(e(v, r.nextLong(2_400_000), 2_400_000, now + i).copy(metaId = "tt$t"), force = r.nextInt(4) == 0)
+                    }
+                }
+            }
+        }.forEach { it.join() }
+        writer.shutdown(); assertTrue(writer.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS))
+        busy.flush()
+        // (What only the last seconds changed is where it was in it.)
+        val there = WatchHistory(p)
+        assertEquals(busy.entries.value.map { it.videoId to it.watched }.toSet(), there.entries.value.map { it.videoId to it.watched }.toSet())
+    }
+
     private val hour = 3_600_000L
     private val order = (1..8).map { "tt1:1:$it" }
     private fun seen(n: Int, hoursAgo: Int) = e("tt1:1:$n", 40 * 60_000, 40 * 60_000, 1_000 * hour - hoursAgo * hour)
@@ -49,6 +114,7 @@ class WatchHistoryTest {
         assertEquals("a mark by hand doesn't say where you are", "tt1:1:3", listOf(seen(2, 9), seen(6, 1).asMark(byHand = true)).nextIn(order))
         assertEquals("unless there's nothing else to go by", "tt1:1:7", listOf(seen(6, 1).asMark(byHand = true)).nextIn(order))
         assertEquals("another device was at the end of the fourth", "tt1:1:5", listOf(seen(7, 9), e("tt1:1:5", 1, 600_000, 999 * hour)).nextIn(order))
+        assertEquals("the same, with the mark a moment later", "tt1:1:5", listOf(e("tt1:1:4", 1, 1, 999 * hour + 40), e("tt1:1:5", 1, 600_000, 999 * hour)).nextIn(order))
         assertEquals("all of it", null, (1..8).map { seen(it, 20 - it) }.nextIn(order))
     }
 

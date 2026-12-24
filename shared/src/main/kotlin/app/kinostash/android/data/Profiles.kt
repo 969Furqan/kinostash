@@ -78,6 +78,7 @@ class Profiles(private val device: Platform) {
     fun switchTo(id: String) {
         if (all.none { it.id == id }) return
         prefs.edit().putString("current", id).putBoolean("just_switched", true).commit()
+        app.kinostash.android.Core.saveNow()
         device.restartApp()
     }
 

@@ -78,6 +78,12 @@ object Core {
     }
     lateinit var updates: app.kinostash.android.update.AppUpdates
 
+    /** Writes the watch history: that of a long list takes a slow device a second. */
+    private val writing by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "watch-history").apply { isDaemon = true } } }
+
+    /** What's still being written is on the disk once this returns: the app is about to end, or somebody else reads it. */
+    fun saveNow() { runCatching { history.flush() } }
+
     fun init(devicePlatform: Platform) {
         device = devicePlatform
         profiles = app.kinostash.android.data.Profiles(devicePlatform)
@@ -89,7 +95,7 @@ object Core {
         addons = AddonRepository(platform, links)
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)
-        history = WatchHistory(platform)
+        history = WatchHistory(platform, writer = { writing.execute(it) })
         library = Library(platform)
         ratings = app.kinostash.android.data.Ratings(platform)
         upcoming = Upcoming(platform, addons, library)

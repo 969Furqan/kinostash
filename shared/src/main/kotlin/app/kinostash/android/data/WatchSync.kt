@@ -118,8 +118,12 @@ class WatchSync(
     /** Titles you've been in since [then], also if you're still watching: the account hears of it now and then, in case this is where it ends (the battery, say). */
     fun movedSince(then: Long): Set<String> = history.entries.value.filter { it.updatedAt > then && (it.begun || it.finished && !it.markOnly) }.mapTo(LinkedHashSet()) { it.metaId }.filterNotTo(LinkedHashSet(), OwnLinks::onlyHere)
 
+    /** Counted up with each account: what was begun with the one before doesn't count any more. */
+    @Volatile private var era = 0
+
     /** Signed in or out: forget what was synced with the previous account. */
     fun reset() {
+        era++
         synchronized(noted) { noted.clear() }
         sent.clear()
         prefs.edit().clear().apply()
@@ -173,6 +177,7 @@ class WatchSync(
      * also at what seems not to have changed. Throws when that isn't possible now.
      */
     suspend fun settle(id: String, there: JSONObject?, item: LibraryItem? = null, thorough: Boolean = false): Outcome {
+        val began = era
         val fresh = synchronized(noted) { noted[id]?.copy() }
         val version = there?.let { StremioAccount.timeIn(it, "_mtime") } ?: 0L
         val lost = sent[id]?.takeIf { there != null && version != it.version && abs(version - it.version) < AT_THE_SAME_TIME_MS && it.times < 5 }
@@ -281,6 +286,7 @@ class WatchSync(
             }
         }
         val putAway = take?.takeIf { it.positionMs == 0L && it.videoId !in watchedNow }?.at?.plus(SAME_MS)
+        if (began != era) throw IOException("Somebody else signed in meanwhile")
         val news = history.fromElsewhere(id, came, gone - since, place, putAway, asOf = account.toHere(version))
 
         // --- There.
