@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.arrives
 import app.kinostash.android.Core
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.StremioAccount
@@ -67,10 +68,10 @@ class StremioSyncLiveTest {
 
     @Test fun aBlipNeverOverwritesTheAccountsTitle() = runBlocking {
         store["tt100"] = movie("tt100", true, "2026-01-01T00:00:00Z").put("name", "Kept")
-        Core.history.update(WatchEntry("tt100", "tt100", "movie", "Kept", null, null, 6_000_000, 6_000_000, 1), force = true, notify = false)
+        Core.history.arrives(WatchEntry("tt100", "tt100", "movie", "Kept", null, null, 6_000_000, 6_000_000, 1))
         failGets.set(1)
         val before = puts.get()
-        runCatching { Core.watchSync.push("tt100") }
+        runCatching { Core.stremioSync.send("tt100") }
         assertEquals("nothing written while Stremio couldn't be asked", before, puts.get())
         assertEquals("Kept", store["tt100"]!!.getString("name"))
         assertFalse(store["tt100"]!!.optBoolean("removed"))
@@ -89,14 +90,14 @@ class StremioSyncLiveTest {
     private fun watched(id: String, min: Long) =
         Core.history.update(WatchEntry(id, id, "movie", id, null, null, min * 60_000, 100 * 60_000, System.currentTimeMillis()), force = true)
     /** What would go with the next start. */
-    private fun toSend() = Core.platform.prefs("stremio_sync").getString("out_watch", null).orEmpty()
+    private fun toSend() = Core.stremioSync.waiting
     private fun onStremio(id: String) = store[id]?.getJSONObject("state")?.getLong("timeOffset")?.let { it / 60_000 }
 
     @Test fun whereYouLeftAFilmGoesOutAsTheAppCloses() {
         watched("tt400", 25)
         assertTrue("it still has to go", "tt400" in toSend())
         assertEquals("it waits for a moment, in case you go on", null, onStremio("tt400"))
-        Core.watchSync.sendNow()
+        Core.stremioSync.sendNow()
         assertEquals(25L, onStremio("tt400"))
         assertFalse("nothing's left of it", "tt400" in toSend())
     }
@@ -104,10 +105,11 @@ class StremioSyncLiveTest {
     @Test fun whatCouldntBeSentAsTheAppClosedGoesWithTheNextStart() = runBlocking {
         failGets.set(1)
         watched("tt401", 40)
-        Core.watchSync.sendNow()
+        Core.stremioSync.sendNow()
         assertEquals("Stremio wasn't there", null, onStremio("tt401"))
         // The next start: what's to be sent was kept.
-        app.kinostash.android.data.StremioSync(Core.platform, Core.account, Core.library, Core.watchSync).syncNow()
+        val watch = app.kinostash.android.data.WatchSync(Core.platform, Core.history, Core.account, { _, _, _ -> null })
+        app.kinostash.android.data.StremioSync(Core.platform, Core.account, Core.library, watch, Core.history, Core.appScope).syncNow()
         assertEquals(40L, onStremio("tt401"))
     }
 
@@ -116,7 +118,7 @@ class StremioSyncLiveTest {
         try {
             watched("tt402", 10)
             val t0 = System.currentTimeMillis()
-            Core.watchSync.sendNow(withinMs = 500)
+            Core.stremioSync.sendNow(withinMs = 500)
             assertTrue("${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 2_000)
         } finally { holdMs.set(0) }
         val until = System.currentTimeMillis() + 10_000

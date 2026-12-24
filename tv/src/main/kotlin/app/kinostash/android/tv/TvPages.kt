@@ -248,8 +248,8 @@ fun TvMyList(nav: TvNav) {
         val cards: List<Pair<TitleRef, String?>> = if (tab == 0) {
             library.sortedByDescending { it.addedAt }.map { TitleRef(it.type, it.id, it.name, it.poster) to if (it.type == "movie") "Movie" else "Series" }
         } else {
-            history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.map { e ->
-                TitleRef(e.type, e.metaId, e.name, e.poster) to (if (e.finished) e.label ?: "Watched" else listOfNotNull(e.label?.substringBefore(" · "), timeLeft(e.positionMs, e.durationMs)).joinToString(" · "))
+            history.filterNot { it.upNext }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.map { e ->
+                TitleRef(e.type, e.metaId, e.name, e.poster) to (if (e.over) e.label ?: "Watched" else listOfNotNull(e.label?.substringBefore(" · "), timeLeft(e.positionMs, e.durationMs)).joinToString(" · "))
             }
         }
         if (cards.isEmpty()) {

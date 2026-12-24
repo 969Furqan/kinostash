@@ -49,7 +49,7 @@ class NewEpisodesMenuTest {
     private fun menu() { rule.onNodeWithContentDescription("Download episodes").performClick(); until("the menu") { rule.onAllNodesWithText("Select episodes…").fetchSemanticsNodes().isNotEmpty() } }
 
     @Test fun onAndOffAgain() {
-        Core.history.setWatched(listOf(WatchEntry("tt901:1:2", "tt901", "series", "Show", null, null, 1, 1, 1)), true, notify = false)
+        Core.history.arrives(WatchEntry("tt901:1:2", "tt901", "series", "Show", null, null, 1, 1, 1))
         open("tt901", "Continuing")
         menu(); rule.onNodeWithText("New episodes automatically").performClick()
         val s = SmartDownloads.followed["tt901"]!!

@@ -24,7 +24,7 @@ object WatchedBitfield {
         ).map { it.id }
     }
 
-    /** Watched video ids, or null if [serialized] can't be read. */
+    /** Watched video ids, or null if [serialized] can't be read (with these [videoIds]: the last watched one isn't among them). */
     fun decode(serialized: String, videoIds: List<String>): Set<String>? = runCatching {
         val parts = serialized.split(':').toMutableList()
         if (parts.size < 3) return null
@@ -34,7 +34,7 @@ object WatchedBitfield {
         val bytes = inflate(Base64.getDecoder().decode(packed))
         fun bit(i: Int) = i >= 0 && i / 8 < bytes.size && (bytes[i / 8].toInt() shr (i % 8)) and 1 == 1
         val anchorIdx = videoIds.indexOf(anchorVideo)
-        if (anchorIdx < 0) return emptySet() // Stremio also starts blank when the anchor is gone
+        if (anchorIdx < 0) return null
         val offset = anchorLength - anchorIdx - 1
         videoIds.indices.filter { i -> bit(i + offset) }.map { videoIds[it] }.toSet()
     }.getOrNull()

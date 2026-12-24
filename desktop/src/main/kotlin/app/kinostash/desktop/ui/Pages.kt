@@ -216,7 +216,7 @@ fun LibraryPage(nav: DesktopNav) {
     val watchedIds by Core.history.watchedIds.collectAsState()
     val releases by Core.upcoming.releases.collectAsState()
     val inProgress by Core.history.entries.collectDerived { h ->
-        h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
+        h.filter { it.begun }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
     }
     val watch = remember(library, releases, watchedIds, inProgress) { app.kinostash.android.data.LibraryWatch.states(library, releases, watchedIds, inProgress) }
     val view = app.kinostash.android.ui.LibraryViewPrefs
@@ -321,7 +321,7 @@ fun LibraryPage(nav: DesktopNav) {
             val history by Core.history.entries.collectAsState()
             // Newest first, one poster per title, under a heading per day (Today, Yesterday, …).
             val byDay = remember(history) {
-                history.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.take(300).groupBy { dayKey(it.updatedAt) }
+                history.filterNot { it.upNext }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.take(300).groupBy { dayKey(it.updatedAt) }
             }
             val historyGrid = rememberLazyGridState()
             Box(Modifier.weight(1f)) {
@@ -338,8 +338,8 @@ fun LibraryPage(nav: DesktopNav) {
                         )
                     }
                     items(entries, key = { it.metaId }) { e ->
-                        val sub = listOfNotNull(e.label, app.kinostash.android.ui.clockLabel(e.updatedAt), if (e.finished) "watched" else null).joinToString(" · ")
-                        DesktopPoster(PosterData(e.type, e.metaId, e.name, e.poster, sub, progress = e.progress.takeIf { !e.finished }), width = 160.dp) {
+                        val sub = listOfNotNull(e.label, app.kinostash.android.ui.clockLabel(e.updatedAt).takeIf { !e.markOnly }, if (e.over) "watched" else null).joinToString(" · ")
+                        DesktopPoster(PosterData(e.type, e.metaId, e.name, e.poster, sub, progress = e.progress.takeIf { !e.over }), width = 160.dp) {
                             nav.openTitle(e.type, e.metaId)
                         }
                     }

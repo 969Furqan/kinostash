@@ -15,18 +15,46 @@ import java.io.IOException
  * Optional sign-in to a Stremio account, used to import the addons you already installed in
  * Stremio. Talks to Stremio's public API (api.strem.io). Only the auth key is stored.
  */
-class StremioAccount(platform: Platform) {
+class StremioAccount(
+    platform: Platform, private val clock: () -> Long = System::currentTimeMillis,
+    /** Stands in for the network in tests: what Stremio answers, and what time it is there. */
+    private val standIn: (suspend (method: String, body: JSONObject) -> Pair<JSONObject, Long>)? = null,
+    internal val dice: kotlin.random.Random = kotlin.random.Random.Default,
+) {
     private val prefs = platform.prefs("stremio_account")
     private val _email = MutableStateFlow(prefs.getString("email", null))
     val email: StateFlow<String?> = _email
     private val authKey: String? get() = prefs.getString("authKey", null)
 
-    private suspend fun call(method: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    // --- What time it is -----------------------------------------------------------------------
+    // Everything your devices tell each other about has its time with it, and the later one counts. A clock that's wrong
+    // (a TV box set to another time zone, say) would always win, or never: Stremio's answers say what time it really is.
+
+    /** How much this device's clock is behind (or, negative, ahead). */
+    @Volatile private var behind = 0L
+    /** (It says whole seconds. Two devices that go by it mustn't call two different versions the same.) */
+    private val within = dice.nextLong(1_000)
+    private fun itIs(there: Long) { behind = (there - clock()).let { if (kotlin.math.abs(it) < 5_000) 0 else it + within } }
+
+    /** A time of this device's clock, as everyone else calls it; and back. */
+    fun toThere(here: Long) = here + behind
+    fun toHere(there: Long) = there - behind
+
+    /** For a change to a title: always later than the one before. (Of two versions, Stremio's own apps take the later one.) */
+    fun stamp(before: Long): Long = maxOf(toThere(clock()), before + 1)
+
+    private suspend fun call(method: String, body: JSONObject): JSONObject {
+        standIn?.let { ask -> return ask(method, body).let { (said, at) -> itIs(at); said } }
+        return overHttp(method, body)
+    }
+
+    private suspend fun overHttp(method: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url("$API/$method")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         AddonClient.http.newCall(req).execute().use { r ->
+            r.headers.getDate("Date")?.let { itIs(it.time) }
             val json = JSONObject(r.body?.string() ?: "{}")
             json.optJSONObject("error")?.let { throw IOException(it.optString("message", "Stremio API error")) }
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
@@ -75,34 +103,25 @@ class StremioAccount(platform: Platform) {
         }
     }
 
-    /** Your Stremio library: titles in it, and ids of titles you removed there. */
-    suspend fun librarySnapshot(): Pair<List<LibraryItem>, Set<String>> {
-        val key = authKey ?: throw IOException("Not signed in")
-        val body = JSONObject()
-        body.put("authKey", key)
-        body.put("collection", "libraryItem")
-        body.put("ids", org.json.JSONArray())
-        body.put("all", true)
-        val arr = call("datastoreGet", body).optJSONArray("result") ?: return Pair(emptyList(), emptySet())
-        return snapshotOf((0 until arr.length()).map { arr.getJSONObject(it) })
-    }
-
-    /** Library titles and removed ids among Stremio library items (watched-only "temp" items are skipped). */
+    /**
+     * Library titles and removed ids among Stremio library items. (One that's only there because you've watched some of it
+     * is "temp", and "removed" too: the library doesn't have it.)
+     */
     fun snapshotOf(objs: List<JSONObject>): Pair<List<LibraryItem>, Set<String>> {
         val items = mutableListOf<LibraryItem>()
         val removed = mutableSetOf<String>()
         for (o in objs) {
             val id = o.optString("_id")
             val type = o.optString("type")
-            if (id.isBlank() || (type != "movie" && type != "series") || o.optBoolean("temp")) continue
+            if (id.isBlank() || (type != "movie" && type != "series")) continue
             if (o.optBoolean("removed")) { removed += id; continue }
-            items += LibraryItem(id, type, o.optString("name"), o.optStr("poster"), System.currentTimeMillis())
+            if (o.optBoolean("temp")) continue
+            // When you added it, as far as the account knows: that's how the library is sorted.
+            val added = timeIn(o, "_ctime").takeIf { it > 0 } ?: timeIn(o, "_mtime")
+            items += LibraryItem(id, type, o.optString("name"), o.optStr("poster"), if (added > 0) minOf(toHere(added), clock()) else clock())
         }
         return Pair(items, removed)
     }
-
-    /** Movies and series in your Stremio library. */
-    suspend fun library(): List<LibraryItem> = librarySnapshot().first
 
     val isSignedIn: Boolean get() = authKey != null
 
@@ -213,8 +232,6 @@ class StremioAccount(platform: Platform) {
         call("datastorePut", body)
     }
 
-    fun newLibraryItemJson(item: LibraryItem, now: String): JSONObject = newLibraryItem(item, now)
-
     private suspend fun fetchLibraryItems(ids: List<String>): List<JSONObject> {
         val key = authKey ?: return emptyList()
         val body = JSONObject()
@@ -226,31 +243,8 @@ class StremioAccount(platform: Platform) {
         return (0 until arr.length()).map { arr.getJSONObject(it) }
     }
 
-    /**
-     * Add or remove a title in your Stremio library. An existing entry is updated in place (its
-     * watch state is kept); a new one is created with Stremio's library-item fields.
-     */
-    suspend fun pushLibrary(item: LibraryItem, removed: Boolean) {
-        val key = authKey ?: return
-        val now: String = java.time.Instant.now().toString()
-        // (A failed fetch throws: the change stays queued, rather than overwriting the account's entry.)
-        val existing: JSONObject? = fetchLibraryItems(listOf(item.id)).firstOrNull()
-        if (existing == null && removed) return
-        val obj: JSONObject = existing ?: newLibraryItem(item, now)
-        obj.put("removed", removed)
-        obj.put("temp", false)
-        obj.put("_mtime", now)
-        val changes = org.json.JSONArray()
-        changes.put(obj)
-        val body = JSONObject()
-        body.put("authKey", key)
-        body.put("collection", "libraryItem")
-        body.put("changes", changes)
-        call("datastorePut", body)
-    }
-
     /** A new entry in Stremio's library-item format. */
-    private fun newLibraryItem(item: LibraryItem, now: String): JSONObject {
+    fun newLibraryItem(item: LibraryItem): JSONObject {
         val state = JSONObject()
         state.put("lastWatched", JSONObject.NULL)
         state.put("timeWatched", 0)
@@ -272,7 +266,8 @@ class StremioAccount(platform: Platform) {
         o.put("type", item.type)
         o.put("poster", item.poster ?: JSONObject.NULL)
         o.put("posterShape", "poster")
-        o.put("_ctime", now)
+        o.put("_ctime", java.time.Instant.ofEpochMilli(toThere(clock())).toString())
+        o.put("removed", false)
         o.put("temp", false)
         o.put("state", state)
         o.put("behaviorHints", hints)
@@ -280,6 +275,9 @@ class StremioAccount(platform: Platform) {
     }
 
     companion object {
+        /** One of a library item's times, in milliseconds; 0 when it has none. */
+        fun timeIn(o: JSONObject, name: String): Long = o.optStr(name)?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+
         /** Stremio's API (tests point it at a stand-in). */
         @Volatile var API = "https://api.strem.io/api"
     }

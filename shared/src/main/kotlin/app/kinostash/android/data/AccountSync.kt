@@ -27,16 +27,8 @@ object AccountSync {
         } else app.addons.replaceAll(accountAddons)
         // A debrid service set up here stays set up (the account's Torrentio is the plain one).
         runCatching { Debrid.reapply() }
-        // 3. Library both ways: import the account's titles, then push titles only saved here.
-        val (remote, removed) = account.librarySnapshot()
-        val imported = app.library.applyRemote(remote, removed)
-        val remoteIds = remote.map { it.id }.toSet() + removed
-        var pushed = 0
-        for (item in app.library.items.value.filter { it.id !in remoteIds && !OwnLinks.isOwn(it.id) }) {
-            if (runCatching { account.pushLibrary(item, removed = false) }.isSuccess) pushed++
-        }
-        // 4. Watched episodes and resume points, both ways.
-        val watched = runCatching { app.watchSync.pull() }.getOrDefault(0)
-        return Result(added, accountAddons.size, imported, pushed, watched)
+        // 3. The library, what's been watched and where you are, both ways.
+        val done = runCatching { app.stremioSync.sync(full = true) }.getOrDefault(StremioSync.Done())
+        return Result(added, accountAddons.size, done.added, done.sent, done.watched)
     }
 }

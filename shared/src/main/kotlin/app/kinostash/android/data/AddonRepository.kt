@@ -239,6 +239,10 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      */
     suspend fun meta(type: String, id: String): MetaDetail? = look(id, type).meta
 
+    /** [meta] as it is right now, not as it was when it was last loaded. */
+    suspend fun metaNow(type: String, id: String): MetaDetail? =
+        _addons.value.filter { it.supports("meta", type, id) }.firstNotNullOfOrNull { a -> runCatching { AddonClient.meta(a, type, id, fresh = true) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
+
     /** A title's details and what it was asked for as, or none. [answered]: false when that may only be because an addon didn't answer. */
     class Looked(val meta: MetaDetail?, val type: String?, val answered: Boolean)
 

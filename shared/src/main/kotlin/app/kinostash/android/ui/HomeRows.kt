@@ -16,6 +16,7 @@ import app.kinostash.android.data.AnimeIds
 import app.kinostash.android.data.CatalogDef
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.MetaPreview
+import app.kinostash.android.data.nextIn
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import kotlinx.coroutines.async
@@ -412,13 +413,14 @@ object HomeRows {
     /** Series you've finished an episode of lately (and aren't in the middle of an episode of). */
     internal fun upNextShows(): List<String> {
         val inProgress = Core.history.continueWatching().map { it.metaId }.toSet()
-        return Core.history.entries.value.filter { it.type == "series" && it.finished }
+        return Core.history.entries.value.filter { it.type == "series" && it.watched }
             .sortedByDescending { it.updatedAt }.map { it.metaId }.distinct()
             .filter { it !in inProgress }.take(12)
     }
 
-    /** Changes whenever an episode is marked watched, so up next is worked out again. */
-    private fun upNextKey() = "up_next:" + Core.history.entries.value.count { it.type == "series" && it.finished } + ":" + upNextShows().hashCode()
+    /** Changes whenever an episode is marked watched here or on another device, so up next is worked out again. */
+    internal fun upNextDepends(h: List<app.kinostash.android.data.WatchEntry>) = h.count { it.type == "series" && it.watched } to h.filter { it.upNext }.mapTo(HashSet()) { it.videoId }
+    private fun upNextKey() = "up_next:" + upNextDepends(Core.history.entries.value).hashCode() + ":" + upNextShows().hashCode()
 
     /** The next unwatched, already released episode of each series you've finished an episode of lately. */
     private suspend fun upNext(): Loaded = cachedLoad(upNextKey(), keepEmpty = true) { upNextNow(upNextShows()) }
@@ -440,10 +442,9 @@ object HomeRows {
                 async {
                     gate.withPermit {
                         val m = runCatching { meta("series", id) }.getOrNull() ?: return@withPermit Next(id, null, null)
-                        val eps = m.videos.filter { (it.season ?: 0) > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))
-                        val last = eps.indexOfLast { Core.history.isWatched(it.id) }
-                        val next = if (last < 0) null else eps.drop(last + 1).firstOrNull { !Core.history.isWatched(it.id) }
-                        Next(id, m, next?.takeIf { (it.releasedAt ?: Long.MAX_VALUE) <= now })
+                        val eps = m.videos.filter { (it.season ?: 0) > 0 && (it.releasedAt ?: Long.MAX_VALUE) <= now }.sortedWith(compareBy({ it.season }, { it.episode }))
+                        val next = Core.history.of(id).nextIn(eps.map { it.id })
+                        Next(id, m, eps.firstOrNull { it.id == next })
                     }
                 }
             }.awaitAll()
@@ -514,7 +515,7 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
             // Addon catalog rows don't depend on history at all: they don't collect it.
             val dep: Any = when (row.kind) {
                 HomeRows.Kind.BECAUSE -> Core.history.entries.collectDerived(row.type) { HomeRows.becauseSeed(row.type)?.metaId ?: "" }.value
-                HomeRows.Kind.UP_NEXT -> Core.history.watchedIds.collectAsState().value.size
+                HomeRows.Kind.UP_NEXT -> Core.history.entries.collectDerived { HomeRows.upNextDepends(it) }.value
                 else -> Unit
             }
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }

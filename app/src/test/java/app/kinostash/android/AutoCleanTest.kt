@@ -16,9 +16,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AutoCleanTest {
-    private fun dl(id: String, type: String) = DownloadItem(
+    private val day = 86_400_000L
+    private fun dl(id: String, type: String, daysAgo: Int = 10) = DownloadItem(
         id = id, title = id, subtitle = "", poster = null, metaType = type, metaId = "m-$id", videoId = "v-$id",
         sourceUrl = "http://x/$id", infoHash = null, fileIdx = null, filename = null, status = DownloadStatus.COMPLETED,
+        addedAt = System.currentTimeMillis() - daysAgo * day,
     )
 
     private fun watch(id: String, type: String, finished: Boolean, at: Long) =
@@ -46,5 +48,18 @@ class AutoCleanTest {
 
         app.settings.autoDeleteMovies = false
         assertEquals(setOf("ep1"), AutoClean.due().map { it.id }.toSet())
+    }
+
+    /** Downloaded to be watched once more: it was watched long ago, but not since it's here. */
+    @Test fun whatWasWatchedBeforeItWasDownloadedStays() {
+        ApplicationProvider.getApplicationContext<android.app.Application>()
+        Core.settings.autoDeleteDelay = AutoDeleteDelay.IMMEDIATELY
+        OfflineDownloads.store.add(dl("again", "series", daysAgo = 1))
+        Core.history.arrives(watch("again", "series", true, System.currentTimeMillis() - 400 * day))
+        assertEquals(emptyList<String>(), AutoClean.due().filter { it.id == "again" }.map { it.id })
+        Core.history.update(watch("again", "series", false, System.currentTimeMillis() - 1), force = true) // in the middle of it
+        assertEquals(emptyList<String>(), AutoClean.due().filter { it.id == "again" }.map { it.id })
+        Core.history.update(watch("again", "series", true, System.currentTimeMillis()), force = true)
+        assertEquals(listOf("again"), AutoClean.due().filter { it.id == "again" }.map { it.id })
     }
 }

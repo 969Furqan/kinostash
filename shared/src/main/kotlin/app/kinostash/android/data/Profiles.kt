@@ -89,7 +89,7 @@ class Profiles(private val device: Platform) {
         val me = current.id
         return all.filter { it.id != me }.flatMap { p ->
             runCatching { WatchHistory(platformFor(p)).entries.value }.getOrDefault(emptyList())
-                .filter { !it.finished && it.positionMs > 0 }.map { it.videoId }
+                .filter { !it.over && !it.upNext && it.positionMs > 0 }.map { it.videoId }
         }.toSet()
     }
 

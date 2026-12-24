@@ -55,8 +55,8 @@ class Upcoming(platform: Platform, private val addons: AddonRepository, private 
     /** Where you are in a show: the first episode that's out after the last one you've watched. Null when you haven't begun, or have seen them all. */
     fun upTo(metaId: String, now: Long = System.currentTimeMillis()): EpisodeRelease? {
         val out = _releases.value.filter { it.metaId == metaId && it.releasedAt <= now }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        val last = out.indexOfLast { app.kinostash.android.Core.history.isWatched(it.videoId) }
-        return if (last < 0) null else out.getOrNull(last + 1)
+        val next = app.kinostash.android.Core.history.of(metaId).nextIn(out.map { it.videoId })
+        return out.firstOrNull { it.videoId == next }
     }
 
     /**

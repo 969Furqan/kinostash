@@ -76,6 +76,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import app.kinostash.android.data.current
+import app.kinostash.android.data.nextIn
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.Video
@@ -188,7 +190,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     val isSeries = m.videos.any { it.season != null } || type == "series"
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     val lastWatched = history.filter { it.metaId == m.id }.maxByOrNull { it.updatedAt }
-    val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet() }
+    // (You may have watched on elsewhere a moment ago.)
+    LaunchedEffect(m.id) { Core.stremioSync.look(m.id) }
+    val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.watched }.map { it.videoId }.toSet() }
     // Per season: (watched, aired) episode counts, for the markers on the season chips.
     val seasonProgress = remember(m, watchedIds) {
         val now = System.currentTimeMillis()
@@ -197,13 +201,16 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             aired.count { it.id in watchedIds } to aired.size
         }
     }
-    // Open on the season with your next unwatched episode (after the last one you watched).
+    /** The next unwatched episode, after the one you watched last. */
+    fun upNext(): Video? {
+        val out = m.videos.filter { (it.season ?: 1) > 0 && (it.releasedAt ?: 0) <= System.currentTimeMillis() }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+        val next = history.filter { it.metaId == m.id }.nextIn(out.map { it.id })
+        return if (next != null) out.firstOrNull { it.id == next } else out.firstOrNull().takeIf { watchedIds.isEmpty() }
+    }
+    // Open on the season it's in.
     var season by rememberSaveable(m.id) {
-        val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        val lastIdx = ordered.indexOfLast { it.id in watchedIds }
-        val next = ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
         mutableStateOf(
-            next?.season ?: m.videos.find { it.id == lastWatched?.videoId }?.season
+            upNext()?.season ?: m.videos.find { it.id == lastWatched?.videoId }?.season
                 ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1,
         )
     }
@@ -216,7 +223,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     PlatformBackHandler(enabled = selecting) { selected = emptySet() }
     val seasonEpisodes = m.videos.filter { it.season == season || seasons.isEmpty() }
     fun airedOf(list: List<Video>) = list.filter { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
-    fun watched(v: Video) = history.find { it.videoId == v.id }?.finished == true
+    fun watched(v: Video) = v.id in watchedIds
     /** Aired, unwatched episodes not downloaded or queued yet, in viewing order (specials last). */
     fun unwatchedOf(list: List<Video>) = airedOf(list)
         .filter { !watched(it) && TitleActions.downloaded(it.id, downloads) == null && TitleActions.downloading(it.id, downloads) == null }
@@ -224,8 +231,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     /** Unwatched episodes from where you are in the series onwards (after your last watched episode). */
     fun nextUnwatched(): List<Video> {
         val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        val lastWatchedIdx = ordered.indexOfLast { watched(it) }
-        return unwatchedOf(ordered.drop(lastWatchedIdx + 1))
+        val next = upNext() ?: return emptyList()
+        return unwatchedOf(ordered.dropWhile { it.id != next.id })
     }
 
     val logo = m.logo ?: Artwork.logo(m.id)
@@ -315,7 +322,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                                 when {
                                     starting -> "Finding a stream…"
                                     d != null -> "Play downloaded"
-                                    h != null && !h.finished && h.positionMs > 30_000 -> listOfNotNull("Resume", timeLeft(h)).joinToString(" · ")
+                                    h != null && h.begun -> listOfNotNull("Resume", timeLeft(h)).joinToString(" · ")
                                     else -> "Play"
                                 },
                                 maxLines = 1,
@@ -329,8 +336,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         thumbnail = m.background ?: m.poster,
                         title = m.name,
                         subtitle = listOfNotNull(m.runtime, m.releaseInfo).joinToString(" · ").ifBlank { null },
-                        progress = h?.let { if (it.finished) 1f else it.progress },
-                        watched = h?.finished == true,
+                        progress = h?.let { if (it.over) 1f else it.progress },
+                        watched = h?.watched == true,
                         downloaded = d != null,
                         downloading = busy?.progress,
                         onClick = { open(m.id) },
@@ -348,14 +355,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         if (isSeries) {
             // Continue: the episode in progress, else the next after the last watched, else the first.
             item(key = "continue") {
-                val ordered = remember(m) { m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 })) }
-                val resume = lastWatched?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { e -> m.videos.find { it.id == e.videoId } }
-                val target = resume ?: remember(ordered, watchedIds) {
-                    val now = System.currentTimeMillis()
-                    val lastIdx = ordered.indexOfLast { it.id in watchedIds }
-                    ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now }
-                        ?: ordered.firstOrNull { (it.releasedAt ?: 0) <= now }.takeIf { lastIdx < 0 }
-                }
+                val at = history.filter { it.metaId == m.id }.current()
+                val resume = at?.let { e -> m.videos.find { it.id == e.videoId } }
+                val target = resume ?: remember(m, watchedIds, at) { upNext() }
                 // Fetch its streams now, so Play (or the stream list) doesn't wait on the addons.
                 LaunchedEffect(target?.id) { target?.let { Core.addons.prefetchStreams(m.type, it.id) } }
                 if (target != null) {
@@ -373,7 +375,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                             Text(
                                 when {
                                     starting -> "Finding a stream…"
-                                    target == resume -> listOfNotNull("Resume $code", lastWatched?.let { timeLeft(it) }).joinToString(" · ")
+                                    target == resume -> listOfNotNull("Resume $code", at?.let { timeLeft(it) }).joinToString(" · ")
                                     target.id in watchedIds || watchedIds.isEmpty() -> "Play $code"
                                     else -> "Next: $code"
                                 },
@@ -523,8 +525,8 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         subtitle = v.releasedAt?.let { episodeDate(it) },
                         subtitleAccent = future,
                         overview = v.overview,
-                        progress = h?.let { if (it.finished) 1f else it.progress },
-                        watched = h?.finished == true,
+                        progress = h?.let { if (it.over) 1f else it.progress },
+                        watched = h?.watched == true,
                         downloaded = d != null,
                         downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
                         onClick = { if (selecting) toggle(v) else open(v.id) },
@@ -635,7 +637,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
         )
     }
     episodeMenu?.let { v ->
-        val watched = history.find { it.videoId == v.id }?.finished == true
+        val watched = v.id in watchedIds
         val d = TitleActions.downloaded(v.id, downloads)
         AlertDialog(
             onDismissRequest = { episodeMenu = null },

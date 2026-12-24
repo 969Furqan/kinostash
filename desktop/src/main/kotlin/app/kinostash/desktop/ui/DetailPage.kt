@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.ContentCopy
 import app.kinostash.android.Core
+import app.kinostash.android.data.current
+import app.kinostash.android.data.nextIn
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.StreamItem
@@ -161,19 +163,25 @@ private fun playOrPick(m: MetaDetail, v: Video?, pick: (Video) -> Unit) {
     if (v != null) pick(v)
 }
 
+/** The next unwatched episode, after the one you watched last. */
+private fun upNext(m: MetaDetail, history: List<app.kinostash.android.data.WatchEntry>): Video? {
+    val out = m.videos.filter { (it.season ?: 1) > 0 && (it.releasedAt ?: 0) <= System.currentTimeMillis() }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+    val mine = history.filter { it.metaId == m.id }; val next = mine.nextIn(out.map { it.id })
+    return if (next != null) out.firstOrNull { it.id == next } else out.firstOrNull().takeIf { mine.none { it.watched } }
+}
+
 @Composable
 private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, onShowStreams: (Video) -> Unit, accent: Color = Accent) {
     val library by Core.library.items.collectAsState()
     val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
     val inLib = library.any { it.id == m.id }
     var categories by remember { mutableStateOf(false) }
-    val lastWatched = history.filter { it.metaId == m.id }.maxByOrNull { it.updatedAt }
-    val resume = lastWatched?.takeIf { !it.finished }?.let { e -> m.videos.find { it.id == e.videoId } }
+    val lastWatched = history.current()
+    val resume = lastWatched?.let { e -> m.videos.find { it.id == e.videoId } }
+    // (You may have watched on elsewhere a moment ago.)
+    LaunchedEffect(m.id) { Core.stremioSync.look(m.id) }
     val next = remember(m, history) {
-        val watched = history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet()
-        val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        val lastIdx = ordered.indexOfLast { it.id in watched }
-        ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
+        upNext(m, history)
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(start = 40.dp, end = 32.dp, top = 24.dp, bottom = 32.dp)) {
         if (m.logo != null) AsyncImage(m.logo, m.name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.height(120.dp).widthIn(max = 460.dp))
@@ -232,7 +240,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
             else if (isMovie) {
                 val scope = rememberCoroutineScope()
                 var starting by remember { mutableStateOf(false) }
-                val movieEntry = history.firstOrNull { it.videoId == m.id }?.takeIf { !it.finished && it.positionMs > 30_000 }
+                val movieEntry = history.firstOrNull { it.videoId == m.id }?.takeIf { it.begun }
                 Button(
                     onClick = { starting = true; scope.launch { TitleActions.playBest(m, null)?.let { Core.platform.toast(it) }; starting = false } },
                     enabled = !starting,
@@ -269,7 +277,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 Icon(Icons.Outlined.ContentCopy, null, tint = Accent); Spacer(Modifier.width(6.dp)); Text("Copy link", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (isMovie) {
-                val watched = history.any { it.videoId == m.id && it.finished }
+                val watched = history.any { it.videoId == m.id && it.watched }
                 OutlinedButton(onClick = { TitleActions.setMovieWatched(m, !watched) }) {
                     Icon(Icons.Outlined.Check, null, tint = if (watched) Accent else Color.White); Spacer(Modifier.width(6.dp))
                     Text(if (watched) "Watched" else "Mark watched", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -299,12 +307,10 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     val preparing by TitleActions.preparing.collectAsState()
     val hintSeen = remember { Core.settings.episodeHintSeen }
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
-    val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.finished }.map { it.videoId }.toSet() }
+    val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.watched }.map { it.videoId }.toSet() }
     val now = System.currentTimeMillis()
     var season by remember(m.id) {
-        val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        val lastIdx = ordered.indexOfLast { it.id in watchedIds }
-        mutableStateOf(ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now }?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1)
+        mutableStateOf(upNext(m, history)?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1)
     }
     var filter by remember { mutableStateOf(runCatching { EpisodeFilter.valueOf(Core.settings.episodeFilter) }.getOrDefault(EpisodeFilter.ALL)) }
     var sort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(Core.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
@@ -323,7 +329,8 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     fun unwatched(list: List<Video>) = aired(list).filter { !watched(it) && TitleActions.downloaded(it.id, downloads) == null && TitleActions.downloading(it.id, downloads) == null }
     fun nextUnwatched(): List<Video> {
         val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
-        return unwatched(ordered.drop(ordered.indexOfLast { watched(it) } + 1))
+        val next = upNext(m, history) ?: return emptyList()
+        return unwatched(ordered.dropWhile { it.id != next.id })
     }
     val shown = seasonEps.filter { v ->
         when (filter) {
@@ -413,7 +420,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                 // Switching seasons, filters or sort crossfades and slides the rows instead of swapping them in one frame.
                 Box(motionItem()) {
                 EpisodeRow(
-                    m, v, watched = watched(v), progress = h?.let { if (it.finished) 1f else it.progress },
+                    m, v, watched = watched(v), progress = h?.let { if (it.over) 1f else it.progress },
                     downloaded = d != null, downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
                     selecting = selecting, selected = v.id in selected,
                     onClick = { if (selecting) selected = if (v.id in selected) selected - v.id else selected + v.id else onPick(v) },

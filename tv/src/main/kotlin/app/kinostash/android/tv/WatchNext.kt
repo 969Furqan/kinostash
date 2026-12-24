@@ -21,10 +21,11 @@ object WatchNext {
 
     fun update(ctx: Context, list: List<GoOn>) {
         val resolver = ctx.contentResolver
-        // (Taken off that row by hand: it stays off until you watch it again.)
+        // (Taken off that row by hand: it stays off until you watch it again. What you've watched by now was before that,
+        // even if the row didn't know yet.)
         val prefs = Core.device.prefs("watch_next"); val off = prefs.getStringSet("off", null).orEmpty().toMutableSet()
         val there = rows(ctx)
-        there.filter { !it.seen }.forEach { off += "${it.link.title()} ${it.at}" }
+        there.filter { !it.seen }.forEach { r -> val t = r.link.title(); off += "$t ${maxOf(r.at, list.firstOrNull { it.link.title() == t }?.at ?: 0)}" }
         val wanted = list.filter { g -> off.none { it.substringBeforeLast(' ') == g.link.title() && it.substringAfterLast(' ').toLong() >= g.at } }
         off.removeAll { o -> list.none { it.link.title() == o.substringBeforeLast(' ') && o.substringAfterLast(' ').toLong() >= it.at } }
         prefs.edit().putStringSet("off", off).apply()

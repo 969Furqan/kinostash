@@ -14,7 +14,7 @@ import java.io.File
 object AutoClean {
     private fun watchedAt(videoId: String?): Long? {
         videoId ?: return null
-        return Core.history.entries.value.firstOrNull { it.videoId == videoId && it.finished }?.updatedAt
+        return Core.history.entries.value.firstOrNull { it.videoId == videoId && it.over }?.updatedAt
     }
 
     /** Completed downloads that have been watched (newest watch last). */
@@ -42,7 +42,8 @@ object AutoClean {
             !OfflineDownloads.isAway(d) && (!s.autoDeleteOnlyWhenLow || freeBytes(d) < LOW_STORAGE_BYTES) &&
             d.videoId != excludeVideoId && d.videoId !in othersWatching &&
                 (s.autoDeleteMovies || d.metaType != "movie") &&
-                now - (watchedAt(d.videoId) ?: now) >= delay.ms
+                // (Watched before it was downloaded: then it's there to be watched once more.)
+                watchedAt(d.videoId)?.let { it >= d.addedAt && now - it >= delay.ms } == true
         }
     }
 

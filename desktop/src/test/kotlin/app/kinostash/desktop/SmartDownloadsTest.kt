@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.arrives
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
 import app.kinostash.android.data.MetaDetail
@@ -133,7 +134,7 @@ class SmartDownloadsTest {
         show("tt104", -400, -200, -100); copy("tt104", 2); copy("tt104", 3)
         downloaded("tt104", 1); watch("tt104", 1)
         assertEquals(emptyList<String>(), at(24))
-        Core.history.setWatched(listOf(entry("tt104", 2)), true, notify = false) // from the account: seen on the TV
+        Core.history.arrives(entry("tt104", 2)) // from the account: seen on the TV
         assertEquals(listOf("tt104:1:3"), at(48))
     }
 
@@ -156,7 +157,7 @@ class SmartDownloadsTest {
 
     @Test fun askedForOnItsPageEveryNewOneDownloads() {
         show("tt106", -400, -300, -200, 10, 178, 346); (1..6).forEach { copy("tt106", it) }
-        Core.history.setWatched(listOf(entry("tt106", 1)), true, notify = false)
+        Core.history.arrives(entry("tt106", 1))
         SmartDownloads.follow(meta("tt106"), on = true, now = now)
         assertEquals("New episodes of Show tt106 download by themselves now, while Kinostash is open", said.last())
         at(0)
@@ -215,8 +216,8 @@ class SmartDownloadsTest {
         Core.platform.prefs("downloads").edit().putInt("smart_ahead", 1).apply()
         show("tt113", -400, -10, 170); show("tt114", -400, -10); copy("tt113", 2); copy("tt114", 2)
         downloaded("tt113", 1); downloaded("tt114", 1)
-        Core.history.update(entry("tt113", 1, start - 9 * 24 * HOUR), notify = false)
-        Core.history.update(entry("tt114", 1, start - 90L * 24 * HOUR), notify = false)
+        Core.history.arrives(entry("tt113", 1, start - 9 * 24 * HOUR))
+        Core.history.arrives(entry("tt114", 1, start - 90L * 24 * HOUR))
         assertEquals("the one watched lately", listOf("tt113:1:2"), at(1))
         assertEquals(listOf("tt113"), SmartDownloads.followed.shows.value.map { it.metaId })
     }
@@ -224,7 +225,7 @@ class SmartDownloadsTest {
     @Test fun turnedOnItPicksUpTheShowsYoureWatching() {
         show("tt115", -400, -10); copy("tt115", 2); show("tt116", -400, -10); copy("tt116", 2)
         SmartDownloads.follow(meta("tt116"), on = true, now = now); at(0) // (one show asked for by itself, before)
-        downloaded("tt115", 1); Core.history.update(entry("tt115", 1, start - 9 * 24 * HOUR), notify = false)
+        downloaded("tt115", 1); Core.history.arrives(entry("tt115", 1, start - 9 * 24 * HOUR))
         assertEquals(emptyList<String>(), at(1))
         SmartDownloads.ahead = 1
         at(2); assertTrue("tt115:1:2" in queued())

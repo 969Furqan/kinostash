@@ -74,7 +74,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
     val watchedIds by Core.history.watchedIds.collectAsState()
     // Resume points per title: only for labels, so rounded to whole percents (not every save).
     val inProgress by Core.history.entries.collectDerived { h ->
-        h.filter { !it.finished && it.positionMs > 30_000 }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
+        h.filter { it.begun }.groupBy { it.metaId }.mapValues { (_, l) -> (l.maxOf { it.progress } * 100).toInt() / 100f }
     }
     var menuFor by remember { mutableStateOf<app.kinostash.android.data.LibraryItem?>(null) }
     // Choosing several titles (Select): null when not choosing.
@@ -323,12 +323,13 @@ private fun CategoryNameDialog(title: String, initial: String, onDelete: (() -> 
 
 @Composable
 private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> Unit) {
-    val watched by Core.history.entries.collectAsState()
+    val entries by Core.history.entries.collectAsState()
+    val watched = remember(entries) { Core.history.opened() }
     val searches by Core.searches.items.collectAsState()
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item { SectionTitle("Watch history") }
         if (watched.isEmpty()) item { Text("Nothing watched yet.", color = Muted, modifier = Modifier.padding(horizontal = 16.dp)) }
-        val byDay = watched.sortedByDescending { it.updatedAt }.take(100).groupBy { dayKey(it.updatedAt) }
+        val byDay = watched.take(100).groupBy { dayKey(it.updatedAt) }
         byDay.forEach { (day, entries) ->
         item(key = "d$day") { Text(dayLabel(entries.first().updatedAt), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp, 10.dp, 16.dp, 2.dp)) }
         items(entries, key = { "w" + it.videoId }) { e ->
@@ -338,14 +339,14 @@ private fun HistoryTab(onOpen: (String, String) -> Unit, onSearch: (String) -> U
             ) {
                 Box(Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(6.dp)).background(Surface2)) {
                     AsyncImage(e.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    if (!e.finished && e.progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress).height(3.dp).background(Accent))
+                    if (!e.over && e.progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(e.progress).height(3.dp).background(Accent))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(e.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     e.label?.let { Text(it, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(
-                        (if (e.finished) "Watched" else "${(e.progress * 100).toInt()}% watched") + " · " + clockLabel(e.updatedAt),
+                        listOfNotNull(if (e.over) "Watched" else "${(e.progress * 100).toInt()}% watched", clockLabel(e.updatedAt).takeIf { !e.markOnly }).joinToString(" · "), // (when a mark was made says little)
                         fontSize = 12.sp, color = Muted,
                     )
                 }

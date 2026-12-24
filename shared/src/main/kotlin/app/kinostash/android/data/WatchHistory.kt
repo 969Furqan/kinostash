@@ -18,17 +18,61 @@ data class WatchEntry(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
+    /** Watched to the end before, and opened again since. */
+    val seen: Boolean = false,
+    /** Marked as watched by hand: that says nothing about where you are. */
+    val byHand: Boolean = false,
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     /** Enough of it has been seen to go on with. */
     val begun: Boolean get() = !finished && positionMs > 30_000
     // The last 3 minutes (credits) count as done; for a short video (an extra, a short film), its last quarter.
     val finished: Boolean get() = durationMs > 0 && (durationMs - positionMs < minOf(3 * 60_000L, durationMs / 4) || positionMs >= durationMs)
+    /** Watched at some time, also while you're in the middle of it once more. */
+    val watched: Boolean get() = finished || seen
+    /** Nothing of it has been seen: it's the next one, after what was watched on another device. */
+    val upNext: Boolean get() = !finished && positionMs in 1 until 1_000
+    /** It says where you are in a title. (Something that was only opened for a moment doesn't.) */
+    val counts: Boolean get() = begun || upNext || finished && !byHand
+    /** Watched, and you're not in the middle of it once more. */
+    val over: Boolean get() = watched && !begun
+    /** Marked as watched by hand or on another device, rather than played here. */
+    val markOnly: Boolean get() = durationMs <= 1
+
+    fun asMark(at: Long = updatedAt, byHand: Boolean = false) = copy(positionMs = 1, durationMs = 1, updatedAt = at, seen = false, byHand = byHand)
 }
 
-class WatchHistory(platform: Platform) {
-    /** Called with a title's id when its watched state or resume point changes here (for Stremio sync). */
-    var onChange: ((metaId: String) -> Unit)? = null
+/** Of a title's entries: the one you're in the middle of. */
+fun List<WatchEntry>.current(): WatchEntry? = filter { it.counts }.maxByOrNull { it.updatedAt }?.takeIf { it.begun }
+
+/**
+ * Of a show's entries: which of its episodes comes next ([order]: those that are out, in order). It's the first one you haven't
+ * watched after the one you watched last, wherever that is; what's only marked by hand doesn't say where you are. Null when
+ * you haven't begun, or nothing comes after it.
+ */
+fun List<WatchEntry>.nextIn(order: List<String>): String? {
+    val watched = filter { it.watched }.mapTo(HashSet()) { it.videoId }
+    val place = order.withIndex().associate { (i, v) -> v to i }
+    val said = filter { it.counts && !it.begun && it.videoId in place }
+    val last = said.maxByOrNull { it.updatedAt }
+    if (last?.upNext == true && last.videoId !in watched) return last.videoId
+    // (Many at the same moment, that's a list that was marked at once: the furthest of them.)
+    val at = said.filter { it.updatedAt > last!!.updatedAt - 1_000 }.maxByOrNull { place.getValue(it.videoId) }
+    val from = at?.let { place.getValue(it.videoId) } ?: order.indexOfLast { it in watched }
+    return if (from < 0) null else order.drop(from + 1).firstOrNull { it !in watched }
+}
+
+class WatchHistory(platform: Platform, private val clock: () -> Long = System::currentTimeMillis) {
+    /** What you did with a title here, for your other devices (see [WatchSync]). */
+    class Change(
+        /** These videos are watched now, or not any more. */
+        val marks: Map<String, Boolean> = emptyMap(),
+        /** Where you are in it: somewhere else, taken off "Continue watching", or put back there. */
+        val place: Place? = null,
+    )
+    enum class Place { MOVED, PUT_AWAY, BACK }
+
+    var onChange: ((metaId: String, what: Change) -> Unit)? = null
     /** Called once when a video is watched to the end in the player (not when marked by hand). */
     var onFinished: ((WatchEntry) -> Unit)? = null
     private val file = SavedFile(File(platform.profileDir, "watch_history.json"))
@@ -36,16 +80,16 @@ class WatchHistory(platform: Platform) {
     val entries: StateFlow<List<WatchEntry>> = _entries
 
     /** Video ids marked watched: [isWatched] is a lookup instead of a scan (it runs once per poster). */
-    @Volatile private var watched: Set<String> = finishedIds(_entries.value)
+    @Volatile private var watched: Set<String> = watchedIn(_entries.value)
     private val _watchedIds = MutableStateFlow(watched)
     /** Changes only when something becomes watched or unwatched, not on every resume-point save. */
     val watchedIds: StateFlow<Set<String>> = _watchedIds
 
-    private fun finishedIds(list: List<WatchEntry>) = list.asSequence().filter { it.finished }.map { it.videoId }.toHashSet()
+    private fun watchedIn(list: List<WatchEntry>) = list.asSequence().filter { it.watched }.map { it.videoId }.toHashSet()
 
     private fun publish(list: List<WatchEntry>) {
         _entries.value = list
-        watched = finishedIds(list)
+        watched = watchedIn(list)
         _watchedIds.value = watched // StateFlow skips equal sets
     }
     private var lastSave = 0L
@@ -55,27 +99,32 @@ class WatchHistory(platform: Platform) {
             val o = arr.getJSONObject(i)
             WatchEntry(
                 o.getString("videoId"), o.getString("metaId"), o.getString("type"), o.getString("name"),
-                o.optStr("poster"), o.optStr("label"), o.optLong("positionMs"), o.optLong("durationMs"), o.optLong("updatedAt"),
+                o.optStr("poster"), o.optStr("label"), o.optLong("positionMs"), o.optLong("durationMs"), o.optLong("updatedAt"), o.optBoolean("seen"), o.optBoolean("byHand"),
             )
         }
     }.orEmpty()
 
     fun positionFor(videoId: String): Long = _entries.value.find { it.videoId == videoId }?.takeIf { !it.finished }?.positionMs ?: 0L
 
-    /** Most recent unfinished item per title. */
+    /** What you're in the middle of, the latest first. */
     fun continueWatching(): List<WatchEntry> =
-        _entries.value.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { it.begun }
+        _entries.value.filter { it.counts }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { it.begun }
 
+    /** You're there in it now. (Opening something you've watched doesn't make it unwatched.) */
     @Synchronized
-    fun update(entry: WatchEntry, force: Boolean = false, notify: Boolean = true) {
+    fun update(entry: WatchEntry, force: Boolean = false) {
         val before = _entries.value.firstOrNull { it.videoId == entry.videoId }
-        publish(trim(_entries.value.filterNot { it.videoId == entry.videoId } + entry))
-        val now = System.currentTimeMillis()
+        // A look at something you've watched, or at the next one, changes nothing about where you are.
+        if (before != null && (before.upNext || before.finished) && !entry.begun && !entry.finished) return
+        val e = entry.copy(seen = !entry.finished && (entry.seen || before?.watched == true))
+        publish(trim(_entries.value.filterNot { it.videoId == e.videoId } + e))
+        val now = clock()
         if (force || now - lastSave > 10_000) { lastSave = now; save() }
         // Sync on player exit (force) and when an episode becomes watched, not on every progress tick.
-        if (notify && (force || before?.finished != entry.finished)) onChange?.invoke(entry.metaId)
-        // notify = false: synced from elsewhere (e.g. Stremio), not watched here.
-        if (notify && entry.finished && before?.finished != true) runCatching { onFinished?.invoke(entry) }
+        // (Watched to its end once more counts, too: it may have been marked as unwatched on another device meanwhile.)
+        val done = e.finished && before?.finished != true
+        if (done || force && e.counts) onChange?.invoke(e.metaId, Change(if (done) mapOf(e.videoId to true) else emptyMap(), Place.MOVED))
+        if (done) runCatching { onFinished?.invoke(e) }
     }
 
     /**
@@ -84,31 +133,42 @@ class WatchHistory(platform: Platform) {
      */
     private fun trim(list: List<WatchEntry>): List<WatchEntry> {
         val sorted = list.sortedByDescending { it.updatedAt }
-        val unfinished = sorted.filterNot { it.finished }.take(500).toSet()
-        return sorted.filter { it.finished || it in unfinished }
+        val unfinished = sorted.filterNot { it.watched }.take(500).toSet()
+        return sorted.filter { it.watched || it in unfinished }
     }
 
     fun isWatched(videoId: String) = videoId in watched
 
+    /** What you've opened, the latest first. */
+    fun opened(): List<WatchEntry> = _entries.value.filterNot { it.upNext }.sortedByDescending { it.updatedAt }
+
     /** Mark videos as watched (a finished history entry) or not watched (entry removed). */
     @Synchronized
-    fun setWatched(items: List<WatchEntry>, watched: Boolean, notify: Boolean = true) {
+    fun setWatched(items: List<WatchEntry>, watched: Boolean) {
         val ids = items.map { it.videoId }.toSet()
-        val now = System.currentTimeMillis()
+        val now = clock()
         val rest = _entries.value.filterNot { it.videoId in ids }
-        publish(if (watched) {
-            (rest + items.mapIndexed { i, e -> e.copy(positionMs = 1, durationMs = 1, updatedAt = now - i) }).sortedByDescending { it.updatedAt }
-        } else rest)
+        val had = _entries.value.filter { it.videoId in ids }.associateBy { it.videoId }
+        // The one you're in the middle of is as good as watched to its end; the others say nothing about where you are.
+        val at = items.map { it.metaId }.distinct().mapNotNullTo(HashSet()) { of(it).current()?.videoId }
+        publish(if (watched) (rest + items.mapIndexed { i, e ->
+            val old = had[e.videoId]
+            if (old != null && old.over) old else if (old != null && old.videoId in at) old.copy(positionMs = old.durationMs, updatedAt = now - i, seen = false) else e.asMark(now - i, byHand = true)
+        }).sortedByDescending { it.updatedAt } else rest)
         save()
-        if (notify) items.map { it.metaId }.distinct().forEach { onChange?.invoke(it) }
+        items.groupBy { it.metaId }.forEach { (id, l) -> onChange?.invoke(id, Change(l.associate { it.videoId to watched })) }
     }
 
     /** Take a title off "Continue watching": drops its resume points, keeps what's marked watched. */
     @Synchronized
     fun dismissContinue(metaId: String): List<WatchEntry> {
-        val (gone, kept) = _entries.value.partition { it.metaId == metaId && !it.finished }
-        publish(kept)
+        val (gone, kept) = _entries.value.partition { it.metaId == metaId && !it.finished && !it.upNext }
+        if (gone.isEmpty()) return gone
+        // (The episode you were at is still the one that comes next, from its beginning.)
+        val at = of(metaId).current()?.takeIf { it.type != "movie" && !it.seen }?.copy(positionMs = 1)
+        publish(kept.filterNot { it.videoId == at?.videoId } + gone.filter { it.seen }.map { it.asMark() } + listOfNotNull(at))
         save()
+        onChange?.invoke(metaId, Change(place = Place.PUT_AWAY))
         return gone
     }
 
@@ -116,23 +176,62 @@ class WatchHistory(platform: Platform) {
     @Synchronized
     fun restore(entries: List<WatchEntry>) {
         if (entries.isEmpty()) return
-        val have = _entries.value.map { it.videoId }.toSet()
-        publish(trim(_entries.value + entries.filterNot { it.videoId in have }))
+        val newer = _entries.value.filter { have -> entries.any { it.videoId == have.videoId && !((have.markOnly || have.upNext) && have.updatedAt <= it.updatedAt) } }.map { it.videoId }.toSet()
+        // (One may have been marked as watched on another device meanwhile.)
+        val back = entries.filterNot { it.videoId in newer }.map { if (isWatched(it.videoId) && !it.finished) it.copy(seen = true) else it }; val ids = back.map { it.videoId }.toSet()
+        publish(trim(_entries.value.filterNot { it.videoId in ids } + back))
         save()
+        back.map { it.metaId }.distinct().forEach { onChange?.invoke(it, Change(place = Place.BACK)) }
     }
 
+    /**
+     * What you did with a title on your other devices: [watched] (as marks, with their time), [unwatched] (as of [asOf]), where
+     * you are in it ([place]), and that nothing of it is left to go on with from up to [putAway] on. Returns whether that was any news.
+     */
     @Synchronized
-    fun remove(metaId: String) {
-        publish(_entries.value.filterNot { it.metaId == metaId })
-        save()
+    fun fromElsewhere(metaId: String, watched: List<WatchEntry>, unwatched: Set<String>, place: WatchEntry?, putAway: Long?, asOf: Long = Long.MAX_VALUE): Boolean {
+        val mine = _entries.value.filter { it.metaId == metaId }.associateByTo(LinkedHashMap()) { it.videoId }
+        val before = mine.values.toList()
+        for (m in watched) {
+            val e = mine[m.videoId]
+            // (You've gone on with it here since then: it's watched, and you're in the middle of it once more.)
+            mine[m.videoId] = if (e != null && !e.finished && e.updatedAt > m.updatedAt) e.copy(seen = true)
+                else if (e?.finished == true && !(e.markOnly && m.updatedAt < e.updatedAt)) e else m
+        }
+        for (v in unwatched) mine[v]?.let { e -> if (e.begun && e.updatedAt > asOf) mine[v] = e.copy(seen = false) else mine.remove(v) }
+        if (putAway != null) mine.values.filter { !it.finished && it.updatedAt <= putAway }.forEach { e -> if (e.seen) mine[e.videoId] = e.asMark() else mine.remove(e.videoId) }
+        if (place != null) mine[place.videoId].let { e ->
+            if (e != null && e.counts && e.updatedAt >= place.updatedAt) return@let
+            // (The next one there, and you had begun with it here: that's where it goes on.)
+            mine[place.videoId] = if (place.upNext && e?.begun == true) e.copy(updatedAt = place.updatedAt)
+                else place.copy(seen = !place.finished && e?.watched == true, label = e?.label ?: place.label)
+        }
+        val after = mine.values.toList()
+        if (after.toSet() == before.toSet()) return false
+        publish(trim(_entries.value.filterNot { it.metaId == metaId } + after))
+        if (holding > 0) unsaved = true else save()
+        return true
+    }
+
+    fun of(metaId: String): List<WatchEntry> = _entries.value.filter { it.metaId == metaId }
+    fun has(metaId: String): Boolean = _entries.value.any { it.metaId == metaId }
+
+    private var holding = 0
+    private var unsaved = false
+
+    /** Many titles at once ([fromElsewhere]): the file is written when they're all in, and not for each of them. (What you do here meanwhile is written at once.) */
+    suspend fun <T> together(block: suspend () -> T): T {
+        synchronized(this) { holding++ }
+        try { return block() } finally { synchronized(this) { if (--holding == 0 && unsaved) save() } }
     }
 
     private fun save() {
+        unsaved = false
         val arr = JSONArray()
         _entries.value.forEach { e ->
             arr.put(JSONObject().put("videoId", e.videoId).put("metaId", e.metaId).put("type", e.type).put("name", e.name)
                 .put("poster", e.poster).put("label", e.label).put("positionMs", e.positionMs)
-                .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt))
+                .put("durationMs", e.durationMs).put("updatedAt", e.updatedAt).apply { if (e.seen) put("seen", true); if (e.byHand) put("byHand", true) })
         }
         file.save(arr.toString())
     }

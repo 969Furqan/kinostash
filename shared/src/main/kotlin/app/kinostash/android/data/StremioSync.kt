@@ -1,27 +1,41 @@
 package app.kinostash.android.data
 
-import app.kinostash.android.Core
 import app.kinostash.android.platform.Platform
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Keeps this device and your Stremio account in step, reliably and cheaply:
- *  - Changes made here (library adds and removals, watched marks, resume points) go into an outbox
- *    that's kept until Stremio has them, so nothing is lost while offline, and a title removed
- *    offline doesn't come back from the account.
- *  - Each sync asks Stremio only when each title last changed, and fetches just the changed ones.
- *  - It runs at start, when the app comes back to the front, and every few minutes while open.
+ *  - What's done here (titles added to the library and taken out, and what [WatchSync] notes) waits until the account has
+ *    it, so nothing is lost while offline, and a title removed offline doesn't come back from the account.
+ *  - Each sync asks only when each title last changed there, and fetches just the changed ones.
+ *  - A title is always asked for before it's written, and written once for everything that's new about it.
+ *  - It runs at start, when the app comes back to the front, and every few minutes while open. A page that's opened asks
+ *    for its title ([look]).
  */
-class StremioSync(platform: Platform, private val account: StremioAccount, private val library: Library, private val watch: WatchSync) {
+class StremioSync(
+    platform: Platform, private val account: StremioAccount, private val library: Library, private val watch: WatchSync, private val history: WatchHistory,
+    private val scope: CoroutineScope, private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val prefs = platform.prefs("stremio_sync")
     private val mutex = Mutex()
 
@@ -29,12 +43,10 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
     private val _status = MutableStateFlow(Status(lastSync = prefs.getLong("last_sync", 0)))
     val status: StateFlow<Status> = _status
 
-    // --- Outbox ------------------------------------------------------------------------------
+    // --- What's done here ---------------------------------------------------------------------------
 
-    /** Library changes not yet on Stremio: id -> (item, added). */
+    /** Library changes the account doesn't have yet: id -> (item, added). */
     private val libOut: MutableMap<String, Pair<LibraryItem, Boolean>> = loadLib()
-    /** Titles whose watched state / resume point still has to be sent. */
-    private val watchOut: MutableSet<String> = loadWatch()
 
     private fun loadLib(): MutableMap<String, Pair<LibraryItem, Boolean>> = runCatching {
         val o = JSONObject(prefs.getString("out_lib", null) ?: "{}")
@@ -44,11 +56,6 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
         }.toMutableMap()
     }.getOrDefault(mutableMapOf())
 
-    private fun loadWatch(): MutableSet<String> = runCatching {
-        val a = JSONArray(prefs.getString("out_watch", null) ?: "[]")
-        (0 until a.length()).map { a.getString(it) }.toMutableSet()
-    }.getOrDefault(mutableSetOf())
-
     private fun saveOutbox() {
         val o = JSONObject()
         synchronized(libOut) {
@@ -56,95 +63,239 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
                 o.put(k, JSONObject().put("type", v.first.type).put("name", v.first.name).put("poster", v.first.poster ?: "").put("addedAt", v.first.addedAt).put("added", v.second))
             }
         }
-        val w = synchronized(watchOut) { JSONArray(watchOut.toList()) }
-        prefs.edit().putString("out_lib", o.toString()).putString("out_watch", w.toString()).apply()
-        _status.value = _status.value.copy(pending = pendingCount())
+        prefs.edit().putString("out_lib", o.toString()).apply()
+        tellPending()
     }
 
-    private fun pendingCount() = synchronized(libOut) { libOut.size } + synchronized(watchOut) { watchOut.size }
+    /** Titles with something the account doesn't have yet. */
+    val waiting: Set<String> get() = synchronized(libOut) { libOut.keys.toSet() } + watch.waiting
+    private fun tellPending() { _status.value = _status.value.copy(pending = waiting.size) }
 
-    /** A title added to or removed from the library here: send it now, or with the next sync. */
+    /** A title added to or removed from the library here: sent now, or with the next sync. */
     fun libraryChanged(item: LibraryItem, added: Boolean) {
-        if (!account.isSignedIn) return
+        if (!account.isSignedIn || OwnLinks.onlyHere(item.id)) return
         synchronized(libOut) { libOut[item.id] = item to added }
         saveOutbox()
-        // Under the sync's lock: a sync running now can't apply an older copy over this change.
-        Core.appScope.launch { mutex.withLock { runCatching { flush() } } }
+        scope.launch { trySend(item.id) }
     }
 
-    /** Watched state of [metaId] still has to be sent: with the next sync, unless it's [sentWatch] before. */
-    fun queueWatch(metaId: String) {
-        if (!account.isSignedIn) return
-        synchronized(watchOut) { watchOut += metaId }
-        saveOutbox()
+    private val soon = mutableMapOf<String, Job>()
+
+    /** Something was watched or marked here: sent in a moment, in case more comes. */
+    fun watched(id: String, what: WatchHistory.Change) {
+        if (!watch.note(id, what)) return
+        tellPending()
+        synchronized(soon) {
+            soon.remove(id)?.cancel()
+            soon[id] = scope.launch {
+                delay(3_000)
+                synchronized(soon) { if (soon[id] === coroutineContext[Job]) soon.remove(id) }
+                trySend(id)
+            }
+        }
     }
 
-    fun sentWatch(metaId: String) {
-        if (synchronized(watchOut) { watchOut.remove(metaId) }) saveOutbox()
+    /** The app is closing: what waits for its moment goes now. Comes back once it's sent, or after [withinMs]. */
+    fun sendNow(withinMs: Long = 3_000) {
+        val all = synchronized(soon) { soon.keys.toList().also { soon.values.forEach(Job::cancel); soon.clear() } }
+        // (Not a part of what waits here: a request that hangs couldn't be given up on.)
+        val sending = all.map { scope.launch { trySend(it) } }
+        runBlocking { withTimeoutOrNull(withinMs) { sending.joinAll() } }
     }
+
+    private suspend fun trySend(id: String) { runCatching { send(id) }.onFailure { if (it is CancellationException) throw it } }
+
+    /** What's new about this title here goes to the account, and the other way round. */
+    suspend fun send(id: String) { if (account.isSignedIn) bringTogether(id, account.libraryItem(id)) }
+
+    // --- One title ------------------------------------------------------------------------------------
+
+    private val locks = ConcurrentHashMap<String, Mutex>()
+    /** The version of a title this device sent last, and what it says. */
+    private val wrote = ConcurrentHashMap<String, Long>()
+    private val said = ConcurrentHashMap<String, Int>()
+    private fun gist(o: JSONObject) = listOf("removed", "temp").map(o::optBoolean).hashCode() * 31 + o.optJSONObject("state").let { s -> listOf("watched", "timesWatched", "video_id", "timeOffset", "lastWatched").map { s?.optString(it) } }.hashCode()
+    private class LibSent(val item: LibraryItem, val added: Boolean, val version: Long, val times: Int)
+    private val libSent = ConcurrentHashMap<String, LibSent>()
+
+    private fun version(o: JSONObject?) = o?.let { StremioAccount.timeIn(it, "_mtime") } ?: 0L
 
     /**
-     * Send what's waiting. One that fails stays queued and the rest still go (one bad title mustn't
-     * stop the whole sync). Returns the first error, if any.
+     * Returns whether anything of it was new here, and whether all of it could be told. That it's done is noted in the end,
+     * or with [after]: only what's been saved here is done, in case the app is killed.
      */
-    private suspend fun flush(): Throwable? {
-        var firstError: Throwable? = null
-        val lib = synchronized(libOut) { libOut.toMap() }
-        for ((id, v) in lib) {
-            runCatching { account.pushLibrary(v.first, removed = !v.second) }
-                .onSuccess { synchronized(libOut) { if (libOut[id] == v) libOut.remove(id) } } // unless it changed again meanwhile
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; firstError = firstError ?: it }
-            saveOutbox()
+    private suspend fun bringTogether(id: String, asked: JSONObject?, thorough: Boolean = false, after: MutableCollection<() -> Unit>? = null): Pair<Boolean, Boolean> = locks.getOrPut(id) { Mutex() }.withLock {
+        // (Sent from here since it was asked for.)
+        val there = if ((wrote[id] ?: 0) > version(asked)) account.libraryItem(id) else asked
+        val lost = lost(id, there)
+        val wish = synchronized(libOut) { libOut[id] }
+        val lib = wish ?: lost?.let { it.item to it.added }
+        // (In a sync the whole library has come in at once already.)
+        if (there != null && lib == null && (after == null || there !== asked)) bringLibrary(listOf(there))
+        val o = if (watch.concerns(id, there)) watch.settle(id, there, lib?.first, thorough) else null
+        var out = o?.send
+        if (lib != null) {
+            val (item, added) = lib
+            val now = out ?: there
+            if (now == null && added || now != null && (now.optBoolean("removed") == added || added && now.optBoolean("temp"))) {
+                out = (now?.let { JSONObject(it.toString()) } ?: account.newLibraryItem(item)).put("removed", !added)
+                // (Taken out of the library, but still being watched: Stremio keeps it for that.)
+                if (added || !out.optBoolean("temp")) out.put("temp", false)
+            }
         }
-        val w = synchronized(watchOut) { watchOut.toList() }
-        for (id in w) {
-            runCatching { watch.push(id) }
-                .onSuccess { synchronized(watchOut) { watchOut.remove(id) } }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; firstError = firstError ?: it }
-            saveOutbox()
+        if (out != null) {
+            val stamp = account.stamp(version(there))
+            account.putLibraryItem(out.put("_mtime", java.time.Instant.ofEpochMilli(stamp).toString()))
+            wrote[id] = stamp; said[id] = gist(out); remember(id, stamp); check(id)
+            if (lib != null) libSent[id] = LibSent(lib.first, lib.second, stamp, 1 + (if (wish == null) lost?.times ?: 0 else 0))
         }
-        return firstError
+        val now = if (out != null) wrote.getValue(id) else version(there)
+        val done = { o?.done?.invoke(now); Unit }
+        if (after != null) after += done else done()
+        if (wish != null) { synchronized(libOut) { if (libOut[id] == wish) libOut.remove(id) }; saveOutbox() } else tellPending() // unless it changed again meanwhile
+        (o?.news ?: false) to !(o?.again ?: false)
     }
 
-    // --- Sync --------------------------------------------------------------------------------
+    /** Another device wrote at the same moment as this one, without knowing: what was sent goes once more. */
+    private fun lost(id: String, there: JSONObject?): LibSent? = libSent[id]?.takeIf { there != null && version(there) != it.version && kotlin.math.abs(version(there) - it.version) < 30_000 && it.times < 5 }
 
-    /** When each item last changed on Stremio, as of the last sync. */
-    private fun knownTimes(): MutableMap<String, Long> = runCatching {
+    private val unsure = ConcurrentHashMap.newKeySet<String>()
+    private var checking: Job? = null
+
+    /**
+     * Two devices that write at the same moment (both online again, say) don't know of each other, and the second one's
+     * version is all that's left. So a moment later it's looked at once more.
+     */
+    private fun check(id: String) {
+        unsure += id
+        synchronized(unsure) {
+            if (checking?.isActive == true) return
+            checking = scope.launch {
+                var rounds = 0
+                while (unsure.isNotEmpty()) {
+                    delay(CHECK_MS + account.dice.nextLong(4_000L shl minOf(rounds++, 2))) // (not all at the same moment again)
+                    val now = unsure.toList().filter { account.toThere(clock()) - (wrote[it] ?: 0) >= CHECK_MS - 1_000 }
+                    if (now.isEmpty()) continue
+                    runCatching {
+                        for (o in account.libraryItems(now)) {
+                            val one = o.optString("_id")
+                            // (In the same millisecond, even: then it's only what it says that tells them apart.)
+                            if (version(o) != wrote[one]) bringTogether(one, o) else if (gist(o) != said[one]) { watch.notOurs(one, version(o)); libSent.computeIfPresent(one) { _, l -> LibSent(l.item, l.added, l.version - 1, l.times) }; bringTogether(one, o) }
+                        }
+                        unsure -= now.toSet()
+                    }.onFailure { if (it is CancellationException) throw it; unsure.clear() }
+                }
+            }
+        }
+    }
+
+    /** The library as the account has it: its titles come in, the removed ones go. What's changed here meanwhile stays. */
+    private fun bringLibrary(objs: List<JSONObject>): Int {
+        val here = synchronized(libOut) { libOut.keys.toSet() }
+        val (items, removed) = account.snapshotOf(objs.filter { o -> o.optString("_id").let { it !in here && lost(it, o) == null } })
+        return library.applyRemote(items, removed)
+    }
+
+    // --- All of them ----------------------------------------------------------------------------------
+
+    /** When each title last changed there, as of when it was last looked at here. */
+    private val times: MutableMap<String, Long> = runCatching {
         val o = JSONObject(prefs.getString("mtimes", null) ?: "{}")
-        o.keys().asSequence().associateWith { o.getLong(it) }.toMutableMap()
+        o.keys().asSequence().associateWithTo(mutableMapOf()) { o.getLong(it) }
     }.getOrDefault(mutableMapOf())
+    private fun remember(id: String, version: Long) = synchronized(times) { times[id] = version }
+    private fun saveTimes() = prefs.edit().putString("mtimes", synchronized(times) { JSONObject(times as Map<*, *>).toString() }).apply()
 
-    private fun saveTimes(m: Map<String, Long>) = prefs.edit().putString("mtimes", JSONObject(m as Map<*, *>).toString()).apply()
+    /** Titles that couldn't be told (an addon that's gone, say), and when to try again. */
+    private val later = ConcurrentHashMap<String, Long>()
 
-    /** Sync both ways now. [full]: fetch every title, not just the changed ones. Returns titles changed here. */
-    suspend fun syncNow(full: Boolean = false): Int {
-        if (!account.isSignedIn) return 0
+    /** Sync both ways now. [full]: look at every title, not just the changed ones. Returns titles changed here. */
+    suspend fun syncNow(full: Boolean = false): Int = sync(full).let { it.added + it.watched }
+
+    /** What a sync did: titles that came into the library here, titles sent from it, and titles watched on another device. */
+    class Done(val added: Int = 0, val sent: Int = 0, val watched: Int = 0)
+
+    suspend fun sync(full: Boolean = false): Done {
+        if (!account.isSignedIn) return Done()
         return mutex.withLock {
             _status.value = _status.value.copy(syncing = true, error = null)
             try {
-                val sendError = flush() // what couldn't be sent stays queued; still bring in what changed there
-                val known = if (full) mutableMapOf() else knownTimes()
-                val meta = runCatching { account.libraryMeta() }.getOrNull()
-                val objs = if (meta == null) account.allLibraryItems() // older API: everything
-                    else account.libraryItems(changedIds(meta, known))
-                // Local changes still waiting win over what the account says.
-                val waiting = synchronized(libOut) { libOut.keys.toSet() }
-                val (items, removed) = account.snapshotOf(objs.filter { it.optString("_id") !in waiting })
-                var changed = library.applyRemote(items, removed)
-                val (watchChanged, failed) = watch.pullDetailed(objs)
-                changed += watchChanged
-                // Titles that couldn't be applied keep their old time, so the next sync looks at them again.
-                if (meta != null) saveTimes(meta.filterKeys { it !in failed } + known.filterKeys { it in failed })
-                val now = System.currentTimeMillis()
-                prefs.edit().putLong("last_sync", now).apply()
-                _status.value = Status(lastSync = now, pending = pendingCount(), changed = changed, error = sendError?.let { "Some changes are waiting to be sent: ${it.message}" })
-                changed
+                val known = synchronized(times) { times.toMap() }
+                // The first time with this account, and once after an update that sees more: everything. (Also when this device's own list is gone.)
+                val all = full || prefs.getInt("met", 0) < MEETING || known.isNotEmpty() && history.entries.value.isEmpty() && library.items.value.isEmpty()
+                val meta = if (all) null else runCatching { account.libraryMeta() }.getOrElse { if (it is CancellationException) throw it; null }
+                val mine = waiting + watch.movedSince(prefs.getLong("last_sync", 0)) + watch.strangers().filter { (later[it] ?: 0) < clock() }
+                val objs = if (meta == null) account.allLibraryItems() // (or an older API)
+                    else account.libraryItems((changedIds(meta, known) + mine.filter { it in meta }).distinct().filter { (later[it] ?: 0) < clock() || it in mine })
+                if (all) meetLibrary(objs)
+                val byId = objs.associateBy { it.optString("_id") }
+                val toSend = synchronized(libOut) { libOut.keys.toSet() }
+                val added = bringLibrary(objs)
+                val failed = ConcurrentHashMap<String, Throwable>()
+                val gate = Semaphore(4); var watched = 0
+                // (Only what was asked for. Something that's just been done here goes by itself, or with the next sync.)
+                val todo = (byId.keys + mine).filterNot { it.isBlank() || OwnLinks.onlyHere(it) }
+                    .filter { id -> !all || full || id in mine || known[id] != version(byId[id]) || watch.concerns(id, byId[id]) && !watch.looked(id) }
+                // In portions: what's done is done, however soon the app is closed.
+                for (some in todo.chunked(24)) {
+                    val after = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
+                    watched += history.together {
+                        coroutineScope {
+                            some.map { id ->
+                                async {
+                                    gate.withPermit {
+                                        runCatching { bringTogether(id, byId[id], thorough = full, after = after) }.fold({ (news, told) ->
+                                            if (told) later.remove(id) else later[id] = clock() + TRY_AGAIN_MS
+                                            byId[id]?.let { o -> if (told && (wrote[id] ?: 0) < version(o)) after += { remember(id, version(o)) } }
+                                            news
+                                        }, { e ->
+                                            if (e is CancellationException) throw e
+                                            failed[id] = e; later[id] = clock() + TRY_AGAIN_MS; false
+                                        })
+                                    }
+                                }
+                            }.awaitAll().count { it }
+                        }
+                    }
+                    after.forEach { it() }; saveTimes()
+                }
+                junk(objs)
+                synchronized(times) { if (meta != null) times.keys.retainAll(meta.keys) }
+                saveTimes()
+                val now = clock()
+                prefs.edit().putLong("last_sync", now).apply { if (all) putInt("met", MEETING) }.apply()
+                val stuck = failed.filterKeys { it in waiting }.values.firstOrNull()
+                _status.value = Status(lastSync = now, pending = waiting.size, changed = added + watched, error = stuck?.let { "Some changes are waiting to be sent: ${it.message}" })
+                Done(added, toSend.count { id -> synchronized(libOut) { id !in libOut } }, watched)
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _status.value = _status.value.copy(syncing = false, pending = pendingCount(), error = t.message ?: "Couldn't reach Stremio")
+                if (t is CancellationException) throw t
+                _status.value = _status.value.copy(syncing = false, pending = waiting.size, error = t.message ?: "Couldn't reach Stremio")
                 throw t
             }
         }
+    }
+
+    /** The first time with this account: titles that are only in the library here go to the account, unless they were taken out there later. */
+    private fun meetLibrary(objs: List<JSONObject>) {
+        val there = objs.associateBy { it.optString("_id") }
+        synchronized(libOut) {
+            for (item in library.items.value) {
+                if (item.id in libOut || OwnLinks.onlyHere(item.id)) continue
+                val o = there[item.id]
+                val takenOut = o != null && o.optBoolean("removed") && !o.optBoolean("temp") && account.toHere(version(o)) > item.addedAt
+                if (!takenOut && (o == null || o.optBoolean("removed") || o.optBoolean("temp"))) libOut[item.id] = item to true
+            }
+        }
+        saveOutbox()
+    }
+
+    /** Files and addresses opened on a computer aren't anybody else's business: older versions sent them to the account, where no other device could play them. */
+    private suspend fun junk(objs: List<JSONObject>) {
+        for (o in objs) if (OwnLinks.onlyHere(o.optString("_id")) && !(o.optBoolean("removed") && !o.optBoolean("temp") && o.optString("name") == "")) runCatching {
+            val stamp = account.stamp(version(o))
+            account.putLibraryItem(account.newLibraryItem(LibraryItem(o.optString("_id"), "other", "", null, 0)).put("removed", true).put("_mtime", java.time.Instant.ofEpochMilli(stamp).toString()))
+            remember(o.optString("_id"), stamp)
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private var lastRequest = 0L
@@ -152,10 +303,34 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
     /** Sync soon, unless one ran in the last minute (app back in front, network back…). */
     fun request() {
         if (!account.isSignedIn) return
-        val now = System.currentTimeMillis()
+        val now = clock()
         if (now - lastRequest < MIN_GAP_MS || mutex.isLocked) return
         lastRequest = now
-        Core.appScope.launch { runCatching { syncNow() } }
+        scope.launch { runCatching { syncNow() } }
+    }
+
+    private val looked = ConcurrentHashMap<String, Long>()
+
+    /** Its page is open: you may have watched on somewhere else a moment ago, and the next sync can be minutes away. */
+    fun look(id: String) {
+        val now = clock()
+        if (!account.isSignedIn || OwnLinks.onlyHere(id) || now - (looked[id] ?: 0) < MIN_GAP_MS || mutex.isLocked) return
+        looked[id] = now
+        scope.launch {
+            runCatching {
+                val there = account.libraryItem(id) ?: return@launch
+                if (version(there) == synchronized(times) { times[id] }) return@launch
+                if (bringTogether(id, there).second) { if ((wrote[id] ?: 0) < version(there)) remember(id, version(there)); saveTimes() }
+            }
+        }
+    }
+
+    init {
+        // (Older versions kept only which titles were to be sent.)
+        prefs.getString("out_watch", null)?.let { old ->
+            runCatching { JSONArray(old).let { a -> (0 until a.length()).map(a::getString) } }.getOrDefault(emptyList()).filterNot(OwnLinks::onlyHere).forEach(watch::noteAll)
+            prefs.edit().remove("out_watch").apply()
+        }
     }
 
     private var loop: Job? = null
@@ -163,18 +338,21 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
     /** Sync now and then every few minutes while the app runs. */
     fun start() {
         if (loop?.isActive == true) return
-        loop = Core.appScope.launch {
+        loop = scope.launch {
             while (isActive) {
-                if (account.isSignedIn) { lastRequest = System.currentTimeMillis(); runCatching { syncNow() } }
+                if (account.isSignedIn) { lastRequest = clock(); runCatching { syncNow() } }
                 delay(INTERVAL_MS)
             }
         }
     }
 
-    /** Signed out: forget what's waiting and what was synced. */
+    /** Signed in or out: forget what's waiting and what was synced. */
     fun reset() {
         synchronized(libOut) { libOut.clear() }
-        synchronized(watchOut) { watchOut.clear() }
+        synchronized(soon) { soon.values.forEach(Job::cancel); soon.clear() }
+        synchronized(times) { times.clear() }
+        wrote.clear(); said.clear(); unsure.clear(); libSent.clear(); later.clear(); looked.clear()
+        watch.reset()
         prefs.edit().clear().apply()
         _status.value = Status()
     }
@@ -182,6 +360,10 @@ class StremioSync(platform: Platform, private val account: StremioAccount, priva
     companion object {
         const val INTERVAL_MS = 10 * 60_000L
         const val MIN_GAP_MS = 60_000L
+        private const val CHECK_MS = 7_000L
+        private const val TRY_AGAIN_MS = 60 * 60_000L
+        /** Raised when a sync sees more than those of older versions did. */
+        private const val MEETING = 1
 
         /** Items changed (or new) since [known]. */
         fun changedIds(meta: Map<String, Long>, known: Map<String, Long>): List<String> =

@@ -149,6 +149,8 @@ class OwnLinks(platform: Platform) {
 
         /** Whether this is (an episode of) a page of a link's own: something only this device knows. */
         fun isOwn(id: String) = id.startsWith(PAGE)
+        /** Something only this device has: such a link, or a file or an address you opened on this computer. Nobody else is told about it. */
+        fun onlyHere(id: String) = isOwn(id) || id.startsWith("file:") || id.startsWith("url:")
 
         /** The id of [copy]'s own page. */
         fun pageOf(copy: Copy): String = PAGE + (copy.infoHash ?: MessageDigest.getInstance("SHA-1").digest(copy.url.orEmpty().toByteArray()).joinToString("") { "%02x".format(it) })

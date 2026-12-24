@@ -186,7 +186,7 @@ object SmartDownloads {
         val f = followed
         val downloaded = OfflineDownloads.store.items.value.mapNotNull { it.metaId }.toSet()
         Core.history.entries.value
-            .filter { it.type != "movie" && it.finished && it.metaId in downloaded && f[it.metaId] == null && now - it.updatedAt < 60 * DAY_MS }
+            .filter { it.type != "movie" && it.watched && it.metaId in downloaded && f[it.metaId] == null && now - it.updatedAt < 60 * DAY_MS }
             .groupBy { it.metaId }.values.map { l -> l.maxBy { it.updatedAt } }
             .forEach { f.finished(it.metaId, it.type, it.name, it.videoId, it.updatedAt) }
     }

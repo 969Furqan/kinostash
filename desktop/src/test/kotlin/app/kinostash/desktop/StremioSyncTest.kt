@@ -25,6 +25,6 @@ class StremioSyncTest {
         )
         val (items, removed) = acct.snapshotOf(objs)
         assertEquals(listOf("tt1"), items.map { it.id })
-        assertEquals(setOf("tt2"), removed)
+        assertEquals("also one that was taken out and watched some more since", setOf("tt2", "tt3"), removed)
     }
 }

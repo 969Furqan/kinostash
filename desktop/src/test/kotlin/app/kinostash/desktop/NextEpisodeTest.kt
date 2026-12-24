@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.arrives
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.Video
 import app.kinostash.android.ui.TitleActions
@@ -39,10 +40,10 @@ class NextEpisodeTest {
         val fired = mutableListOf<String>()
         h.onFinished = { fired += it.videoId }
         fun e(id: String, pos: Long) = app.kinostash.android.data.WatchEntry(id, "tt1", "series", "Show", null, null, pos, 2_400_000, System.currentTimeMillis())
-        h.update(e("tt1:1:1", 600_000), notify = false)
+        h.arrives(e("tt1:1:1", 600_000))
         h.update(e("tt1:1:1", 2_390_000)) // watched to the end
         h.update(e("tt1:1:1", 2_395_000)) // still finished: no second call
-        h.update(e("tt1:1:2", 2_399_000), notify = false) // synced: no call
+        h.arrives(e("tt1:1:2", 2_399_000)) // synced: no call
         assertEquals(listOf("tt1:1:1"), fired)
     }
 }

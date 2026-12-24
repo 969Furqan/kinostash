@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.Core
+import app.kinostash.android.data.current
+import app.kinostash.android.data.nextIn
 import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.UniqueKeys
@@ -142,11 +144,14 @@ private fun DetailBody(m: MetaDetail, nav: TvNav, startAt: String?) {
     // (A link can be for one episode: that one, until you've watched something here since.)
     val opened = remember(m.id) { lastWatched?.updatedAt }
     val linked = startAt?.takeIf { lastWatched?.updatedAt == opened }?.let { id -> m.videos.find { it.id == id } }
-    val resume = lastWatched?.takeIf { !it.finished && it.positionMs > 30_000 && (linked == null || it.videoId == linked.id) }?.let { e -> m.videos.find { it.id == e.videoId } }
-    val target: Video? = if (!isSeries) null else resume ?: linked ?: remember(ordered, watchedIds) {
-        val now = System.currentTimeMillis()
-        val lastIdx = ordered.indexOfLast { it.id in watchedIds }
-        ordered.drop(lastIdx + 1).firstOrNull { (it.releasedAt ?: 0) <= now } ?: ordered.firstOrNull { (it.releasedAt ?: 0) <= now }
+    val at = remember(history, m.id) { history.filter { it.metaId == m.id }.current() }?.takeIf { linked == null || it.videoId == linked.id }
+    val resume = at?.let { e -> m.videos.find { it.id == e.videoId } }
+    // (You may have watched on elsewhere a moment ago.)
+    LaunchedEffect(m.id) { Core.stremioSync.look(m.id) }
+    val target: Video? = if (!isSeries) null else resume ?: linked ?: remember(ordered, watchedIds, lastWatched) {
+        val out = ordered.filter { (it.releasedAt ?: 0) <= System.currentTimeMillis() }
+        val next = history.filter { it.metaId == m.id }.nextIn(out.map { it.id })
+        out.firstOrNull { it.id == next } ?: out.firstOrNull()
     }
     val playId = target?.id ?: m.id
     LaunchedEffect(playId) { Core.addons.prefetchStreams(m.type, playId) }
@@ -154,9 +159,9 @@ private fun DetailBody(m: MetaDetail, nav: TvNav, startAt: String?) {
 
     val playLabel = when {
         playId in preparing -> "Finding a stream…"
-        !isSeries -> movieEntry?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { listOfNotNull("Resume", timeLeft(it.positionMs, it.durationMs)).joinToString(" · ") } ?: "Play"
+        !isSeries -> movieEntry?.takeIf { it.begun }?.let { listOfNotNull("Resume", timeLeft(it.positionMs, it.durationMs)).joinToString(" · ") } ?: "Play"
         target == null -> "Nothing out yet"
-        target == resume -> "Resume ${code(target)}" + (lastWatched?.let { timeLeft(it.positionMs, it.durationMs) }?.let { " · $it" } ?: "")
+        target == resume -> "Resume ${code(target)}" + (at?.let { timeLeft(it.positionMs, it.durationMs) }?.let { " · $it" } ?: "")
         lastWatched == null -> "Start watching ${code(target)}"
         else -> "Continue with ${code(target)}"
     }
@@ -262,10 +267,10 @@ private fun Episodes(
                         width = 280.dp,
                         caption = when {
                             !out -> v.releasedDate?.let { "Out $it" } ?: "Not out yet"
-                            entry != null && !entry.finished && entry.positionMs > 30_000 -> timeLeft(entry.positionMs, entry.durationMs)
+                            entry != null && entry.begun -> timeLeft(entry.positionMs, entry.durationMs)
                             else -> v.overview?.take(80)
                         },
-                        progress = entry?.takeIf { !it.finished }?.progress,
+                        progress = entry?.takeIf { !it.over }?.progress,
                         watched = v.id in watchedIds,
                         // Long press: pick the copy yourself.
                         onLongClick = { onSources(v) },

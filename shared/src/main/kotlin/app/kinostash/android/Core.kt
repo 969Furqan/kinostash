@@ -50,8 +50,6 @@ object Core {
         private set
     lateinit var links: app.kinostash.android.data.OwnLinks
         private set
-    lateinit var watchSync: WatchSync
-        private set
     lateinit var groups: app.kinostash.android.groups.Groups
         private set
     /** Set by each app: */
@@ -98,20 +96,20 @@ object Core {
         settings = AppSettings(platform)
         searches = SearchHistory(platform)
         lastStreams = app.kinostash.android.data.LastStreams(platform)
-        watchSync = WatchSync(platform, history, account)
-        // (The page of a link you opened is something only this device knows.)
-        history.onChange = { metaId -> if (!app.kinostash.android.data.OwnLinks.isOwn(metaId)) watchSync.onLocalChange(metaId) }
+        // (Its own page's episodes: the ones kept from a moment ago do, unless the account knows of one that isn't there.)
+        val episodes: suspend (String, String, Boolean) -> List<app.kinostash.android.data.Video>? = { type, id, fresh -> (if (fresh) addons.metaNow(type, id) else addons.meta(type, id))?.videos }
+        val watchSync = WatchSync(platform, history, account, episodes)
         history.onFinished = { e ->
             app.kinostash.android.downloads.SmartDownloads.onFinished(e)
             if (e.type != "movie") runCatching { groups.onEpisodeFinished(e.metaId, e.videoId) }
         }
         groups = app.kinostash.android.groups.Groups(platform)
-        // Stremio account: push library changes, and pull the account's library and watched state on start.
-        stremioSync = app.kinostash.android.data.StremioSync(platform, account, library, watchSync)
-        // Library changes go through the sync outbox, so they reach Stremio even after being offline.
-        library.onChange = { item, added -> if (!app.kinostash.android.data.OwnLinks.isOwn(item.id)) stremioSync.libraryChanged(item, added) }
+        // Stremio account: what's done here is kept until it's there, and what's done on your other devices comes from there.
+        stremioSync = app.kinostash.android.data.StremioSync(platform, account, library, watchSync, history, appScope)
+        history.onChange = stremioSync::watched
+        library.onChange = stremioSync::libraryChanged
         // Another account (or none): sync state from the previous one must not carry over.
-        account.onAccountChanged = { stremioSync.reset(); watchSync.reset() }
+        account.onAccountChanged = stremioSync::reset
         stremioSync.start()
         // Linked TVs (or, on a TV, linked phones): keep their private rooms open for Play on TV.
         runCatching { app.kinostash.android.data.TvLink.listen() }

@@ -22,7 +22,7 @@ object ResumePoint {
             if (id == videoId && System.currentTimeMillis() - at < 2 * 60_000L) return ms
         }
         if (!autoResume) return 0L
-        if (Core.history.entries.value.any { it.videoId == videoId }) return Core.history.positionFor(videoId)
+        if (Core.history.entries.value.any { it.videoId == videoId && !it.upNext }) return Core.history.positionFor(videoId)
         return downloadId?.let { id -> runCatching { OfflineDownloads.store.get(id)?.positionMs }.getOrNull() }?.takeIf { it > 0 } ?: 0L
     }
 }

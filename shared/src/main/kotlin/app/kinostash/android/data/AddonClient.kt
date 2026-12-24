@@ -267,8 +267,8 @@ object AddonClient {
         }
     }
 
-    suspend fun meta(addon: Addon, type: String, id: String): MetaDetail? {
-        val m = getJson("${addon.baseUrl}/meta/$type/${enc(id)}.json").optJSONObject("meta") ?: return null
+    suspend fun meta(addon: Addon, type: String, id: String, fresh: Boolean = false): MetaDetail? {
+        val m = getJson("${addon.baseUrl}/meta/$type/${enc(id)}.json", fresh = fresh).optJSONObject("meta") ?: return null
         val videos = mutableListOf<Video>()
         m.optJSONArray("videos")?.let { arr ->
             for (i in 0 until arr.length()) {

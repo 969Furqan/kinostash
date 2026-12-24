@@ -70,6 +70,10 @@ class WatchNextTest {
         home.rows.values.first { it.text(WatchNextPrograms.COLUMN_TITLE) == "A film" }.put(WatchNextPrograms.COLUMN_BROWSABLE, 0)
         repeat(3) { WatchNext.update(app, listOf(part, film)); assertEquals(listOf("A show"), row.map { it.text(WatchNextPrograms.COLUMN_TITLE) }) }
         WatchNext.update(app, listOf(film.copy(at = 5_000, positionMs = 900_000), part)); assertEquals(listOf("A film", "A show"), row.map { it.text(WatchNextPrograms.COLUMN_TITLE) })
+        // Watched for some more seconds, which the row wasn't told, and then taken off.
+        home.rows.values.first { it.text(WatchNextPrograms.COLUMN_TITLE) == "A film" }.put(WatchNextPrograms.COLUMN_BROWSABLE, 0)
+        repeat(2) { WatchNext.update(app, listOf(film.copy(at = 5_500, positionMs = 904_000), part)); assertEquals(listOf("A show"), row.map { it.text(WatchNextPrograms.COLUMN_TITLE) }) }
+        WatchNext.update(app, listOf(film.copy(at = 6_000, positionMs = 950_000), part)); assertEquals(2, home.rows.size)
     }
 
     @Test fun aPressGoesOnWithIt() {

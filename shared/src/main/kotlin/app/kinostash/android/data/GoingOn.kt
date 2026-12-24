@@ -61,7 +61,7 @@ object GoingOn {
     }
 
     /** What matters about the history here. (It's written every few seconds while a film plays.) */
-    private fun shape(l: List<WatchEntry>) = l.sortedByDescending { it.updatedAt }.take(40).map { listOf(it.videoId, it.finished, it.begun, it.positionMs / 60_000) }
+    private fun shape(l: List<WatchEntry>) = l.sortedByDescending { it.updatedAt }.take(40).map { listOf(it.videoId, it.watched, it.begun, it.positionMs / 60_000) }
 
     suspend fun now() = Core.platform.goingOn(if (on) list() else emptyList())
 
@@ -71,7 +71,7 @@ object GoingOn {
         val left = Core.history.continueWatching().take(MOST).map(::left)
         val before = kept()
         val next = HomeRows.nextEpisodes(HomeRows.upNextShows().take(MOST)).mapNotNull { n ->
-            val at = watched.filter { it.metaId == n.show && it.finished }.maxOfOrNull { it.updatedAt } ?: return@mapNotNull null
+            val at = watched.filter { it.metaId == n.show && it.watched }.maxOfOrNull { it.updatedAt } ?: return@mapNotNull null
             val v = n.video
             when {
                 v != null && n.meta != null -> GoOn("series", n.show, v.id, n.meta.name, n.meta.poster, v.season, v.episode, v.title.ifBlank { null }, at = at)
