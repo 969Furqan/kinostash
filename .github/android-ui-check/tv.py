@@ -19,6 +19,7 @@ class Tv:
         self.name, self.port, self.home, self.direct = name, port, at, direct
         self.state, self.url, self.about, self.volume, self.told, self.length, self.trouble = "NO_MEDIA_PRESENT", None, "", 20, [], 0.0, None
         self._at, self._since = 0.0, time.time()
+        self.way, self.ways = None, 0
         tv = self
 
         class Web(http.server.BaseHTTPRequestHandler):
@@ -78,7 +79,12 @@ class Tv:
     def here(self):
         """Where the film can be fetched from this machine."""
         if self.direct: return self.url
-        u = urllib.parse.urlparse(self.url); subprocess.run(["adb", "forward", "tcp:8768", f"tcp:{u.port}"], check=True, capture_output=True)
+        u = urllib.parse.urlparse(self.url)
+        if u.netloc != self.way:
+            # (The phone hands it out at its address in the network only, and adb gets no further than inside the phone: somebody there passes it on.)
+            self.way, self.ways = u.netloc, self.ways + 1; door = 8770 + self.ways
+            subprocess.Popen(["adb", "shell", f"toybox nc -s 127.0.0.1 -p {door} -L toybox nc {u.hostname} {u.port}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
+            subprocess.run(["adb", "forward", "tcp:8768", f"tcp:{door}"], check=True, capture_output=True)
         return f"http://127.0.0.1:8768{u.path}"
 
     def open(self):

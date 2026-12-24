@@ -19,7 +19,9 @@ start and buffer like the official app, and adds what the official app lacks: **
   pause automatically while you stream, and respect a **Wi-Fi only** switch. Grouped by series/movie and season.
   Keep them on the phone or its memory card (on Windows: in any folder), and move them when space runs low.
 - **Offline playback** with resume position. Picking a stream you've downloaded plays the local file.
-- **Subtitles** from your subtitle addons, plus the video's own audio/subtitle tracks.
+- **On your TV**: most TVs (Samsung, LG, Sony, Panasonic, Philips, …) play films that Kinostash hands them over your home
+  network, without an app on them, with the phone or PC as the remote. Android TV has [an app of its own](#android-tv).
+- **Subtitles** from your subtitle addons, plus the video's own audio/subtitle tracks. Anime subtitles look the way they were made.
 - **Continue watching** row (stored on the phone only).
 - **Stremio account import** (optional): sign in once to import the addons you installed in Stremio.
 - **Self-updating streaming server**: Kinostash follows the server version Stremio ships and rolls back automatically if an update fails.
@@ -57,6 +59,7 @@ Kinostash (Kotlin, Jetpack Compose, Media3)
  ├─ data/       Stremio addon protocol client, addon list, Stremio account import, watch history
  ├─ server/     Runs Stremio's server.js on nodejs-mobile in its own process; auto-updates it
  ├─ downloads/  Download queue: reads the torrent through the local server into a file (Wi-Fi only, resume)
+ ├─ cast/       Films on TVs in the home network (DLNA/UPnP): finds them, hands them the film, leads them
  ├─ player/     Media3 ExoPlayer: torrents via 127.0.0.1:11470, direct links, local files
  └─ ui/         Home, Search, Details, Streams, Downloads, Settings
 node-launcher/  Tiny C launcher that runs libnode.so as a process (built with the Android NDK)

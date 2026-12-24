@@ -650,7 +650,7 @@ def any_tv():
     headset("pause"); time.sleep(2); controls(); at = where(); tap("Play on TV"); ok = wait(lambda: find("Check TV"), 15); shot("which-tv")
     if not check("the TV is found", ok, texts()[:300]): return
     tap("Check TV"); on = wait(lambda: tv.state == "PLAYING" and tv.at > 2, 40, 0.2); time.sleep(2); shot("tv-remote")
-    if not check("it plays there", on, f"{tv.state}, told {tv.told}, {tv.trouble}; on the phone: {texts()[:300]}"): return
+    if not check("it plays there", on, f"{tv.state}, told {tv.told}, {tv.url}, {tv.trouble}; on the phone: {texts()[:300]}"): return
     check("from where it was", abs(tv.at - at) < 25, f"{at:.0f} -> {tv.at:.0f}, told {tv.told}"); check("the phone's own player is closed", "PlayerActivity" not in front(), front())
     good, took, said = tv.screen("shots/on-the-tv.png"); check("there's a picture", good, f"after {took:.1f} s {said}; as {tv.header('Content-Type')}")
     # The phone's own buttons for what plays: headphones, the lock screen, and the volume keys.
