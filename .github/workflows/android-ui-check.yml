@@ -14,7 +14,7 @@ on:
         description: "Release to check (e.g. 1.10.0). Empty: this branch as it is"
         required: false
       only:
-        description: "Only these parts (names from drive.py). Empty: all"
+        description: "Only these parts (names from drive.py), or lists of them, each on a phone of its own: [\"calls\", \"tv\"]. Empty: all"
         required: false
 
 permissions:
@@ -76,7 +76,7 @@ jobs:
       matrix:
         # Side by side, each on a phone of its own: all of it takes as long as the longest.
         parts: >-
-          ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '[
+          ${{ fromJSON(startsWith(inputs.only, '[') && inputs.only || inputs.only && format('["{0}"]', inputs.only) || '[
           "open_film calls buttons changes leaving closed_by_android icon_menu",
           "another_quality links_with_a_film_open sleeping mobile_data slow_start",
           "in_pieces guarded shared_film no_internet notices",

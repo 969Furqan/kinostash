@@ -85,22 +85,25 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
     private val playing = File(platform.profileDir, PLAYING)
     /** Counted up with every change to the list. */
     private val changes = AtomicLong()
-    private val _entries = MutableStateFlow(load())
-    val entries: StateFlow<List<WatchEntry>> = _entries
+    /** (Read when it's needed for the first time, or [ahead] of that by another thread: a long one takes a while.) */
+    private val _entries by lazy { MutableStateFlow(load()) }
+    val entries: StateFlow<List<WatchEntry>> get() = _entries
 
-    /** Video ids marked watched: [isWatched] is a lookup instead of a scan (it runs once per poster). */
-    @Volatile private var watched: Set<String> = watchedIn(_entries.value)
-    private val _watchedIds = MutableStateFlow(watched)
-    /** Changes only when something becomes watched or unwatched, not on every resume-point save. */
-    val watchedIds: StateFlow<Set<String>> = _watchedIds
+    private val _watchedIds by lazy { MutableStateFlow(watchedIn(_entries.value)) }
+    /**
+     * Video ids marked watched: [isWatched] is a lookup instead of a scan (it runs once per poster).
+     * Changes only when something becomes watched or unwatched, not on every resume-point save.
+     */
+    val watchedIds: StateFlow<Set<String>> get() = _watchedIds
+
+    /** Has it read by the [writer] now, while the rest of the app starts: whoever needs it first waits only for what's left of that. */
+    fun ahead() = writer.execute { _watchedIds.value }
 
     private fun watchedIn(list: List<WatchEntry>) = list.asSequence().filter { it.watched }.map { it.videoId }.toHashSet()
 
     private fun publish(list: List<WatchEntry>, sameMarks: Boolean = false) {
         _entries.value = list
-        if (sameMarks) return
-        watched = watchedIn(list)
-        _watchedIds.value = watched // StateFlow skips equal sets
+        if (!sameMarks) _watchedIds.value = watchedIn(list) // (StateFlow skips equal sets)
     }
     private var lastSave = 0L
     /** What's playing, as far as the list on the disk has it. */
@@ -158,7 +161,7 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
         return sorted.filter { it.watched || it in unfinished }
     }
 
-    fun isWatched(videoId: String) = videoId in watched
+    fun isWatched(videoId: String) = videoId in _watchedIds.value
 
     /** What you've opened, the latest first. */
     fun opened(): List<WatchEntry> = _entries.value.filterNot { it.upNext }.sortedByDescending { it.updatedAt }

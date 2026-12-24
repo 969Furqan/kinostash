@@ -98,7 +98,7 @@ object Core {
         step("addons")
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)
-        history = WatchHistory(platform, writer = { writing.execute(it) })
+        history = WatchHistory(platform, writer = { writing.execute(it) }).also { it.ahead() }
         step("history")
         library = Library(platform)
         step("library")

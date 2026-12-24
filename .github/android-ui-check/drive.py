@@ -387,40 +387,60 @@ def tv_ready():
 cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data/{PHONE}/files/addons.json files/ && chown $o shared_prefs/* files/* && restorecon -R shared_prefs files && echo copied; ls -l files""").strip()[:900])
 
 
-def opening():
-    """How long it takes until there's something to see: as it is after an update, and once Android has got to know it."""
+def opened(pkg, activity):
     sh("setprop log.tag.KinostashStart DEBUG")
     log("processor: " + sh("nproc").strip() + ", " + sh("getprop ro.product.cpu.abilist").strip())
-    for pkg, activity in [(PHONE, ".ui.MainActivity")] + ([(TV, ".tv.TvActivity")] if len(sys.argv) > 3 else []):
-        if pkg == TV: tv_ready()
-        # Open for a while, more than once: its rows are kept on the phone, and Android sees what it uses.
-        for _ in range(2): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(12)
-        there()
-        for data in ("little", "years"):
-            if data == "years": sh(f"am force-stop {pkg}"); time.sleep(1); years(pkg)
-            for how in ("verify", "speed-profile"):
-                said = sh(f"cmd package compile -m {how} -f {pkg}", timeout=240).strip()
-                log(f"TIMES {pkg.split('.')[-1]} {data} {how}: {time_to_open(pkg, activity)}  [{said}]")
-        shot("opened-" + pkg.split(".")[-1])
-        log("in memory: " + " ".join(re.findall(r"(?:TOTAL PSS|Java Heap|Native Heap|Code):\s+\d+", sh(f"dumpsys meminfo {pkg}"))))
-        check(f"{pkg} has what was kept", wait(lambda: "Continue watching" in texts() or "Show number" in texts(), 20))
-        # What it uses, for the profile in the package (src/main/baseline-prof.txt): Android prepares that in advance.
-        used(pkg, activity)
+    # Open for a while, more than once: its rows are kept on the phone, and Android sees what it uses.
+    for _ in range(2): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(12)
+    there()
+    for data in ("little", "years"):
+        if data == "years": sh(f"am force-stop {pkg}"); time.sleep(1); years(pkg)
+        for how in ("verify", "speed-profile"):
+            said = sh(f"cmd package compile -m {how} -f {pkg}", timeout=240).strip()
+            log(f"TIMES {pkg.split('.')[-1]} {data} {how}: {time_to_open(pkg, activity)}  [{said}]")
+    shot("opened-" + pkg.split(".")[-1])
+    log("in memory: " + " ".join(re.findall(r"(?:TOTAL PSS|Java Heap|Native Heap|Code):\s+\d+", sh(f"dumpsys meminfo {pkg}"))))
+    check(f"{pkg} has what was kept", wait(lambda: "Continue watching" in texts() or "Show number" in texts(), 20))
 
 
-def used(pkg, activity):
-    """The classes and methods an evening needs, from the tap on the icon on, as Android's own compiler counts them."""
-    sh(f"cmd package compile --reset {pkg}")
-    for _ in range(4): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(7)
-    if pkg == PHONE:
-        for y1, y2 in ((1300, 400), (1300, 400), (400, 1300), (400, 1300)): sh(f"input swipe 360 {y1} 360 {y2} 250"); time.sleep(1.2)
-        for word in ("Library", "Downloads", "Discover", "Settings", "Home"): tap(word, 6, exact=True, needed=False); time.sleep(2)
-        page(); play_button(); wait(playing, 40); time.sleep(6)
-    else:
-        for code in ["KEYCODE_DPAD_DOWN"] * 3 + ["KEYCODE_DPAD_RIGHT"] * 4 + ["KEYCODE_DPAD_UP"] * 2: key(code); time.sleep(0.8)
-        if go_to("Check film"): tv_play("film"); wait(lambda: playing(TV), 40); time.sleep(6)
-    shot("used-" + pkg.split(".")[-1])
-    for _ in range(3): key("KEYCODE_BACK"); time.sleep(1.5)
+def opening():
+    """How long it takes until there's something to see: as it is after an update, and once Android has got to know it."""
+    opened(PHONE, ".ui.MainActivity")
+
+
+def opening_tv():
+    """The same for the TV app."""
+    tv_ready(); opened(TV, ".tv.TvActivity")
+
+
+def doing(what, fn, *a, rest=1.5):
+    log("  " + what); fn(*a); time.sleep(rest); there()
+
+
+def used():
+    """The classes and methods an evening needs, from the tap on the icon on, for app/src/main/baseline-prof.txt."""
+    sh(f"cmd package compile --reset {PHONE}")
+    for _ in range(4): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=7)
+    for y1, y2 in ((1300, 400), (1300, 400), (400, 1300), (400, 1300)): doing("a swipe", sh, f"input swipe 360 {y1} 360 {y2} 250")
+    doing("the film's page", page); doing("play", play_button); wait(playing, 40); time.sleep(6); there()
+    for _ in range(2): doing("back", key, "KEYCODE_BACK", rest=3)
+    used_methods(PHONE)
+    for word in ("Library", "Downloads", "Groups", "Settings", "Home", "Discover"): doing(word, lambda: tap(word, 6, exact=True, needed=False), rest=3); shot("tab-" + word)
+    used_methods(PHONE)
+
+
+def used_tv():
+    """The same for the TV app, for tv/src/main/baseline-prof.txt."""
+    tv_ready(); sh(f"cmd package compile --reset {TV}")
+    for _ in range(4): sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=8)
+    for code in ["KEYCODE_DPAD_DOWN"] * 3 + ["KEYCODE_DPAD_RIGHT"] * 4 + ["KEYCODE_DPAD_UP"] * 2: doing(code, key, code, rest=0.8)
+    if go_to("Check film"): tv_play("film"); wait(lambda: playing(TV), 40); time.sleep(6)
+    for _ in range(2): doing("back", key, "KEYCODE_BACK", rest=3)
+    used_methods(TV)
+
+
+def used_methods(pkg):
+    """Has Android write down what it has counted so far."""
     log(sh(f"am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE {pkg}/androidx.profileinstaller.ProfileInstallReceiver").strip().replace("\n", " ")[-200:]); time.sleep(3)
     log(sh(f"cmd package dump-profiles --dump-classes-and-methods {pkg}", timeout=120).strip()[:300])
     file = f"/data/misc/profman/{pkg}-primary.prof.txt"
@@ -1171,8 +1191,8 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
