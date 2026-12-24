@@ -191,7 +191,6 @@ class Casting internal constructor(
                     // Somebody has put on something else, on the TV itself or from another phone.
                     if (seen && p.url != null && p.url.startsWith("http") && p.url != server.filmUrl) { keep(); return End.Stopped }
                     if (!seen) { seen = true; plays() }
-                    _note.value = null
                     if (p.ms > 0) tells = true
                     if (last > 0 && s == Renderer.State.PLAYING) { reckoned += t - last; played += t - last }
                     last = t; val silent = !tells && played > 6 * pace; val here = if (silent) reckoned else p.ms
@@ -209,6 +208,7 @@ class Casting internal constructor(
                     // (For a moment after a jump many still say where they were.)
                     if (toGo == 0L && (t - movedAt > 3 * pace || kotlin.math.abs(here - at) < NEAR_MS)) at = here
                     _now.value = TvNowPlaying(r.metaName.ifBlank { r.title }, r.label, r.poster, if (toGo > 0) toGo else at, length, s == Renderer.State.PLAYING, _hasNext.value, t)
+                    _note.value = null
                     if (toGo == 0L && t - kept > 5 * pace) { kept = t; world.progress(r, at, length, false) }
                     if (!soon && length > 5 * 60_000 && length - at < 3 * 60_000) { soon = true; world.soon(r) }
                 }

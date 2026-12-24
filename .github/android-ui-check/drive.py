@@ -638,6 +638,37 @@ def glances():
     finger("UP", size[0] * 0.3, size[1] * 0.35); check("and goes there, too", wait(lambda: 15 < began - where() < 120, 10), f"{began:.0f} -> {where():.0f}"); time.sleep(2); shot("across-after")
 
 
+def any_tv():
+    """A TV at home without Kinostash on it: the film goes on there, the phone is its remote, and everything goes on with the phone's screen off."""
+    import tv as television
+    tv = television.Tv(); sh(f"am force-stop {PHONE}")
+    # (Asking around ends at the emulator's own network. One that was there before is asked by itself.)
+    who = sh(f"stat -c %U /data/data/{PHONE}").strip(); f = f"/data/data/{PHONE}/shared_prefs/home_tvs.xml"
+    sh(f"mkdir -p {os.path.dirname(f)}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><map><string name=\"addresses\">10.0.2.2</string></map>' > {f}; chown -R {who}:{who} {os.path.dirname(f)}; restorecon -R {os.path.dirname(f)}; chmod 660 {f}")
+    icon(); time.sleep(8); page(); play_button()
+    if not check("the film plays on the phone", wait(lambda: playing() and where() > 5, 60), f"{film()}"): return shot("no-film")
+    controls(); at = where(); tap("Play on TV"); ok = wait(lambda: find("Check TV"), 15); shot("which-tv")
+    if not check("the TV is found", ok, texts()[:300]): return
+    tap("Check TV"); on = wait(lambda: tv.state == "PLAYING" and tv.at > 2, 40, 0.2); time.sleep(2); shot("tv-remote")
+    if not check("it plays there", on, f"{tv.state}, told {tv.told}, {tv.trouble}; on the phone: {texts()[:300]}"): return
+    check("from where it was", abs(tv.at - at) < 25, f"{at:.0f} -> {tv.at:.0f}, told {tv.told}"); check("the phone's own player is closed", "PlayerActivity" not in front(), front())
+    good, took, said = tv.screen("shots/on-the-tv.png"); check("there's a picture", good, f"after {took:.1f} s {said}; as {tv.header('Content-Type')}")
+    # The phone's own buttons for what plays: headphones, the lock screen, and the volume keys.
+    key("KEYCODE_HOME"); time.sleep(2); sh("cmd statusbar expand-notifications"); time.sleep(2); shot("tv-in-the-notifications"); check("it's in the notifications", bool(find("On Check TV")), texts()[:300]); sh("cmd statusbar collapse")
+    headset("pause"); check("pause on the phone pauses the TV", wait(lambda: tv.state == "PAUSED_PLAYBACK", 8, 0.2), f"{tv.state} {tv.told[-3:]}"); time.sleep(1)
+    headset("play"); check("and play plays it", wait(lambda: tv.state == "PLAYING", 8, 0.2), f"{tv.state} {tv.told[-3:]}")
+    was = tv.volume; key("KEYCODE_VOLUME_UP"); check("the volume keys are the TV's", wait(lambda: tv.volume > was, 8, 0.2), f"{was} -> {tv.volume}")
+    # The screen goes off, and stays off for a while.
+    key("KEYCODE_SLEEP"); time.sleep(5); sh("dumpsys battery unplug; dumpsys deviceidle force-idle"); time.sleep(60)
+    good, took, said = tv.screen("shots/on-the-tv-screen-off.png"); check("the TV still gets its film with the phone's screen off", good and took < 15, f"after {took:.1f} s {said}; {tv.state}")
+    sh("dumpsys deviceidle unforce; dumpsys battery reset"); key("KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(2)
+    icon(); time.sleep(3); shot("tv-bar"); check("the app says what's on", bool(find("On Check TV")), texts()[:300])
+    tap("On Check TV"); time.sleep(2); tap("Forward 10 seconds", exact=True); check("the remote jumps", wait(lambda: any(t.startswith("Seek") for t in tv.told[-3:]), 8, 0.2), f"{tv.told[-4:]}"); end = tv.at
+    tap("Stop", exact=True); check("stop stops it", wait(lambda: tv.state == "STOPPED", 8, 0.2), f"{tv.state}"); time.sleep(3); check("and the phone is done with it", not find("On Check TV"), texts()[:200]); shot("tv-over")
+    # Back on the phone, from there.
+    page(); time.sleep(3); shot("tv-resume"); check("it can be gone on with on the phone", "Resume" in texts(), texts()[:300]); play_button(); check("from where the TV was", wait(lambda: playing() and abs(where() - end) < 25, 40), f"{end:.0f} -> {where():.0f}")
+
+
 def glances_tv():
     """The remote on the TV's seek bar: a press jumps, holding looks for a place, and the film goes there once."""
     tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
@@ -1786,8 +1817,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

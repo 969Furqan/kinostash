@@ -1,5 +1,6 @@
 package app.kinostash.desktop
 
+import app.kinostash.android.PretendTv
 import app.kinostash.android.cast.CastServer
 import app.kinostash.android.cast.Casting
 import app.kinostash.android.cast.Renderer

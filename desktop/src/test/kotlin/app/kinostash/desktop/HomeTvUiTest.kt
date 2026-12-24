@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
+import app.kinostash.android.PretendTv
 import app.kinostash.android.cast.HomeTvs
 import app.kinostash.android.cast.Renderers
 import app.kinostash.android.data.StreamItem
