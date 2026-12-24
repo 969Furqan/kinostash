@@ -45,7 +45,7 @@ jobs:
         run: |
           # (The one Kinostash begins with.)
           v=$(sed -n 's/.*BASELINE_VERSION = "\([^"]*\)".*/\1/p' shared/src/main/kotlin/app/kinostash/android/server/ServerUpdater.kt | head -1)
-          curl -sfL -o server.js "https://dl.strem.io/server/v$v/desktop/server.js" && echo "server $v"
+          curl -sfL -o server.js "https://dl.strem.io/server/$v/desktop/server.js" && echo "server $v"
           IFS=: read -r _ variants times <<< "$ONLY"
           node --version; timeout 2500 python3 .github/swarm-check/swarm.py "$PWD/server.js" "$WHAT" "${variants:-memory,memory+keep}" "${times:-4}"
 

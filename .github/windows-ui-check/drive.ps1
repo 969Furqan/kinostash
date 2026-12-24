@@ -354,7 +354,7 @@ $parts = [ordered]@{
     $ours = "`"$exe`" `"%1`""
     function Command($scheme, $root = "HKCU:") { Reg "$root\Software\Classes\$scheme\shell\open\command" }
     # (Without the one that prepares the app's classes for the next start, which comes and goes by itself.)
-    function Ids { (Get-CimInstance Win32_Process -Filter "Name='Kinostash.exe'" | Where-Object { $_.CommandLine -notlike "*--prepare*" }).ProcessId | Sort-Object }
+    function Ids { (Get-CimInstance Win32_Process -Filter "Name='Kinostash.exe'" | Where-Object { $_.CommandLine -notmatch "--(prepare|nothing)" }).ProcessId | Sort-Object }
     function One($what) {
       $title = [W]::Title([W]::GetForegroundWindow())
       Result "$what`: one Kinostash" ([W]::Apps().Count -eq 1) "$([W]::Apps().Count) windows, processes $(Ids)"
