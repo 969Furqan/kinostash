@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,glances,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -290,6 +290,36 @@ $parts = [ordered]@{
       $busy | Stop-Process -Force -ErrorAction SilentlyContinue
       Stop-App
     }
+  }
+
+  # The mouse over the seek bar: what the film shows there, above it. A click goes there.
+  glances = {
+    # How much of a part of the screen isn't what it was (0 to 1), and that part as it is now.
+    function Part($x, $y, $w, $h) { $b = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, $b.Size); $g.Dispose(); $b }
+    function New-Share($a, $b) {
+      $n = 0; $all = 0
+      for ($i = 0; $i -lt $a.Width; $i += 5) { for ($j = 0; $j -lt $a.Height; $j += 5) { $p = $a.GetPixel($i, $j); $q = $b.GetPixel($i, $j); $all++; if ([Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B) -gt 90) { $n++ } } }
+      $n / $all
+    }
+    $dll = Get-ChildItem (Split-Path $exe) -Recurse -Filter decoders.dll | Select-Object -First 1
+    Result "what decodes them came with the app" ($null -ne $dll) $(if ($dll) { "$($dll.FullName), {0:N1} MB" -f ($dll.Length / 1MB) })
+    Start-Process $exe -ArgumentList "`"$film`""
+    if (-not (Until 60 { Plays })) { throw "The film isn't on (nothing after this counts)" }
+    $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 6
+    Key " "; Check "paused" $false
+    $c = [W]::Client($main); $y = $c.B - 38; $w = $c.R - $c.L; $x = $c.L + [int]($w * 0.5)
+    [W]::SetCursorPos($c.L + 200, $c.T + 200); Start-Sleep 1; [W]::SetCursorPos($c.L + 230, $c.T + 210); Start-Sleep 1
+    $before = Part ($x - 85) ($y - 130) 170 85; $middle = Part ($c.L + 60) ($c.T + 100) ($w - 120) 150; Shot "before-the-bar"
+    $began = Get-Date; [W]::SetCursorPos($x - 30, $y); Start-Sleep -Milliseconds 80; [W]::SetCursorPos($x, $y)
+    $there = Until 10 { (New-Share $before (Part ($x - 85) ($y - 130) 170 85)) -gt 0.5 }
+    Result "the mouse on the bar shows what's there" $there ("{0:P0} of the place above it is new, after {1:N1} s" -f (New-Share $before (Part ($x - 85) ($y - 130) 170 85)), ((Get-Date) - $began).TotalSeconds); Shot "over-the-bar"
+    Result "the film stays where it is" ((New-Share $middle (Part ($c.L + 60) ($c.T + 100) ($w - 120) 150)) -lt 0.02)
+    foreach ($k in 1..12) { [W]::SetCursorPos($x + $k * 14, $y); Start-Sleep -Milliseconds 60 }; Start-Sleep 1; Shot "further-along"
+    [W]::SetCursorPos($c.L + 200, $c.T + 200); Start-Sleep 1
+    Result "away from the bar it's gone" ((New-Share $before (Part ($x - 85) ($y - 130) 170 85)) -lt 0.05)
+    [W]::Click($x, $y); Start-Sleep 3; [W]::SetCursorPos($c.L + 200, $c.T + 200); Start-Sleep 1; Shot "after-the-click"
+    Result "a click goes there" ((New-Share $middle (Part ($c.L + 60) ($c.T + 100) ($w - 120) 150)) -gt 0.02)
+    Get-Content "$env:APPDATA\Kinostash\problems.log" -Tail 4 -ErrorAction SilentlyContinue | ForEach-Object { "the app's own log: $_" } | Log
   }
 
   player = {

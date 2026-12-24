@@ -604,6 +604,57 @@ def donghua():
         time.sleep(6)  # (the screen turns back)
 
 
+def changed(before, after, x, y, w, h):
+    """How much of that part of the screen isn't what it was (0 to 1)."""
+    def part(p): return subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-vf", f"crop={int(w)}:{int(h)}:{int(x)}:{int(y)},format=rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+    a, b = part(before), part(after)
+    return sum(abs(a[i] - b[i]) > 40 or abs(a[i + 1] - b[i + 1]) > 40 or abs(a[i + 2] - b[i + 2]) > 40 for i in range(0, min(len(a), len(b)) - 2, 3)) * 3 / max(1, len(a))
+
+
+def picture(name): shot(name); return f"shots/{shots:02d}-{name}.png"
+def dp(): return int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
+
+
+def glances():
+    """A finger on the seek bar, and across the picture: what the film shows there, before it goes there."""
+    page(); play_button()
+    if not check("the film plays", wait(lambda: playing() and where() > 3, 60), f"{film()}"): return shot("no-film")
+    headset("pause"); time.sleep(2); controls(); time.sleep(1); on = nodes(); d = dp(); before = picture("bar-before")
+    left = next((n for n in on if re.fullmatch(r"0:\d\d", n[0])), None); right = next((n for n in on if n[0] == "10:00"), None)
+    if not check("the bar is there", left and right, f"{on}"): return
+    a, b, y = left[1] + 37 * d, right[1] - 43 * d, left[2]
+    def x(part): return int(a + (b - a) * part)
+    def finger(what, px, py): sh(f"input motionevent {what} {int(px)} {int(py)}")
+    began = where(); finger("DOWN", x(0.1), y)
+    for k in range(1, 11): finger("MOVE", x(0.1 + 0.05 * k), y)
+    time.sleep(2); there = picture("bar-dragging"); new = changed(before, there, x(0.6) - 90 * d, y - 135 * d, 180 * d, 90 * d)
+    check("dragging on the bar shows what's there", new > 0.6, f"{new:.0%} of the place above the finger is new"); check("the film waits for you to let go", abs(where() - began) < 1, f"{began:.0f} -> {where():.0f}")
+    finger("UP", x(0.6), y); check("and goes there", wait(lambda: abs(where() - 360) < 15, 10), f"{film()}"); time.sleep(3)
+    size = [int(v) for v in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
+    before = picture("across-before"); began = where(); finger("DOWN", size[0] * 0.7, size[1] * 0.35)
+    for k in range(1, 9): finger("MOVE", size[0] * (0.7 - 0.05 * k), size[1] * 0.35)
+    time.sleep(2); there = picture("across-dragging"); new = changed(before, there, size[0] / 2 - 100 * d, size[1] / 2 - 85 * d, 200 * d, 80 * d)
+    check("dragging across the picture shows what's there", new > 0.5, f"{new:.0%} of the middle is new")
+    finger("UP", size[0] * 0.3, size[1] * 0.35); check("and goes there, too", wait(lambda: 15 < began - where() < 120, 10), f"{began:.0f} -> {where():.0f}"); time.sleep(2); shot("across-after")
+
+
+def glances_tv():
+    """The remote on the TV's seek bar: a press jumps, holding looks for a place, and the film goes there once."""
+    tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
+    if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
+    tv_play("film")
+    if not check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 3, 90), f"{film(TV)}"): return shot("tv-no-film")
+    key("KEYCODE_MEDIA_PAUSE"); time.sleep(3); began = where(TV); key("KEYCODE_BACK"); time.sleep(2)
+    key("KEYCODE_DPAD_RIGHT"); check("a press goes ten seconds on", wait(lambda: abs(where(TV) - began - 10) < 1, 5, 0.2), f"{began:.1f} -> {where(TV):.1f}")
+    time.sleep(3); key("KEYCODE_DPAD_UP"); time.sleep(1); key("KEYCODE_DPAD_UP"); time.sleep(2); d = dp(); before = picture("tv-bar"); began = where(TV); seen = []
+    hold = threading.Thread(target=lambda: sh("for n in $(seq 1 24); do input keyevent KEYCODE_DPAD_RIGHT; done")); hold.start(); time.sleep(4)
+    while hold.is_alive() and len(seen) < 3:
+        p = picture(f"tv-looking-{len(seen)}"); size = [int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", p], capture_output=True, text=True).stdout.strip().split(",")[:2]]
+        seen.append((round(changed(before, p, 0, size[1] - 320 * d, size[0], 110 * d), 2), where(TV)))
+    hold.join(); check("holding shows what's there", any(s[0] > 0.12 for s in seen), f"{seen}"); check("the film waits for you to let go", len({round(s[1]) for s in seen}) == 1 and abs(seen[0][1] - began) < 1, f"from {began:.1f}")
+    check("and goes there", wait(lambda: where(TV) > began + 60, 8, 0.3), f"{began:.1f} -> {where(TV):.1f}"); time.sleep(3); shot("tv-there"); tv_leave()
+
+
 def sound_tv():
     """Films that have only Dolby's sound, or DTS's, on the TV: is there any?"""
     import formats as f
@@ -1734,8 +1785,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
