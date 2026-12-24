@@ -593,12 +593,14 @@ def donghua():
     for n in ("hevc10", "avc"): f.make(folder, n)
     for t, what in ((DONGHUA, "the copies say what they are"), (UNNAMED, "they don't say")):
         since = time.time(); page(t["id"], t["name"]); play_button(); began = time.time()
+        if not wait(lambda: "PlayerActivity" in front(), 10, 0.5): play_button()
         plays = wait(lambda: playing() and where() > 1.5, 60, 0.2); after = time.time() - began; said = texts()[:200]; time.sleep(5)
         moves, seen = on_screen(t["name"].split()[1]); got = [p.split("/")[-1].split("?")[0] for at, p, _ in asked if at > since and "/formats/" in p]
         check(f"{what}: it plays with its picture", moves and sounds(), f"{'' if plays else 'never '}playing after {after:.0f} s ({said}); pictures {seen}; asked for {list(dict.fromkeys(got))}; {'' if moves else 'on screen: ' + texts()[:200]}")
         if t is DONGHUA: check("the one that can't isn't tried", "hevc10.mkv" not in got, "")
         key("KEYCODE_BACK"); time.sleep(1)
-        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(1)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK")
+        time.sleep(6)  # (the screen turns back)
 
 
 def styled_tv():
