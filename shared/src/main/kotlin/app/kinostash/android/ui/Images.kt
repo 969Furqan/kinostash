@@ -37,12 +37,15 @@ object Images {
         File(cacheDir, "subs").deleteRecursively()
     }
 
-    /** Fetch [url] into the caches now, so it shows instantly when it's needed (e.g. the next banner). */
+    /**
+     * Fetch [url] into the caches now, so it shows instantly when it's needed (e.g. the next banner), to fill [width] × [height]
+     * pixels. (Without a size it would be unpacked as it is: some addons have backgrounds in 4K, which take 33 MB each.)
+     */
     @androidx.compose.runtime.Composable
-    fun Preload(url: String?) {
+    fun Preload(url: String?, width: Int, height: Int) {
         val ctx = coil3.compose.LocalPlatformContext.current
-        androidx.compose.runtime.LaunchedEffect(url) {
-            if (url != null) SingletonImageLoader.get(ctx).enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).build())
+        androidx.compose.runtime.LaunchedEffect(url, width, height) {
+            if (url != null && width > 0 && height > 0) SingletonImageLoader.get(ctx).enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).size(width, height).scale(coil3.size.Scale.FILL).build())
         }
     }
 }

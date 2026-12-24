@@ -375,9 +375,8 @@ object HomeRows {
      * The title "because you watched" is based on: the one you watched most recently. Anime counts
      * for the anime row only.
      */
-    fun becauseSeed(type: String) = Core.history.entries.value
-        .filter { if (type == HomeTabs.ANIME) AnimeIds.isAnime(it.metaId) else it.type == type && !AnimeIds.isAnime(it.metaId) }
-        .maxByOrNull { it.updatedAt }
+    fun becauseSeed(type: String) = Core.history.view().latest
+        .firstOrNull { if (type == HomeTabs.ANIME) AnimeIds.isAnime(it.metaId) else it.type == type && !AnimeIds.isAnime(it.metaId) }
 
     /**
      * Popular titles sharing the genres of what you watched last: titles in both of its main genres
@@ -411,16 +410,10 @@ object HomeRows {
     }
 
     /** Series you've finished an episode of lately (and aren't in the middle of an episode of). */
-    internal fun upNextShows(): List<String> {
-        val inProgress = Core.history.continueWatching().map { it.metaId }.toSet()
-        return Core.history.entries.value.filter { it.type == "series" && it.watched }
-            .sortedByDescending { it.updatedAt }.map { it.metaId }.distinct()
-            .filter { it !in inProgress }.take(12)
-    }
+    internal fun upNextShows(): List<String> = Core.history.view().watchedShows.take(12)
 
     /** Changes whenever an episode is marked watched here or on another device, so up next is worked out again. */
-    internal fun upNextDepends(h: List<app.kinostash.android.data.WatchEntry>) = h.count { it.type == "series" && it.watched } to h.filter { it.upNext }.mapTo(HashSet()) { it.videoId }
-    private fun upNextKey() = "up_next:" + upNextDepends(Core.history.entries.value).hashCode() + ":" + upNextShows().hashCode()
+    private fun upNextKey() = "up_next:" + Core.history.view().episodes.hashCode() + ":" + upNextShows().hashCode()
 
     /** The next unwatched, already released episode of each series you've finished an episode of lately. */
     private suspend fun upNext(): Loaded = cachedLoad(upNextKey(), keepEmpty = true) { upNextNow(upNextShows()) }
@@ -516,7 +509,7 @@ private fun rawRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
             // Addon catalog rows don't depend on history at all: they don't collect it.
             val dep: Any = when (row.kind) {
                 HomeRows.Kind.BECAUSE -> Core.history.entries.collectDerived(row.type) { HomeRows.becauseSeed(row.type)?.metaId ?: "" }.value
-                HomeRows.Kind.UP_NEXT -> Core.history.entries.collectDerived { HomeRows.upNextDepends(it) }.value
+                HomeRows.Kind.UP_NEXT -> Core.history.entries.collectDerived { Core.history.view().episodes }.value
                 else -> Unit
             }
             var loaded by remember(row.key) { mutableStateOf(HomeRows.initial(row)) }

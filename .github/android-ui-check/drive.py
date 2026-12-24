@@ -444,23 +444,50 @@ def memory(pkg=PHONE):
     """How much of the phone's memory it holds, in MB, and in how many pictures."""
     out = sh(f"dumpsys meminfo {pkg}")
     n = {k: int(v) // 1024 for k, v in re.findall(r"(TOTAL PSS|Java Heap|Native Heap|Graphics|Code):\s+(\d+)", out)}
-    pictures = re.search(r"(?:Bitmap|bitmaps?)[^\n]*", sh(f"am dump-bitmaps {pkg}", timeout=30))
-    return f"{n}  {pictures[0][:200] if pictures else ''}"
+    return str(n)
 
 
 def scrolled():
     """Home, scrolled slowly down and up again: the memory it takes, and that it holds."""
     sh(f"am force-stop {PHONE}"); icon(); time.sleep(12)
     log("at first: " + memory())
-    with open("shots/bitmaps.txt", "w") as f: f.write(sh(f"am dump-bitmaps {PHONE}", timeout=60) + "\n" + sh(f"dumpsys meminfo {PHONE}"))
+    with open("shots/bitmaps.txt", "w") as f: f.write(sh(f"dumpsys meminfo {PHONE}"))
     for n in range(12):
         doing(f"down {n + 1}", sh, "input swipe 360 1200 360 900 700", rest=2); log("   " + memory())
     shot("scrolled-down")
-    with open("shots/bitmaps-down.txt", "w") as f: f.write(sh(f"am dump-bitmaps {PHONE}", timeout=60) + "\n" + sh(f"dumpsys meminfo {PHONE}"))
+    with open("shots/bitmaps-down.txt", "w") as f: f.write(sh(f"dumpsys meminfo {PHONE}"))
     for n in range(4): doing(f"up {n + 1}", sh, "input swipe 360 600 360 1400 300", rest=2)
     log("at last: " + memory())
     for y1, y2 in ((1300, 400), (1300, 400), (1300, 400), (400, 1300), (400, 1300)): doing("a quick one", sh, f"input swipe 360 {y1} 360 {y2} 250")
     shot("scrolled")
+
+
+def heap():
+    """Who asks for memory while the app opens and Home fills with pictures, and how much of it there is at most."""
+    for _ in range(2): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=12)
+    sh(f"am force-stop {PHONE}"); time.sleep(2)
+    with open("heap.cfg", "w") as f: f.write("""buffers { size_kb: 262144 fill_policy: DISCARD }
+data_sources { config { name: "android.heapprofd" target_buffer: 0 heapprofd_config { sampling_interval_bytes: 32768 process_cmdline: "%s"
+ continuous_dump_config { dump_phase_ms: 0 dump_interval_ms: 500 } shmem_size_bytes: 67108864 block_client: true } } }
+duration_ms: 25000
+""" % PHONE)
+    adb("push", "heap.cfg", "/data/misc/perfetto-configs/heap.cfg")
+    trace = subprocess.Popen(["adb", "shell", "perfetto --txt -c /data/misc/perfetto-configs/heap.cfg -o /data/misc/perfetto-traces/heap.pftrace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    time.sleep(3); icon()
+    for _ in range(16): time.sleep(0.6); log("   " + memory())
+    shot("heap"); trace.wait(60); log(trace.stdout.read().decode(errors="replace")[-400:])
+    adb("pull", "/data/misc/perfetto-traces/heap.pftrace", "shots/heap.pftrace", timeout=120)
+    try: from perfetto.trace_processor import TraceProcessor
+    except ImportError: return log("(no reader for it here)")
+    tp = TraceProcessor(trace="shots/heap.pftrace")
+    rows = list(tp.query("select ts, sum(size) as now, sum(max(size, 0)) as asked from heap_profile_allocation group by ts order by ts"))
+    held = 0
+    for q in rows: held += q.now; log(f"   {(q.ts - rows[0].ts) / 1e9:5.1f} s: holds {held >> 20} MB, asked for {q.asked >> 20} MB")
+    log("Who asked for most:")
+    for q in list(tp.query("select callsite_id as c, sum(max(size, 0)) as asked, sum(size) as kept, sum(max(count, 0)) as n from heap_profile_allocation group by callsite_id order by asked desc limit 24")):
+        names = [f.name for f in tp.query(f"select f.name as name from experimental_annotated_callstack({q.c}) s join stack_profile_frame f on f.id = s.frame_id order by s.depth desc")]
+        ours = [x for x in names if x and re.search(r"coil3|kinostash|compose|okhttp|okio|Bitmap|decode|Texture|upload|Gralloc|Skia|libGLES|vulkan", x)]
+        log(f"   {q.asked >> 20} MB in {q.n}, kept {q.kept >> 20} MB: " + " < ".join(x[:70] for x in (names[:6] + ["…"] + ours[-7:])))
 
 
 def traced(pkg=PHONE, activity=".ui.MainActivity"):
@@ -1237,8 +1264,8 @@ sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewin
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

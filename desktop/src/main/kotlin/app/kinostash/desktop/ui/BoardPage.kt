@@ -249,6 +249,8 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, nav: DesktopNav) {
     }
 }
 
+private val HERO = 440.dp
+
 /**
  * Big featured banner that cycles through the first catalog's top titles. Backdrops and logos come
  * straight from Metahub (no wait for details), the next backdrop is fetched ahead, and it stays put
@@ -269,14 +271,15 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
     val inLib by Core.library.items.collectDerived(preview.id) { list -> list.any { it.id == preview.id } }
     fun backdropOf(p: MetaPreview, d: MetaDetail?) = d?.background ?: Artwork.backdrop(p.id) ?: p.poster
     // The next title's backdrop, so moving on shows it at once.
-    items.getOrNull((index + 1) % items.size)?.let { n -> Images.Preload(backdropOf(n, MetaCache.get(n.type, n.id))) }
+    val height = with(androidx.compose.ui.platform.LocalDensity.current) { HERO.roundToPx() }
+    items.getOrNull((index + 1) % items.size)?.let { n -> Images.Preload(backdropOf(n, MetaCache.get(n.type, n.id)), androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width, height) }
 
     // The showing title's own colour (Colour from the artwork), easing from one title to the next.
     val tint = app.kinostash.android.ui.TitleTint.remember(preview.poster)
     val accent by androidx.compose.animation.animateColorAsState(tint ?: app.kinostash.android.ui.AppAccent, androidx.compose.animation.core.tween(600), label = "heroTint")
     app.kinostash.android.ui.PageAccent(accent) {
     Box(
-        Modifier.fillMaxWidth().height(440.dp)
+        Modifier.fillMaxWidth().height(HERO)
             .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Enter) { hovered = true }
             .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) { hovered = false },
     ) {

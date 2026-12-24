@@ -100,6 +100,26 @@ class WatchHistoryTest {
         assertEquals(busy.entries.value.map { it.videoId to it.watched }.toSet(), there.entries.value.map { it.videoId to it.watched }.toSet())
     }
 
+    /** What the rows of Home ask for says the same as going through everything one by one, whatever is in there. */
+    @Test fun workedOutOnceSaysTheSame() {
+        val r = kotlin.random.Random(7)
+        repeat(300) { n ->
+            val list = List(r.nextInt(60)) { i ->
+                val show = r.nextInt(8); val end = 2_400_000L
+                WatchEntry("t$show:1:${r.nextInt(6)}-$i", "t$show", if (show < 3) "movie" else "series", "x", null, null, when (r.nextInt(5)) { 0 -> end; 1 -> 1; 2 -> 9_000; else -> r.nextLong(end) }, if (r.nextInt(9) == 0) 1 else end, r.nextLong(1_000_000) * 1_000 + i, r.nextInt(4) == 0, r.nextInt(6) == 0)
+            }
+            val v = WatchHistory.View(list)
+            val going = list.filter { it.counts }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { it.begun }
+            assertEquals("$n", going, v.going)
+            assertEquals("$n", list.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }, v.latest)
+            assertEquals("$n", list.filter { it.type == "series" && it.watched }.sortedByDescending { it.updatedAt }.map { it.metaId }.distinct().filter { id -> going.none { it.metaId == id } }, v.watchedShows)
+            assertEquals("$n", list.count { it.type == "series" && it.watched }, v.episodes.first)
+        }
+        val h = WatchHistory(TestPlatform("wh6")); val before = h.view()
+        assertTrue(before === h.view()); h.update(e("tt1:1:1", 600_000, 2_400_000, 5), force = true)
+        assertTrue("a new one when something has changed", before !== h.view()); assertEquals("tt1:1:1", h.continueWatching().single().videoId)
+    }
+
     private val hour = 3_600_000L
     private val order = (1..8).map { "tt1:1:$it" }
     private fun seen(n: Int, hoursAgo: Int) = e("tt1:1:$n", 40 * 60_000, 40 * 60_000, 1_000 * hour - hoursAgo * hour)

@@ -128,9 +128,32 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
 
     fun positionFor(videoId: String): Long = _entries.value.find { it.videoId == videoId }?.takeIf { !it.finished }?.positionMs ?: 0L
 
+    /**
+     * What's asked of the history again and again (by every row of Home, say), worked out once for each state of it, and
+     * only when somebody asks: on a TV going through some thousand entries takes a while.
+     */
+    class View(val entries: List<WatchEntry>) {
+        private val titles by lazy { entries.groupBy { it.metaId }.values }
+        /** What you're in the middle of, the latest first. */
+        val going: List<WatchEntry> by lazy { titles.mapNotNull { it.current() }.sortedByDescending { it.updatedAt } }
+        /** Of each title what you've last opened of it, the latest first. */
+        val latest: List<WatchEntry> by lazy { titles.map { t -> t.maxBy { it.updatedAt } }.sortedByDescending { it.updatedAt } }
+        /** Series you've watched an episode of, the latest first, but for those you're in the middle of. */
+        val watchedShows: List<String> by lazy {
+            val going = going.mapTo(HashSet()) { it.metaId }
+            titles.mapNotNull { t -> t.filter { it.type == "series" && it.watched && it.metaId !in going }.maxByOrNull { it.updatedAt } }.sortedByDescending { it.updatedAt }.map { it.metaId }
+        }
+        /** Changes whenever an episode is watched here or on another device: how many there are, and which ones come next. */
+        val episodes: Pair<Int, Set<String>> by lazy { entries.count { it.type == "series" && it.watched } to entries.filter { it.upNext }.mapTo(HashSet()) { it.videoId } }
+    }
+    @Volatile private var view: View? = null
+    fun view(): View {
+        val now = _entries.value
+        return view?.takeIf { it.entries === now } ?: View(now).also { view = it }
+    }
+
     /** What you're in the middle of, the latest first. */
-    fun continueWatching(): List<WatchEntry> =
-        _entries.value.filter { it.counts }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.filter { it.begun }
+    fun continueWatching(): List<WatchEntry> = view().going
 
     /** You're there in it now. (Opening something you've watched doesn't make it unwatched.) */
     @Synchronized

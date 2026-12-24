@@ -144,6 +144,9 @@ jobs:
           PORT=8787 DATA_DIR="$RUNNER_TEMP/relay" nohup node relay/server.mjs > relay.log 2>&1 &
           nohup node .github/android-ui-check/friend.mjs http://127.0.0.1:8787 8790 > friend.log 2>&1 &
           sleep 3; cat relay.log friend.log; curl -s http://127.0.0.1:8790/state; echo "RELAY=1" >> "$GITHUB_ENV"
+      - name: A reader for Android's own recordings
+        if: contains(matrix.parts, 'heap')
+        run: pip install --quiet --break-system-packages perfetto || true
       - name: Use the apps
         env:
           ONLY: ${{ matrix.parts }}
