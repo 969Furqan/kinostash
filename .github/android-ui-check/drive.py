@@ -603,6 +603,19 @@ def donghua():
         time.sleep(6)  # (the screen turns back)
 
 
+def sound_tv():
+    """Films that have only Dolby's sound, or DTS's, on the TV: is there any?"""
+    import formats as f
+    folder = os.path.join(os.path.dirname(FILM), "formats"); os.makedirs(folder, exist_ok=True)
+    for n in ("eac3", "dts"): f.make(folder, n, 90)
+    tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
+    if not check("the remote gets to the row", go_to("Check film"), front()): return shot("tv-not-on-the-film")
+    for n in ("eac3", "dts"):
+        if not check(f"the remote gets to {n}", go_to(f"Check {n}", "KEYCODE_DPAD_RIGHT", 40), front()): return shot("tv-not-on-the-film")
+        tv_play("film"); plays = wait(lambda: playing(TV) and where(TV) > 1.5, 90, 0.2); time.sleep(3); heard = sounds(TV); shot(f"tv-{n}")
+        check(f"{f.ALL[n][0]}: the TV plays it with its sound", plays and heard, f"{film(TV)}, sound: {heard}"); tv_leave()
+
+
 def styled_tv():
     """The same on the TV."""
     import styled
@@ -1720,8 +1733,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, formats, donghua):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, formats, donghua) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
