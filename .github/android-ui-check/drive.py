@@ -559,7 +559,7 @@ def formats():
     """Which formats play here: is there a moving picture, is there sound, and what does the app say when there isn't?"""
     import formats as f, styled
     folder = os.path.join(os.path.dirname(FILM), "formats"); os.makedirs(folder, exist_ok=True)
-    log("decoders: " + " ".join(sorted(set(re.findall(r'Decoder "([^"]+)"|name="([^"]*decoder[^"]*)"', sh("dumpsys media.player") or "") and [a or b for a, b in re.findall(r'Decoder "([^"]+)"|name="([^"]*decoder[^"]*)"', sh("dumpsys media.player"))]))))[:900])
+    log("decoders: " + " ".join(sorted(set(re.findall(r"\b(?:c2|OMX)\.[\w.]*decoder[\w.]*", sh("dumpsys media.player") or ""))))[:1200])
     for n, t in FORMATS.items():
         f.make(folder, n); page(t["id"], t["name"]); play_button(); began = time.time()
         plays = wait(lambda: playing() and where() > 1.5, 30, 0.2); after = time.time() - began; time.sleep(6)
