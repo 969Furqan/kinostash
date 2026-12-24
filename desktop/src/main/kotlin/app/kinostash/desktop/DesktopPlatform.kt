@@ -129,6 +129,8 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     }
     init { isMetered() }
 
+    override fun onTv(casting: app.kinostash.android.cast.Casting?) = KeepAwake.setServing(casting != null)
+
     // What decodes the small pictures over the seek bar comes with the app (see decoders/build.sh).
     init {
         val dll = System.getProperty("compose.application.resources.dir")?.let { File(it, "decoders.dll") }

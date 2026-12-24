@@ -40,6 +40,8 @@ class Casting internal constructor(
         /** About to be over: what comes next may get ready. */
         fun soon(r: PlayRequest) {}
         fun resume(r: PlayRequest): Long
+        /** Something went wrong that shouldn't have. */
+        fun wrong(e: Exception) {}
         /** It's over with [r], or with everything (null). */
         fun left(r: PlayRequest?) {}
         /** Something here may keep others from getting in, until it's told to let them. */
@@ -96,17 +98,17 @@ class Casting internal constructor(
             var r = first; var at = from
             while (true) {
                 request.value = r; _trouble.value = null; _now.value = null
-                val end = try { show(r, at) } catch (e: Renderer.Refused) { End.Cant("${tv.name} doesn't take it (${e.code} ${e.what})".replace(" )", ")"), format = true) } catch (e: IOException) { End.Lost }
+                val end = try { show(r, at) } catch (e: CancellationException) { throw e } catch (e: Renderer.Refused) { End.Cant("${tv.name} doesn't take it (${e.code} ${e.what})".replace(" )", ")"), format = true) } catch (e: IOException) { End.Lost } catch (e: Exception) { world.wrong(e); End.Cant("That didn't work. Try again, or another copy.", format = false) }
                 world.left(r)
                 when (end) {
                     is End.Go -> { r = end.r; at = end.at; tried.clear() }
-                    End.Over -> { _note.value = "Next episode…"; val n = if (_hasNext.value) world.next(r) else null; if (n == null) break; r = n; at = world.resume(n); tried.clear() }
+                    End.Over -> { _note.value = "Next episode…"; val n = if (_hasNext.value) next(r) else null; if (n == null) break; r = n; at = world.resume(n); tried.clear() }
                     End.Stopped -> break
                     End.Lost -> { _trouble.value = "${tv.name} doesn't answer. Is it still on, and in the same Wi-Fi?"; when (val w = asked()) { is End.Go -> { r = w.r; at = w.at } else -> break } }
                     is End.Cant -> {
                         tried += r; val where = _now.value?.positionMs ?: at
                         // (Most often it's the format. There are others.)
-                        val o = if (end.format && tried.size < TRIES) { _note.value = "${tv.name} can't play this copy. Trying another one…"; world.other(r, tried) } else null
+                        val o = if (end.format && tried.size < TRIES) { _note.value = "${tv.name} can't play this copy. Trying another one…"; safely { world.other(r, tried) } } else null
                         if (o != null) { r = o; at = where } else { _trouble.value = end.why; when (val w = asked()) { is End.Go -> { r = w.r; at = w.at; tried.clear() } else -> break } }
                     }
                 }
@@ -115,6 +117,10 @@ class Casting internal constructor(
             withContext(kotlinx.coroutines.NonCancellable) { server.close(); world.left(null); _over.value = true; _note.value = null }
         }
     }
+
+    /** Whatever goes wrong in there: the TV's film doesn't end with it. */
+    private suspend fun <T> safely(what: suspend () -> T?): T? = try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { world.wrong(e); null }
+    private suspend fun next(r: PlayRequest) = safely { world.next(r) }
 
     /** It can't go on by itself: what now? */
     private suspend fun asked(): End { _note.value = null; while (true) when (val w = wishes.receive()) { Wish.Again -> return End.Go(request.value, world.resume(request.value)); is Wish.Play -> return End.Go(w.r, w.at); Wish.Stop -> return End.Stopped; else -> {} } }
@@ -148,7 +154,7 @@ class Casting internal constructor(
         val began = System.currentTimeMillis(); var toGo = from; var sought = 0; var seen = false; var misses = 0; var kicked = began
         var at = 0L; var length = 0L; var kept = 0L; var soon = false; var movedAt = 0L
         // A few never say where they are, or how long the film is: then that's reckoned here.
-        var tells = false; var reckoned = 0L; var played = 0L; var last = 0L; var measured = false; var soughtAt = 0L
+        var tells = false; var reckoned = 0L; var played = 0L; var last = 0L; var measured = false; var soughtAt = 0L; var doubt = false
         /** (On its way to where you were it isn't at the beginning, whatever it says.) */
         fun keep() { if (seen) world.progress(r, if (toGo > 0) toGo else at, length, true) }
         if (_volume.value == null) runCatching { _volume.value = tv.volume() }
@@ -160,7 +166,7 @@ class Casting internal constructor(
                     null -> {}
                     Wish.Stop -> { keep(); runCatching { tv.stop() }; return End.Stopped }
                     is Wish.Play -> { keep(); return End.Go(w.r, w.at) }
-                    Wish.Next -> { world.next(r)?.let { keep(); return End.Go(it, world.resume(it)) } }
+                    Wish.Next -> { next(r)?.let { keep(); return End.Go(it, world.resume(it)) } }
                     Wish.Toggle -> if (_now.value?.playing == true) { tv.pause(); _now.value = _now.value?.copy(playing = false, positionMs = place(), at = System.currentTimeMillis()) } else { tv.play(); _now.value = _now.value?.copy(playing = true, at = System.currentTimeMillis()) }
                     is Wish.To, is Wish.By -> if (seen) {
                         // (Several in a row are one jump.)
@@ -196,6 +202,10 @@ class Casting internal constructor(
                         else if (sought >= 5) { if (t - soughtAt > 5 * pace) toGo = 0 }
                         else if (s == Renderer.State.PLAYING && t - soughtAt >= 2 * pace) { sought++; soughtAt = t; runCatching { tv.seek(toGo) }.onSuccess { reckoned = toGo } }
                     }
+                    // (At the very end many are at the beginning again before they say they've stopped: only when it's said twice.)
+                    val fell = here < 3_000 && at > 10_000 && toGo == 0L && t - movedAt > 3 * pace
+                    if (fell && !doubt) { doubt = true; continue }
+                    doubt = false
                     // (For a moment after a jump many still say where they were.)
                     if (toGo == 0L && (t - movedAt > 3 * pace || kotlin.math.abs(here - at) < NEAR_MS)) at = here
                     _now.value = TvNowPlaying(r.metaName.ifBlank { r.title }, r.label, r.poster, if (toGo > 0) toGo else at, length, s == Renderer.State.PLAYING, _hasNext.value, t)

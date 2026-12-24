@@ -166,6 +166,9 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
         runCatching { androidx.core.content.ContextCompat.registerReceiver(ctx, look, what, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
     }
 
+    /** (The service ends by itself with what's on.) */
+    override fun onTv(casting: app.kinostash.android.cast.Casting?) { if (casting != null) app.kinostash.android.cast.CastService.start(ctx) }
+
     override fun startDownloads() {
         if (PhoneDownloader.startService(ctx)) return
         // Not open: in the background, then (unless that's going already: it takes up what's new by itself).

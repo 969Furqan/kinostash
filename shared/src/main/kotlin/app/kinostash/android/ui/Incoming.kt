@@ -42,6 +42,8 @@ object Incoming {
     fun open(text: String, subject: String? = null) { item = Item(text, subject) }
     /** A title that's known, like the show of a "New episode" notification: nothing to look up. */
     fun openTitle(type: String, id: String, watch: String? = null, goOn: Boolean = false) { item = Item("stremio:///detail/$type/$id", null, TitleFinder.Title(MetaPreview(id, type, "", null, null)), watch, goOn) }
+    /** The copies there are of [videoId]. */
+    fun openCopies(type: String, id: String, videoId: String) { item = Item("stremio:///detail/$type/$id/$videoId", null, TitleFinder.Title(MetaPreview(id, type, "", null, null), videoId)) }
     fun done() { item = null }
 
     private val prefs get() = Core.device.prefs("incoming")

@@ -15,6 +15,7 @@ object KeepAwake {
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "keep-awake").apply { isDaemon = true } }
     @Volatile private var on = false
     @Volatile private var downloading = false
+    @Volatile private var serving = false
     @Volatile private var applied = -1
 
     @Suppress("FunctionName")
@@ -41,10 +42,17 @@ object KeepAwake {
         apply()
     }
 
+    /** A TV gets its film from here: the PC stays awake, its screen needn't. */
+    fun setServing(active: Boolean) {
+        if (active == serving) return
+        serving = active
+        apply()
+    }
+
     private fun apply() {
         val flags = when {
             on -> ES_CONTINUOUS or ES_SYSTEM_REQUIRED or ES_DISPLAY_REQUIRED
-            downloading -> ES_CONTINUOUS or ES_SYSTEM_REQUIRED
+            downloading || serving -> ES_CONTINUOUS or ES_SYSTEM_REQUIRED
             else -> ES_CONTINUOUS
         }
         if (flags == applied) return

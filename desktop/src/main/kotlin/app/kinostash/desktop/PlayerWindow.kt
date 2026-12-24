@@ -417,14 +417,13 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 TextButton(modifier = Modifier.capWidth(), onClick = { s.nextFit() }) {
                     Icon(Icons.Outlined.AspectRatio, null, tint = Color.White); Spacer(Modifier.width(4.dp)); Text(s.fit.value.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // A linked TV: carry on there from this moment (the player here closes once the TV starts).
-                val tvs by app.kinostash.android.data.TvLink.links.collectAsState()
+                // On a TV: carry on there from this moment (the player here closes once it's been sent).
                 var sentToTv by remember { mutableStateOf(false) }
-                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) DesktopPlayer.closeAll() }
-                if (tvs.isNotEmpty()) IconButton(onClick = {
+                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.showing) { if (sentToTv && app.kinostash.android.ui.TvRemote.showing) DesktopPlayer.closeAll() }
+                IconButton(onClick = {
                     s.pause()
                     sentToTv = true
-                    app.kinostash.android.ui.TvRemote.send(s.req.copy(filePath = null, downloadId = null, party = null), s.positionMs.longValue)
+                    app.kinostash.android.ui.TvRemote.send(s.req.copy(party = null), s.positionMs.longValue)
                 }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
                 IconButton(onClick = { s.openExternally() }) { Icon(Icons.Outlined.OpenInNew, "Open in VLC", tint = Color.White) }
                 IconButton(onClick = onToggleFullscreen) { Icon(if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen, "Fullscreen (F)", tint = Color.White) }

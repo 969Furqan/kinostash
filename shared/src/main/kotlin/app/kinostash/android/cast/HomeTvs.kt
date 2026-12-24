@@ -49,6 +49,9 @@ object HomeTvs {
     /** Who didn't answer the last time. (An answer can get lost.) */
     private val quiet = HashSet<String>()
 
+    /** (Tests look elsewhere.) */
+    internal var finder: suspend (Collection<InetAddress>, (Renderer) -> Unit) -> Unit = { also, found -> Renderers.look(also = also, found = found) }
+
     /** There's been one here before: it's worth looking again without being asked to. */
     val known: Boolean get() = runCatching { prefs.getString("addresses", null) }.getOrNull()?.isNotBlank() == true
 
@@ -60,7 +63,7 @@ object HomeTvs {
             val now = LinkedHashMap<String, Renderer>()
             val before = prefs.getString("addresses", null).orEmpty().split(' ').filter { it.isNotBlank() }.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull()?.takeIf { a -> a.isSiteLocalAddress || a.isLinkLocalAddress } }
             fun show(gone: Set<String>) = synchronized(now) { _found.value = (now.values + _found.value.filter { it.id !in now && it.id !in gone }).sortedBy { it.name.lowercase() } }
-            try { Renderers.look(also = before) { r -> synchronized(now) { now[r.id] = r }; show(emptySet()) } }
+            try { finder(before) { r -> synchronized(now) { now[r.id] = r }; show(emptySet()) } }
             finally {
                 lookedAt = System.currentTimeMillis()
                 val silent = _found.value.map { it.id }.filterTo(HashSet()) { it !in now && it != _on.value?.tv?.id }
@@ -80,18 +83,27 @@ object HomeTvs {
         // (One that plays goes on with this one; one that's still getting ready is left for it.)
         if (on != null && !on.over.value) { if (on.tv.id == tv.id && (on.now.value != null || on.trouble.value != null)) { on.play(r, at); return true }; on.stop() }
         val own = CastServer.ownAddress(tv.address) ?: return false
-        val c = Casting(tv, r, at, own, Core.appScope, AppWorld())
+        val c = Casting(tv, r, at, own, Core.appScope, AppWorld(), pace)
         _on.value = c
         Core.platform.onTv(c)
         Core.appScope.launch { c.over.first { it }; if (_on.value === c) { _on.value = null; Core.platform.onTv(null) } }
         return true
     }
 
+    /** (For tests.) */
+    internal suspend fun forget() { end(); withTimeoutOrNull(5_000) { _looking.first { !it } }; _on.value = null; _found.value = emptyList(); quiet.clear(); lookedAt = 0; pace = 1_000 }
+    internal var pace = 1_000L
+
+    /** This app's about to close: the TV stops, too. */
+    suspend fun end() { _on.value?.let { c -> c.stop(); withTimeoutOrNull(2_000) { c.over.first { it } } } }
+
     private const val FRESH_MS = 60_000L
 }
 
 /** What a [Casting] needs, from the app. */
 internal class AppWorld : Casting.World {
+    /** The streaming server's been told about it. */
+    private var reads = false
     override val firewall: Boolean get() = System.getProperty("os.name").orEmpty().startsWith("Windows")
 
     override suspend fun find(r: PlayRequest, say: (String) -> Unit): Casting.Found? {
@@ -109,7 +121,7 @@ internal class AppWorld : Casting.World {
         if (coming == null && hash != null) {
             say("Starting streaming server…")
             try { Core.server.ensureRunning() } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
-            Core.server.reading(this, r.stream)
+            Core.server.reading(this, r.stream); reads = true
             say("Finding peers…")
         }
         val url = coming?.let(Unfinished::address) ?: try { r.stream?.address() } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: return null
@@ -161,7 +173,9 @@ internal class AppWorld : Casting.World {
 
     override fun soon(r: PlayRequest) { Core.appScope.launch { runCatching { following(r)?.let { (m, v) -> Core.addons.prefetchStreams(m.type, v.id) } } } }
 
-    override fun left(r: PlayRequest?) { Unfinished.watch(this, null); OfflineDownloads.setWatching(this, null); Core.server.reading(this, null) }
+    override fun wrong(e: Exception) = app.kinostash.android.data.ProblemLog.record("TV at home", e.toString(), e)
+
+    override fun left(r: PlayRequest?) { Unfinished.watch(this, null); OfflineDownloads.setWatching(this, null); if (reads) { reads = false; Core.server.reading(this, null) } }
 
     companion object {
         private const val HEAD = 512

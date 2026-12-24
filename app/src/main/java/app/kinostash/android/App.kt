@@ -21,7 +21,7 @@ class App : Application() {
         Timber.plant(Timber.DebugTree())
         val platform = AndroidPlatform(this)
         Core.init(platform)
-        Core.player = object : app.kinostash.android.player.PlayerLauncher {
+        Core.player = app.kinostash.android.ui.HereOrOnTv(object : app.kinostash.android.player.PlayerLauncher {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 // Peers are found while the player opens, not after.
                 if (req.filePath == null && app.kinostash.android.downloads.Unfinished.of(req) == null) Core.warmUp(req.stream)
@@ -33,7 +33,7 @@ class App : Application() {
                 PhoneNotices.clear(this@App, d.groupKey)
                 app.kinostash.android.player.PlayerActivity.startDownload(this@App, d)
             }
-        }
+        })
         server = StremioServer(this)
         Core.server = server
         Core.updates = app.kinostash.android.update.AndroidUpdates(this)

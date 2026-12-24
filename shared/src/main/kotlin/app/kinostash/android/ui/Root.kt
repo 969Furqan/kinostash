@@ -129,6 +129,7 @@ fun Root(openDownloadsSignal: Int = 0, openLibrarySignal: Int = 0, openSettingsS
         },
     ) { pad ->
         androidx.compose.foundation.layout.Column(Modifier.padding(pad)) {
+        OnTvBar()
         OfflineBanner(onOpenDownloads = if (tab == Screen.DOWNLOADS && stack.isEmpty()) null else ({ stacks = stacks - Screen.DOWNLOADS; tab = Screen.DOWNLOADS }))
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
             // Deeper pages slide in from the right, back slides from the left, tabs fade through.

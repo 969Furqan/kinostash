@@ -49,7 +49,7 @@ object SettingsIndex {
         Entry("Stremio account", SettingsPage.ACCOUNT, "sign in login import library sync"),
         Entry("Addons", SettingsPage.ADDONS, "install remove torrentio catalogs sources"),
         Entry("Profiles", SettingsPage.ACCOUNT, "profile profiles people person family who's watching switch user users kids add"),
-        Entry("Your TV: sign in and Play on TV", SettingsPage.ACCOUNT, "tv television android tv chromecast google tv sign in code link pair cast play on tv remote control"),
+        Entry("Your TV: sign in and Play on TV", SettingsPage.ACCOUNT, "tv television android tv chromecast google tv sign in code link pair cast play on tv remote control samsung lg sony panasonic philips smart tv dlna without app"),
         Entry("Debrid service", SettingsPage.ADDONS, "real-debrid realdebrid rd alldebrid premiumize torbox api key instant cached premium"),
         Entry("Hide cam copies and extras", SettingsPage.ADDONS, "cam ts trailers samples junk"),
         Entry("Torrent speed", SettingsPage.SERVER, "streaming server peers connections cache"),

@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false)) openDownloads.intValue++
         if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) openLibrary.intValue++
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) openSettings.intValue++
+        if (intent.getBooleanExtra(EXTRA_TV_REMOTE, false)) TvRemote.home = true
         intent.getStringExtra(EXTRA_OPEN_TITLE)?.let { Incoming.openTitle(it.substringBefore('|'), it.substringAfter('|')) }
         intent.getStringExtra(EXTRA_WATCH)?.split('|', limit = 3)?.takeIf { it.size == 3 }?.let { (type, id, video) ->
             PhoneNotices.clear(this, id) // (a button on a notification leaves it there)
@@ -147,6 +148,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_LIBRARY = "app.kinostash.android.OPEN_LIBRARY"
         const val EXTRA_OPEN_SETTINGS = "app.kinostash.android.OPEN_SETTINGS"
+        /** The remote for what's on a TV from here. */
+        const val EXTRA_TV_REMOTE = "app.kinostash.android.TV_REMOTE"
         /** A title's page: "series|tt0903747". */
         const val EXTRA_OPEN_TITLE = "app.kinostash.android.OPEN_TITLE"
         /** The same, and this of it starts right away: "series|tt0903747|tt0903747:1:3". */

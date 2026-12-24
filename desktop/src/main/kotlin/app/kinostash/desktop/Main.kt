@@ -79,7 +79,7 @@ fun main(args: Array<String>) {
     }
     Core.server = DesktopServer()
     Core.updates = DesktopUpdates()
-    Core.player = DesktopPlayer
+    Core.player = app.kinostash.android.ui.HereOrOnTv(DesktopPlayer)
     OfflineDownloads.init()
     Core.groups.start()
     AutoClean.run()
@@ -120,6 +120,8 @@ fun main(args: Array<String>) {
     runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000) { app.kinostash.android.data.GoingOn.now() } } }
     server.join()
     runCatching { (Core.updates as DesktopUpdates).installOnExit() } // ends this when it installs
+    // What's on a TV from here can't go on without it.
+    kotlinx.coroutines.runBlocking { app.kinostash.android.cast.HomeTvs.end() }
     exitProcess(0)
 }
 

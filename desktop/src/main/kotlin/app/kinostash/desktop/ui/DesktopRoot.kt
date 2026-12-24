@@ -193,6 +193,7 @@ fun DesktopRoot() {
         Sidebar(nav)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             TopBar(nav)
+            app.kinostash.android.ui.OnTvBar()
             app.kinostash.android.ui.OfflineBanner(
                 onOpenDownloads = if (nav.stack.size == 1 && nav.current.kind == Page.Kind.DOWNLOADS) null else ({ nav.go(Page.Kind.DOWNLOADS) }),
             )

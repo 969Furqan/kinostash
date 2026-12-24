@@ -442,15 +442,16 @@ fun PlayerUi(a: PlayerActivity) {
                     touch()
                 }
                 val sleepOn = SleepTimer.mode.value != null
-                // A linked TV: carry on there from this moment (this player closes once the TV starts).
+                // On a TV: carry on there from this moment (this player closes once it's been sent).
                 val tvs by app.kinostash.android.data.TvLink.links.collectAsState()
                 var sentToTv by remember { mutableStateOf(false) }
-                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.open) { if (sentToTv && app.kinostash.android.ui.TvRemote.open != null) a.finish() }
-                if (tvs.isNotEmpty()) IconButton(onClick = {
+                LaunchedEffect(sentToTv, app.kinostash.android.ui.TvRemote.showing) { if (sentToTv && app.kinostash.android.ui.TvRemote.showing) a.finish() }
+                val toTv = {
                     a.pause()
                     sentToTv = true
-                    app.kinostash.android.ui.TvRemote.send(a.req.copy(filePath = null, downloadId = null, party = null), a.positionMs.longValue)
-                }) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
+                    app.kinostash.android.ui.TvRemote.send(a.req.copy(party = null), a.positionMs.longValue)
+                }
+                if (roomy || tvs.isNotEmpty() || app.kinostash.android.cast.HomeTvs.known) IconButton(onClick = toTv) { Icon(Icons.Outlined.Cast, "Play on TV", tint = Color.White) }
                 IconButton(onClick = { if (a.party.value == null) pickParty = true else partyChat = !partyChat; touch() }) {
                     androidx.compose.material3.BadgedBox(badge = {
                         val n = a.party.value?.let { app.kinostash.android.ui.partyUnread(it) } ?: 0
@@ -477,6 +478,7 @@ fun PlayerUi(a: PlayerActivity) {
                                 leadingIcon = { Icon(icon, null, tint = tint) },
                                 onClick = { more = false; onClick() },
                             )
+                        if (tvs.isEmpty() && !app.kinostash.android.cast.HomeTvs.known) Entry(Icons.Outlined.Cast, "Play on TV") { toTv() }
                         Entry(Icons.Outlined.Speed, "Speed") { sheet = Sheet.SPEED; touch() }
                         Entry(Icons.Outlined.Bedtime, if (sleepOn) "Sleep timer (on)" else "Sleep timer", if (sleepOn) app.kinostash.android.ui.Accent else Color.Unspecified) { sheet = Sheet.SLEEP; touch() }
                         Entry(Icons.Outlined.AspectRatio, "Fit to screen") { cycleFit() }
