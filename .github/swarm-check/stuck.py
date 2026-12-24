@@ -53,11 +53,11 @@ def busy(pid, seconds=2):
     f = lambda: sum(int(x) for x in open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[11:13]); a = f(); time.sleep(seconds); return (f() - a) / seconds
 
 
-def where(pid, times=3, port=9229):
-    out = [f"process {pid}: {busy(pid):.0f}% of a core, state {open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()[0]}, waits in {open(f'/proc/{pid}/wchan').read() or '-'}"]
+def inside(times=3, port=9229):
+    """What its debugger says, once that's on: the calls it's in, and what's in them."""
+    out = []
     try:
-        os.kill(pid, signal.SIGUSR1); time.sleep(1.5)
-        s = Socket(json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10))[0]["webSocketDebuggerUrl"]); s.ask("Debugger.enable")
+        s = Socket(json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10))[0]["webSocketDebuggerUrl"].replace("localhost", "127.0.0.1")); s.ask("Debugger.enable")
         for n in range(times):
             s.ask("Debugger.pause"); p = s.wait(20)
             out.append(f"look {n + 1}: " + " < ".join(f"{f['functionName'] or '?'}:{f['location']['lineNumber'] + 1}:{f['location'].get('columnNumber', 0)}" for f in p["callFrames"][:9]))
@@ -67,6 +67,12 @@ def where(pid, times=3, port=9229):
             s.ask("Debugger.resume"); time.sleep(0.4)
     except Exception as e: out.append(f"no look inside: {type(e).__name__} {e}")
     return out
+
+
+def where(pid, times=3, port=9229):
+    out = [f"process {pid}: {busy(pid):.0f}% of a core, state {open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()[0]}, waits in {open(f'/proc/{pid}/wchan').read() or '-'}"]
+    os.kill(pid, signal.SIGUSR1); time.sleep(1.5)
+    return out + inside(times, port)
 
 
 if __name__ == "__main__": print("\n".join(where(int(sys.argv[1]))))

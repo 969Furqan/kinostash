@@ -50,7 +50,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT)}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
 
 
 def bencode(v):
@@ -82,6 +82,7 @@ STREAMS = {
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
     "kscheck14": {"name": "Check 1080p", "title": "Big Buck Bunny 1080p\n👤 50 💾 263 MB", "infoHash": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", "fileIdx": 1},
+    **{f"kscheck14{n}": {"name": "Check 1080p", "title": "Big Buck Bunny 1080p\n👤 50 💾 263 MB", "infoHash": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", "fileIdx": 1} for n in range(6)},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
     **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
@@ -421,8 +422,48 @@ def doing(what, fn, *a, rest=1.5):
     log("  " + what); fn(*a); time.sleep(rest); there()
 
 
+def server_look():
+    """The streaming server doesn't answer: what is it doing?"""
+    pid = (sh("pidof libstremionode.so").split() or [""])[0]
+    if not pid: return log("the server isn't there any more")
+    threads = lambda: {l.split()[0]: l.split()[1:] for l in sh(f"for t in /proc/{pid}/task/*; do echo $(basename $t) $(cat $t/comm | tr ' ' _) $(cat $t/wchan) $(cut -d')' -f2 $t/stat | cut -d' ' -f2,13,14); done").splitlines() if len(l.split()) > 4}
+    a = threads(); time.sleep(5); b = threads()
+    log(f"the server, process {pid}: its threads (what for, where it waits, state, processor use):", [(n, v[0], v[1], v[2], f"{(int(v[3]) + int(v[4]) - int(a[n][3]) - int(a[n][4])) / 5:.0f}%") for n, v in b.items() if n in a and len(v) > 4])
+    log("its files and connections:", sh(f"ls -l /proc/{pid}/fd | awk '{{print $NF}}' | sed 's/:.*//' | sort | uniq -c | sort -rn | head -8").replace("\n", "; "))
+    log("where in the kernel:", sh(f"cat /proc/{pid}/stack").replace("\n", " < ")[:400])
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "swarm-check")); import stuck
+    sh(f"kill -USR1 {pid}"); time.sleep(4); adb("forward", "tcp:9229", "tcp:9229")
+    for l in stuck.inside(): log("  ", l)
+
+
+def answers():
+    """Does the streaming server answer?"""
+    return "200" in sh("printf 'GET /settings HTTP/1.0\\r\\n\\r\\n' | timeout 8 nc -W 8 127.0.0.1 11470 | head -1", timeout=30)
+
+
+def torrents():
+    """The same with the speed limit, again and again, each time with a new server: does it ever get stuck?"""
+    limited(); stuck = 0
+    for n in range(6):
+        id = f"kscheck14{n}"; sh(f"am force-stop {PHONE}"); time.sleep(1); icon(); time.sleep(6); page(id, f"Check torrent {n}"); time.sleep(5); download_button(); last, since, best = -1, time.time(), 0
+        end = time.time() + 45
+        while time.time() < end:
+            m = re.search(r"Downloading (\d+)%", texts()); far = int(m[1]) if m else 0
+            if far > last: last, since = far, time.time()
+            if time.time() - since > 14 and not answers():
+                stuck += 1; log(f"round {n}: stuck at {last}%"); server_look(); break
+            time.sleep(2)
+        log(f"round {n}: at {last}%, the server answers: {answers()}")
+        sh(f"am force-stop {PHONE}"); sh(f"rm -rf /data/media/0/Android/data/{PHONE}/files/Movies/*")
+    check("the streaming server never gets stuck", stuck == 0, f"stuck {stuck} times of 6")
+
+
 def torrent_limited():
     """The same with a speed limit of 3 MB a second: what comes in faster than that has to wait somewhere."""
+    limited(); torrent()
+
+
+def limited():
     prefs = f"/data/data/{PHONE}/shared_prefs/downloads.xml"; sh(f"am force-stop {PHONE}"); time.sleep(1)
     old = sh(f"cat {prefs}"); log("settings of the downloads:", old.replace("\n", " ")[:300])
     line = '<long name="speed_limit" value="3145728" />'
@@ -430,7 +471,6 @@ def torrent_limited():
     with open("downloads.xml", "w") as f: f.write(new)
     who = sh(f"stat -c %u /data/data/{PHONE}/files").strip(); adb("push", "downloads.xml", "/data/local/tmp/downloads.xml")
     sh(f"cp /data/local/tmp/downloads.xml {prefs} && chown {who}:{who} {prefs} && chmod 660 {prefs} && restorecon {prefs}"); icon(); time.sleep(8)
-    torrent()
 
 
 def torrent():
@@ -1485,8 +1525,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
