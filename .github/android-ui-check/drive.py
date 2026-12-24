@@ -421,6 +421,18 @@ def doing(what, fn, *a, rest=1.5):
     log("  " + what); fn(*a); time.sleep(rest); there()
 
 
+def torrent_limited():
+    """The same with a speed limit of 3 MB a second: what comes in faster than that has to wait somewhere."""
+    prefs = f"/data/data/{PHONE}/shared_prefs/downloads.xml"; sh(f"am force-stop {PHONE}"); time.sleep(1)
+    old = sh(f"cat {prefs}"); log("settings of the downloads:", old.replace("\n", " ")[:300])
+    line = '<long name="speed_limit" value="3145728" />'
+    new = old.replace("</map>", line + "</map>") if "</map>" in old else f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>{line}</map>"
+    with open("downloads.xml", "w") as f: f.write(new)
+    who = sh(f"stat -c %u /data/data/{PHONE}/files").strip(); adb("push", "downloads.xml", "/data/local/tmp/downloads.xml")
+    sh(f"cp /data/local/tmp/downloads.xml {prefs} && chown {who}:{who} {prefs} && chmod 660 {prefs} && restorecon {prefs}"); icon(); time.sleep(8)
+    torrent()
+
+
 def torrent():
     """A real torrent is downloaded, from people all over the world: how fast, and does the streaming server find room for what comes in?"""
     page("kscheck14", "Check torrent"); time.sleep(6); download_button(); began = time.time(); seen = []
@@ -1473,8 +1485,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
