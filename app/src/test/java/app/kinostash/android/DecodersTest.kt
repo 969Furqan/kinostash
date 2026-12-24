@@ -14,6 +14,7 @@ import app.kinostash.android.data.Look
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.player.Decoders
 import app.kinostash.android.player.KinostashRenderers
+import app.kinostash.android.player.own.OwnPicture
 import app.kinostash.android.player.styled.StyledSubtitles
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,6 +55,16 @@ class DecodersTest {
         assertTrue(Decoders.told)
         assertTrue(shows(Look.Codec.AVC, null, "1080p")); assertTrue(shows(Look.Codec.HEVC, null, "1080p")); assertTrue(shows(Look.Codec.HEVC, false, "720p"))
         assertFalse("ten bits", shows(Look.Codec.HEVC, true, "1080p")); assertFalse(shows(Look.Codec.AVC, true, "720p")); assertFalse("it has none", shows(Look.Codec.AV1, null, "1080p")); assertFalse("too big", shows(Look.Codec.HEVC, false, "2160p"))
+    }
+
+    @Test fun howItKeepsUp() {
+        fun pace(vararg seconds: Pair<Int, Int>): OwnPicture.Pace { var now = 1_000L; val p = OwnPicture.Pace(); for ((n, share) in seconds) repeat(n * 24) { i -> now += 1000 / 24; p.add(1, if (i % 100 < share) 1 else 0, now) }; return p }
+        assertEquals("all of them in time", 0, pace(60 to 100).hurry); assertEquals("one hiccup is none", 0, pace(20 to 100, 1 to 95, 30 to 100).hurry)
+        assertTrue("a little too slow: shortcuts, one after the other", pace(6 to 80).hurry in 1..3); assertFalse(pace(60 to 80).hopeless)
+        assertEquals("it copes again: without them after a while", 0, pace(6 to 80, 60 to 100).hurry)
+        pace(4 to 10).let { assertEquals("far too slow: all of them at once", 3, it.hurry); assertFalse("which may help", it.hopeless) }
+        assertTrue("and doesn't", pace(12 to 10).hopeless)
+        val p = OwnPicture.Pace(); p.add(100, 0, 1_000); p.add(100, 0, 2_000); p.again(); p.add(5, 0, 3_500); assertEquals("just after a jump", 0, p.hurry)
     }
 
     @Test fun theChipFirst() {
