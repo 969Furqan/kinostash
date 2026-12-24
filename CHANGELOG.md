@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.29.0
+- **Watch a download before it's finished.** Press Play on something that's still coming in: it plays from what's already there, and the rest is fetched right where you are. Nothing is loaded twice, and when the film is over it has been downloaded, too. Before, it was streamed from scratch while the download waited. (Not for downloads on a memory card, or when films open in another player app)
+- **Also without internet:** as far as a download has come, you can watch it on the train. For that, downloads now come in from start to end instead of at four places at once (and are as fast as before). The seek bar shows how far it's there
+- **It goes first:** what you're watching doesn't wait in line, for Wi-Fi hours or to be plugged in, and the speed limit for downloads doesn't hold it up. On mobile data only the next few minutes come in. One you had paused is paused again when you close it
+- **The next episode comes in while you watch:** once all of the film you're watching is here, your other downloads go on
+- Paused downloads show exactly how much of them is there, and ones that had almost finished go on over several connections again
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.28.0
 - **Windows: streaming no longer fills your drive.** By itself, the streaming server puts a whole film on drive C: as fast as it comes in, and goes on until not a byte is left. Now a film there isn't plenty of room for plays from memory, one that's playing while something else fills the drive goes over to memory, and what you've watched is cleared away a few minutes later
 - **Windows: a big torrent download needs its room once, not twice**, when the drive doesn't have plenty

@@ -1010,3 +1010,10 @@ A streaming server that doesn't answer any more (Pulse: two unanswered questions
 The server is asked for its heartbeat instead of its settings (on Windows it starts cmd and wmic to answer those: 85 ms, now 2), and doesn't start df/wmic before it clears up (WEBOS_ENV, only for the version that was checked): on an emulator, where Android translates programs, 1 in 20 downloads got stuck there for good.
 Backup: the place in what's playing goes into the list first (missing since 1.26.0).
 Checks: torrent, torrent_limited, torrents, frozen (Android); room, frozen, asking (Windows); swarm and hang (real torrents, server only), with a look inside a stuck server (stuck.py).
+
+A player reads an unfinished download from an address on the device (Unfinished): what's there comes from its file, for what isn't the connections of the download go where the player is (Front): links over several, in small consecutive blocks near it, torrents over one (as fast as four with one reader: measured). Hosts without parts, small files, memory cards and other player apps: from the source, as before.
+Downloads come in from start to end, in blocks of 32 to 256 MB for each connection: 91% of what's there can be watched from the beginning in the test, at the same speed.
+Segments: parts can be cut and joined anywhere, read by others at any time (it never looks more complete than it is); all four connections are used again when a download is resumed near its end; the last 8 MB are fetched first, as many files say there what's where.
+Others make way only until all of what's watched is here. A paused download notes how much is there.
+PlayerServer: the small web server for players, shared with LinkRelay.
+Checks: unfinished (Android, Windows); UnfinishedTest also on a real Windows.
