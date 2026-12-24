@@ -482,8 +482,8 @@ def quiet():
     """Opened and left alone, it comes to rest: on Home, on a title's page, with a paused film, and in the background."""
     # (A list of all anime comes in once a week. Going through it once kept a phone busy for a quarter of an hour.)
     sh(f"am force-stop {PHONE}; rm -f /data/data/{PHONE}/files/anime_ids.txt"); icon(); since = time.time()
-    there_now = wait(lambda: "anime_ids" in sh(f"ls /data/data/{PHONE}/files"), 60, 1)
-    check("the list of all anime is there soon", there_now, f"after {time.time() - since:.0f} s, {sh(f'wc -l < /data/data/{PHONE}/files/anime_ids.txt').strip()} ids")
+    there_now = wait(lambda: "anime_ids" in sh(f"ls /data/data/{PHONE}/files"), 900, 1)
+    check("the list of all anime is there soon", there_now and time.time() - since < 60, f"after {time.time() - since:.0f} s, {sh(f'wc -l < /data/data/{PHONE}/files/anime_ids.txt').strip()} ids")
     time.sleep(12); at_rest(PHONE, "Home", 0.35)
     page(); time.sleep(8); at_rest(PHONE, "a title's page", 0.25)
     play_button(); wait(playing, 60); time.sleep(5); headset("pause"); wait(paused, 8); time.sleep(6); at_rest(PHONE, "a paused film", 0.25)
