@@ -193,6 +193,10 @@ val unpackLibass = tasks.register("unpackLibass") {
     }
 }
 android.sourceSets.getByName("main").jniLibs.srcDir(libassJniDir.get().asFile)
+
+// FFmpeg's decoders for what a phone has none for (decoders/build.sh makes them). The TV app, which takes everything else
+// from here, has a smaller one of its own: only the sound.
+android.sourceSets.getByName("main").jniLibs.srcDir("src/phone/jniLibs")
 tasks.named("preBuild") { dependsOn(unpackLibass) }
 
 tasks.withType<Test>().configureEach {

@@ -108,7 +108,7 @@ class SourceFallback(
      */
     fun choose(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason = Reason.FAILED_MIDWAY): StreamItem? {
         if (reason == Reason.NOT_STARTING) noteDead(current) else noteTried(current)
-        if (reason == Reason.NOT_HERE) return if (++formats > MAX_FORMATS) null else candidate(streams, current, pref, reason)?.takeIf(app.kinostash.android.data.DeviceFormats::shows)
+        if (reason == Reason.NOT_HERE) return if (++formats > MAX_FORMATS) null else candidate(streams, current, pref, reason)?.takeIf(app.kinostash.android.data.DeviceFormats::plays)
         if (exhausted) return null
         return candidate(streams, current, pref, reason)?.also { switches++ }
     }

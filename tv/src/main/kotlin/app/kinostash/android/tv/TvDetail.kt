@@ -354,7 +354,7 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kin
         app.kinostash.android.ui.SoundHeading(sound, list, i)
         PanelRow(
             title = listOfNotNull(VideoQuality.label(s.quality), s.sizeLabel, app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)).joinToString("  ·  ").ifBlank { s.name.lineSequence().first() },
-            subtitle = listOfNotNull(if (on) "Playing now" else null, if (app.kinostash.android.data.DeviceFormats.shows(s)) null else "Won't play on this TV", sound.label(s), s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
+            subtitle = listOfNotNull(if (on) "Playing now" else null, if (app.kinostash.android.data.DeviceFormats.plays(s)) null else "Won't play on this TV", sound.label(s), s.addonName, s.tags.take(3).joinToString(" ").ifBlank { null }, s.filename ?: s.description.lineSequence().firstOrNull()).joinToString("  ·  "),
             selected = on,
         ) { onPick(s) }
     }

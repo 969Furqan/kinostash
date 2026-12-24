@@ -1,0 +1,44 @@
+name: How fast the decoders are on ARM (once)
+on:
+  push:
+    branches: [claude/next-release]
+    paths: [.github/workflows/arm-speed.yml]
+jobs:
+  speed:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for n in 1 2 3 4; do sudo timeout 100 apt-get update -q > /dev/null && sudo timeout 150 apt-get install -yq ffmpeg openjdk-21-jdk-headless > /dev/null && break; sleep 5; done
+          lscpu | grep -i "model name\|^cpu(s)\|mhz\|flags" | cut -c1-200
+          mkdir out && WORK=$PWD/w HOST=1 decoders/build.sh out 2>&1 | tail -2
+          # Something like a donghua: a good deal of movement, 24 pictures a second, 3 Mbit/s.
+          ffmpeg -v error -f lavfi -i "mandelbrot=size=1920x1080:rate=24:end_scale=0.02,noise=alls=6:allf=t,format=yuv420p10le" -t 12 -c:v libx265 -preset medium -b:v 3000k -x265-params "log-level=error:keyint=120" m.hevc
+          ffmpeg -v error -f lavfi -i "mandelbrot=size=1920x1080:rate=24:end_scale=0.02,noise=alls=6:allf=t,format=yuv420p10le" -t 12 -c:v libx264 -preset medium -b:v 5000k m.h264
+          for x in m.hevc m.h264; do ffprobe -v error -show_entries packet=pos,size -of csv=p=0 $x | awk -F, '{print $2" "$1}' > $x.txt; ls -la $x; done
+          mkdir -p t/app/kinostash/android/player/own; cat > t/app/kinostash/android/player/own/Native.java <<'J'
+          package app.kinostash.android.player.own;
+          import java.nio.*; import java.nio.file.*; import java.util.*;
+          public class Native {
+              static native long open(int kind, byte[] extra, int channels, int rate, int threads); static native void close(long at);
+              static native int send(long at, ByteBuffer in, int size, long time); static native int receive(long at, long[] info); static native int picture(long at, ByteBuffer out); static native void hurry(long at, int how);
+              public static void main(String[] a) throws Exception {
+                  System.load(a[0]);
+                  for (int f = 1; f + 1 < a.length; f += 2) {
+                      byte[] d = Files.readAllBytes(Paths.get(a[f + 1])); List<ByteBuffer> p = new ArrayList<>();
+                      for (String l : Files.readAllLines(Paths.get(a[f + 1] + ".txt"))) { String[] x = l.split("[ ,]+"); int s = Integer.parseInt(x[1]); ByteBuffer b = ByteBuffer.allocateDirect(s); b.put(d, Integer.parseInt(x[0]), s); p.add(b); }
+                      ByteBuffer out = ByteBuffer.allocateDirect(1 << 23); long[] info = new long[7];
+                      for (int threads : new int[] { 1, 4 }) for (int how : new int[] { 0, 1, 2, 3 }) for (int copy = 1; copy >= (how == 0 && threads == 1 ? 0 : 1); copy--) {
+                          long at = open(Integer.parseInt(a[f]), null, 0, 0, threads); hurry(at, how); int n = 0; long t = System.nanoTime();
+                          for (int i = 0; i <= p.size(); i++) {
+                              int s; do { s = i < p.size() ? send(at, p.get(i), p.get(i).capacity(), i) : send(at, null, 0, 0); int g; while ((g = receive(at, info)) == 1 || g == -1) if (g == 1) { picture(at, copy == 1 ? out : ByteBuffer.allocateDirect(1)); n++; } } while (s == 1);
+                          }
+                          System.out.printf("SPEED %s threads %d hurry %d copy %d: %d pictures, %.0f a second%n", a[f + 1], threads, how, copy, n, n / ((System.nanoTime() - t) / 1e9)); close(at);
+                      }
+                  }
+              }
+          }
+          J
+          sed -i 's/^          //' t/app/kinostash/android/player/own/Native.java
+          javac -d c t/app/kinostash/android/player/own/Native.java && java -cp c app.kinostash.android.player.own.Native $PWD/out/libdecoders-host.so 21 m.hevc 20 m.h264

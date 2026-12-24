@@ -21,6 +21,7 @@ android {
     sourceSets["test"].java.srcDirs("../shared/src/testFixtures/kotlin", "../shared/src/testFixtures/android")
     sourceSets["test"].resources.srcDir("../app/src/test/resources")
     // Node's launcher, libc++ and what draws subtitles (in git), and nodejs-mobile's libnode.so and libass (fetched by the phone build).
+    // (In src/main/jniLibs: the decoders for sound a TV has none for.)
     sourceSets["main"].jniLibs.srcDirs("../app/src/main/jniLibs", "../app/build/generated/nodejs-mobile/jniLibs", "../app/build/generated/libass/jniLibs")
     compileSdk = 35
 

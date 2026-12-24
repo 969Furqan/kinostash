@@ -578,7 +578,7 @@ def formats():
         key("KEYCODE_BACK"); time.sleep(1); key("KEYCODE_BACK"); time.sleep(1); os.remove(os.path.join(folder, n + f.ALL[n][4]))
 
 
-def moving(name):
+def on_screen(name):
     """Which of the film's pictures are on screen, three times: they go on when it plays."""
     import styled
     seen = []
@@ -594,7 +594,7 @@ def donghua():
     for t, what in ((DONGHUA, "the copies say what they are"), (UNNAMED, "they don't say")):
         since = time.time(); page(t["id"], t["name"]); play_button(); began = time.time()
         plays = wait(lambda: playing() and where() > 1.5, 60, 0.2); after = time.time() - began; said = texts()[:200]; time.sleep(5)
-        moves, seen = moving(t["name"].split()[1]); got = [p.split("/")[-1].split("?")[0] for at, p, _ in asked if at > since and "/formats/" in p]
+        moves, seen = on_screen(t["name"].split()[1]); got = [p.split("/")[-1].split("?")[0] for at, p, _ in asked if at > since and "/formats/" in p]
         check(f"{what}: it plays with its picture", moves and sounds(), f"{'' if plays else 'never '}playing after {after:.0f} s ({said}); pictures {seen}; asked for {list(dict.fromkeys(got))}; {'' if moves else 'on screen: ' + texts()[:200]}")
         if t is DONGHUA: check("the one that can't isn't tried", "hevc10.mkv" not in got, "")
         key("KEYCODE_BACK"); time.sleep(1)

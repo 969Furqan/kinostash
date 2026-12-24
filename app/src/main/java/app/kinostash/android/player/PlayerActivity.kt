@@ -208,7 +208,7 @@ open class PlayerActivity : ComponentActivity() {
             .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-        player = ExoPlayer.Builder(this, KinostashRenderers(this, styled) { subtitleDelayMs.intValue })
+        player = ExoPlayer.Builder(this, KinostashRenderers(this, styled, { runOnUiThread(::tooSlow) }) { subtitleDelayMs.intValue })
             .setLoadControl(load)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), styled.reader))
             // (Subtitles that are to keep their look, or not any more, change over while the film plays.)
@@ -681,11 +681,24 @@ open class PlayerActivity : ComponentActivity() {
     /** This device can't show what's in this copy ([format]): on to one in another format, and none like it for the next episode. */
     private fun noPicture(format: Format?, cause: Throwable? = null) {
         if (notHere) return
+        // The device only thought it could: from here on the app decodes it itself.
+        if (app.kinostash.android.player.own.OwnPicture.can(format) && format?.let(Decoders::look)?.let(app.kinostash.android.data.DeviceFormats::deviceFails) == true) {
+            player?.run { stop(); prepare() }
+            return
+        }
         notHere = true
         app.kinostash.android.data.DeviceFormats.notHere(req.stream.takeIf { online }, format?.let(Decoders::look))
         lifecycleScope.launch {
             act(recovery.onFormat()) { player?.stop(); showProblem("DECODING_FORMAT_UNSUPPORTED", null, cause) }
         }
+    }
+
+    /** The app decodes the picture itself, and this device is too slow for that: on to a copy that's easier. (With none there it goes on as well as it can.) */
+    private fun tooSlow() {
+        if (notHere) return
+        notHere = true
+        app.kinostash.android.data.DeviceFormats.tooSlow(player?.videoFormat?.let(Decoders::look))
+        lifecycleScope.launch { act(recovery.onFormat()) { } }
     }
 
     /** The file's own subtitles stop the player: play on without them, with an addon's instead if there are any. */

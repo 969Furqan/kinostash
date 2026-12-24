@@ -41,7 +41,7 @@ object StreamAggregator {
         val (own, others) = merged.partition { it.own }
         // Yours in the order they came in (the link opened last first).
         return own.sortedBy { o -> streams.indexOfFirst { it.infoHash == o.infoHash && (o.infoHash != null || it.url == o.url) } } +
-            others.filter { !hideJunk || !isJunk(it) }.sortedWith(compareBy<StreamItem> { if (DeviceFormats.shows(it)) 0 else 1 }.then(StreamPicker.LIST_ORDER))
+            others.filter { !hideJunk || !isJunk(it) }.sortedWith(compareBy<StreamItem> { if (DeviceFormats.plays(it)) 0 else 1 }.then(StreamPicker.LIST_ORDER))
     }
 
     private fun mergeCopies(copies: List<StreamItem>, fileIdx: Int?): StreamItem {

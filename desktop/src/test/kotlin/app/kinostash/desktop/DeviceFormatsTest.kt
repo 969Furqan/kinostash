@@ -20,7 +20,7 @@ import org.junit.Test
 
 /** Copies in formats this device can't show: recognised by their names, picked last, and what comes after one of them. */
 class DeviceFormatsTest {
-    @Before @After fun fresh() { DeviceFormats.decoders = null; DeviceFormats.prefs = null; DeviceFormats.forget() }
+    @Before @After fun fresh() { DeviceFormats.decoders = null; DeviceFormats.own = null; DeviceFormats.prefs = null; DeviceFormats.forget() }
 
     /** A phone whose chip doesn't know ten bits a colour, nor AV1. */
     private fun modestPhone() { DeviceFormats.decoders = { l -> l.codec != Codec.AV1 && l.deep != true } }
@@ -81,6 +81,26 @@ class DeviceFormatsTest {
         DeviceFormats.notHere(eight, eight.look)
         assertNull("none left that could", f.choose(all, eight, QualityPref.BEST, Reason.NOT_HERE))
         assertTrue("smaller ones may be easier", DeviceFormats.shows(copy("Show - 01 [720p x264].mkv", 3, quality = "720p")))
+    }
+
+    @Test fun whatTheAppDecodesItself() {
+        val platform = TestPlatform("own"); DeviceFormats.prefs = platform.prefs("formats")
+        val ten = copy("Show - 01 [1080p HEVC 10bit].mkv", 90); val four = copy("Show - 01 [2160p HEVC 10bit].mkv", 95, quality = "2160p"); val small = copy("Show - 01 [720p HEVC 10bit].mkv", 9, quality = "720p"); val avc = copy("Show - 01 [1080p x264].mkv", 8)
+        modestPhone()
+        DeviceFormats.own = { l -> l.codec == Codec.HEVC && l.quality != VideoQuality.P2160 }
+        assertEquals("the one that takes no effort", avc, StreamPicker.pick(listOf(four, ten, small, avc), QualityPref.BEST))
+        assertEquals("but not when hardly anybody shares it", ten, StreamPicker.pick(listOf(four, ten, small, avc.copy(description = avc.description.replace("👤 8", "👤 1"))), QualityPref.BEST))
+        assertEquals("without it, one the app can do", ten, StreamPicker.pick(listOf(four, ten, small), QualityPref.BEST)); assertEquals("what's too much for it only when there's nothing else", four, StreamPicker.pick(listOf(four), QualityPref.BEST))
+        assertTrue(DeviceFormats.plays(ten)); assertFalse(DeviceFormats.shows(ten)); assertFalse(DeviceFormats.plays(four)); assertEquals("the ones that play first", listOf(ten, avc, small, four), StreamAggregator.aggregate(listOf(four, small, ten, avc)))
+        // It's too slow for that here: a smaller one, now and next time.
+        DeviceFormats.tooSlow(ten.look)
+        assertEquals(small, SourceFallback().choose(listOf(four, ten, small), ten, QualityPref.BEST, Reason.NOT_HERE)); assertEquals(small, StreamPicker.pick(listOf(four, ten, small), QualityPref.BEST))
+        platform.prefs("formats").edit().putString("too_much", "1080p|${System.currentTimeMillis() / 86_400_000 - 31}").apply()
+        assertTrue("a month later it's tried again", DeviceFormats.plays(ten))
+        // The chip said it could, and couldn't: the app does those from now on.
+        DeviceFormats.decoders = { true }; assertTrue(DeviceFormats.shows(ten))
+        assertTrue(DeviceFormats.deviceFails(Look(Codec.HEVC, true, VideoQuality.P1080))); assertFalse("known already", DeviceFormats.deviceFails(Look(Codec.HEVC, true, VideoQuality.P1080)))
+        assertFalse(DeviceFormats.shows(ten)); assertTrue(DeviceFormats.plays(ten)); assertTrue(DeviceFormats.shows(small)); assertTrue(DeviceFormats.shows(avc))
     }
 
     @Test fun aPacksOtherEpisodesAreNoDifferent() {
