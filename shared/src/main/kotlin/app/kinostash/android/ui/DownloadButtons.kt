@@ -31,6 +31,8 @@ import app.kinostash.android.downloads.OfflineDownloads
 /** How a download is doing, where its title or a copy of it is shown. */
 data class DownloadNow(val id: String, val status: DownloadStatus, val words: String) {
     val busy get() = status.isActive
+    /** Without how far it is (unless it's getting there), for a tag. */
+    val short get() = if (status == DownloadStatus.DOWNLOADING || status == DownloadStatus.COMPLETED) words else words.substringBefore(" · ")
 
     companion object {
         fun of(d: DownloadItem?): DownloadNow? = d?.takeIf { !OfflineDownloads.isGone(it) }?.let { DownloadNow(it.id, it.status, DownloadStatusText.brief(it)) }

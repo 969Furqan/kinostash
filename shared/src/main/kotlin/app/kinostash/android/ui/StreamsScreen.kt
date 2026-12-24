@@ -179,7 +179,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
                                 if (best != null && s.key == best.key) StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                                 StreamFacts(s, sound = sound)
-                                mine?.let { StreamTag(it.words, strong = true) }
+                                mine?.let { StreamTag(it.short, strong = true) }
                             }
                             Spacer(Modifier.height(4.dp))
                             // The stream's name comes first; where sources are merged, which ones goes after it, or under it when short of room.

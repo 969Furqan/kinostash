@@ -171,6 +171,10 @@ class NoticesTest {
         AddonClient.refreshAll()
         assertEquals(ListenableWorker.Result.success(), run(1))
         assertEquals(listOf("tt5306:1:2"), OfflineDownloads.store.items.value.map { it.videoId })
+        // You've paused it since: that's how it stays.
+        OfflineDownloads.pause(OfflineDownloads.store.items.value.single().id)
+        assertEquals(ListenableWorker.Result.success(), run(2))
+        assertEquals(DownloadStatus.PAUSED, OfflineDownloads.store.items.value.single().status)
         assertFalse("nothing that never ends", run(99) == ListenableWorker.Result.retry())
 
         // Told as new, and then it's here: only that is left. With another new one, both stay.

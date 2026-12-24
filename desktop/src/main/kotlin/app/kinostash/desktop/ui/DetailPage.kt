@@ -630,7 +630,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                             if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
                             if (s.key == bestKey) app.kinostash.android.ui.StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                             app.kinostash.android.ui.StreamFacts(s, maxDetails = 6, sound = sound)
-                            mine?.let { app.kinostash.android.ui.StreamTag(it.words, strong = true) }
+                            mine?.let { app.kinostash.android.ui.StreamTag(it.short, strong = true) }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(listOf(s.name.lines().firstOrNull().orEmpty().trim(), s.sourceLabel).filter { it.isNotEmpty() }.distinct().joinToString("  ·  "), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

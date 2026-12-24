@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -117,6 +117,41 @@ function Press($e) { $r = $e.Current.BoundingRectangle; "Pressing '$($e.Current.
 function Kept-Lists($text) { $u = [Text.Encoding]::GetEncoding(28591); $want = $u.GetString([Text.Encoding]::Unicode.GetBytes($text)); Get-ChildItem "$env:APPDATA\Microsoft\Windows\Recent\CustomDestinations" -ErrorAction SilentlyContinue | Where-Object { $u.GetString([IO.File]::ReadAllBytes($_.FullName)).Contains($want) } }
 
 $parts = [ordered]@{
+
+  # What Kinostash needs besides the film while one plays, is paused, or is out of sight: thread by thread. (Without a name: the
+  # player's own, for the film itself. There's no graphics card here, so all drawing is done by the processor, too.)
+  cost = {
+    function Threads-Now {
+      $times = @{}; $names = @{}
+      foreach ($p in Get-Process Kinostash -ErrorAction SilentlyContinue) {
+        foreach ($t in $p.Threads) { try { $times[[int]$t.Id] = $t.TotalProcessorTime.TotalMilliseconds } catch {} }
+        & "$env:JAVA_HOME\bin\jcmd.exe" $p.Id Thread.print 2>$null | ForEach-Object {
+          if ($_ -match '^"([^"]+)".*\bnid=(0x[0-9a-fA-F]+|\d+)') { $names[[int]$(if ($Matches[2] -like "0x*") { [Convert]::ToInt32($Matches[2], 16) } else { $Matches[2] })] = $Matches[1] -replace "[-_ #]*\d+", "" }
+        }
+      }
+      @{ times = $times; names = $names; at = Get-Date }
+    }
+    function Cost($what, $most) {
+      $a = Threads-Now; Start-Sleep 15; $b = Threads-Now; $ms = ($b.at - $a.at).TotalMilliseconds; $by = @{}
+      foreach ($id in $b.times.Keys) { $n = $b.names[$id]; if (-not $n) { $n = "(the player's)" }; $by[$n] += ($b.times[$id] - [double]$a.times[$id]) / $ms * 100 }
+      $own = ($by.GetEnumerator() | Where-Object { $_.Key -ne "(the player's)" } | Measure-Object Value -Sum).Sum
+      $top = ($by.GetEnumerator() | Sort-Object Value -Descending | Where-Object { $_.Value -ge 0.1 } | Select-Object -First 12 | ForEach-Object { "{0} {1:N1}%" -f $_.Key, $_.Value }) -join ", "
+      Result "$what`: Kinostash itself has little to do" ($own -lt $most) ("{0:N1}% of a core besides the player's: {1}" -f $own, $top)
+    }
+    Start-Process $exe -ArgumentList "`"$film`""
+    Start-Sleep 40; if (-not (Plays)) { throw "The film isn't on (nothing after this counts)" }
+    $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null
+    [W]::SetCursorPos(2, $screen.Height - 2); Start-Sleep 8; Shot "cost-playing"
+    Cost "a film, playing" 25
+    $c = [W]::Client($main); Hover $c; Cost "with the controls" 40
+    [W]::SetCursorPos(2, $screen.Height - 2); [W]::SetForegroundWindow($main) | Out-Null; Key " "; Start-Sleep 5; Check "paused" $false
+    Cost "paused" 5
+    [W]::ShowWindow($main, 6) | Out-Null; Start-Sleep 4; Cost "paused and minimized" 3
+    [W]::ShowWindow($main, 9) | Out-Null; Start-Sleep 2; Key " "; Start-Sleep 3; [W]::ShowWindow($main, 6) | Out-Null; Start-Sleep 4; Cost "playing, minimized" 15
+    Stop-App
+    Start-Process $exe; Start-Sleep 30; Cost "Home" 5
+    Stop-App
+  }
 
   # Opened with a film, again and again: the window comes and stays, and the film plays. (1.10.0 could close its
   # window right then and play on without one.) Every other time the computer is busy with other things.
@@ -527,7 +562,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($chosen -and $name -notin $chosen) { continue }
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -eq "cost" })) { continue }  # (that one only measures: it takes its name)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }
