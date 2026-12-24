@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -185,6 +185,22 @@ $parts = [ordered]@{
       Stop-App
     }
     Remove-Item $fill -Force -ErrorAction SilentlyContinue
+  }
+
+  # What it takes to ask the streaming server something: the ones Kinostash asks, and what they start.
+  asking = {
+    Start-Process $exe -ArgumentList "--open"; Wait-App | Out-Null; Start-Sleep 25
+    $at = "http://127.0.0.1:11470"
+    foreach ($q in "/heartbeat", "/settings", "/stats.json", "/settings", "/heartbeat") {
+      $times = foreach ($n in 1..8) { [math]::Round((Measure-Command { try { Invoke-WebRequest "$at$q" -UseBasicParsing -TimeoutSec 20 | Out-Null } catch { "$q`: $_" | Log } }).TotalMilliseconds) }
+      "GET $q takes $($times -join ', ') ms" | Log
+    }
+    "wmic by itself: $([math]::Round((Measure-Command { cmd /c "wmic logicaldisk where drivetype=3 get caption" }).TotalMilliseconds)) ms; it says: $((cmd /c "wmic logicaldisk where drivetype=3 get caption 2>&1" | Out-String).Trim() -replace '\s+', ' ')" | Log
+    # Which programs come and go while a question is answered?
+    $seen = @{}; $job = Start-Job { 1..6 | ForEach-Object { try { Invoke-WebRequest "http://127.0.0.1:11470/settings" -UseBasicParsing | Out-Null } catch {}; Start-Sleep -Milliseconds 200 } }
+    $end = (Get-Date).AddSeconds(9); while ((Get-Date) -lt $end) { Get-CimInstance Win32_Process -Filter "Name='WMIC.exe' OR Name='cmd.exe'" | ForEach-Object { $seen["$($_.Name) $($_.CommandLine)".Substring(0, [math]::Min(110, "$($_.Name) $($_.CommandLine)".Length))] = 1 } }
+    $job | Remove-Job -Force; "Programs seen meanwhile: $($seen.Keys -join ' | ')" | Log
+    Stop-App
   }
 
   # The streaming server stops answering in the middle of a film: another one's started, and the film goes on by itself.
@@ -626,7 +642,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen", "asking" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }
