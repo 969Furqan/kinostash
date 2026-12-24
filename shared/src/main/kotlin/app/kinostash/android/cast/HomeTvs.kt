@@ -85,7 +85,8 @@ object HomeTvs {
         // (One that plays goes on with this one; one that's still getting ready is left for it.)
         if (on != null && !on.over.value) { if (on.tv.id == tv.id && (on.now.value != null || on.trouble.value != null)) { on.play(r, at); return true }; on.stop() }
         val own = CastServer.ownAddress(tv.address) ?: return false
-        val c = Casting(tv, r, at, own, Core.appScope, AppWorld(), pace)
+        // (What's been playing here goes on there as it is; what's only been chosen by the app may be another copy.)
+        val c = Casting(tv, r, at, own, Core.appScope, AppWorld(), pace, free = resumeMs == null)
         _on.value = c
         Core.platform.onTv(c)
         Core.appScope.launch { c.over.first { it }; if (_on.value === c) { _on.value = null; Core.platform.onTv(null) } }
@@ -160,6 +161,13 @@ internal class AppWorld : Casting.World {
         return r.copy(stream = copy, filePath = null, downloadId = null, byHand = false)
     }
 
+    /** The same in a copy that's heard on every TV, in the same quality and well shared, when [r]'s may stay silent there. */
+    override suspend fun suited(r: PlayRequest): PlayRequest {
+        val s = r.stream?.takeIf { r.filePath == null && !r.byHand && silentOnMany(it) } ?: return r
+        val others = Core.addons.streams(r.metaType, r.videoId).filter { it.isPlayable && !silentOnMany(it) && VideoQuality.rank(it.quality) == VideoQuality.rank(s.quality) && (it.seeders ?: 99) >= 5 }
+        return StreamPicker.pick(others, TrackMemory.quality(r.metaId))?.let { r.copy(stream = it) } ?: r
+    }
+
     override suspend fun hasNext(r: PlayRequest) = following(r) != null
     private suspend fun following(r: PlayRequest) = if (r.metaType != "series") null else MetaCache.load(r.metaType, r.metaId)?.let { m -> TitleActions.nextEpisode(m, r.videoId)?.let { m to it } }
 
@@ -169,7 +177,7 @@ internal class AppWorld : Casting.World {
             ?.takeIf { it.status == DownloadStatus.COMPLETED && OfflineDownloads.missing(it) == null || Unfinished.canBeWatched(it) }?.let { return it.request() }
         var found: PlayRequest? = null
         TitleActions.playBest(meta, video, ask = false) { found = it }?.let { Core.platform.toast(it) }
-        return found
+        return found?.let { suited(it) }
     }
 
     override fun soon(r: PlayRequest) { Core.appScope.launch { runCatching { following(r)?.let { (m, v) -> Core.addons.prefetchStreams(m.type, v.id) } } } }
@@ -192,6 +200,11 @@ internal class AppWorld : Casting.World {
 
     companion object {
         private const val HEAD = 512
+
+        /** As far as its name says, its sound is one that many TVs don't play (DTS, TrueHD), and there's no other in it. */
+        fun silentOnMany(s: StreamItem): Boolean = listOfNotNull(s.name, s.description, s.filename).joinToString(" ").let { SELDOM.containsMatchIn(it) && !USUAL.containsMatchIn(it) }
+        private val SELDOM = Regex("""(?i)(?<![a-z0-9])(dts(?:-?(?:hd|es|x|ma))*|true-?hd)(?![a-z])""")
+        private val USUAL = Regex("""(?i)(?<![a-z0-9])(aac|e?-?ac-?3|dd(?:p|\+|5|2)?|dolby digital|mp3)(?![a-z])""")
 
         /** What nearly every TV can play: H.264 in full HD at most, with a sound they all know. */
         internal fun plain(s: StreamItem): Boolean = !HARD.containsMatchIn(listOfNotNull(s.name, s.description, s.filename).joinToString(" ")) &&

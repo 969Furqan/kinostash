@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
 import app.kinostash.android.PretendTv
+import app.kinostash.android.cast.AppWorld
 import app.kinostash.android.cast.HomeTvs
 import app.kinostash.android.cast.Renderers
 import app.kinostash.android.data.StreamItem
@@ -111,6 +112,21 @@ class HomeTvUiTest {
         tvs += PretendTv("Old TV").apply { cant = { true } }
         TvRemote.send(request("Film"), null); until("it") { there("Old TV") }; press("Old TV"); until("why") { there("can't play this copy") }; shot("6-trouble")
         tvs[0].cant = { false }; press("Try again"); until("it plays") { tvs[0].state == "PLAYING" && there("10:00") }; press("Close"); button("Stop on the TV"); until("over") { HomeTvs.on.value == null }
+    }
+
+    /** The app's own choice is one that's heard on every TV. Yours stays yours, with a word about it. */
+    @Test fun aCopyWithItsSound() {
+        fun s(name: String) = StreamItem("T", name, "", null, null, "http://x/x", emptyList(), null)
+        for (n in listOf("Film.2001.1080p.BluRay.x264.DTS-GRP", "Film 2160p DTS-HD MA 7.1", "Film.TrueHD.7.1.Atmos", "Film DTS-X")) assertTrue(n, AppWorld.silentOnMany(s(n)))
+        for (n in listOf("Film.1080p.DTS.AC3", "Film 1080p AAC2.0", "Film.DDP5.1.Atmos", "Film DTS-HD + DD5.1", "Film.1080p.WEB-DL", "The Dtsun 1080p", "Film TrueHD AC-3")) assertTrue(n, !AppWorld.silentOnMany(s(n)))
+        tvs += PretendTv("Living Room")
+        val at = "http://127.0.0.1:${site.address.port}"
+        addons.addon("Copies", """{"resources":["stream"],"catalogs":[]}""").answer("/stream/movie/tt12.json", """{"streams":[{"name":"C 1080p","title":"Film 1080p BluRay DTS","url":"$at/dts.mkv"},{"name":"C 720p","title":"Film 720p AAC","url":"$at/small.mkv"},{"name":"C 1080p","title":"Film 1080p WEB AAC","url":"$at/aac.mkv"}]}""")
+        addons.install(); val copies = runBlocking { Core.addons.streams("movie", "tt12") }; val dts = copies.first { "DTS" in it.description }
+        val r = PlayRequest(dts, "Film", "movie", "tt12", "tt12", "Film", null, null)
+        TvRemote.send(r, null); until("it") { there("Living Room") }; press("Living Room"); until("the other copy") { tvs[0].state == "PLAYING" && HomeTvs.on.value?.request?.value?.stream?.url == "$at/aac.mkv" }; assertTrue(!there("No sound?"))
+        runBlocking { HomeTvs.end() }; until("over") { HomeTvs.on.value == null }
+        TvRemote.send(r.copy(byHand = true), null); until("it") { there("Living Room") }; press("Living Room"); until("yours") { tvs[0].state == "PLAYING" && there("No sound?") && HomeTvs.on.value?.request?.value?.stream?.url == "$at/dts.mkv" }
     }
 
     /** The next episode comes by itself, in the best copy there is, and what's been watched is kept. */

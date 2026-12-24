@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kinostash.android.cast.AppWorld
 import app.kinostash.android.cast.Casting
 import app.kinostash.android.cast.HomeTvs
 import app.kinostash.android.cast.Renderer
@@ -73,7 +74,7 @@ import kotlinx.coroutines.delay
 /** This device's player, unless something's on a TV from here: then it's asked where (see [WhereToPlay]). */
 class HereOrOnTv(private val here: PlayerLauncher) : PlayerLauncher {
     override fun play(req: PlayRequest) { if (onTv() && req.party == null) TvRemote.where = Pair(req) { here.play(req) } else here.play(req) }
-    override fun playDownload(d: DownloadItem) { if (onTv()) TvRemote.where = Pair(with(app.kinostash.android.cast.AppWorld) { d.request() }) { here.playDownload(d) } else here.playDownload(d) }
+    override fun playDownload(d: DownloadItem) { if (onTv()) TvRemote.where = Pair(with(AppWorld) { d.request() }) { here.playDownload(d) } else here.playDownload(d) }
     private fun onTv() = HomeTvs.on.value?.over?.value == false
 }
 
@@ -221,7 +222,9 @@ internal fun HomeTvRemote(c: Casting, onClose: () -> Unit) {
                     Text("$v", color = Muted, fontSize = 14.sp)
                     IconButton(onClick = { c.louder(2) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Louder") }
                 }
-                if (on != null && trouble == null) Text("Another sound or other subtitles that are in the film: with the TV's own remote.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                if (on != null && trouble == null) Text(
+                    if (req.stream?.let(AppWorld::silentOnMany) == true) "No sound? This copy's (DTS or TrueHD) isn't one every TV plays. Try one of the other copies."
+                    else "Another sound or other subtitles that are in the film: with the TV's own remote.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         },
         confirmButton = {

@@ -25,7 +25,7 @@ import java.net.InetAddress
  */
 class Casting internal constructor(
     val tv: Renderer, first: PlayRequest, private val from: Long, own: InetAddress, private val scope: CoroutineScope, private val world: World,
-    private val pace: Long = 1_000,
+    private val pace: Long = 1_000, private val free: Boolean = false,
 ) {
     /** What it needs from the rest of the app. */
     internal interface World {
@@ -37,6 +37,8 @@ class Casting internal constructor(
         suspend fun other(r: PlayRequest, tried: List<PlayRequest>): PlayRequest?
         suspend fun next(r: PlayRequest): PlayRequest?
         suspend fun hasNext(r: PlayRequest): Boolean = next(r) != null
+        /** The copy of it that suits a TV best. */
+        suspend fun suited(r: PlayRequest): PlayRequest = r
         /** About to be over: what comes next may get ready. */
         fun soon(r: PlayRequest) {}
         fun resume(r: PlayRequest): Long
@@ -107,7 +109,7 @@ class Casting internal constructor(
 
     internal val job: Job = scope.launch(Dispatchers.IO) {
         try {
-            var r = first; var at = from
+            var r = if (free) safely { world.suited(first) } ?: first else first; var at = from
             while (true) {
                 request.value = r; _trouble.value = null; _now.value = null; _skip.value = null
                 val end = try { show(r, at) } catch (e: CancellationException) { throw e } catch (e: Renderer.Refused) { End.Cant("${tv.name} doesn't take it (${e.code} ${e.what})".replace(" )", ")"), format = true) } catch (e: IOException) { End.Lost } catch (e: Exception) { world.wrong(e); End.Cant("That didn't work. Try again, or another copy.", format = false) }
