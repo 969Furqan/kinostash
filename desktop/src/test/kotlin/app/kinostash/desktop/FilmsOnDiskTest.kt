@@ -44,8 +44,8 @@ class FilmsOnDiskTest {
     private fun done() = did.toList().also { did.clear() }
     /** As when a title's best copy is got ready, or a download begins. */
     private fun begins(hash: String, size: Long?, download: Boolean = false): Window? = runBlocking { films.windowFor(hash, size, download).also { if (hash !in there) { there += hash } } }
-    private fun opens(hash: String, size: Long?) = runBlocking { films.open(hash, emptyList(), size) }
-    private fun file(hash: String, size: Long, at: Long = now): File = File(folder, "$hash/0").also { it.parentFile.mkdirs(); RandomAccessFile(it, "rw").use { f -> f.setLength(size) }; it.setLastModified(at) }
+    private fun opens(hash: String, size: Long?, file: Int? = null) = runBlocking { films.open(hash, emptyList(), size, file) }
+    private fun file(hash: String, size: Long, at: Long = now, n: Int = 0): File = File(folder, "$hash/$n").also { it.parentFile.mkdirs(); RandomAccessFile(it, "rw").use { f -> f.setLength(size) }; it.setLastModified(at) }
 
     @Before fun setUp() { Core.init(TestPlatform("filmsondisk")); OfflineDownloads.init(); OfflineDownloads.store.items.value.forEach { OfflineDownloads.store.remove(it.id) } }
     @After fun tearDown() { OfflineDownloads.store.items.value.forEach { OfflineDownloads.store.remove(it.id) }; folder.deleteRecursively() }
@@ -81,6 +81,21 @@ class FilmsOnDiskTest {
         assertEquals(listOf("limit 0", "start a 165 of 256"), done()); assertFalse(f.exists())
         // It goes on like that, also with more room again.
         free = 100 * gb; opens(a, 20 * gb); assertEquals(emptyList<String>(), done())
+    }
+
+    /** One episode after the other from the same torrent: those you've watched make room for the next. */
+    @Test fun episodesOfAPack() {
+        free = 20 * gb; opens(a, 3 * gb, 1); file(a, 3 * gb, n = 1); free -= 3 * gb; done()
+        opens(a, 3 * gb, 2); assertEquals("fits", emptyList<String>(), done()); val two = file(a, 3 * gb, n = 2); free -= 3 * gb
+        opens(a, 3 * gb, 2); assertEquals("it's there already", emptyList<String>(), done())
+        // 14 GB free, and 5 more to come. (Its files count once they're gone.)
+        val watched = object { var on = true }
+        val films = FilmsOnDisk(server, folder, scope, { if (watched.on && !two.exists()) { watched.on = false; free += 6 * gb }; free }, { now })
+        runBlocking { films.open(a, emptyList(), 5 * gb, 3) }
+        assertEquals("on the disk again", listOf("remove a", "limit 2", "start a own way"), done()); assertFalse(two.exists())
+        // Not even that is enough for a big one.
+        free = 12 * gb; runBlocking { films.open(a, emptyList(), 5 * gb, 4) }
+        assertEquals(listOf("remove a", "limit 0", "start a 165 of 256"), done())
     }
 
     @Test fun itFillsUpWhileItPlays() {

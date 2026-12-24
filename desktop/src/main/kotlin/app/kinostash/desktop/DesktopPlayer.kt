@@ -147,7 +147,7 @@ object DesktopPlayer : PlayerLauncher {
                 runCatching { Core.server.ensureRunning() }.onFailure {
                     Core.platform.toast("Streaming server failed: ${it.message}", long = true); return null
                 }
-                (Core.server as? DesktopServer)?.films?.open(s.infoHash, s.trackers, s.sizeBytes)
+                (Core.server as? DesktopServer)?.films?.open(s.infoHash, s.trackers, s.sizeBytes, s.fileIdx)
                 ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers)
             }
             else -> s?.address()

@@ -35,29 +35,35 @@ class FilmsOnDisk(
     override fun isPlayed(hash: String) = players.containsValue(hash)
     private fun isDownloaded(hash: String) = OfflineDownloads.store.items.value.any { it.status.isActive && it.infoHash.equals(hash, ignoreCase = true) }
 
-    private fun onDisk(hash: String): Long = of(hash)?.walkBottomUp()?.filter { it.isFile }?.sumOf { it.length() } ?: 0
+    /** What's there of a film: [file] is its number in the torrent, if that's known. (The server's files are called like that.) */
+    private fun onDisk(hash: String, file: Int?): Long {
+        val dir = of(hash) ?: return 0
+        val films = if (file != null) listOf(File(dir, "$file")) else dir.listFiles { f -> f.name.toIntOrNull() != null }.orEmpty().toList()
+        return films.singleOrNull()?.length() ?: 0
+    }
     /** (The name comes from an addon, and what's in this folder gets deleted: nothing but a real one.) */
     private fun of(hash: String): File? = if (HASH.matches(hash)) File(folder, hash) else null
 
-    override suspend fun toPlay(hash: String, size: Long?): Kind =
-        if (free() - ((size ?: USUAL) - onDisk(hash)).coerceAtLeast(0) >= SPARE) Kind.PLAY else Kind.MEMORY
+    private fun fits(hash: String, size: Long?, file: Int?) = free() - ((size ?: USUAL) - onDisk(hash, file)).coerceAtLeast(0) >= SPARE
+    override suspend fun toPlay(hash: String, size: Long?): Kind = if (fits(hash, size, null)) Kind.PLAY else Kind.MEMORY
     override suspend fun toDownload(hash: String, size: Long?): Kind =
-        if (free() - (2 * (size ?: USUAL) - onDisk(hash)).coerceAtLeast(0) >= SPARE) Kind.PLAY else Kind.DOWNLOAD
+        if (free() - (2 * (size ?: USUAL) - onDisk(hash, null)).coerceAtLeast(0) >= SPARE) Kind.PLAY else Kind.DOWNLOAD
 
-    /** A player is about to read this torrent: once this returns, it may. */
-    suspend fun open(infoHash: String, trackers: List<String>, size: Long?): Unit = lock.withLock {
+    /** A player is about to read this torrent (the [file] with that number in it): once this returns, it may. */
+    suspend fun open(infoHash: String, trackers: List<String>, size: Long?, file: Int? = null): Unit = lock.withLock {
         val hash = infoHash.lowercase()
         val has = kind(hash)
         // (What's played from memory goes on like that. And one that was started to be downloaded looks too little ahead for VLC.)
-        val want = if (has == Kind.MEMORY) has else toPlay(hash, size)
+        var want = if (has == Kind.MEMORY || !fits(hash, size, file)) Kind.MEMORY else Kind.PLAY
         if (has != want) {
             if (has != null) local.remove(hash)
-            if (want == Kind.MEMORY) clear(hash)
+            // (The episodes you've watched from the same torrent may have been what took the room.)
+            if (want == Kind.MEMORY) { clear(hash); if (fits(hash, size, file)) want = Kind.PLAY }
             keep(hash, want)
         }
         tell()
         // (It has to be there by now: started by the player's own question, it would be kept in the server's way.)
-        if (has != want || local.there()?.contains(hash) != true) local.start(hash, trackers, window(hash))
+        if (local.there()?.contains(hash) != true) local.start(hash, trackers, window(hash))
     }
 
     /** [player] plays this torrent now; null: none any more. */

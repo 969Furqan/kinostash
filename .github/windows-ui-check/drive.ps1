@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -116,6 +116,9 @@ function Says($e) { (Inside $e | ForEach-Object { $_.Current.Name } | Where-Obje
 function Press($e) { $r = $e.Current.BoundingRectangle; "Pressing '$($e.Current.Name)' at $r" | Log; [W]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 2 }
 function Kept-Lists($text) { $u = [Text.Encoding]::GetEncoding(28591); $want = $u.GetString([Text.Encoding]::Unicode.GetBytes($text)); Get-ChildItem "$env:APPDATA\Microsoft\Windows\Recent\CustomDestinations" -ErrorAction SilentlyContinue | Where-Object { $u.GetString([IO.File]::ReadAllBytes($_.FullName)).Contains($want) } }
 
+# Where "Play" is on a title's page, in a window of 1200 x 800.
+$play = 182, 300
+
 $parts = [ordered]@{
 
   # What Kinostash needs besides the film while one plays, is paused, or is out of sight: thread by thread. (Without a name: the
@@ -153,6 +156,31 @@ $parts = [ordered]@{
     Stop-App
     Start-Process $exe; Start-Sleep 30; Cost "Home" 5
     Stop-App
+  }
+
+  # A real torrent (Big Buck Bunny, free for everybody): on the disk with room for it, in memory with drive C: nearly full. And
+  # nothing of it stays there.
+  room = {
+    $cache = "$env:APPDATA\Kinostash\stremio-server\stremio-cache"; $fill = "$env:SystemDrive\kinostash-fill.bin"
+    $bunny = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
+    function Cached { [math]::Round((Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) }
+    function Free { [math]::Round((Get-PSDrive ($env:SystemDrive[0])).Free / 1GB, 1) }
+    foreach ($little in $false, $true) {
+      $what = if ($little) { "little room" } else { "room enough" }
+      if ($little) { fsutil file createnew $fill ([long]((Get-PSDrive ($env:SystemDrive[0])).Free - 9.5GB)) | Log }
+      Start-Process $exe -ArgumentList "`"$bunny`""; Wait-App | Out-Null; Start-Sleep 25
+      $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1200, 800, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 3
+      Shot "torrent-$little-page"
+      $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1])
+      $began = Get-Date; $plays = Until 90 { Plays }; $after = ((Get-Date) - $began).TotalSeconds; Start-Sleep 25; Shot "torrent-$little-plays"
+      Result "$what`: the torrent plays" $plays ("after {0:N0} s; {1} MB on the disk, {2} GB free" -f $after, (Cached), (Free))
+      if ($plays) { Result "$what`: where it's kept" ($(if ($little) { (Cached) -lt 5 } else { (Cached) -gt 20 })) "$(Cached) MB on the disk" }
+      Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -Tail 6 -ErrorAction SilentlyContinue | ForEach-Object { "server: $_" } | Log
+      [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 1
+      Result "$what`: what stays once it's closed" ($(if ($little) { (Cached) -eq 0 } else { (Cached) -lt 2100 })) "$(Cached) MB on the disk"
+      Stop-App
+    }
+    Remove-Item $fill -Force -ErrorAction SilentlyContinue
   }
 
   # Opened with a film, again and again: the window comes and stays, and the film plays. (1.10.0 could close its
@@ -568,7 +596,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($(if ($chosen) { $name -notin $chosen } else { $name -eq "cost" })) { continue }  # (that one only measures: it takes its name)
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }
