@@ -5,7 +5,7 @@ styled.py make <out.mkv>                     makes it (40 seconds)
 styled.py draw <film.mkv> <ms> <out.png>     the picture it should have there, drawn by libass on this machine
 styled.py compare <right.png> <seen.png> [x y w h]   how much they're alike (the film is in that part of the second one)
 styled.py moving <out.mkv>                   a film with a block that moves, and a subtitle that moves the same below it, frame by frame
-styled.py late <recording.mp4> <w> <h> [x y w h]     how many frames that subtitle is behind the film in a recording of a screen w x h big
+styled.py number|behind <seen.png> [x y w h]         which of the film's pictures is on; how many of them that subtitle is behind
 """
 import os, random, subprocess, sys
 
@@ -54,10 +54,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return out
 
 
+# The number of each picture is written along the film's top edge, as white and black blocks (the smallest digit first; then one that's always white).
+BITS, BLOCK, EDGE = 11, 40, 12
+NUMBERS = ",".join(f"drawbox=x={i * BLOCK}:y=0:w={BLOCK}:h={EDGE}:color=white:t=fill:enable='gt(bitand(n,{1 << i}),0)'" for i in range(BITS)) + f",drawbox=x={BITS * BLOCK}:y=0:w={BLOCK}:h={EDGE}:color=white:t=fill"
+
+
+def number(seen, part=None):
+    """Which of the film's pictures is on in this one of the screen; None when that can't be read."""
+    crop = f"crop={part[2]}:{part[3]}:{part[0]}:{part[1]}," if part else ""
+    d = subprocess.run(["ffmpeg", "-v", "error", "-i", seen, "-vf", f"{crop}scale={W}:{H}:flags=area,crop={W}:4:0:4,scale={W // BLOCK}:1:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    return sum((d[i] > 140) << i for i in range(BITS)) if d[BITS] > 140 else None
+
+
 def make(film):
     ass = film + ".ass"; open(ass, "w", encoding="utf-8").write(text())
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={BACK}:size={W}x{H}:rate=24", "-f", "lavfi", "-i", "sine=frequency=220:beep_factor=2", "-i", ass, "-t", "40",
-                    "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "copy",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={BACK}:size={W}x{H}:rate=24,{NUMBERS}", "-f", "lavfi", "-i", "sine=frequency=220:beep_factor=2", "-i", ass, "-t", "40",
+                    "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-c:s", "copy",
                     "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=Styled", "-disposition:s:0", "default",
                     "-attach", FONT, "-metadata:s:t", "mimetype=application/x-truetype-font", film], check=True)
 
@@ -79,7 +91,7 @@ def compare(right, seen, part=None):
     # (A device's idea of the background's colour may be a little different: it's what there's most of.)
     dots = lambda p: [p[i:i + 3] for i in range(0, len(p), 3)]; a, b = dots(a), dots(b)
     most = lambda p: max(set(p), key=p.count); here, there = most(a), most(b); both = same = 0
-    for p, q in zip(a, b):
+    for p, q in list(zip(a, b))[320 * 4:]:  # (without the numbers at the top)
         in_p, in_q = far(p, here) >= 24, far(q, there) >= 24
         if not in_p and not in_q: continue
         both += 1; same += in_p and in_q and far(p, q) < 80
@@ -91,33 +103,28 @@ STEP = 12  # how far the block goes from one picture to the next
 
 def moving(film, secs=24):
     ass = film + ".ass"; at = lambda n: n * 100 // 24 / 100
-    lines = "".join(f"Dialogue: 0,{clock(at(n))},{clock(at(n + 1))},Sign,,0,0,0,,{{\\an7\\pos({(n + 1) * STEP % 1200},360)\\p1\\bord0\\1c&HFFFFFF&}}m 0 0 l 60 0 60 80 0 80\n" for n in range(secs * 24))
+    lines = "".join(f"Dialogue: 0,{clock(at(n))},{clock(at(n + 1))},Sign,,0,0,0,,{{\\an7\\pos({n % 100 * STEP},360)\\p1\\bord0\\1c&HFFFFFF&}}m 0 0 l 60 0 60 80 0 80\n" for n in range(secs * 24))
     open(ass, "w", encoding="utf-8").write(text().split("Dialogue:")[0] + lines)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={BACK}:size={W}x{H}:rate=24", "-f", "lavfi", "-i", "color=c=white:size=60x80:rate=24", "-f", "lavfi", "-i", "sine=frequency=220:beep_factor=2", "-i", ass, "-t", str(secs),
-                    "-filter_complex", f"[0][1]overlay=x='mod(n*{STEP},1200)':y=240:eval=frame[v]", "-map", "[v]", "-map", "2:a", "-map", "3:s", "-c:v", "libx264", "-preset", "veryfast", "-g", "48", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", film], check=True)
+    # (Small, so that an emulator that does everything in software keeps up.)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={BACK}:size={W}x{H}:rate=24,{NUMBERS},scale=640:360", "-f", "lavfi", "-i", "sine=frequency=220:beep_factor=2", "-i", ass, "-t", str(secs),
+                    "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-preset", "veryfast", "-g", "48", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default", film], check=True)
 
 
-def late(recording, w, h, part=None):
-    """For each picture of the recording that has both: how many of the film's the subtitle is behind (below 0: ahead)."""
-    x, y, pw, ph = part or (0, 0, w, h); rows = 720 // 40
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", recording, "-vf", f"scale={w}:{h},crop={pw}:{ph}:{x}:{y},scale=640:{rows}:flags=area,format=gray", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
-    size = 640 * rows; found = []; gone = 0
-    def block(f, row):
-        lit = [i for i, v in enumerate(f[row * 640:(row + 1) * 640]) if v > 150]
-        return sum(lit) / len(lit) * 2 - 30 if 20 <= len(lit) <= 40 and lit[-1] - lit[0] < 45 else None
-    for n in range(len(raw) // size):
-        f = raw[n * size:(n + 1) * size]; film, sub = block(f, 6), block(f, 9)
-        if film is None: continue
-        if sub is None: gone += 1; continue
-        d = (film - sub) / STEP
-        if abs(d) < 50: found.append(d)  # (at the edge one of them has begun anew)
-    return found, gone
+def behind(seen, part=None):
+    """How many of the film's pictures the subtitle in this one of the screen is behind (below 0: ahead); None when one of them isn't on."""
+    n = number(seen, part); crop = f"crop={part[2]}:{part[3]}:{part[0]}:{part[1]}," if part else ""
+    row = subprocess.run(["ffmpeg", "-v", "error", "-i", seen, "-vf", f"{crop}scale={W}:{H}:flags=area,crop={W}:20:0:390,scale={W}:1:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+    lit = [i for i, v in enumerate(row) if v > 180]
+    if n is None or not 40 <= len(lit) <= 80: return None
+    d = (n % 100 - round(lit[0] / STEP)) % 100
+    return d - 100 if d > 50 else d
 
 
 if __name__ == "__main__":
+    part = [int(v) for v in sys.argv[3:7]] or None
     if sys.argv[1] == "make": make(sys.argv[2])
     elif sys.argv[1] == "moving": moving(sys.argv[2])
-    elif sys.argv[1] == "late": r, gone = late(sys.argv[2], *(int(v) for v in sys.argv[3:5]), [int(v) for v in sys.argv[5:9]] or None); print(f"{len(r)} pictures, {gone} without it; behind by", sorted(round(d) for d in r))
+    elif sys.argv[1] == "number": print(number(sys.argv[2], part))
+    elif sys.argv[1] == "behind": print(behind(sys.argv[2], part))
     elif sys.argv[1] == "draw": draw(sys.argv[2], float(sys.argv[3]), sys.argv[4])
     else: print(f"{compare(sys.argv[2], sys.argv[3], [int(x) for x in sys.argv[4:8]] or None):.0%} alike")

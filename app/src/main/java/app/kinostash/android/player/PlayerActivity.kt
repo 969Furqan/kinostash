@@ -444,7 +444,7 @@ open class PlayerActivity : ComponentActivity() {
     /** The one that came on by itself gives way to one that's timed better for this copy. (Not one you picked, or have re-timed.) */
     private suspend fun betterSubtitle() {
         val lang = wantedSubtitleLanguage()
-        fun mayChange() = shownAddon != null && shownAddon?.sub == pickedForYou && subtitleDelayMs.intValue == 0 && wantedSubtitleLanguage() == lang
+        fun mayChange() = shownAddon != null && shownAddon?.sub == pickedForYou && subtitleDelayMs.intValue == settings.subtitleDelayMs && wantedSubtitleLanguage() == lang
         if (lang.isBlank() || !mayChange()) return
         val best = subtitles.best(lang) ?: return
         if (best == pickedForYou || !mayChange()) return

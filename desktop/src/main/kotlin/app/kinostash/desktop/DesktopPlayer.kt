@@ -30,6 +30,7 @@ import app.kinostash.android.player.MobileData
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.SubtitleParser
+import app.kinostash.android.player.SubtitleFile
 import app.kinostash.android.player.SubtitleFiles
 import app.kinostash.android.player.languageDisplayName
 import app.kinostash.android.server.ServerUrls
@@ -276,7 +277,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val resumedFrom = mutableLongStateOf(0)
     /** A live channel: it has no length (VLC gives how far it can be wound back), and nothing to come back to. */
     val live = mutableStateOf(false)
-    val subtitleDelayMs = mutableIntStateOf(0)
+    val subtitleDelayMs = mutableIntStateOf(Core.settings.subtitleDelayMs)
     val tracksVersion = mutableIntStateOf(0)
     val subStyleVersion = mutableIntStateOf(0)
     private val subtitles = app.kinostash.android.player.SubtitleChoices()
@@ -323,11 +324,18 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** The addon subtitles loaded for this video, and their lines (we draw those ourselves). */
     private val attached = java.util.concurrent.CopyOnWriteArrayList<SubtitleItem>()
     private val attachedCues = java.util.concurrent.ConcurrentHashMap<SubtitleItem, List<Cue>>()
+    /** Those of them with a look of their own (.ass): VLC draws these from a file, like the ones in the film. */
+    private val scripts = java.util.concurrent.ConcurrentHashMap<SubtitleItem, File>()
+    /** What VLC calls them in this copy; and all the tracks it had when it got another one that it hasn't named yet. */
+    private val scriptTracks = java.util.concurrent.ConcurrentHashMap<SubtitleItem, Int>()
+    @Volatile private var tracksBefore: Set<Int>? = null
+    private val handing = kotlinx.coroutines.sync.Mutex()
     /** The one on screen (null: subtitles are off, or one of the file's own is chosen). */
     @Volatile private var activeAddon: SubtitleItem? = null
     @Volatile private var activeCues: List<Cue> = emptyList()
     /** One of the file's own subtitles was picked by hand: it stays. */
     @Volatile private var ownSubtitleChosen = false
+    @Volatile private var ownTrack = -1
     /** Ones that couldn't be read (tried again only after all the others). */
     private val failedSubs = java.util.concurrent.ConcurrentHashMap.newKeySet<SubtitleItem>()
 
@@ -403,8 +411,11 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         )
         mp?.events()?.addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun playing(mediaPlayer: MediaPlayer) {
+                val first = !opened
                 opened = true; isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; problem.value = null
                 applySound()
+                // (VLC forgets it with each copy.)
+                if (first && subtitleDelayMs.intValue != 0) scope.launch { applyDelay() }
                 // Paused while it was loading: it stays paused. (Never from VLC's own thread.)
                 if (!wantsPlay) scope.launch { if (!wantsPlay) engine?.controls()?.setPause(true) }
             }
@@ -416,7 +427,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             override fun elementaryStreamSelected(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) {
                 // VLC turns on a file's default subtitles by itself, once it finds them: not when
                 // subtitles are off, or on top of the addon one we're drawing.
-                if (type == uk.co.caprica.vlcj.media.TrackType.TEXT && id >= 0 && ownSubtitlesOff()) scope.launch { engine?.subpictures()?.setTrack(-1) }
+                if (type == uk.co.caprica.vlcj.media.TrackType.TEXT && id >= 0 && ownSubtitlesOff()) scope.launch { if (ownSubtitlesOff() && id !in scriptTracks.values && tracksBefore?.contains(id) != false) engine?.subpictures()?.setTrack(-1) }
             }
             override fun error(mediaPlayer: MediaPlayer) {
                 // Not on VLC's own thread: switching stops and restarts the player.
@@ -503,6 +514,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val at = if (live.value) 0 else resume
         opened = false; over = false; copy++; startAt = at
         positionMs.longValue = at
+        // (Another copy doesn't know the addon's file yet: its words until it does.)
+        scriptTracks.clear(); tracksBefore = null
+        activeAddon?.takeIf { scripts.containsKey(it) }?.let { activeCues = attachedCues[it].orEmpty(); drawnByVlc(it) }
         // VLC reads up to 16 MB ahead, and before it goes anywhere else in the file it waits for what it's
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
         // middle. (The streaming server reads ahead by itself.)
@@ -680,7 +694,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** The one that came on by itself gives way to one that's timed better for this copy. (Not one you picked, or have re-timed.) */
     private suspend fun betterSubtitle() {
         val lang = preferredSubtitleLanguage()
-        fun mayChange() = activeAddon != null && activeAddon == pickedForYou && subtitleDelayMs.intValue == 0 && preferredSubtitleLanguage() == lang
+        fun mayChange() = activeAddon != null && activeAddon == pickedForYou && subtitleDelayMs.intValue == Core.settings.subtitleDelayMs && preferredSubtitleLanguage() == lang
         if (lang.isBlank() || !mayChange()) return
         val best = subtitles.best(lang) ?: return
         if (best == activeAddon || !mayChange() || !loadSub(best) || !mayChange()) return
@@ -708,23 +722,56 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Fetch and read [sub] and add it to the list; false if it can't be read. */
     private suspend fun loadSub(sub: SubtitleItem): Boolean {
         loadingSubs.value = true
-        val lines = try { withTimeoutOrNull(10_000) { SubtitleFiles.cues(sub) } } finally { loadingSubs.value = false }
-        if (lines == null) { failedSubs += sub; return false }
-        attachedCues[sub] = lines
+        val file = try { withTimeoutOrNull(10_000) { SubtitleFiles.file(sub) } } finally { loadingSubs.value = false }
+        if (file == null) { failedSubs += sub; return false }
+        keep(sub, file)
         attached.addIfAbsent(sub)
         tracksVersion.intValue++
         return true
     }
 
+    private fun keep(sub: SubtitleItem, file: SubtitleFile) {
+        attachedCues[sub] = file.lines
+        file.script?.let { s -> runCatching { scripts[sub] = File.createTempFile("sub", ".ass", File(Core.platform.cacheDir, "styled").apply { mkdirs() }).apply { writeText(s); deleteOnExit() } } }
+    }
+
     /** Draw this addon subtitle from now on. */
     private suspend fun selectAddon(sub: SubtitleItem) {
-        val lines = attachedCues[sub] ?: SubtitleFiles.cues(sub)?.also { attachedCues[sub] = it } ?: run { failedSubs += sub; attached -= sub; return }
+        val lines = attachedCues[sub] ?: SubtitleFiles.file(sub)?.also { keep(sub, it) }?.lines ?: run { failedSubs += sub; attached -= sub; return }
         activeCues = lines
         activeAddon = sub
         ownSubtitleChosen = false
         engine?.subpictures()?.setTrack(-1) // don't also show a built-in track
+        if (scripts.containsKey(sub)) drawnByVlc(sub)
         tracksVersion.intValue++
     }
+
+    /** Let VLC show [sub] as it was made, once the film is open; until then (or if it can't) we show its words. */
+    private fun drawnByVlc(sub: SubtitleItem) {
+        val which = copy
+        scope.launch {
+            while (!opened) { delay(50); if (copy != which) return@launch }
+            handing.withLock {
+                if (copy != which || activeAddon != sub) return@launch
+                val known = scriptTracks[sub]
+                if (known != null) engine?.subpictures()?.setTrack(known) else {
+                    val before = subtitleIds(); tracksBefore = before
+                    // (Chosen as it comes in: what's on at that moment would be missing otherwise.)
+                    val added = engine?.media()?.addSlave(uk.co.caprica.vlcj.media.MediaSlaveType.SUBTITLE, scripts[sub]!!.toPath().toUri().toASCIIString(), true) == true
+                    val id = if (!added) null else (1..50).firstNotNullOfOrNull { delay(60); (subtitleIds() - before).firstOrNull() }
+                    if (copy != which) return@launch
+                    if (id != null) scriptTracks[sub] = id
+                    tracksBefore = null
+                    if (id == null) return@launch
+                }
+                if (activeAddon == sub) { activeCues = emptyList(); cues.value = emptyList() }
+                else engine?.subpictures()?.setTrack(if (ownSubtitleChosen) ownTrack else -1) // you've chosen something else meanwhile
+            }
+            tracksVersion.intValue++
+        }
+    }
+
+    private fun subtitleIds(): Set<Int> = mp?.subpictures()?.trackDescriptions().orEmpty().mapTo(HashSet()) { it.id() }.apply { remove(-1) }
 
     /** Load the next addon subtitle in [lang] that isn't loaded yet, and show it. One that can't be read is passed over. */
     fun loadAddonSubtitle(lang: String) {
@@ -746,7 +793,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     fun attachedAddonCount(lang: String) = attached.count { it.lang == lang }
 
     private fun embeddedSubtitleTracks(): List<Track> =
-        mp?.subpictures()?.trackDescriptions().orEmpty().filter { it.id() >= 0 }
+        mp?.subpictures()?.trackDescriptions().orEmpty().filter { it.id() >= 0 && it.id() !in scriptTracks.values && tracksBefore?.contains(it.id()) != false }
             .map { Track(it.id(), it.description() ?: "Track ${it.id()}", activeAddon == null && mp?.subpictures()?.track() == it.id()) }
 
     fun subtitleTracks(): List<Track> {
@@ -783,7 +830,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         when {
             t == null -> { ownSubtitleChosen = false; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); engine?.subpictures()?.setTrack(-1) }
             t.addon != null -> { pickedForYou = null; scope.launch { selectAddon(t.addon) } }
-            else -> { ownSubtitleChosen = true; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); engine?.subpictures()?.setTrack(t.id) }
+            else -> { ownSubtitleChosen = true; ownTrack = t.id; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); engine?.subpictures()?.setTrack(t.id) }
         }
         tracksVersion.intValue++
     }
@@ -797,11 +844,12 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         languageOf(t.label).takeIf { it.isNotBlank() && it != t.label }?.let { app.kinostash.android.player.TrackMemory.rememberAudio(req.metaId, it) }
     }
 
-    /** Shift subtitles (addon ones by our renderer, built-in ones through VLC). */
+    /** Shift subtitles (addon ones by our renderer, built-in ones and those with a look of their own through VLC). */
     fun changeSubtitleDelay(deltaMs: Int) {
         subtitleDelayMs.intValue += deltaMs
-        engine?.subpictures()?.setDelay(subtitleDelayMs.intValue * 1000L)
+        applyDelay()
     }
+    private fun applyDelay() { engine?.subpictures()?.setDelay(subtitleDelayMs.intValue * 1000L) }
 
     // --- Playback ----------------------------------------------------------------------------
 
@@ -1028,7 +1076,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun releaseEngine() {
         if (!released.compareAndSet(false, true)) return
         // (Only then does it let go of its file, which may be waiting to be deleted or moved.)
-        Thread { runCatching { engine?.controls()?.stop(); engine?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null); Unfinished.watch(this, null) }.start()
+        Thread { runCatching { engine?.controls()?.stop(); engine?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null); Unfinished.watch(this, null); scripts.values.forEach { it.delete() } }.start()
     }
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */

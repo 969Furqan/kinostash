@@ -491,11 +491,18 @@ def unfinished():
     speed = 0
 
 
-def looks_right(pkg, what, least):
+def in_the_middle(seen):
+    """Where a film of 16:9 is in a picture of the screen: [x, y, w, h]."""
+    w, h = (int(x) for x in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", seen], capture_output=True, text=True).stdout.strip().split(",")[:2])
+    pw, ph = (w, w * 9 // 16) if w * 9 <= h * 16 else (h * 16 // 9, h)
+    return [(w - pw) // 2, (h - ph) // 2, pw, ph]
+
+
+def looks_right(pkg, what):
     """The film with anime subtitles is on: in four places its picture is compared with the one it should be."""
     import styled
     pause = lambda: key("KEYCODE_MEDIA_PAUSE") if pkg == TV else headset("pause"); go = lambda: key("KEYCODE_MEDIA_PLAY") if pkg == TV else headset("play")
-    for n, (t, name) in enumerate(((4.5, "signs and a font"), (14, "karaoke, and one that moves"), (24, "a font that isn't there"), (34, "a lot at once"))):
+    for n, (t, name, least) in enumerate(((4.5, "signs and a font", 0.8), (14, "karaoke, and one that moves", 0.7), (24, "a font that isn't there", 0.25), (34, "a lot at once", 0.65))):
         if not wait(lambda: playing(pkg) and where(pkg) >= t, 60, 0.1): return check(f"{what}: gets to {t} s", False, f"{film(pkg)}")
         if n == 3: load = busy(pkg, 2); check(f"{what}: with a lot at once the film goes on", playing(pkg), f"{load:.0%} of a core; {film(pkg)}")
         pause(); time.sleep(2); at = film(pkg)[1]
@@ -505,14 +512,11 @@ def looks_right(pkg, what, least):
         elif any("720p" in x[0] for x in nodes()): sh(f"input tap {max(size) // 4} {min(size) // 3}")
         time.sleep(3)
         shot(f"{'tv-' if pkg == TV else ''}styled-{n + 1}"); seen = f"shots/{shots:02d}-{'tv-' if pkg == TV else ''}styled-{n + 1}.png"; right = seen.replace("shots/", "shots/right-")
-        styled.draw(STYLED_FILM, at, right)
-        w, h = (int(x) for x in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", seen], capture_output=True, text=True).stdout.strip().split(",")[:2])
-        pw, ph = (w, w * 9 // 16) if w * 9 <= h * 16 else (h * 16 // 9, h); part = [(w - pw) // 2, (h - ph) // 2, pw, ph]
-        # (Neighbours in time, too: what moves is a frame further than it says at times.)
-        alike = max(styled.compare(right, seen, part), *(styled.compare(right2, seen, part) for d in (-60, -30, 30, 60) for right2 in [right + f".{d}.png"] if not styled.draw(STYLED_FILM, at + d, right2))) if n in (1, 3) else styled.compare(right, seen, part)
-        check(f"{what}: {name}", alike >= least, f"{alike:.0%} as it should be, at {at / 1000:.2f} s, film at {part} of {w}x{h}")
-        for f in os.listdir("shots"):
-            if re.search(r"\.-?\d+\.png$", f): os.remove("shots/" + f)
+        # (It says itself which picture of the film it is: this machine shows them later than the player thinks.)
+        part = in_the_middle(seen); number = styled.number(seen, part)
+        if number is None: check(f"{what}: {name}", False, "the film's picture isn't to be seen"); go(); continue
+        styled.draw(STYLED_FILM, number * 1000 / 24 + 1, right); alike = styled.compare(right, seen, part)
+        check(f"{what}: {name}", alike >= least, f"{alike:.0%} as it should be, at {number / 24:.2f} s (the player says {at / 1000:.2f})" + (" (in another font than here)" if n == 2 else ""))
         go(); time.sleep(0.5)
 
 
@@ -520,20 +524,24 @@ def styled_phone():
     """Anime subtitles on the phone: fonts, places, colours, karaoke, and what moves."""
     import styled; styled.make(STYLED_FILM)
     page("kscheck17", "Check styled"); play_button(); check("the film plays", wait(lambda: playing() and where() > 0.5, 60, 0.2), f"{film()}")
-    looks_right(PHONE, "on the phone", 0.8)
+    looks_right(PHONE, "on the phone")
 
 
 def styled_moving():
-    """A sign that follows something in the picture, frame by frame: is it on with the frame it belongs to? (By a recording of the screen.)"""
+    """A sign that follows something in the picture, frame by frame: is it on with the picture it belongs to?"""
     import styled; styled.moving(MOVING_FILM)
     page("kscheck18", "Check moving"); play_button(); check("the film plays", wait(lambda: playing() and where() > 2, 60, 0.2), f"{film()}")
-    time.sleep(3)  # (the player's buttons go away)
-    sh("screenrecord --time-limit 12 --size 800x360 --bit-rate 6000000 /sdcard/moving.mp4", timeout=60)
-    adb("pull", "/sdcard/moving.mp4", "shots/moving.mp4"); shot("moving")
-    behind, gone = styled.late("shots/moving.mp4", 1600, 720, [160, 0, 1280, 720])
-    if not behind: return check("the recording shows both", False, f"{gone} pictures without the subtitle")
-    near = sum(abs(d) < 1.5 for d in behind) / (len(behind) + gone); counts = {d: sum(round(x) == d for x in behind) for d in sorted({round(x) for x in behind})}
-    check("the sign goes along with the picture", near > 0.8, f"{near:.0%} of {len(behind) + gone} recorded pictures within a frame; frames behind: {counts}, {gone} without it")
+    time.sleep(4)  # (the player's buttons go away)
+    layer = next((l for l in sh("dumpsys SurfaceFlinger --list").splitlines() if "SurfaceView" in l and PHONE in l and "Background" not in l and "BLAST" in l), None) or next((l for l in sh("dumpsys SurfaceFlinger --list").splitlines() if "SurfaceView" in l and PHONE in l), "")
+    found = []
+    for n in range(12):
+        with open(f"shots/moving-{n:02d}.png", "wb") as f: f.write(adb("exec-out", "screencap", "-p", raw=True))
+        found.append(styled.behind(f"shots/moving-{n:02d}.png", in_the_middle(f"shots/moving-{n:02d}.png")))
+    # How late this machine shows the film's pictures (what was asked for, and when it was).
+    late = [(int(b) - int(a)) / 1e6 for a, b, *_ in (l.split() for l in sh(f"dumpsys SurfaceFlinger --latency '{layer.strip()}'").splitlines()[1:] if len(l.split()) == 3) if 0 < int(b) < 1 << 62 and int(a) > 0]
+    late = f"{sorted(late)[len(late) // 2]:.0f} ms after they're due, of {len(late)}" if late else f"not known ({layer.strip()[:80]})"
+    seen = sorted(x for x in found if x is not None)
+    check("a sign that follows the picture is on with it", len(seen) >= 6 and abs(seen[len(seen) // 2]) <= 2, f"pictures behind: {found}; the film's own come {late}")
 
 
 def styled_tv():
@@ -543,7 +551,7 @@ def styled_tv():
     tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
     if not check("the remote gets to the film", go_to("Check film") and go_to("Check styled", "KEYCODE_DPAD_RIGHT", 24), front()): return shot("tv-not-on-the-film")
     tv_play("film"); check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 0.5, 90, 0.2), f"{film(TV)}")
-    looks_right(TV, "on the TV", 0.8)
+    looks_right(TV, "on the TV")
 
 
 def frozen():

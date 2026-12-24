@@ -210,6 +210,58 @@ class DesktopPlayerLiveTest {
         assertEquals("fre", TrackMemory.subtitles("tt1"))
     }
 
+    /** Of the picture that's on, what's drawn in its top left corner: "red", "green" or nothing. (The films for this are dark.) */
+    private fun PlayerSession.sign(): String? {
+        val p = frame.value?.toAwtImage() ?: return null
+        var red = 0; var green = 0; var n = 0
+        for (y in 2 until p.height / 4) for (x in 2 until p.width / 4) { val c = java.awt.Color(p.getRGB(x, y)); n++; if (c.red > 150 && c.green < 100) red++; if (c.green > 150 && c.red < 100) green++ }
+        return if (red > n / 2) "red" else if (green > n / 2) "green" else null
+    }
+
+    /** An addon's .ass file with a look of its own is shown as it was made, by VLC: in this copy and in the next. */
+    @Test fun anAddonsAnimeSubtitlesAsTheyWereMade() {
+        val head = "[Script Info]\nScriptType: v4.00+\nPlayResX: 320\nPlayResY: 180\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
+            "Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        fun box(from: String, to: String, colour: String) = "Dialogue: 0,$from,$to,Default,,0,0,0,,{\\an7\\pos(0,0)\\p1\\bord0\\1c&H$colour&}m 0 0 l 90 0 90 50 0 50\n"
+        server.createContext("/anime/manifest.json") { it.reply("""{"id":"test.anime","name":"Anime","version":"1","resources":["subtitles"],"types":["movie"],"catalogs":[]}""") }
+        server.createContext("/anime/subtitles/") { it.reply("""{"subtitles":[{"id":"1","url":"$base/anime/de.ass","lang":"ger"}]}""") }
+        server.createContext("/anime/de.ass") { it.reply(head + box("0:00:00.00", "0:00:30.00", "0000FF") + box("0:00:30.00", "0:01:00.00", "00FF00") + "Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,WORTE\n") }
+        runBlocking { Core.addons.install("$base/anime/manifest.json") }
+        val s = play("video/dark.mkv")
+        until("it plays") { s.isPlaying.value && s.availableSubs.value.any { it.lang == "ger" } }
+        s.loadAddonSubtitle("ger")
+        until("the sign as it was made") { s.sign() == "red" }
+        until("not its words as well") { s.shown().isEmpty() }
+        assertEquals(listOf("German · addon"), s.subtitleTracks().filter { it.selected }.map { it.label })
+        assertTrue("VLC's own name for it isn't in the list: ${s.subtitleTracks().map { it.label }}", s.subtitleTracks().all { it.addon != null })
+        s.seekTo(35_000); until("the sign that's there") { s.sign() == "green" }
+        s.changeSubtitleDelay(8_000); s.seekTo(27_000)
+        until("eight seconds later: still the one before") { s.at > 31 && s.sign() == "red" }
+        until("and then the next") { s.sign() == "green" }
+        assertTrue("at ${s.at} s", s.at >= 37)
+        s.changeSubtitleDelay(-8_000)
+        s.switchSource(copy("video/dark2.mkv"))
+        until("the other copy") { s.req.stream?.name == "video/dark2.mkv" && s.isPlaying.value }
+        until("as it was made there, too") { s.sign() == "green" && s.shown().isEmpty() }
+        s.selectSubtitle(null)
+        until("off") { s.sign() == null && s.shown().isEmpty() }
+    }
+
+    /** The delay you've set for all subtitles, and one you set for this film, hold for each copy. */
+    @Test fun theDelayStaysWithAnotherCopy() {
+        Core.settings.subtitleDelayMs = 750
+        try {
+            val s = play("video/both.mkv")
+            fun vlc() = s.mp?.subpictures()?.delay()
+            assertEquals(750, s.subtitleDelayMs.intValue)
+            until("the usual delay") { s.isPlaying.value && vlc() == 750_000L }
+            s.changeSubtitleDelay(500)
+            until("half a second more") { vlc() == 1_250_000L }
+            s.switchSource(copy("video/spanish.mkv"))
+            until("the other copy") { s.req.stream?.name == "video/spanish.mkv" && s.isPlaying.value && vlc() == 1_250_000L }
+        } finally { Core.settings.subtitleDelayMs = 0 }
+    }
+
     /** In the player's own window, while it plays: Q, then a tap on another quality. */
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun anotherQualityIsATapAwayAndGoesOnFromThere() {
@@ -684,6 +736,7 @@ class DesktopPlayerLiveTest {
             // About a megabyte for every 8 seconds, like a small film.
             ffmpeg("-f lavfi -i testsrc2=s=640x360:r=24:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -b:v 1M -minrate 1M -maxrate 1M -bufsize 1M -x264-params nal-hrd=cbr -g 96 -c:a aac -b:a 48k big.mkv")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
+            for (n in listOf("dark", "dark2")) ffmpeg("-f lavfi -i color=c=0x101010:s=320x180:r=10:d=60 -f lavfi -i sine=440:d=60 -c:v libx264 -preset ultrafast -g 10 -c:a aac -b:a 48k $n.mkv")
             File(videos, "font.ttf").writeBytes(ByteArray(5_000_000).also { java.util.Random(1).nextBytes(it) })
             ffmpeg("-i long.mkv -t 30 -c copy -attach font.ttf -metadata:s:t mimetype=application/x-truetype-font fonts.mkv")
         }
