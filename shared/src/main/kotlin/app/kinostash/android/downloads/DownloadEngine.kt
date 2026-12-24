@@ -670,11 +670,17 @@ abstract class DownloadEngine {
                           try {
                             // Its end first: that's where many files say what's where in them, and without that nothing of them can be played yet.
                             if (n == 0 && !isWatched(id) && seg.there(total - TAIL) == 0L) seg.nextFrom(total - TAIL, TAIL)?.let { r -> try { fetch(r, true) } finally { seg.leave(r) } }
+                            var block = BLOCK
                             while (store.get(id)?.status?.isActive == true && !seg.complete) {
                                 val front = Unfinished.front(id)
-                                // When its part is done, a connection helps with the slowest remaining one until none is worth splitting.
-                                val r = if (front != null) front.next(seg, n, torrent) else seg.next() ?: break
-                                if (r == null) delay(if (n == 0) 50 else 150) else try { fetch(r, n == 0) } finally { seg.leave(r) }
+                                // From start to end, one block after the other: so what's there can be watched without the rest. When they're
+                                // all taken, a connection helps with the slowest one, until none is worth splitting.
+                                val r = if (front != null) front.next(seg, n, torrent) else seg.nextFrom(0, block) ?: seg.next() ?: break
+                                if (r == null) { delay(if (n == 0) 50 else 150); continue }
+                                val had = r.done; val t = System.nanoTime()
+                                try { fetch(r, n == 0) } finally { seg.leave(r) }
+                                // (Big enough to be busy with one for a while, as a host needn't be asked every other second; but only a small part of the file.)
+                                block = ((r.done - had) * BLOCK_SECONDS * 1_000_000_000L / maxOf(1, System.nanoTime() - t)).coerceIn(BLOCK, (total / 32).coerceIn(BLOCK, 8 * BLOCK))
                             }
                           } catch (t: Throwable) {
                             // Stop the other connections too (their blocking reads ignore coroutine cancellation).
@@ -971,6 +977,9 @@ abstract class DownloadEngine {
         /** The engine running on this device (set once it starts), so a delete can stop a transfer first. */
         @Volatile var current: DownloadEngine? = null
         private const val MOST_ON_MOBILE = 150L * 1024 * 1024
+        /** What a connection fetches at a time: at least this, and what takes it about so long. */
+        const val BLOCK = 32L * 1024 * 1024
+        private const val BLOCK_SECONDS = 20
         /** The end of a file that's fetched first. (An MP4 of two hours has about 4 MB of what's where.) */
         const val TAIL = 8L * 1024 * 1024
         /** Times one connection of a split download retries its own part before the download as a whole retries. */

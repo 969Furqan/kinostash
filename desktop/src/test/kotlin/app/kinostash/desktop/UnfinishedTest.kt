@@ -170,12 +170,22 @@ class UnfinishedTest {
         val again = read(play(a), 30 * mb, 10 * mb); assertTrue("${again.first} ms", again.first < 200)
     }
 
+    /** Nobody watches it yet: it comes in from start to end, so that most of what's there can be watched without the rest. And no slower for that. */
+    @Test fun theBeginningFirst() {
+        begin("order"); val size = 600 * mb; val h = host(size, each = 12.0, all = 40.0, latency = 100); add(a, h); val t = System.nanoTime()
+        val shares = listOf(200, 400).map { at -> until("$at MB") { now(a).bytesDone > at * mb }; val i = Unfinished.incoming(a)!!; (i.seg.there(0) * 100 / i.seg.doneBytes).toInt() }
+        until("it's done") { now(a).status == DownloadStatus.COMPLETED }; val s = (System.nanoTime() - t) / 1e9
+        println("RESULT from the beginning without a gap: $shares% of what was there; ${"%.1f".format(size / 1e6 / s)} of 40 MB/s, ${h.asked.size} requests, sent ${h.sent.get() * 100 / size}%")
+        assertTrue("$shares%", shares[0] >= 50 && shares[1] >= 70); assertTrue("$s s", s < 19.0); assertTrue("${h.asked.size} requests", h.asked.size < 40)
+        assertTrue(File(now(a).filePath!!).isFilm(size)); assertEquals(listOf(a), engine.told)
+    }
+
     /** No internet: what's there plays, and it goes on by itself once that's back. */
     @Test fun withoutInternet() {
         begin("offline"); val size = 160 * mb; val h = host(size, each = 10.0, all = 40.0); add(a, h)
         until("some of it") { now(a).bytesDone > 60 * mb }; h.goAway(); until("it stops") { now(a).speed == 0L || now(a).status != DownloadStatus.DOWNLOADING }
         val there = Unfinished.incoming(a)!!.seg.there(0); assertTrue("${there / mb} MB from the start", there > 8 * mb)
-        assertTrue(Unfinished.hasSome(now(a), 0f)); assertFalse("nothing at the end of the second quarter", Unfinished.hasSome(now(a), 0.49f))
+        assertTrue(Unfinished.hasSome(now(a), 0f)); assertFalse("nothing near its end", Unfinished.hasSome(now(a), 0.9f))
         val at = play(a); val r = read(at, 0, there); assertEquals(there, r.got); assertTrue("${r.first} ms", r.first < 200)
         // Its end is there from the beginning: many files say there what's where in them.
         assertEquals(500_000, read(at, size - 500_000, 500_000).got)
@@ -208,7 +218,7 @@ class UnfinishedTest {
     @Test fun onMobileData() {
         begin("mobile"); val size = 400 * mb; val h = host(size, each = 20.0, all = 60.0); add(a, h); until("begun") { now(a).bytesDone > 2 * mb }
         engine.network = false; until("it waits for Wi-Fi") { now(a).status == DownloadStatus.WAITING_FOR_WIFI }
-        val had = now(a).bytesDone; val at = play(a); assertEquals("(nothing of that is there)", 0L, Unfinished.incoming(a)!!.seg.there(285 * mb))
+        Thread.sleep(1_500); val had = now(a).bytesDone; val at = play(a); assertEquals("(nothing of that is there)", 0L, Unfinished.incoming(a)!!.seg.there(285 * mb))
         read(at, 285 * mb, 5 * mb); Thread.sleep(4_000)
         // (110 minutes for 400 MB: five of them are 18 MB.)
         val more = now(a).bytesDone - had; println("RESULT on mobile data ${more / mb} MB came in for 5 watched"); assertTrue("${more / mb} MB", more in 15 * mb..45 * mb)
