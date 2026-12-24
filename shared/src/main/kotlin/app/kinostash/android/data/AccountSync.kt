@@ -27,8 +27,8 @@ object AccountSync {
         } else app.addons.replaceAll(accountAddons)
         // A debrid service set up here stays set up (the account's Torrentio is the plain one).
         runCatching { Debrid.reapply() }
-        // 3. The library, what's been watched and where you are, both ways.
-        val done = runCatching { app.stremioSync.sync(full = true) }.getOrDefault(StremioSync.Done())
+        // 3. The library, what's been watched and where you are, both ways. (If that fails, whoever signed in is told.)
+        val done = app.stremioSync.sync(full = true)
         return Result(added, accountAddons.size, done.added, done.sent, done.watched)
     }
 }

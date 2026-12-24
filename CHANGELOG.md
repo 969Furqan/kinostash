@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.25.0
+- **Phone, computer and TV now agree about what you've watched and where you are.** Everything around your Stremio account was gone through again, and tried on thousands of made-up weeks with several devices, some of them offline half of the time. What gets better:
+  - **Nothing you've watched gets lost,** also when two devices were offline and come back at the same moment, or when you mark episodes on one and watch on on the other.
+  - **Everywhere it goes on where you were last.** An older place on another device can't come back any more, not even when that device's clock is wrong.
+  - **On a new phone, computer or TV,** "Continue watching" has what you're in the middle of, right after you sign in.
+  - **Taken off "Continue watching" on one device,** it's off on the others, too. And opening an episode you've watched once more doesn't make it unwatched.
+  - **The next episode is the one after the one you watched last.** A peek at the finale, or watching a show again from the beginning, doesn't confuse it any more.
+  - **You see it sooner:** a title's page asks for the latest when you open it, and while a film plays its place is sent every ten minutes, in case the battery runs out.
+  - **Stremio's own apps go on at the right place, too.**
+- **Smoother with a long history:** while a film was playing, everything you've ever watched was saved again every ten seconds. With thousands of episodes that could make a TV or an older phone stutter. Now only the place in the film is.
+- **Enter sends.** Signing in, adding an addon, naming a profile, typing a code: Enter (or ✓ on the phone's and the TV's keyboard) does what the button does, and Tab or "next" goes to the next field.
+- **Auto-delete keeps what you downloaded to watch again:** an episode you had watched before you downloaded it was deleted right away. Now it's only deleted once you've watched the download.
+- **Files you open on Windows stay your own business:** their names went to your Stremio account with what you had watched. That's over, and what was sent is taken back.
+- **TV:** a title you take off the TV's own "Play next" row stays off, in every case.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.24.0
 - **Go on watching without opening Kinostash first.** What you left off in, and the next episode of your shows, is now one step away from playing, right where it stopped:
   - **Phone:** hold Kinostash's icon. The last three titles are there with their posters, and your downloads. You can also drag one of them to your home screen.

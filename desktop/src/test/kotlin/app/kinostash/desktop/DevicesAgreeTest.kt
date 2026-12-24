@@ -155,6 +155,16 @@ class DevicesAgreeTest {
         assertTrue("and the others before it", e.getValue(1).updatedAt < e.getValue(2).updatedAt && e.getValue(2).updatedAt < e.getValue(3).updatedAt)
     }
 
+    /** Right after signing in: that it didn't work is said, rather than that there was nothing. */
+    @Test fun aFirstSyncThatFailsSaysSo() {
+        val was = StremioAccount.API; StremioAccount.API = "http://127.0.0.1:1/api"
+        try {
+            assertTrue(runBlocking { runCatching { Core.stremioSync.sync(full = true) } }.isFailure)
+            assertTrue(Core.stremioSync.status.value.error != null && !Core.stremioSync.status.value.syncing)
+        } finally { StremioAccount.API = was }
+        sync(); assertEquals(null, Core.stremioSync.status.value.error)
+    }
+
     /** Its page is opened: what was watched elsewhere a moment ago is there, without waiting for the next sync. */
     @Test fun openingItsPageAsks() {
         elsewhere("dev8", setOf(1), 2, 10, 5.0, now - 4 * HOUR); sync()
