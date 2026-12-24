@@ -39,6 +39,7 @@ SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "Th
 PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The same film, in pieces."}
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
+BIG = {**TITLE, "id": "kscheck13", "name": "Check big", "description": "The same film, with a gigabyte of nothing after it."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
 DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The same film, big and small."}
@@ -48,7 +49,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD)}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG)}
 
 
 def bencode(v):
@@ -78,6 +79,7 @@ STREAMS = {
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
+    "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
     **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
@@ -135,7 +137,7 @@ class Server(http.server.BaseHTTPRequestHandler):
 
     def film(self, body):
         real = os.path.getsize(FILM)
-        size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else real
+        size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else 1200 * 1024 ** 2 if self.path.startswith("/big/") else real
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
         start = int(m[1]) if m else 0
         end = int(m[2]) if m and m[2] else size - 1
@@ -417,6 +419,59 @@ def doing(what, fn, *a, rest=1.5):
     log("  " + what); fn(*a); time.sleep(rest); there()
 
 
+def frames(pkg):
+    """The last frames it drew: how long its own main thread took for each, in ms (from the touch to handing it over to be drawn)."""
+    out, took = sh(f"dumpsys gfxinfo {pkg} framestats", timeout=30), []
+    for block in out.split("---PROFILEDATA---")[1::2]:
+        lines = [l.strip().rstrip(",").split(",") for l in block.strip().splitlines()]
+        head = lines[0]; at = {n: i for i, n in enumerate(head)}
+        for l in lines[1:]:
+            if len(l) < len(head) or l[at["Flags"]] != "0": continue  # (others are first frames of a window, which take their time)
+            took.append((int(l[at["SyncQueued"]]) - int(l[at["HandleInputStart"]])) / 1e6)
+    return took
+
+
+def smooth(pkg, what, gestures, usual_most, most):
+    """How long the app's main thread needs for each frame while [gestures] go on. (Drawing them is the emulator's own business.)"""
+    all = []
+    for g in gestures:
+        sh(f"dumpsys gfxinfo {pkg} reset"); sh(g); time.sleep(1.3); all += frames(pkg); there()
+    all.sort(); at = lambda q: all[min(len(all) - 1, int(len(all) * q))] if all else -1
+    slow = sum(1 for x in all if x > 16)
+    note = f"{len(all)} frames: half under {at(.5):.1f} ms, 90% under {at(.9):.1f}, 99% under {at(.99):.1f}, the longest {at(1):.0f}; {slow} over 16 ms"
+    check(f"{what}: it's smooth", len(all) > 30 and at(.9) < usual_most and at(.99) < most, note)
+
+
+def scroll():
+    """Home, thrown down and up, with a library and a history of years: every frame in time."""
+    for _ in range(2): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=12)
+    sh(f"am force-stop {PHONE}"); years(PHONE); icon(); time.sleep(15)
+    down, up = "input swipe 360 1300 360 350 120", "input swipe 360 350 360 1300 120"
+    smooth(PHONE, "Home for the first time", [down] * 8, 8, 40)
+    smooth(PHONE, "Home again", [up] * 8 + [down] * 8, 6, 30)
+    shot("thrown-down")
+    # What takes the longest, for sampled.py.
+    sh(f"rm -f /data/local/tmp/scroll.trace; am profile start --sampling 500 $(pidof -s {PHONE}) /data/local/tmp/scroll.trace")
+    for g in [up] * 4 + [down] * 4: sh(g); time.sleep(0.8)
+    sh(f"am profile stop $(pidof -s {PHONE})"); time.sleep(4); adb("pull", "/data/local/tmp/scroll.trace", "shots/scroll.trace")
+    for _ in range(9): sh(up); time.sleep(0.5)
+    smooth(PHONE, "a row, sideways", ["input swipe 650 1300 80 1300 120"] * 6 + ["input swipe 80 1300 650 1300 120"] * 6, 6, 30)
+    for word in ("Library", "Downloads"):
+        if tap(word, 6, exact=True, needed=False): time.sleep(4); smooth(PHONE, word, [down] * 6 + [up] * 6, 6, 40); shot("thrown-" + word)
+
+
+def scroll_tv():
+    """The TV's Home, with the remote: down the rows, and along them."""
+    tv_ready()
+    for _ in range(2): sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=12)
+    sh(f"am force-stop {TV}"); years(TV); icon(TV, ".tv.TvActivity"); time.sleep(15)
+    smooth(TV, "the TV's Home, down", ["input keyevent KEYCODE_DPAD_DOWN"] * 14, 9, 45)
+    smooth(TV, "the TV's Home, along a row", ["input keyevent KEYCODE_DPAD_RIGHT"] * 14, 9, 45)
+    sh(f"rm -f /data/local/tmp/scroll.trace; am profile start --sampling 500 $(pidof -s {TV}) /data/local/tmp/scroll.trace")
+    for g in ["UP", "UP", "UP", "RIGHT", "RIGHT", "RIGHT", "DOWN", "DOWN", "DOWN"]: key("KEYCODE_DPAD_" + g); time.sleep(0.7)
+    sh(f"am profile stop $(pidof -s {TV})"); time.sleep(4); adb("pull", "/data/local/tmp/scroll.trace", "shots/scroll-tv.trace"); shot("tv-scrolled")
+
+
 def used():
     """The classes and methods an evening needs, from the tap on the icon on, for app/src/main/baseline-prof.txt."""
     sh(f"cmd package compile --reset {PHONE}")
@@ -528,8 +583,8 @@ def film_cost_tv():
 def download_cost():
     """What a download costs, with the app open and in the background."""
     global speed
-    speed = 6_000_000  # (a good connection; and as five gigabytes it's still at it when this is over)
-    page("kscheck11", "Check huge"); download_button()
+    speed = 3_000_000  # (on each connection: it's still at it when this is over)
+    page("kscheck13", "Check big"); download_button()
     time.sleep(12); log("on screen: " + texts()[:300]); cost(PHONE, "a download, on its title's page", 0.15, 1.2)
     tap("Downloads", 5, exact=True, needed=False); time.sleep(6); shot("downloading"); cost(PHONE, "a download, on the downloads page", 0.15, 1.2); sampled(PHONE, "download")
     key("KEYCODE_HOME"); time.sleep(8); cost(PHONE, "a download in the background", 0.06, 1.0)
@@ -1384,8 +1439,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
