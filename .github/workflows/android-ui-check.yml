@@ -49,8 +49,27 @@ jobs:
           IFS=: read -r _ variants times how <<< "$ONLY"
           node --version; timeout 2500 python3 .github/swarm-check/swarm.py "$PWD/server.js" "$WHAT" "${variants:-memory,memory+keep}" "${times:-4}" $how
 
+  # Only "hang:<variants>:<rounds>[:<at once>]": does the streaming server get stuck while a torrent's downloaded?
+  hang:
+    if: startsWith(inputs.only, 'hang')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          v=$(sed -n 's/.*BASELINE_VERSION = "\([^"]*\)".*/\1/p' shared/src/main/kotlin/app/kinostash/android/server/ServerUpdater.kt | head -1)
+          curl -sfL -o server.js "https://dl.strem.io/server/$v/desktop/server.js" && echo "server $v"
+          IFS=: read -r _ variants rounds at <<< "$ONLY"
+          node --version; timeout 2200 python3 .github/swarm-check/hang.py "$PWD/server.js" dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c "${variants:-phone,8of45}" "${rounds:-4}" "${at:-3}"
+
   apps:
-    if: ${{ !startsWith(inputs.only, 'swarm') }}
+    if: ${{ !startsWith(inputs.only, 'swarm') && !startsWith(inputs.only, 'hang') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
