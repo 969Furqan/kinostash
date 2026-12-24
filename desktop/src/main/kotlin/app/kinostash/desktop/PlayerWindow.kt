@@ -85,6 +85,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -729,16 +732,21 @@ private fun SleepButton(series: Boolean, onTouch: () -> Unit) {
 /** [here]: a film that's being downloaded is here as far as this, and gets there without internet. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekBar(value: Float, here: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+internal fun SeekBar(value: Float, here: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF))
     Slider(
         value = value, onValueChange = onChange, onValueChangeFinished = onDone, modifier = modifier, colors = colors,
         track = { state ->
             Box(contentAlignment = Alignment.CenterStart) {
                 SliderDefaults.Track(state, colors = colors)
-                if (here > value) Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                    val from = size.width * value + 10.dp.toPx(); val to = size.width * here
-                    if (to > from) drawRect(Color(0x77FFFFFF), Offset(from, 0f), Size(to - from, size.height))
+                if (here > value) Canvas(Modifier.matchParentSize()) {
+                    // (The bar leaves a gap around the thumb.)
+                    val from = size.width * value + 8.dp.toPx(); val to = size.width * here
+                    val end = if (here > 0.99f) size.height / 2 else 2.dp.toPx()
+                    if (to > from + end) drawPath(
+                        Path().apply { addRoundRect(RoundRect(from, 0f, to, size.height, CornerRadius(2.dp.toPx()), CornerRadius(end), CornerRadius(end), CornerRadius(2.dp.toPx()))) },
+                        Color(0x55FFFFFF),
+                    )
                 }
             }
         },

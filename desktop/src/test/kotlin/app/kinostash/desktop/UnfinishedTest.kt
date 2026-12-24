@@ -183,6 +183,27 @@ class UnfinishedTest {
         h.down = false; t.join(15_000); assertEquals(3 * mb, more!!.got)
     }
 
+    /** VLC keeps several connections open: one reads on while another looks something up, and one only waits. */
+    @Test fun severalConnections() {
+        begin("several"); val size = 160 * mb; val h = host(size, each = 6.0, all = 24.0, latency = 40); add(a, h); until("begun") { now(a).bytesDone > 10 * mb }
+        val at = play(a); val waits = (URL(at).openConnection() as HttpURLConnection).apply { setRequestProperty("Range", "bytes=0-") }; waits.inputStream.read()
+        val problems = CopyOnWriteArrayList<Throwable>(); var film: Read? = null
+        val reads = thread { runCatching { film = read(at, 50 * mb, 40 * mb, rate = 5.0) }.onFailure { problems += it } }
+        val looks = thread { runCatching { repeat(8) { n -> Thread.sleep(500); assertEquals(200_000, read(at, size - (n + 2) * 3 * mb, 200_000).got) } }.onFailure { problems += it } }
+        reads.join(); looks.join(); waits.disconnect(); assertEquals(emptyList<Throwable>(), problems)
+        println("RESULT with others looking things up: first ${film!!.first} ms, longest wait ${film!!.longest} ms"); assertTrue("${film!!.longest} ms", film!!.longest < 1_500)
+        assertTrue("sent ${h.sent.get() / mb} MB for ${now(a).bytesDone / mb}", h.sent.get() < now(a).bytesDone + 16 * mb)
+    }
+
+    /** It's deleted, or paused in its notification, while you watch: the player is sent to where it's from. */
+    @Test fun takenAwayMeanwhile() {
+        begin("away"); val size = 100 * mb; val h = host(size, each = 1.0, all = 3.0); add(a, h); until("begun") { now(a).bytesDone > 4 * mb }
+        val at = play(a); read(at, 0, mb); OfflineDownloads.pause(a)
+        fun ask() = (URL(at).openConnection() as HttpURLConnection).run { instanceFollowRedirects = false; readTimeout = 10_000; setRequestProperty("Range", "bytes=${60 * mb}-"); runCatching { responseCode }.getOrDefault(-1) }
+        until("it's sent elsewhere") { ask() == 302 }; assertEquals("it stays paused", DownloadStatus.PAUSED, now(a).status)
+        OfflineDownloads.store.remove(a); assertEquals(404, ask())
+    }
+
     /** On mobile data only the next minutes come in, and the rest once you're back on Wi-Fi. */
     @Test fun onMobileData() {
         begin("mobile"); val size = 400 * mb; val h = host(size, each = 20.0, all = 60.0); add(a, h); until("begun") { now(a).bytesDone > 2 * mb }

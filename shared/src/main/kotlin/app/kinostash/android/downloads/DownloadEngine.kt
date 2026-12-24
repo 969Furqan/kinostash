@@ -339,7 +339,7 @@ abstract class DownloadEngine {
                     }
                 }
                 // Somebody watches it: whatever the others wait for, it goes on.
-                seen -> if (!Core.platform.isOnline()) hold(item, OFFLINE_NOTE) else if (!isRunning && (retryAt[item.id] ?: 0L) <= now) begin(item)
+                seen -> if (!reachable(item)) hold(item, OFFLINE_NOTE) else if (!isRunning && (retryAt[item.id] ?: 0L) <= now) begin(item)
                 // Give the video being watched all the bandwidth; resume when the player closes.
                 streaming -> hold(item, STREAMING_NOTE)
                 !netOk -> {
@@ -376,6 +376,9 @@ abstract class DownloadEngine {
             }
         }
     }
+
+    /** Whether anything of it can come in at the moment. (From your own network it can without internet.) */
+    private fun reachable(item: DownloadItem) = Core.platform.isOnline() || item.infoHash == null && app.kinostash.android.data.Connectivity.onOwnNetwork(item.sourceUrl)
 
     private fun begin(item: DownloadItem) {
         val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { alone(item.id) { download(item.id) } }
@@ -666,7 +669,7 @@ abstract class DownloadEngine {
                         launch(Dispatchers.IO) {
                           try {
                             // Its end first: that's where many files say what's where in them, and without that nothing of them can be played yet.
-                            if (n == 0 && seg.there(total - TAIL) == 0L) seg.nextFrom(total - TAIL, TAIL)?.let { r -> try { fetch(r, true) } finally { seg.leave(r) } }
+                            if (n == 0 && !isWatched(id) && seg.there(total - TAIL) == 0L) seg.nextFrom(total - TAIL, TAIL)?.let { r -> try { fetch(r, true) } finally { seg.leave(r) } }
                             while (store.get(id)?.status?.isActive == true && !seg.complete) {
                                 val front = Unfinished.front(id)
                                 // When its part is done, a connection helps with the slowest remaining one until none is worth splitting.
@@ -968,8 +971,8 @@ abstract class DownloadEngine {
         /** The engine running on this device (set once it starts), so a delete can stop a transfer first. */
         @Volatile var current: DownloadEngine? = null
         private const val MOST_ON_MOBILE = 150L * 1024 * 1024
-        /** The end of a file that's fetched first. */
-        const val TAIL = 2L * 1024 * 1024
+        /** The end of a file that's fetched first. (An MP4 of two hours has about 4 MB of what's where.) */
+        const val TAIL = 8L * 1024 * 1024
         /** Times one connection of a split download retries its own part before the download as a whole retries. */
         const val PART_RETRIES = 3
 
