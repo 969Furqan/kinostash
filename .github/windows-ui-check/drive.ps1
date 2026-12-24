@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,uninstall,update]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -382,6 +382,48 @@ $parts = [ordered]@{
     Start-Process $exe; Wait-App | Out-Null; Start-Sleep 12
     Result "and come back when that's gone" ((Command magnet) -eq $ours) (Command magnet)
     Stop-App
+  }
+
+  # How long it takes until there's something to see, before and after its classes are prepared (ClassArchive.kt), with a
+  # library and a history of years. Then the list of classes, from a look at everything: for resources/common/classes.lst.
+  opening = {
+    $files = "$env:APPDATA\Kinostash"; $said = "$env:RUNNER_TEMP\times.txt"; $app = "$env:LOCALAPPDATA\Kinostash\app"
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 25; [W]::PostMessage([W]::App(), 0x10, $none, $none) | Out-Null; Start-Sleep 5; Stop-App
+    $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    $seen = foreach ($s in 0..119) { foreach ($n in 0..49) { @{ videoId = "tt9$s`:1:$n"; metaId = "tt9$s"; type = "series"; name = "Show number $s"; label = "S1E$n · The one with the number $n"; positionMs = 1; durationMs = 1; updatedAt = $now - 3600000 * (24 + $s * 60 + $n) } } }
+    $begun = foreach ($s in 0..39) { @{ videoId = "tt9$s`:2:1"; metaId = "tt9$s"; type = "series"; name = "Show number $s"; label = "S2E1"; positionMs = 900000; durationMs = 2400000; updatedAt = $now - 3600000 * (20 + $s * 60) } }
+    ConvertTo-Json @($seen + $begun) -Compress | Set-Content "$files\watch_history.json" -Encoding utf8NoBOM
+    ConvertTo-Json @(foreach ($n in 0..399) { @{ id = "tt8$n"; type = "movie"; name = "A title in the library, $n"; addedAt = $now - 86400000 * $n } }) -Compress | Set-Content "$files\library.json" -Encoding utf8NoBOM
+    $env:KINOSTASH_TIMES = $said
+    function Times($what, $n = 7) {
+      $all = @(); $steps = @{}
+      foreach ($i in 0..$n) {
+        Remove-Item $said -ErrorAction SilentlyContinue; $t = [Diagnostics.Stopwatch]::StartNew(); Start-Process $exe
+        while (-not (Test-Path $said) -and $t.ElapsedMilliseconds -lt 60000) { Start-Sleep -Milliseconds 15 }
+        $ms = $t.ElapsedMilliseconds; Start-Sleep 2
+        if ($i) { $all += $ms; [regex]::Matches((Get-Content $said -Raw -ErrorAction SilentlyContinue), "(\w+) (\d+)") | ForEach-Object { $steps[$_.Groups[1].Value] += @([int]$_.Groups[2].Value) } }
+        Stop-App
+      }
+      "TIMES $what`: $(($all | Sort-Object)[[int][Math]::Floor($all.Count / 2)]) ms ($(($all | Sort-Object) -join ' ')); " + (($steps.GetEnumerator() | ForEach-Object { [pscustomobject]@{ n = $_.Key; ms = ($_.Value | Sort-Object)[[int][Math]::Floor($_.Value.Count / 2)] } } | Sort-Object ms | ForEach-Object { "$($_.n) $($_.ms)" }) -join ", ") | Log
+    }
+    Get-ChildItem $app -Filter *.jsa | Remove-Item -Force
+    Times "as it comes"
+    $t = Get-Date; Start-Process $exe -ArgumentList "--prepare"
+    $there = Until 90 { (Get-ChildItem $app -Filter "classes-*.jsa") -and -not (Get-Process Kinostash -ErrorAction SilentlyContinue) }
+    Result "its classes are prepared" $there ("after {0:N0} s: $((Get-ChildItem $app -Filter *.jsa | ForEach-Object { "$($_.Name) $([int]($_.Length / 1MB)) MB" }) -join ', ')" -f ((Get-Date) - $t).TotalSeconds)
+    Times "with its classes prepared"
+    # Everything once, for the list.
+    $env:_JAVA_OPTIONS = "-XX:DumpLoadedClassList=$((Get-Location).Path)\shots\classes.lst"
+    Start-Process $exe; Wait-App | Out-Null; Start-Sleep 15; $env:_JAVA_OPTIONS = $null
+    [W]::MoveWindow([W]::App(), 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow([W]::App()) | Out-Null; Start-Sleep 1; Shot "opening-home"
+    foreach ($k in "^2", "^3", "^4", "^5", "^6", "^7", "^8", "^1", "{F1}", "{ESC}") { Key $k }
+    Key "^f"; Key "Dune"; Start-Sleep 5; Shot "opening-search"; Key "{ESC}"; Key "^1"
+    [W]::Click(450, 420); Start-Sleep 8; Shot "opening-a-title"; Key "{ESC}"
+    Start-Process $exe -ArgumentList "`"$film`""; Start-Sleep 15; Shot "opening-a-film"; Key " "; Key "f"; Key "f"; Key "{ESC}"; Key "{ESC}"
+    [W]::PostMessage([W]::App(), 0x10, $none, $none) | Out-Null
+    Until 30 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null
+    "The list has $((Get-Content shots\classes.lst -ErrorAction SilentlyContinue).Count) lines" | Log
+    $env:KINOSTASH_TIMES = $null; Stop-App; Remove-Item "$files\watch_history.json", "$files\library.json"
   }
 
   # Nothing of what Windows was told stays behind, wherever Kinostash was installed. Another program's links aren't touched.

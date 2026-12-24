@@ -212,6 +212,8 @@ class DesktopUpdates : AppUpdates {
             ">\"%KS_FAILED%\" echo %code%", // (this way round: a digit right before ">" would mean something else)
             ":done",
             "if defined KS_START start \"\" \"%KS_START%\"",
+            // Nobody waits for it now: it gets its first start ready (see ClassArchive).
+            "if not defined KS_START if defined KS_EXE start \"\" \"%KS_EXE%\" ${ClassArchive.MAKE}",
         ).joinToString("\r\n", postfix = "\r\n")
 
         /** Where everything is, for the [script]. [exe]: the installed Kinostash.exe: the new version goes where that is. */
@@ -221,7 +223,7 @@ class DesktopUpdates : AppUpdates {
             put("KS_FAILED", File(msi.absoluteFile.parentFile, FAILED).path)
             val folder = exe?.substringBeforeLast('\\', "").orEmpty()
             if (folder.length > 3) put("KS_WHERE", "INSTALLDIR=\"$folder\"")
-            if (exe != null && relaunch) put("KS_START", exe)
+            if (exe != null) put(if (relaunch) "KS_START" else "KS_EXE", exe)
         }
 
         /** (A Kinostash that an update started again still has what that update was told.) */

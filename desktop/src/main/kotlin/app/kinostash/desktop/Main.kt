@@ -52,6 +52,9 @@ fun main(args: Array<String>) {
         cacheFolder().deleteRecursively()
         exitProcess(0)
     }
+    // After an update has been installed, without a window (see DesktopUpdates.script).
+    if (args.firstOrNull() == ClassArchive.MAKE) { runCatching { ClassArchive.make() }; exitProcess(0) }
+    if (args.firstOrNull() == ClassArchive.NOTHING) exitProcess(0)
     val platform = DesktopPlatform(APP_VERSION)
     fun step(name: String) = app.kinostash.android.data.StartTimes.step(name, platform.sinceStart())
     step("main")
@@ -61,7 +64,7 @@ fun main(args: Array<String>) {
     step("alone")
     Core.init(platform)
     // (However it ends.)
-    Runtime.getRuntime().addShutdownHook(Thread { Core.saveNow() })
+    Runtime.getRuntime().addShutdownHook(Thread { ClassArchive.stop(); Core.saveNow() })
     // Anything that would crash a background thread goes into the problem log (Settings → About).
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { t, e ->
@@ -93,6 +96,7 @@ fun main(args: Array<String>) {
     OfflineDownloads.kick() // continue unfinished downloads
     app.kinostash.android.downloads.SmartDownloads.start()
     app.kinostash.android.data.GoingOn.start()
+    Core.appScope.launch { ClassArchive.whenThereIsTime() }
     // "Open with Kinostash", a link in the browser, or the command line.
     Opening.start(asked)
     Core.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { WindowsLinks.register() }

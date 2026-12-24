@@ -47,6 +47,11 @@ compose.desktop {
             configurationFiles.from(project.file("proguard-rules.pro"))
         }
         jvmArgs += listOf("-Dkinostash.version=$appVersion", "-Xmx1g")
+        // The app's classes, prepared for a quick start (see ClassArchive): in the folder with its jars, a file for each version.
+        if (gradle.startParameter.taskNames.any { "package" in it.lowercase() || "distributable" in it.lowercase() }) {
+            val archive = "\$APPDIR${File.separator}classes-$appVersion.jsa"
+            jvmArgs += listOf("-XX:SharedArchiveFile=$archive", "-Dkinostash.classes=$archive")
+        }
         (project.findProperty("runArgs") as String?)?.let { args(it) }
         nativeDistributions {
             targetFormats(TargetFormat.Msi)

@@ -27,12 +27,19 @@ class InstallScriptTest {
         assertTrue("if defined KS_START" in s)
     }
 
+    /** Installed as it was closed: the new version prepares its first start, also after an attempt that failed (then it's the old one's, and does no harm). */
+    @Test fun getsTheNextStartReady() {
+        assertEquals(exe, DesktopUpdates.paths(File("k.msi"), exe, relaunch = false)["KS_EXE"])
+        assertFalse("it starts anyway", "KS_EXE" in DesktopUpdates.paths(File("k.msi"), exe, relaunch = true))
+        assertTrue(s.lines().last { it.isNotBlank() }.endsWith("%KS_EXE%\" ${ClassArchive.MAKE}"))
+    }
+
     @Test fun namesInOtherAlphabetsStayOutOfTheScript() {
         assertTrue("a batch file isn't read as UTF-8", s.all { it.code < 128 })
         assertFalse("no place is written in it", Regex("""[A-Za-z]:\\\\""").containsMatchIn(s))
         // Everything it's told, it uses, and the other way round.
         val used = Regex("KS_[A-Z]+").findAll(s).map { it.value }.toSet()
-        assertEquals(used, DesktopUpdates.paths(File("k.msi"), exe, relaunch = true).keys)
+        assertEquals(used, DesktopUpdates.paths(File("k.msi"), exe, relaunch = true).keys + DesktopUpdates.paths(File("k.msi"), exe, relaunch = false).keys)
     }
 
     @Test fun theNewVersionGoesWhereTheOldOneWas() {
