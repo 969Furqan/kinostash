@@ -84,4 +84,6 @@ compose.desktop {
 // Failed tests show their full message and stack in the build log (CI keeps no test reports).
 tasks.withType<Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed"); showStandardStreams = false }
+    // Our decoders, built for this computer (decoders/build.sh): known from the start, as whoever asks first decides whether they're there.
+    System.getenv("KS_DECODERS")?.let { systemProperty("kinostash.decoders", it) }
 }

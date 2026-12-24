@@ -650,8 +650,8 @@ def glances_tv():
     time.sleep(3); key("KEYCODE_DPAD_UP"); time.sleep(1); key("KEYCODE_DPAD_UP"); time.sleep(2); d = dp(); before = picture("tv-bar"); began = where(TV); seen = []
     hold = threading.Thread(target=lambda: sh("for n in $(seq 1 24); do input keyevent KEYCODE_DPAD_RIGHT; done")); hold.start(); time.sleep(4)
     while hold.is_alive() and len(seen) < 3:
-        p = picture(f"tv-looking-{len(seen)}"); size = [int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", p], capture_output=True, text=True).stdout.strip().split(",")[:2]]
-        seen.append((round(changed(before, p, 0, size[1] - 320 * d, size[0], 110 * d), 2), where(TV)))
+        at = where(TV); p = picture(f"tv-looking-{len(seen)}"); size = [int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", p], capture_output=True, text=True).stdout.strip().split(",")[:2]]
+        seen.append((round(changed(before, p, 0, size[1] - 320 * d, size[0], 110 * d), 2), at))
     hold.join(); check("holding shows what's there", any(s[0] > 0.12 for s in seen), f"{seen}"); check("the film waits for you to let go", len({round(s[1]) for s in seen}) == 1 and abs(seen[0][1] - began) < 1, f"from {began:.1f}")
     check("and goes there", wait(lambda: where(TV) > began + 60, 8, 0.3), f"{began:.1f} -> {where(TV):.1f}"); time.sleep(3); shot("tv-there"); tv_leave()
 

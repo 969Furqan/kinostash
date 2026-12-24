@@ -48,12 +48,14 @@ class PlaceOnTheBarTest {
         assumeTrue(lib != null)
         System.setProperty("kinostash.decoders", File.createTempFile("decoders", ".so").apply { deleteOnExit(); File(lib!!).copyTo(this, overwrite = true) }.path); assertTrue(Native.there)
     }
-    @After fun tearDown() = server.shutdown()
+    // (What the player's own thread writes is passed on by hand: whoever does that in the app may have gone with a test before this one, and the rule would wait for it forever.)
+    @Volatile private var over = false
+    @Before fun passOn() { kotlin.concurrent.thread(isDaemon = true) { while (!over) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); Thread.sleep(20) } } }
+    @After fun tearDown() { over = true; server.shutdown() }
 
     private fun until(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 15_000
-        // (What the player's own thread writes is passed on by hand: whoever does that in the app may have gone with a test before this one, and the rule would wait for it forever.)
-        while (!ok()) { assertTrue("Never: $what", System.currentTimeMillis() < end); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); rule.waitForIdle(); Thread.sleep(5) }
+        while (!ok()) { assertTrue("Never: $what", System.currentTimeMillis() < end); rule.mainClock.advanceTimeBy(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); rule.waitForIdle(); Thread.sleep(5) }
     }
 
     @Test fun whatsThere() {
