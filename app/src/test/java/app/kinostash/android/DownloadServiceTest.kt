@@ -107,7 +107,7 @@ class DownloadServiceTest {
         assertTrue(PhoneDownloader.running); assertFalse("waits another ten minutes", stopped)
         ShadowSystemClock.advanceBy(Duration.ofMinutes(11))
         until("let go") { stopped }
-        assertEquals(0, planned()!!.initialDelayMillis)
+        until("goes on once it can") { planned()?.initialDelayMillis == 0L }
     }
 
     @Test fun refusedByAndroidAJobGoesOnRightAway() {

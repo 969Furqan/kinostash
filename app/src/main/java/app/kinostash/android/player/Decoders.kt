@@ -14,9 +14,12 @@ import app.kinostash.android.data.VideoQuality
 /** What this device's own decoders can show, asked the way the player does. */
 @UnstableApi
 object Decoders {
+    /** The device says what it can decode. (One that doesn't even name H.264 leaves something out.) */
+    val told: Boolean get() = of(MimeTypes.VIDEO_H264).isNotEmpty()
+
     fun shows(context: Context, l: Look): Boolean {
         val codec = l.codec ?: return true
-        if (of(MimeTypes.VIDEO_H264).isEmpty()) return true // (it doesn't say what it has)
+        if (!told) return true
         val (w, h) = when (l.quality) {
             VideoQuality.P2160 -> 3840 to 2160
             VideoQuality.P1440 -> 2560 to 1440

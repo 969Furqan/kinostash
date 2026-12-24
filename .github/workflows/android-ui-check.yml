@@ -140,7 +140,8 @@ jobs:
           path: apps
       - name: Make a film of ten minutes
         run: |
-          sudo apt-get update -q > /dev/null && sudo apt-get install -yq ffmpeg aria2 > /dev/null
+          # (Now and then a mirror doesn't answer, and it would wait for that for ever.)
+          for n in 1 2 3 4; do sudo timeout 100 apt-get update -q > /dev/null && sudo timeout 150 apt-get install -yq ffmpeg aria2 > /dev/null && break; sudo dpkg --configure -a; sleep 5; done
           ffmpeg -v error -f lavfi -i testsrc2=size=960x540:rate=24 -f lavfi -i "sine=frequency=330:beep_factor=3" -t 600 \
             -c:v libx264 -preset ultrafast -b:v 1200k -maxrate 1600k -bufsize 2M -g 48 -pix_fmt yuv420p -c:a aac -b:a 96k film.mkv
           mkdir -p pieces

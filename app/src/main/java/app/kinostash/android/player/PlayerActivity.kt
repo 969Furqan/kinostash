@@ -275,7 +275,7 @@ open class PlayerActivity : ComponentActivity() {
                         tracksVersion.intValue++
                         // (Without a decoder for its picture the player just plays the sound.)
                         val pictures = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
-                        if (pictures.isNotEmpty() && pictures.none { it.isSupported(true) }) noPicture(pictures[0].getTrackFormat(0))
+                        if (pictures.isNotEmpty() && pictures.none { it.isSupported(true) } && Decoders.told) noPicture(pictures[0].getTrackFormat(0))
                         // Now it's known which subtitles the file has itself.
                         if (!tracks.isEmpty) lifecycleScope.launch { autoPickSubtitle(); chooseSubtitle() }
                     }

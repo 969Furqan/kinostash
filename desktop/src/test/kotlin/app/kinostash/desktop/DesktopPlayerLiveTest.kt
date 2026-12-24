@@ -123,6 +123,7 @@ class DesktopPlayerLiveTest {
         OfflineDownloads.init()
         runBlocking { Core.addons.install("$base/manifest.json") }
         Core.settings.subtitleLanguage = "en"
+        app.kinostash.android.player.TrackMemory.forgetAll() // (what was chosen for this film in another test)
         Connectivity.ask = { internet.get() }
     }
 
