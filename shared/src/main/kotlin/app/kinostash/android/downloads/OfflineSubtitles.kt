@@ -17,11 +17,13 @@ import java.io.File
 
 /**
  * Subtitles saved next to a download, so they work offline. Files live in the download's own
- * folder (`subs/<lang>.<n>.srt|vtt`) and are deleted with it.
+ * folder (`subs/<lang>.<n>.srt|vtt|ass`) and are deleted with it.
  */
 object OfflineSubtitles {
     /** How many subtitles to keep per download (different releases are often timed differently). */
     private const val PER_DOWNLOAD = 2
+
+    private val KINDS = setOf("srt", "vtt", "ass")
 
     private fun dir(id: String) = File(OfflineDownloads.itemDir(id), "subs")
 
@@ -31,7 +33,7 @@ object OfflineSubtitles {
 
     /** Saved subtitles for a download, ready for the player (file:// URLs). */
     fun saved(id: String): List<SubtitleItem> {
-        val files = dir(id).listFiles { f -> f.extension == "srt" || f.extension == "vtt" }.orEmpty().sortedBy { it.name }
+        val files = dir(id).listFiles { f -> f.extension in KINDS }.orEmpty().sortedBy { it.name }
         val about = if (files.isEmpty()) null else runCatching { JSONObject(about(id).readText()) }.getOrNull()
         return files.map { f ->
             val a = about?.optJSONObject(f.name)
@@ -92,10 +94,11 @@ object OfflineSubtitles {
                         val text = SubtitleText.decode(SubtitleFiles.download(sub.url) ?: return@runCatching false, sub.lang)
                         val cues = SubtitleParser.parse(text)
                         if (cues.isEmpty()) return@runCatching false // nothing in it we can read
-                        // Saved as UTF-8, which every player reads (and formats other than SRT and WebVTT as SRT).
-                        val ext = if (text.startsWith("WEBVTT")) "vtt" else "srt"
+                        // Saved as UTF-8, which every player reads (and formats other than SRT and WebVTT as SRT, unless there's more to them than words).
+                        val ass = SubtitleParser.hasOwnLook(text)
+                        val ext = if (text.startsWith("WEBVTT")) "vtt" else if (ass) "ass" else "srt"
                         val name = "$lang.${i + 1}.$ext"
-                        File(out, name).writeText(if ("-->" in text) text else SubtitleParser.toSrt(cues))
+                        File(out, name).writeText(if ("-->" in text || ass) text else SubtitleParser.toSrt(cues))
                         synchronized(about) { about.put(name, JSONObject().put("release", sub.release).put("file", sub.file).put("exact", sub.url in facts.exact)) }
                         true
                     }.getOrDefault(false)

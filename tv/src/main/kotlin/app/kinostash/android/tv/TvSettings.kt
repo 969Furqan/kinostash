@@ -146,6 +146,10 @@ fun TvSettings() {
                 }
             }
             Panel.SUBTITLES -> SidePanel("Subtitles", onClose = { panel = null }) {
+                item(key = "look") {
+                    var own by remember { mutableStateOf(s.subtitleOwnLook) }
+                    PanelRow(app.kinostash.android.ui.OWN_LOOK, if (own) "On: with their fonts, colours and signs" else "Off: in plain letters", selected = own) { own = !own; s.subtitleOwnLook = own }
+                }
                 items(LANGUAGES, key = { it.first }) { (code, name) ->
                     PanelRow(name, selected = code == s.subtitleLanguage) { s.subtitleLanguage = code; tick++; panel = null }
                 }

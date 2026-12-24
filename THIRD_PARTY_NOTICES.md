@@ -4,6 +4,7 @@
 |---|---|---|
 | [nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) `libnode.so` v18.20.4 | Downloaded at build time (SHA-256 pinned) and bundled in the APK | MIT (Node.js license) |
 | Android NDK `libc++_shared.so` | Bundled C++ runtime needed by `libnode.so` | Apache-2.0 with LLVM exception |
+| [libass](https://github.com/libass/libass) 0.17.5, as packaged by [libass-android](https://github.com/peerless2012/libass-android) (MIT) | Draws styled subtitles on phone and TV; `libass.so` is taken out of the package at build time (SHA-256 pinned) and bundled in the APK. In it: [FreeType](https://freetype.org), [FriBidi](https://github.com/fribidi/fribidi), [HarfBuzz](https://github.com/harfbuzz/harfbuzz), [Fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/), [libunibreak](https://github.com/adah1972/libunibreak) | ISC (libass), FreeType License, LGPL-2.1-or-later (FriBidi), MIT (HarfBuzz, Fontconfig), zlib (libunibreak) |
 | [AndroidX Media3](https://github.com/androidx/media) (ExoPlayer) | Video player | Apache-2.0 |
 | Jetpack Compose, AndroidX, Kotlin coroutines | UI and app framework | Apache-2.0 |
 | [OkHttp](https://github.com/square/okhttp) | HTTP client | Apache-2.0 |

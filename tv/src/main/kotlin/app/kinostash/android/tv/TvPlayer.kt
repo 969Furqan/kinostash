@@ -229,6 +229,7 @@ fun TvPlayerUi(a: PlayerActivity) {
             update = { v -> v.subtitleView?.visibility = android.view.View.GONE },
         )
         SubtitleLayer(a, showSampleWhenEmpty = false)
+        app.kinostash.android.player.StyledLayer(a, androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
 
         // Loading: before the first picture, the title and what's happening.
         if (!a.firstFrame.value && err == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -434,7 +435,7 @@ private fun TracksPanel(a: PlayerActivity, onClose: () -> Unit) {
             itemsIndexed(audio, key = { i, _ -> "a$i" }) { _, t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_AUDIO, t) } }
         }
         item { PanelHeading("Subtitles") }
-        // Subtitles early or late: re-time them (addon subtitles; the file's own can't be).
+        // Subtitles early or late: re-time them.
         item {
             Text("Timing: " + if (a.subtitleDelayMs.intValue == 0) "on time" else "%+.2f s".format(a.subtitleDelayMs.intValue / 1000.0), color = Muted, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -445,6 +446,10 @@ private fun TracksPanel(a: PlayerActivity, onClose: () -> Unit) {
         }
         item { PanelRow("Off", selected = text.none { it.selected }) { a.selectTrack(C.TRACK_TYPE_TEXT, null) } }
         itemsIndexed(text, key = { i, _ -> "t$i" }) { _, t -> PanelRow(t.label, selected = t.selected) { a.selectTrack(C.TRACK_TYPE_TEXT, t) } }
+        if (a.haveOwnLook) item {
+            var own by remember { mutableStateOf(app.kinostash.android.Core.settings.subtitleOwnLook) }
+            PanelRow(app.kinostash.android.ui.OWN_LOOK, if (own) "On: with their fonts, colours and signs" else "Off: in plain letters", selected = own) { own = !own; a.keepOwnLook(own) }
+        }
         if (a.loadingSubs.value) item { Text("Loading subtitle…", color = Muted, fontSize = 14.sp) }
         if (addonLangs.isNotEmpty()) {
             item { PanelHeading("More from your addons") }

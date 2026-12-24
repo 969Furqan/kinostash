@@ -20,8 +20,8 @@ android {
     sourceSets["main"].res.srcDirs("../app/src/main/res", "src/main/res")
     sourceSets["test"].java.srcDirs("../shared/src/testFixtures/kotlin", "../shared/src/testFixtures/android")
     sourceSets["test"].resources.srcDir("../app/src/test/resources")
-    // Node's launcher and libc++ (in git) and nodejs-mobile's libnode.so (fetched by the phone build).
-    sourceSets["main"].jniLibs.srcDirs("../app/src/main/jniLibs", "../app/build/generated/nodejs-mobile/jniLibs")
+    // Node's launcher, libc++ and what draws subtitles (in git), and nodejs-mobile's libnode.so and libass (fetched by the phone build).
+    sourceSets["main"].jniLibs.srcDirs("../app/src/main/jniLibs", "../app/build/generated/nodejs-mobile/jniLibs", "../app/build/generated/libass/jniLibs")
     compileSdk = 35
 
     defaultConfig {
@@ -126,5 +126,5 @@ tasks.withType<Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }
 }
 
-// libnode.so comes from the phone build's checksum-verified download.
-tasks.named("preBuild") { dependsOn(":app:fetchNodejsMobile") }
+// libnode.so and libass.so come from the phone build's checksum-verified downloads.
+tasks.named("preBuild") { dependsOn(":app:fetchNodejsMobile", ":app:unpackLibass") }

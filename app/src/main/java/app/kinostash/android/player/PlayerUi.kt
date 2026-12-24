@@ -195,6 +195,7 @@ fun PlayerUi(a: PlayerActivity) {
         // Subtitles, full-screen and independent of the video's resize mode. Its own composable, so a
         // new subtitle line redraws only the subtitles, not the whole player UI.
         SubtitleLayer(a, showSampleWhenEmpty = sheet == Sheet.STYLE)
+        StyledLayer(a, resize)
 
         // Gesture layer: tap = controls, double-tap sides = seek, vertical swipe sides = brightness / volume.
         Box(
@@ -725,6 +726,16 @@ private fun BoxScope.SubtitleStylePanel(a: PlayerActivity, onClose: () -> Unit) 
                     androidx.compose.material3.Switch(outline, { outline = it; s.subtitleOutline = it; changed() },
                         colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent))
                 }
+                if (a.haveOwnLook) {
+                    var own by remember { mutableStateOf(s.subtitleOwnLook) }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(app.kinostash.android.ui.OWN_LOOK, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("With these on, only the size above applies.", color = Muted, fontSize = 11.sp)
+                        }
+                        androidx.compose.material3.Switch(own, { own = it; a.keepOwnLook(it) }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent))
+                    }
+                }
             }
         }
     }
@@ -743,6 +754,14 @@ private fun PanelSlider(label: String, value: String, v: Float, range: ClosedFlo
             colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF)),
         )
     }
+}
+
+/** Subtitles with a look of their own, right where the film is ([way]: how it's fitted in, one of AspectRatioFrameLayout's). */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun StyledLayer(a: PlayerActivity, way: Int) {
+    val size = remember(a.subStyleVersion.intValue) { Core.settings.subtitleSizePercent / 100f }
+    AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx -> app.kinostash.android.player.styled.StyledView(ctx, a.styled) }, update = { v -> v.way = way; a.styled.lines = size })
 }
 
 @OptIn(UnstableApi::class)

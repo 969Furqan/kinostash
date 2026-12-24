@@ -12,6 +12,9 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 
+/** A subtitle file, read. [script]: the .ass file as it was made, when there's more to it than its words. */
+class SubtitleFile(val lines: List<Cue>, val script: String?)
+
 /**
  * Addon subtitles, fetched and read into lines. The players draw these themselves, at the moment
  * plus the delay, so adding, choosing or re-timing one never touches the video.
@@ -20,8 +23,11 @@ object SubtitleFiles {
     /** No subtitle is this big: a link that leads to something else (the video, even) isn't downloaded whole. */
     private const val MAX_BYTES = 10L * 1024 * 1024
 
-    /** The lines of [sub]; null if it can't be fetched, or nothing in it can be read. Files are kept for next time. */
-    suspend fun cues(sub: SubtitleItem): List<Cue>? = withContext(Dispatchers.IO) {
+    /** The lines of [sub]; null if it can't be fetched, or nothing in it can be read. */
+    suspend fun cues(sub: SubtitleItem): List<Cue>? = file(sub)?.lines
+
+    /** [sub], read; null if it can't be. Files are kept for next time. */
+    suspend fun file(sub: SubtitleItem): SubtitleFile? = withContext(Dispatchers.IO) {
         try {
             // One saved with a download is read where it is: it's replaced there when better-timed ones are found.
             if (sub.url.startsWith("file:")) return@withContext read(File(java.net.URI(sub.url)).readBytes(), sub.lang)
@@ -40,7 +46,10 @@ object SubtitleFiles {
     }
     private const val KEPT = 400
 
-    private fun read(bytes: ByteArray, lang: String): List<Cue>? = SubtitleParser.parse(SubtitleText.decode(bytes, lang)).ifEmpty { null }
+    private fun read(bytes: ByteArray, lang: String): SubtitleFile? {
+        val text = SubtitleText.decode(bytes, lang)
+        return SubtitleParser.parse(text).ifEmpty { null }?.let { SubtitleFile(it, text.takeIf(SubtitleParser::hasOwnLook)) }
+    }
 
     /** The file at [url], or null when it isn't there or can't be a subtitle. */
     suspend fun download(url: String): ByteArray? = with(AddonHttp) {

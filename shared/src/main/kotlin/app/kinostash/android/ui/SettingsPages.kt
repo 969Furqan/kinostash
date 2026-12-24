@@ -354,6 +354,8 @@ internal fun Swatches(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
     }
 }
 
+internal const val OWN_LOOK = "Anime subtitles as they were made"
+
 @Composable
 fun SubtitleSettings() {
     val s = Core.settings
@@ -397,6 +399,10 @@ fun SubtitleSettings() {
         LabeledSlider("Position: ${pos.toInt()}% from the bottom", pos, 0f..40f, onChange = { pos = it; s.subtitlePositionPercent = it.toInt() })
         LabeledSlider("Horizontal position: ${"%+d".format(offX.toInt())}%", offX, -40f..40f, onChange = { offX = it; s.subtitleOffsetXPercent = it.toInt() })
         LabeledSlider("Text width: ${width.toInt()}% (− squeeze, + stretch)", width, 50f..150f, onChange = { width = it; s.subtitleWidthPercent = it.toInt() })
+        if (Core.platform.canShowPlain()) {
+            var own by remember { mutableStateOf(s.subtitleOwnLook) }
+            ToggleRow(OWN_LOOK, "Their fonts, colours and signs where they belong. Off: in the style above, like all others.", own) { own = it; s.subtitleOwnLook = it }
+        }
         Text("You can also change all of this while watching (CC button → Style).", color = Muted, fontSize = 12.sp)
     }
     Section("Timing") {
@@ -404,7 +410,7 @@ fun SubtitleSettings() {
             "Default delay: ${"%+.1f".format(delay / 1000)} s (− earlier, + later)", delay, -5000f..5000f, steps = 39,
             onChange = { delay = (it / 250).toInt() * 250f; s.subtitleDelayMs = delay.toInt() },
         )
-        Text("You can also shift subtitles while watching (CC button). Delay works for addon subtitles.", color = Muted, fontSize = 12.sp)
+        Text("You can also shift subtitles while watching (CC button).", color = Muted, fontSize = 12.sp)
     }
 }
 

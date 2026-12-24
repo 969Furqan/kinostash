@@ -22,15 +22,19 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import app.kinostash.android.data.PlayerChoice
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.SubtitleItem
@@ -39,6 +43,7 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.Unfinished
 import app.kinostash.android.downloads.formatBytes
+import app.kinostash.android.player.styled.StyledSubtitles
 import app.kinostash.android.server.StremioServer
 import app.kinostash.android.ui.KinostashTheme
 import kotlinx.coroutines.Job
@@ -72,7 +77,7 @@ open class PlayerActivity : ComponentActivity() {
     /** Watches this copy each second and rescues it when it stalls (see [app.kinostash.android.player.PlaybackRecovery]). */
     private var recoveryWatch: Job? = null
     /** An addon subtitle, read. We draw these ourselves, so adding or choosing one never touches the video. */
-    private class AddonTrack(val sub: SubtitleItem, val lines: List<app.kinostash.android.player.Cue>)
+    private class AddonTrack(val sub: SubtitleItem, val lines: List<app.kinostash.android.player.Cue>, /** An .ass file with a look of its own. */ val script: String?)
     /** The addon subtitles loaded for this video. */
     private var addonTracks: List<AddonTrack> = emptyList()
     /** The one on screen (null: subtitles are off, or one of the file's own is chosen). */
@@ -162,6 +167,8 @@ open class PlayerActivity : ComponentActivity() {
     val tracksVersion = mutableIntStateOf(0)
     /** Current subtitle cues, drawn by our own overlay so the video's zoom/stretch doesn't resize them. */
     val cues = mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList())
+    /** Draws subtitles that have a look of their own, the film's and addons'. */
+    val styled by lazy { StyledSubtitles(this).also { it.wanted = settings.subtitleOwnLook } }
     /** Bumped whenever subtitle style settings change, so the overlay restyles live. */
     val subStyleVersion = mutableIntStateOf(0)
 
@@ -176,6 +183,7 @@ open class PlayerActivity : ComponentActivity() {
         if (back != null) { wantsPlay.value = savedInstanceState?.getBoolean(SAVED_PLAYING) == true; leftAt = savedInstanceState?.getLong(SAVED_LEFT) ?: 0 }
         title.value = req.title
         subtitleDelayMs.intValue = settings.subtitleDelayMs
+        styled.laterMs = settings.subtitleDelayMs
         volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys mean the film's sound, also before it starts
         // The next episode keeps the brightness you set for this one.
         if (SystemClock.elapsedRealtime() - lastOpenAt < 60_000) lastBrightness?.let { setBrightness(it) } else lastBrightness = null
@@ -195,14 +203,17 @@ open class PlayerActivity : ComponentActivity() {
             .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-        player = ExoPlayer.Builder(this, KinostashRenderers(this))
+        player = ExoPlayer.Builder(this, KinostashRenderers(this, styled) { subtitleDelayMs.intValue })
             .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), styled.reader))
+            // (Subtitles that are to keep their look, or not any more, change over while the film plays.)
+            .setTrackSelector(DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)) })
             // (Sharing the sound with calls and other apps is up to [sound].)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
             // Headphones unplugged, or their battery empty: pause instead of going on out loud.
             .setHandleAudioBecomingNoisy(true)
             .build().also { p ->
+                p.setVideoFrameMetadataListener(styled)
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
                     // What you picked for this show last time wins over the general default.
                     val remembered = TrackMemory.subtitles(req.metaId)
@@ -251,6 +262,7 @@ open class PlayerActivity : ComponentActivity() {
                         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pause()
                     }
                     override fun onRenderedFirstFrame() { firstFrame.value = true }
+                    override fun onVideoSizeChanged(size: VideoSize) { styled.video = size }
                     override fun onTracksChanged(tracks: Tracks) {
                         tracksVersion.intValue++
                         // Now it's known which subtitles the file has itself.
@@ -309,7 +321,7 @@ open class PlayerActivity : ComponentActivity() {
             while (isActive) {
                 delay(100)
                 val t = shownAddon
-                if (t == null) { drawnFor = null; continue }
+                if (t == null || styled.fileShown) { drawnFor = null; continue }
                 val p = player ?: continue
                 val now = SubtitleParser.at(t.lines, p.currentPosition - subtitleDelayMs.intValue).map { it.text }
                 if (t !== drawnFor || now != drawn) {
@@ -359,6 +371,7 @@ open class PlayerActivity : ComponentActivity() {
         }
         if (uri != currentUri) { kind = null; live.value = false }
         currentUri = uri
+        styled.film("${req.videoId} ${s?.key ?: local?.name}")
         val resume = resumeAt ?: ResumePoint.of(req.videoId, req.downloadId, settings.autoResume)
 
         // Hand off to another player app if that's the choice.
@@ -471,7 +484,27 @@ open class PlayerActivity : ComponentActivity() {
         if (shownAddon === t) return
         shownAddon = t
         cues.value = emptyList() // the line on screen was the other one's
+        drawAddon()
         tracksVersion.intValue++
+    }
+
+    /** The addon's subtitle keeps the look it was made with, if it has one (and may use the fonts that are in the film). */
+    private fun drawAddon() = styled.file(shownAddon?.script?.takeIf { styled.can }, tracks { it.customData }.firstOrNull())
+
+    /** Something about each of the film's own subtitles. */
+    private fun <T> tracks(what: (Format) -> T?): List<T> =
+        player?.currentTracks?.groups.orEmpty().filter { it.type == C.TRACK_TYPE_TEXT }.flatMap { g -> (0 until g.length).mapNotNull { what(g.getTrackFormat(it)) } }
+
+    /** Some subtitles here come with a look of their own. */
+    val haveOwnLook get() = addonTracks.any { it.script != null } || tracks { f -> f.takeIf { it.sampleMimeType == MimeTypes.TEXT_SSA } }.isNotEmpty()
+
+    /** Subtitles keep the look they were made with, or show in the one you've chosen for all. */
+    fun keepOwnLook(on: Boolean) {
+        settings.subtitleOwnLook = on
+        styled.wanted = on
+        cues.value = emptyList()
+        drawAddon()
+        subStyleVersion.intValue++
     }
 
     private fun sameLanguage(a: String?, b: String?) = app.kinostash.android.downloads.OfflineSubtitles.sameLanguage(a, b)
@@ -484,10 +517,10 @@ open class PlayerActivity : ComponentActivity() {
         loadingSubs.value = true
         try {
             val read = kotlinx.coroutines.coroutineScope {
-                new.map { s -> async { s to withTimeoutOrNull(10_000) { SubtitleFiles.cues(s) } } }.awaitAll()
+                new.map { s -> async { s to withTimeoutOrNull(10_000) { SubtitleFiles.file(s) } } }.awaitAll()
             }
             failedSubs += read.filter { it.second == null }.map { it.first }
-            val ok = read.mapNotNull { (s, lines) -> lines?.let { AddonTrack(s, it) } }
+            val ok = read.mapNotNull { (s, file) -> file?.let { AddonTrack(s, it.lines, it.script) } }
             addonTracks = addonTracks + ok
             return ok.isNotEmpty()
         } finally {
@@ -804,21 +837,13 @@ open class PlayerActivity : ComponentActivity() {
         p.trackSelectionParameters = b.build()
     }
 
-    /**
-     * Change the subtitle delay. Addon subtitles follow it at once (we draw them ourselves);
-     * subtitles built into the video file can't be re-timed.
-     */
+    /** Change the subtitle delay. Whatever subtitle is on follows it at once; nothing is loaded again for it. */
     fun changeSubtitleDelay(deltaMs: Int) {
         subtitleDelayMs.intValue += deltaMs
         val d = subtitleDelayMs.intValue
-        val note = when {
-            shownAddon == null && tracks(C.TRACK_TYPE_TEXT).any { it.selected } ->
-                "This subtitle is part of the video file and can't be re-timed. Pick one from your addons (they're timed for this copy when available)."
-            d == 0 -> "Subtitles back on time"
-            else -> "Subtitles %.2f s %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
-        }
+        styled.laterMs = d
+        val note = if (d == 0) "Subtitles back on time" else "Subtitles %.2f s %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
         android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show()
-        // Nothing to reload: the subtitle drawn on screen follows the new delay straight away.
     }
 
     /** Where the film is, also while a copy is still loading. */
@@ -971,6 +996,7 @@ open class PlayerActivity : ComponentActivity() {
         saveProgress(force = true)
         OfflineDownloads.store.flush(force = true)
         visible = false
+        styled.away()
         leftAt = SystemClock.elapsedRealtime()
         // Paused when you come back; one that was still loading, or on hold for the call that's
         // covering it now, starts then.
@@ -1000,6 +1026,7 @@ open class PlayerActivity : ComponentActivity() {
         app.kinostash.android.downloads.AutoClean.run(excludeVideoId = if (isFinishing) null else req.videoId)
         player?.release()
         player = null
+        styled.release()
         makeWay.end()
         OfflineDownloads.setWatching(this, null)
         Unfinished.watch(this, null)

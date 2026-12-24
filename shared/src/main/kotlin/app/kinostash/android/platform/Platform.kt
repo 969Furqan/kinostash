@@ -66,6 +66,8 @@ interface Platform {
     fun restartApp() { toast("Close and reopen Kinostash to finish", long = true) }
     /** Runs on a battery (a phone, a laptop), so "only while charging" makes sense. */
     fun hasBattery(): Boolean = false
+    /** Subtitles' own look can be turned off here (the Windows player always shows it). */
+    fun canShowPlain(): Boolean = false
     /** Plugged in (always true where there's no battery to save). */
     fun isCharging(): Boolean = true
     fun isOnline(): Boolean

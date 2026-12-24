@@ -87,6 +87,15 @@ object SubtitleParser {
         return finish(if ("Dialogue:" in t && t.contains("[Events]", ignoreCase = true)) ass(lines) else timed(lines, vtt = t.trimStart().startsWith("WEBVTT")))
     }
 
+    /** An .ass file with more to it than its words: places, colours, fonts, movement, or lines in several styles. */
+    fun hasOwnLook(text: String): Boolean {
+        if ("Dialogue:" !in text || !text.contains("[Events]", ignoreCase = true)) return false
+        return OWN_LOOK.containsMatchIn(text) || STYLE_OF.findAll(text).map { it.groupValues[1].trim() }.distinct().take(2).count() > 1
+    }
+    /** (Slanted or bold words, and lines at the top, are in plain ones too.) */
+    private val OWN_LOOK = Regex("""\{[^{}]*\\(?:pos|move|org|i?clip|[kK]|p[1-9]|fad|t\(|fr|fn|fs|fa[xy]|[1-4]?c&|[1-4]a&|alpha|blur|be[1-9]|[xy]?bord|[xy]?shad|r[^}\\])""")
+    private val STYLE_OF = Regex("""(?m)^\s*Dialogue:(?:[^,\n]*,){3}([^,\n]*),""")
+
     private fun ms(s: String): Long? {
         val m = TIME.find(s) ?: return null
         val (h, min, sec, frac) = m.destructured

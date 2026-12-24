@@ -96,6 +96,7 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
     override fun allowNotifications() { MainActivity.front?.allowNotifications() }
 
     override fun hasBattery() = true
+    override fun canShowPlain() = true
     override fun isCharging(): Boolean = runCatching {
         ctx.getSystemService(android.os.BatteryManager::class.java).isCharging
     }.getOrDefault(true)

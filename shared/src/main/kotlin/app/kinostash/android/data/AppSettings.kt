@@ -170,6 +170,9 @@ class AppSettings(platform: Platform) {
     /** Horizontal text scale: below 100 squeezes, above 100 stretches. */
     var subtitleWidthPercent: Int get() = int("sub_w", 100); set(v) = setInt("sub_w", v)
 
+    /** Subtitles that come with a look of their own (an anime's: fonts, colours, signs in their places) keep it. */
+    var subtitleOwnLook: Boolean get() = bool("sub_own_look", true); set(v) = setBool("sub_own_look", v)
+
     fun resetSubtitleStyle() {
         subtitleSizePercent = 100; subtitleTextColor = 0xFFFFFFFF.toInt(); subtitleBackgroundColor = 0
         subtitleOutline = true; subtitlePositionPercent = 8; subtitleOffsetXPercent = 0; subtitleWidthPercent = 100

@@ -163,6 +163,38 @@ val fetchNodejsMobile = tasks.register("fetchNodejsMobile") {
 android.sourceSets.getByName("main").jniLibs.srcDir(nodejsMobileJniDir.get().asFile)
 tasks.named("preBuild") { dependsOn(fetchNodejsMobile) }
 
+// ---------------------------------------------------------------------------------------------
+// libass draws subtitles the way they were made (styled-subtitles/ is our side of it, built against this
+// very version). Only the library itself is taken out of the package it comes in, for each kind of processor.
+// ---------------------------------------------------------------------------------------------
+val libass: Configuration = configurations.create("libass") { isTransitive = false; isCanBeConsumed = false }
+dependencies { libass("io.github.peerless2012:ass-kt:0.6.0-rc01@aar") }
+val libassSha256 = "a5d18911051782e73ca4449b9b52b98541b000146a9de87feb40cff0a85f793f"
+val libassJniDir = layout.buildDirectory.dir("generated/libass/jniLibs")
+
+val unpackLibass = tasks.register("unpackLibass") {
+    val outDir = libassJniDir.get().asFile
+    val from: FileCollection = libass
+    val expected = libassSha256
+    inputs.files(from)
+    outputs.dir(outDir)
+    doLast {
+        val aar = from.singleFile
+        val got = MessageDigest.getInstance("SHA-256").digest(aar.readBytes()).joinToString("") { "%02x".format(it) }
+        check(got == expected) { "libass checksum mismatch: $got" }
+        ZipFile(aar).use { zip ->
+            for (abi in listOf("arm64-v8a", "armeabi-v7a")) {
+                val entry = zip.getEntry("jni/$abi/libass.so") ?: error("libass.so missing for $abi")
+                val dest = File(outDir, "$abi/libass.so")
+                dest.parentFile.mkdirs()
+                zip.getInputStream(entry).use { input -> dest.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(libassJniDir.get().asFile)
+tasks.named("preBuild") { dependsOn(unpackLibass) }
+
 tasks.withType<Test>().configureEach {
     // Robolectric downloads Android system images itself; use Google's Maven Central mirror.
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
