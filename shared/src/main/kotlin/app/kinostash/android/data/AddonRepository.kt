@@ -308,37 +308,60 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
         type, id, fresh,
     )
 
-    /** The addons that can say something about [id], be it by the one it has in the other numbering ([OtherNumbers]). */
+    /** The addons that can say something about [id], be it by what it's called elsewhere ([OtherNumbers]). */
     private fun understand(what: String, type: String, id: String): List<Addon> {
-        val other = OtherNumbers.kind(id)
-        return _addons.value.filter { it.supports(what, type, id) || (other != null && it.supports(what, type, other)) }
+        val others = OtherNumbers.kinds(id)
+        return _addons.value.filter { a -> a.supports(what, type, id) || others.any { a.supports(what, type, it) } }
     }
 
-    /** What an addon is asked: for the copies of a video by its id, or by its [other] one. [found]: how many it had by the first (null: it failed). */
-    private class Ask(val addon: Addon, val other: Boolean, val found: CompletableDeferred<Int?>?)
+    /**
+     * No addon can be asked for the copies of [id]: it's known by another site's number only, by which hardly any goes, and it has
+     * none of those they do go by (a new Chinese show, mostly).
+     */
+    suspend fun isUnlisted(type: String, id: String): Boolean = OtherNumbers.isForeign(id) && type == "series" && numbers.all(type, id).isEmpty()
 
     /**
-     * Every addon is asked by the video's own id. One that goes by the other numbering alone is asked by that, and so is
-     * one that knows both but had hardly anything: anime are often listed under one of them only.
+     * What an addon is asked: for the copies of a video by its own id, or by the [nth] of those it has elsewhere. [before]: how many
+     * it had by the ones before (null: it didn't answer), and [now] with this one.
+     */
+    private class Ask(val addon: Addon, val nth: Int?, val before: CompletableDeferred<Int?>?) { val now = CompletableDeferred<Int?>() }
+
+    /**
+     * Every addon is asked by the video's own id. One that doesn't go by those is asked by what it's called elsewhere, and so is
+     * one that had hardly anything: anime are often listed under one of their numbers only.
      */
     private fun askForStreams(who: List<Addon>, type: String, id: String, fresh: Boolean): Flow<Partial<StreamItem>> {
-        val kind = OtherNumbers.kind(id)
-        val first = who.filter { it === OwnLinks.ADDON || it.supports("stream", type, id) }.map { Ask(it, false, CompletableDeferred()) }
-        val then = if (kind == null) emptyList() else who.filter { it !== OwnLinks.ADDON && it.supports("stream", type, kind) }.map { a -> Ask(a, true, first.firstOrNull { it.addon === a }?.found) }
-        fun budget(a: Addon) = AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs)
+        val kinds = OtherNumbers.kinds(id)
+        val asks = who.flatMap { a ->
+            val own = Ask(a, null, null).takeIf { a === OwnLinks.ADDON || a.supports("stream", type, id) }
+            val more = if (a === OwnLinks.ADDON || kinds.none { a.supports("stream", type, it) }) 0 else NAMES
+            (0 until more).fold(listOfNotNull(own)) { l, n -> l + Ask(a, n, l.lastOrNull()?.now) }
+        }.sortedBy { if (it.nth == null) -1 else it.nth }
+        val base = AddonHttp.Kind.STREAM.baseMs; val most = AddonHttp.Kind.STREAM.maxMs
+        fun budget(a: Addon) = AddonClient.health.budget(a.baseUrl, base, most)
         return fanOut(
-            first + then, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
-            // (One that's asked twice ends by itself: that it has no more to say isn't worth a word.)
-            timeoutFor = { q -> if (!q.other) budget(q.addon) else if (q.found == null) budget(q.addon) + NUMBER_MS else 2 * AddonHttp.Kind.STREAM.maxMs + NUMBER_MS },
+            asks, timeoutMs = base,
+            // (One that's asked once more ends by itself: that it has no more to say isn't worth a word.)
+            timeoutFor = { q -> if (q.nth == null) budget(q.addon) else if (q.before == null) budget(q.addon) + NUMBER_MS else (q.nth + 2) * (most + NUMBER_MS) },
             name = { q -> q.addon.name },
             fetch = { q ->
-                if (!q.other) try {
-                    (if (q.addon === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(q.addon, type, id, fresh)).also { l -> q.found?.complete(l.count { it.isPlayable }) }
-                } finally { q.found?.complete(null) }
-                else if (q.found == null) numbers.of(type, id)?.let { AddonClient.streams(q.addon, type, it, fresh) }
-                else q.found.await()?.takeIf { it < HARDLY_ANY }?.let {
-                    withTimeoutOrNull(NUMBER_MS) { numbers.of(type, id) }?.let { n -> withTimeoutOrNull(AddonHttp.Kind.STREAM.baseMs) { runCatching { AddonClient.streams(q.addon, type, n, fresh) }.getOrNull() } }
-                }
+                var had: Int? = null
+                try {
+                    if (q.nth == null) (if (q.addon === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(q.addon, type, id, fresh)).also { l -> had = l.count { it.isPlayable } }
+                    else {
+                        had = if (q.before == null) 0 else q.before.await()
+                        val soFar = had?.takeIf { it < HARDLY_ANY } ?: return@fanOut null
+                        suspend fun name() = numbers.all(type, id).filter { q.addon.supports("stream", type, it.id) }.getOrNull(q.nth)
+                        if (q.before == null) {
+                            had = null // (until it has answered)
+                            val n = name()
+                            (if (n == null) emptyList() else AddonClient.streams(q.addon, type, n.id, fresh).filter { n.fits(it.filename) }).also { l -> had = l.count { it.isPlayable } }
+                        } else {
+                            val n = withTimeoutOrNull(NUMBER_MS) { name() } ?: return@fanOut null
+                            withTimeoutOrNull(base) { runCatching { AddonClient.streams(q.addon, type, n.id, fresh) }.getOrNull() }?.filter { n.fits(it.filename) }?.also { l -> had = soFar + l.count { it.isPlayable } }
+                        }
+                    }
+                } finally { q.now.complete(had) }
             },
             merge = ::together,
         )
@@ -371,7 +394,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
             async {
                 val got = withTimeoutOrNull(withinMs) {
                     // (Most only go by IMDb's numbers.)
-                    val by = if (a.supports("subtitles", type, id)) id else numbers.of(type, id) ?: return@withTimeoutOrNull null
+                    val by = if (a.supports("subtitles", type, id)) id else numbers.all(type, id).firstOrNull { a.supports("subtitles", type, it.id) }?.id ?: return@withTimeoutOrNull null
                     (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, by, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
                         ?: runCatching { AddonClient.subtitles(a, type, by) }.getOrDefault(emptyList())
                 }
@@ -384,8 +407,10 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
     companion object {
         /** Ask the next meta addon too when the one before hasn't answered in this long. */
         const val META_HEDGE_MS = 3_000L
-        /** With fewer copies than this by one id, an addon is asked by the other one as well. */
+        /** With fewer copies than this by one id, an addon is asked by the next one as well. */
         private const val HARDLY_ANY = 5
+        /** So many ids of a video that it has elsewhere are tried at most (see [OtherNumbers.all]). */
+        private const val NAMES = 3
         /** What finding the other id may take. */
         private const val NUMBER_MS = 12_000L
         const val TORRENTSDB = "https://torrentsdb.com/manifest.json"

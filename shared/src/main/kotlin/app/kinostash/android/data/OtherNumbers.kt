@@ -15,7 +15,8 @@ import kotlin.math.abs
 /**
  * Anime go by two numberings. IMDb's has a whole show with its seasons ("tt2560140:2:1"); Kitsu's has each season as a show
  * of its own ("kitsu:8671:1"). Addons find other copies under the one than under the other, and of many a Chinese show
- * there's nothing at all under IMDb's. This tells what a video is called in the other one.
+ * there's nothing at all under IMDb's. This tells what a video is called in the other one. And a catalog may name it by the
+ * number of yet another site ("tmdb:107116:1:1"), which hardly any addon with copies knows: for those it tells both.
  *
  * Kitsu says it for the better known shows. For the rest the day tells: a season of one is a season of the other when it
  * began on the very same day. (Counting episodes doesn't do, as the two cut their seasons differently, and by the name alone
@@ -31,14 +32,42 @@ class OtherNumbers(private val file: File?, scope: CoroutineScope, private val p
     private val known: LinkedHashMap<String, Known> by lazy { load() }
     private val finding = AddonHttp.SingleFlight<String, List<Part>>(scope)
 
-    /** What [videoId] is called in the other numbering. Null when it's no anime, or nobody knows. */
-    suspend fun of(type: String, videoId: String): String? = try {
+    /**
+     * What a video is called elsewhere. [through]: it's counted through all the seasons, though the show with this number is only the
+     * first of them. Files that say which season they're from have to be of [season] then (null: any), or of the first, for those who
+     * make a single one of it.
+     */
+    data class Name(val id: String, val through: Boolean = false, val season: Int? = null) {
+        /** Whether a file of this name, found under [id], can be the episode: "Season 3 Episode 41" isn't the show's 41st. */
+        fun fits(file: String?): Boolean = !through || season == null || file == null || FileTitle.episode(file).let { it?.first == null || it.first == 1 || it.first == season }
+    }
+
+    /** What [videoId] is called in the other numbering, the likeliest first. Empty when it's no anime, or nobody knows. */
+    suspend fun all(type: String, videoId: String): List<Name> = try {
         when {
-            videoId.startsWith(KITSU) -> onImdb(type, videoId)
-            type == "series" && IMDB_EPISODE.matches(videoId) -> onKitsu(videoId)
-            else -> null
+            videoId.startsWith(KITSU) -> onImdb(type, videoId)?.let { listOf(Name(it)) + through(it) }.orEmpty()
+            type != "series" -> emptyList()
+            IMDB_EPISODE.matches(videoId) -> onKitsu(videoId.substringBefore(':'), videoId)
+            ELSEWHERE.matches(videoId) -> {
+                val show = videoId.split(':').take(2).joinToString(":")
+                val there = if (AT_KITSU.any(show::startsWith)) exactly(show, videoId) else onKitsu(show, videoId)
+                val imdb = there.firstOrNull()?.takeIf { !it.through }?.let { onImdb(type, it.id) }
+                there + listOfNotNull(imdb?.let(::Name)) + (if (there.any { it.through } || imdb == null) emptyList() else through(imdb))
+            }
+            else -> emptyList()
         }
-    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+
+    suspend fun of(type: String, videoId: String): String? = all(type, videoId).firstOrNull()?.id
+
+    /** [imdb]'s episode, counted through its seasons. */
+    private suspend fun through(imdb: String): List<Name> = if (IMDB_EPISODE.matches(imdb)) onKitsu(imdb.substringBefore(':'), imdb).filter { it.through } else emptyList()
+
+    /** Kitsu knows MyAnimeList's, AniList's and AniDB's numbers, which make a show of each season, too. */
+    private suspend fun exactly(show: String, videoId: String): List<Name> {
+        val n = videoId.substringAfterLast(':').toIntOrNull()
+        return listOfNotNull(AddonClient.meta(TitleFinder.animeAddon ?: return emptyList(), "series", show)?.videos?.firstOrNull { it.id.startsWith(KITSU) && number(it) == n }?.let { Name(it.id) })
+    }
 
     private suspend fun onImdb(type: String, videoId: String): String? {
         val show = videoId.split(':').take(2).joinToString(":")
@@ -46,22 +75,34 @@ class OtherNumbers(private val file: File?, scope: CoroutineScope, private val p
         return if (videoId == show) m.imdbId?.takeIf { type == "movie" && m.type == "movie" } else m.videos.firstOrNull { it.id == videoId }?.imdbId
     }
 
-    private suspend fun onKitsu(videoId: String): String? {
-        val show = videoId.substringBefore(':')
-        val m = page("series", show)?.takeIf(::fromTheEast) ?: return null
+    private suspend fun onKitsu(show: String, videoId: String): List<Name> {
+        val m = page("series", show)?.takeIf(::fromTheEast) ?: return emptyList()
         val order = inOrder(m)
         val i = order.indexOfFirst { it.id == videoId }
-        if (i < 0) return null
+        if (i < 0) return emptyList()
         val had = synchronized(known) { known[show] }
-        if (had != null) placed(had.parts, order, i)?.let { return it }
-        if (had != null && today() - had.day < AGAIN_DAYS) return null
-        return placed(finding.run(show) { find(m, order).also { p -> keep(show, p) } }, order, i)
+        val names = placed(had?.parts.orEmpty(), order, i)
+        if (had != null && (today() - had.day < AGAIN_DAYS || names.any { !it.through })) return names
+        return try { placed(finding.run(show) { find(m, order).also { p -> keep(show, p) } }, order, i) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (names.isEmpty()) throw e else names }
     }
 
-    /** Kitsu's number for the episode at [i], when one of the [parts] has it. */
-    private fun placed(parts: List<Part>, order: List<Video>, i: Int): String? = parts
-        .mapNotNull { p -> order.indexOfFirst { "${it.season}:${it.episode}" == p.at }.takeIf { it >= 0 && i in it until it + p.count }?.let { p to it } }
-        .maxByOrNull { it.second }?.let { (p, from) -> "${p.show}:${p.first + i - from}" }
+    /**
+     * Kitsu's names for the episode at [i], as the [parts] have it. Shows that go on and on are released with their episodes counted
+     * through, and so addons list them, under the first part: "100" of that rather than "36" of the second. Only where the site
+     * itself counts them through is it certain which one that is, though: elsewhere there may be a season that's missing here.
+     */
+    private fun placed(parts: List<Part>, order: List<Video>, i: Int): List<Name> {
+        val at = parts.mapNotNull { p -> order.indexOfFirst { "${it.season}:${it.episode}" == p.at }.takeIf { it >= 0 }?.let { it to p } }.sortedBy { it.first }
+        val own = at.lastOrNull { (from, p) -> i in from until from + p.count }
+        val first = at.firstOrNull()?.takeIf { (from, p) -> from == 0 && p.first == 1 && order[0].episode == 1 }
+        val through = if (first == null || own === first || order[i].season != order[0].season || order[i].episode != i + 1) null else {
+            // (Which season it's in: the one after those before it, if they're all known. More than any season has: then it is counted through, whatever they call it.)
+            val before = at.takeWhile { it !== own }
+            val season = if (own != null && (before + own).zipWithNext().all { (a, b) -> a.first + a.second.count == b.first }) before.size + 1 else 1
+            Name("${first.second.show}:${i + 1}", true, season.takeIf { i < at.maxOf { it.second.count } })
+        }
+        return listOfNotNull(own?.let { (from, p) -> Name("${p.show}:${p.first + i - from}") }, through)
+    }
 
     // --- Finding them ---------------------------------------------------------------------------
 
@@ -94,16 +135,20 @@ class OtherNumbers(private val file: File?, scope: CoroutineScope, private val p
             }
         }
 
-        // Where a season begins, or where the show before has ended.
-        fun begins(i: Int) = i == 0 || order[i].season != order[i - 1].season || places.any { it.from + it.count == i }
+        // Where a season begins, or where the show before has ended, or after a long pause (a site may count them all through).
+        fun pause(i: Int) = i == 0 || order[i].season != order[i - 1].season || days[i]?.let { d -> days[i - 1]?.let { d - it > PAUSE_DAYS } } == true
+        fun begins(i: Int) = pause(i) || places.any { it.from + it.count == i }
+        fun until(i: Int): Int { var j = i + 1; while (j < order.size && !pause(j)) j++; return j }
         fun taken(i: Int) = places.any { i in it.from until it.from + it.count }
         val left = untold.filterTo(ArrayList()) { number(it.episodes[0]) != null && day(it.episodes[0]) != null }
         while (true) {
             val fitting = left.mapNotNull { s ->
                 val day = day(s.episodes[0])!!
-                if (!alike(m.name, s.hit.names) && places.none { related(it.show.hit.names[0], s.hit.names[0]) }) return@mapNotNull null
-                // (They may be a day apart: it's another time of day there.)
-                val i = order.indices.filter { i -> days[i]?.let { abs(it - day) <= 1 } == true && begins(i) && !taken(i) }.minByOrNull { abs(days[it]!! - day) } ?: return@mapNotNull null
+                val kin = places.any { related(it.show.hit.names[0], s.hit.names[0]) }
+                if (!kin && !alike(m.name, s.hit.names)) return@mapNotNull null
+                // (They may be a day apart: it's another time of day there. Or some more, when it's another part of it and just as long.)
+                fun near(i: Int) = days[i]?.let { d -> abs(d - day).let { it <= 1 || kin && it <= 10 && pause(i) && until(i) - i == s.episodes.size } } == true
+                val i = order.indices.filter { i -> near(i) && begins(i) && !taken(i) }.minByOrNull { abs(days[it]!! - day) } ?: return@mapNotNull null
                 i to s
             }
             val first = fitting.minOfOrNull { it.first } ?: break
@@ -158,17 +203,30 @@ class OtherNumbers(private val file: File?, scope: CoroutineScope, private val p
     companion object {
         private const val KITSU = "kitsu:"
         private val IMDB_EPISODE = Regex("""tt\d+:\d+:\d+""")
+        /** An episode by another site's number: "tmdb:107116:1:100", "tvdb:480594:1:1", "mal:62707:1". */
+        private val ELSEWHERE = Regex("""[a-z]+:\d+(?::\d+){1,2}""")
+        private val AT_KITSU = listOf("mal:", "anilist:", "anidb:")
         private val PART = Regex("""(\d+:\d+)=(kitsu:\d+):(\d+)\+(\d+)""")
         private val NO_SHOWS = setOf("MOVIE", "SPECIAL", "MUSIC")
         private val EAST = setOf("China", "CN", "Hong Kong", "HK", "Taiwan", "TW", "Japan", "JP", "South Korea", "KR", "Korea")
+        /** Nothing for so long: what comes then is another season. */
+        private const val PAUSE_DAYS = 21
         /** New seasons turn up now and then. */
         private const val AGAIN_DAYS = 4
         private const val PER_SEARCH = 20
         private const val MOST = 24
         private const val SHOWS = 400
 
-        /** An id of the kind [videoId] would have in the other numbering, to see who understands those; null when there's no other for it. */
-        fun kind(videoId: String): String? = if (videoId.startsWith(KITSU)) "tt1" else if (videoId.startsWith("tt")) "${KITSU}1" else null
+        /** Ids of the kinds [videoId] may have elsewhere, to see who understands those. */
+        fun kinds(videoId: String): List<String> = when {
+            videoId.startsWith(KITSU) -> listOf("tt1", "${KITSU}1")
+            videoId.startsWith("tt") -> listOf("${KITSU}1")
+            ELSEWHERE.matches(videoId) -> listOf("${KITSU}1", "tt1")
+            else -> emptyList()
+        }
+
+        /** Whether [videoId] is a number that hardly any addon with copies goes by. */
+        fun isForeign(videoId: String): Boolean = !videoId.startsWith(KITSU) && ELSEWHERE.matches(videoId)
 
         private fun today() = System.currentTimeMillis() / 86_400_000
         private fun inOrder(m: MetaDetail) = m.videos.filter { (it.season ?: 1) > 0 && it.episode != null }

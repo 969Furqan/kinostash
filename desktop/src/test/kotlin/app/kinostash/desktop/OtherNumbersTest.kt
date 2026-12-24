@@ -4,6 +4,7 @@ import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
 import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.OtherNumbers
+import app.kinostash.android.data.OtherNumbers.Name
 import app.kinostash.android.data.OtherNumbers.Part
 import app.kinostash.android.data.TitleFinder
 import kotlinx.coroutines.CoroutineScope
@@ -144,7 +145,7 @@ class OtherNumbersTest {
         assertNull(again.of("series", "tt77:1:2")); assertNull(numbers(file).of("series", "tt77:1:3")); assertEquals(now, kitsu.asked.size)
         val today = System.currentTimeMillis() / 86_400_000
         file.writeText("tt19902148 $today 1:1=kitsu:46093:1+26\n")
-        assertNull(numbers(file).of("series", "tt19902148:1:27"))
+        assertEquals("all there is to go by, until it's looked up again", listOf(Name("kitsu:46093:27", true)), numbers(file).all("series", "tt19902148:1:27"))
         file.writeText("tt19902148 ${today - 5} 1:1=kitsu:46093:1+26\n")
         assertEquals("kitsu:46552:1", numbers(file).of("series", "tt19902148:1:27"))
         // What can't be read any more is as good as nothing.
@@ -164,7 +165,83 @@ class OtherNumbersTest {
         assertNull("beyond its last", numbers.of("series", "kitsu:42037:53")); assertNull("nobody says", numbers.of("series", "kitsu:46093:1"))
         kitsu.answer("/meta/movie/kitsu:7.json", """{"meta":{"id":"kitsu:7","type":"movie","name":"Jiang Ziya","imdb_id":"tt10370380"}}""")
         assertEquals("tt10370380", numbers.of("movie", "kitsu:7"))
-        assertNull(numbers.of("movie", "tt10370380")); assertNull(numbers.of("series", "tmdb:1:2:3")); assertNull(OtherNumbers.kind("tmdb:1"))
+        assertNull(numbers.of("movie", "tt10370380")); assertNull(numbers.of("series", "tmdb:1:2:3")); assertEquals(emptyList<String>(), OtherNumbers.kinds("tmdb:1"))
+    }
+
+    /** A show as a catalog of another site has it: one season, counted through. */
+    private fun elsewhere(id: String, name: String, count: Int, day: String, country: String = "China") = cine.answer("/meta/series/$id.json", JSONObject().put("meta", JSONObject()
+        .put("id", id).put("type", "series").put("name", name).put("country", country).put("genres", JSONArray(listOf("Animation"))).put("videos", JSONArray(videos(count, day, id = { "$id:1:$it" }) { put("season", 1) }))).toString())
+    private fun supremeGod() {
+        elsewhere("tmdb:107116", "Supreme God Emperor", 688, "2020-05-18")
+        kitsu("Supreme God Emperor", shows = listOf(K(43523, "Wu Shang Shen Di", "Supreme God Emperor", 64, "2020-05-18"), K(44593, "Wu Shang Shen Di 2nd Season", "Supreme God Emperor 2", 240, "2021-08-09"), K(47614, "Jiandao Di Yi Xian", "", 20, "2022-06-20")))
+    }
+
+    @Test fun byTheNumberOfAnotherSite() = runBlocking {
+        supremeGod(); val numbers = numbers()
+        assertEquals(listOf(Name("kitsu:43523:1")), numbers.all("series", "tmdb:107116:1:1")); assertEquals("kitsu:43523:64", numbers.of("series", "tmdb:107116:1:64"))
+        // From the second season on they're counted through as well, under the first one's number.
+        assertEquals(listOf(Name("kitsu:44593:1"), Name("kitsu:43523:65", true, 2)), numbers.all("series", "tmdb:107116:1:65"))
+        assertEquals(listOf(Name("kitsu:44593:36"), Name("kitsu:43523:100", true, 2)), numbers.all("series", "tmdb:107116:1:100"))
+        assertEquals("Kitsu has no third one", listOf(Name("kitsu:43523:500", true)), numbers.all("series", "tmdb:107116:1:500"))
+        assertEquals(emptyList<Name>(), numbers.all("movie", "tmdb:107116")); assertEquals(emptyList<Name>(), numbers.all("series", "tmdb:107116:1:689"))
+        // Sites that make a show of each season are known there by number, and what that knows of IMDb.
+        kitsu.answer("/meta/series/mal:5114.json", JSONObject().put("meta", JSONObject().put("id", "kitsu:3936").put("type", "series").put("name", "Hagane no Renkinjutsushi")
+            .put("videos", JSONArray(videos(64, "2009-04-05", id = { "kitsu:3936:$it" }) { n -> put("imdb_id", "tt1355642").put("imdbSeason", 1).put("imdbEpisode", n) }))).toString())
+        kitsu("x", shows = listOf(K(3936, "Hagane no Renkinjutsushi", "", 64, "2009-04-05", told = "tt1355642:1:1")))
+        assertEquals(listOf(Name("kitsu:3936:12"), Name("tt1355642:1:12")), numbers.all("series", "mal:5114:12")); assertEquals("kitsu:3936:12", numbers.of("series", "mal:5114:1:12"))
+        // Nobody knows it, or it isn't drawn: then nobody else is asked either.
+        elsewhere("tmdb:323839", "Oriental Martial Academy", 25, "2026-07-16"); kitsu("Oriental Martial Academy", shows = emptyList())
+        assertEquals(emptyList<Name>(), numbers.all("series", "tmdb:323839:1:1")); assertTrue(Core.addons.isUnlisted("series", "tmdb:323839:1:1"))
+        assertFalse(Core.addons.isUnlisted("series", "tmdb:107116:1:1")); assertFalse(Core.addons.isUnlisted("series", "tt77:1:1")); assertFalse(Core.addons.isUnlisted("movie", "tmdb:1"))
+    }
+
+    @Test fun countedThroughOnlyWhereTheSiteDoes() = runBlocking {
+        throneOfSeal(); val numbers = numbers()
+        assertEquals(listOf(Name("kitsu:46552:79"), Name("kitsu:46093:105", true, 2)), numbers.all("series", "tt19902148:1:105"))
+        assertEquals(listOf(Name("kitsu:50289:1"), Name("kitsu:46093:157", true)), numbers.all("series", "tt19902148:1:157"))
+        // With seasons there may be some missing in between, and then the count would be another episode's.
+        imdb("tt12879782", "A Mortal's Journey", 17 to "2020-07-25", 28 to "2025-01-18")
+        kitsu("A Mortal's Journey", shows = listOf(K(43274, "Fanren Xiu Xian Chuan", "A Record of a Mortal's Journey to Immortality", 17, "2020-07-25"), K(49511, "Fanren Xiu Xian Zhuan 4th Season", "", 52, "2025-01-18")))
+        assertEquals(listOf(Name("kitsu:49511:3")), numbers.all("series", "tt12879782:2:3"))
+        // From Kitsu's page of a later season, by way of IMDb's.
+        kitsu("x", shows = listOf(K(46552, "Shen Yin Wangzuo 2", "Throne of Seal 2", 130, "2022-10-27", told = "tt19902148:1:27")))
+        assertEquals(listOf(Name("tt19902148:1:105"), Name("kitsu:46093:105", true, 2)), numbers.all("series", "kitsu:46552:79"))
+    }
+
+    @Test fun aSeasonThatsMissingThere() = runBlocking {
+        // "Tales of Demons and Gods" as TMDB has it: all in one, with a pause between the seasons. Kitsu has no second one, and the third a few days later.
+        val days = listOf(40 to "2017-05-09", 40 to "2018-06-09", 40 to "2018-09-25", 52 to "2020-04-08", 104 to "2021-10-30"); var n = 0
+        cine.answer("/meta/series/tmdb:76806.json", JSONObject().put("meta", JSONObject().put("id", "tmdb:76806").put("type", "series").put("name", "Tales of Demons and Gods").put("country", "China").put("genres", JSONArray(listOf("Animation")))
+            .put("videos", JSONArray(days.flatMap { (count, day) -> val from = n; n += count; (1..count).map { k -> JSONObject().put("id", "tmdb:76806:1:${from + k}").put("season", 1).put("episode", from + k).put("released", "${LocalDate.parse(day).plusDays(3L * ((k - 1) / 2))}T00:00:00.000Z") } }))).toString())
+        kitsu("Tales of Demons and Gods", shows = listOf(K(13688, "Yao Shen Ji", "Tales of Demons and Gods", 40, "2017-05-09", told = "tt20565622:1:1"), K(42048, "Yao Shen Ji 3", "", 40, "2018-10-01", told = "tt20565622:3:1"),
+            K(43564, "Yao Shen Ji 4", "", 52, "2020-04-08", told = "tt20565622:4:1"), K(45518, "Yao Shen Ji 5", "", 104, "2021-10-30", told = "tt20565622:5:1"), K(1, "Yao Shen Ji: Something Else", "", 12, "2018-10-01")))
+        assertEquals(listOf(Part("1:1", "kitsu:13688", 1, 40), Part("1:81", "kitsu:42048", 1, 40), Part("1:121", "kitsu:43564", 1, 52), Part("1:173", "kitsu:45518", 1, 104)), runBlocking { numbers().find(Core.addons.meta("series", "tmdb:76806")!!) })
+        assertEquals(listOf(Name("kitsu:45518:3"), Name("kitsu:13688:175", true), Name("tt20565622:5:3")), numbers().all("series", "tmdb:76806:1:175"))
+        assertEquals("which season isn't certain", listOf(Name("kitsu:42048:1"), Name("kitsu:13688:81", true, 1), Name("tt20565622:3:1")), numbers().all("series", "tmdb:76806:1:81"))
+        assertEquals(listOf(Name("kitsu:13688:50", true, 1)), numbers().all("series", "tmdb:76806:1:50"))
+    }
+
+    @Test fun whichFilesThatCanBe() {
+        val second = Name("kitsu:43523:100", true, 2)
+        for (f in listOf(null, "Supreme God Emperor 100 [4K AI].mkv", "Supreme.God.Emperor.(Wu.Shang.Shen.Di).2021.S02E100.mkv", "Show S01E100.mkv", "whatever.mkv")) assertTrue("$f", second.fits(f))
+        for (f in listOf("The Success of Empyrean Xuan Emperor Season 3 Episode 41 (133).mkv", "Show.S04E100.mkv")) assertFalse(f, second.fits(f))
+        assertTrue("more than any season has", Name("kitsu:43523:400", true).fits("Show.S04E400.mkv"))
+        assertTrue("under its own number it's the addon's business", Name("kitsu:44593:36").fits("Show.S09E36.mkv"))
+    }
+
+    @Test fun copiesOfAShowFromElsewhere() = runBlocking {
+        supremeGod()
+        fun copies(vararg c: Pair<String, String>) = JSONObject().put("streams", JSONArray(c.mapIndexed { i, (name, file) -> JSONObject().put("name", name).put("title", "$file\n👤 ${20 - i}").put("infoHash", "%040x".format(name.hashCode().toLong() and 0xffffffff)).put("behaviorHints", JSONObject().put("filename", file)) })).toString()
+        both.answer("/stream/series/kitsu:44593:36.json", """{"streams":[]}""")
+        both.answer("/stream/series/kitsu:43523:100.json", copies("Pack 4K" to "Supreme God Emperor 100 [4K AI].mkv", "Other season 1080p" to "Supreme God Emperor S05E100.mkv", "Pack 1080p" to "Supreme.God.Emperor.2021.S02E100.mkv"))
+        anime.has("series", "kitsu:44593:36", "Fansub 1080p" to 9); anime.answer("/stream/series/kitsu:43523:100.json", """{"streams":[]}""")
+        val p = Core.addons.streamsFlow("series", "tmdb:107116:1:100").last()
+        assertEquals(setOf("Pack 4K", "Pack 1080p", "Fansub 1080p"), p.items.map { it.name }.toSet()); assertTrue(p.complete); assertEquals(emptyList<String>(), p.failed)
+        // Enough by the first: that's it.
+        both.has("series", "kitsu:44593:37", *(1..5).map { "Copy $it 1080p" to it }.toTypedArray()); anime.has("series", "kitsu:44593:37", *(1..5).map { "Fan $it 1080p" to it }.toTypedArray())
+        assertEquals(10, Core.addons.streamsFlow("series", "tmdb:107116:1:101").last().items.size); assertFalse("/stream/series/kitsu:43523:101.json" in both.asked)
+        // One that's down is one that didn't answer, once.
+        both.down = true; val q = Core.addons.streamsFlow("series", "tmdb:107116:1:102").last(); assertEquals(listOf("Both"), q.failed.filter { it == "Both" })
     }
 
     @Test fun copiesByBothNumbers() = runBlocking {
