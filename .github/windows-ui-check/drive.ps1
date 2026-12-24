@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -185,6 +185,27 @@ $parts = [ordered]@{
       Stop-App
     }
     Remove-Item $fill -Force -ErrorAction SilentlyContinue
+  }
+
+  # A film is watched a few seconds after its download began: it plays from what's there, the download finishes meanwhile, and gets its
+  # name although the player is still reading it (Windows doesn't let everybody do that).
+  unfinished = {
+    $bunny = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
+    function Kept { $f = Get-ChildItem "$env:APPDATA\Kinostash" -Recurse -Filter offline_downloads.json -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { try { [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json | Select-Object -Last 1 } catch {} } }
+    function Look { $b = New-Object Drawing.Bitmap 1000, 560; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(100, 120, 0, 0, $b.Size); $g.Dispose(); $l = foreach ($x in 0..24) { foreach ($y in 0..13) { $c = $b.GetPixel($x * 40, $y * 40); $c.R + $c.G + $c.B } }; $b.Dispose(); ,$l }
+    function Moves { $a = Look; Start-Sleep -Milliseconds 700; $b = Look; $n = 0; for ($i = 0; $i -lt $a.Count; $i++) { if ([math]::Abs($a[$i] - $b[$i]) -gt 12) { $n++ } }; $n -gt 20 }
+    Start-Process $exe -ArgumentList "`"$bunny`""; Wait-App | Out-Null; Start-Sleep 25
+    $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1200, 800, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 3
+    $c = [W]::Client($main); [W]::Click($c.L + 905, $c.T + 155); Start-Sleep 9; Shot "downloading"; $d = Kept; "The download: $($d.status), $([math]::Round($d.bytesDone / 1MB)) of $([math]::Round($d.bytesTotal / 1MB)) MB" | Log
+    [W]::Click($c.L + $play[0], $c.T + $play[1]); $began = Get-Date; $plays = Until 60 { Plays }; $after = ((Get-Date) - $began).TotalSeconds; $d = Kept
+    Result "it plays" $plays ("after {0:N1} s; the download has {1} of {2} MB, {3}" -f $after, [math]::Round($d.bytesDone / 1MB), [math]::Round($d.bytesTotal / 1MB), $d.status)
+    Start-Sleep 8; Result "its picture moves" (Until 20 { Moves }); [W]::SetCursorPos(500, 600) | Out-Null; [W]::mouse_event(1, 5, 5, 0, 0); Start-Sleep 1; Shot "watching-it"
+    $done = Until 150 { (Kept).status -eq "COMPLETED" }; $d = Kept; Result "it's downloaded while it plays" $done "$($d.status) $($d.error) $($d.filePath)"
+    Start-Sleep 4; Result "and plays on" ((Until 20 { Moves }) -and (Plays)); Shot "still-watching"
+    if ($d.filePath) { $sum = (Get-FileHash -Algorithm SHA1 -LiteralPath $d.filePath).Hash; Result "it's the right file" ($sum -eq "18CD76F6A91B799E7170B0EF51FAC0CF6BB6882B") $sum }
+    [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 2
+    "In its folder: $((Get-ChildItem (Split-Path $d.filePath) -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')" | Log
+    Stop-App
   }
 
   # What it takes to ask the streaming server something: the ones Kinostash asks, and what they start.
@@ -660,7 +681,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen", "asking" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen", "asking", "unfinished" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }
