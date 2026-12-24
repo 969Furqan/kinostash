@@ -375,19 +375,27 @@ def time_to_open(pkg, activity, times=7):
     return f"window {middle(window)} ms ({min(window or [0])}-{max(window or [0])}); " + ", ".join(f"{k} {middle(v)}" for k, v in sorted(steps.items(), key=lambda x: middle(x[1])))
 
 
+def tv_ready():
+    """The TV app, on a TV's screen, with the addon the phone has (typing it with a remote isn't what's checked here)."""
+    # (Turning the phone's screen to landscape crashes the emulator itself, so it's made one before. And the phone's app
+    # has to be asleep in the background, with its streaming server, on the port they share.)
+    key("KEYCODE_HOME"); sh("wm size 1920x1080; wm density 320"); time.sleep(6)
+    log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
+    icon(TV, ".tv.TvActivity"); time.sleep(12)
+    shot("tv-first-start")
+    log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); cd /data/data/{TV}
+cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data/{PHONE}/files/addons.json files/ && chown $o shared_prefs/* files/* && restorecon -R shared_prefs files && echo copied; ls -l files""").strip()[:900])
+
+
 def opening():
     """How long it takes until there's something to see: as it is after an update, and once Android has got to know it."""
-    both = [(PHONE, ".ui.MainActivity")] + ([(TV, ".tv.TvActivity")] if len(sys.argv) > 3 else [])
-    if len(sys.argv) > 3:
-        log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
-        icon(TV, ".tv.TvActivity"); time.sleep(25)
-        shot("tv-first-start")
-    log(adb("root").strip()); time.sleep(4); adb("wait-for-device", timeout=60); there()
     sh("setprop log.tag.KinostashStart DEBUG")
     log("processor: " + sh("nproc").strip() + ", " + sh("getprop ro.product.cpu.abilist").strip())
-    for pkg, activity in both:
+    for pkg, activity in [(PHONE, ".ui.MainActivity")] + ([(TV, ".tv.TvActivity")] if len(sys.argv) > 3 else []):
+        if pkg == TV: tv_ready()
         # Open for a while, more than once: its rows are kept on the phone, and Android sees what it uses.
         for _ in range(2): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(12)
+        there()
         for data in ("little", "years"):
             if data == "years": sh(f"am force-stop {pkg}"); time.sleep(1); years(pkg)
             for how in ("verify", "speed-profile"):
@@ -395,7 +403,29 @@ def opening():
                 log(f"TIMES {pkg.split('.')[-1]} {data} {how}: {time_to_open(pkg, activity)}  [{said}]")
         shot("opened-" + pkg.split(".")[-1])
         log("in memory: " + " ".join(re.findall(r"(?:TOTAL PSS|Java Heap|Native Heap|Code):\s+\d+", sh(f"dumpsys meminfo {pkg}"))))
-        check(f"{pkg} has what was kept", wait(lambda: "Continue watching" in texts(), 20))
+        check(f"{pkg} has what was kept", wait(lambda: "Continue watching" in texts() or "Show number" in texts(), 20))
+        # What it uses, for the profile in the package (src/main/baseline-prof.txt): Android prepares that in advance.
+        used(pkg, activity)
+
+
+def used(pkg, activity):
+    """The classes and methods an evening needs, from the tap on the icon on, as Android's own compiler counts them."""
+    sh(f"cmd package compile --reset {pkg}")
+    for _ in range(4): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(7)
+    if pkg == PHONE:
+        for y1, y2 in ((1300, 400), (1300, 400), (400, 1300), (400, 1300)): sh(f"input swipe 360 {y1} 360 {y2} 250"); time.sleep(1.2)
+        for word in ("Library", "Downloads", "Discover", "Settings", "Home"): tap(word, 6, exact=True, needed=False); time.sleep(2)
+        page(); play_button(); wait(playing, 40); time.sleep(6)
+    else:
+        for code in ["KEYCODE_DPAD_DOWN"] * 3 + ["KEYCODE_DPAD_RIGHT"] * 4 + ["KEYCODE_DPAD_UP"] * 2: key(code); time.sleep(0.8)
+        if go_to("Check film"): tv_play("film"); wait(lambda: playing(TV), 40); time.sleep(6)
+    shot("used-" + pkg.split(".")[-1])
+    for _ in range(3): key("KEYCODE_BACK"); time.sleep(1.5)
+    log(sh(f"am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE {pkg}/androidx.profileinstaller.ProfileInstallReceiver").strip().replace("\n", " ")[-200:]); time.sleep(3)
+    log(sh(f"cmd package dump-profiles --dump-classes-and-methods {pkg}", timeout=120).strip()[:300])
+    file = f"/data/misc/profman/{pkg}-primary.prof.txt"
+    log(sh(f"ls -la /data/misc/profman/; wc -l {file}").strip()[:600])
+    adb("pull", file, f"shots/{pkg}-prof.txt")
 
 
 # --- The day ---------------------------------------------------------------------------------
@@ -936,15 +966,7 @@ def tv_leave():
 def tv():
     """The TV app: the same films, the remote's keys, HOME and the app's icon."""
     seed()
-    # A TV's screen. (Turning the phone's to landscape a second time crashed the emulator itself.)
-    # The phone's app is asleep in the background now, and its streaming server with it, on the port they share.
-    key("KEYCODE_HOME"); sh("wm size 1920x1080; wm density 320"); time.sleep(6)
-    log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
-    icon(TV, ".tv.TvActivity"); time.sleep(12)
-    shot("tv-first-start")
-    # The addon the phone has (typing it with a remote isn't what's checked here).
-    log(sh(f"""am force-stop {TV}; o=$(stat -c %U:%G /data/data/{TV}); cd /data/data/{TV}
-cp /data/data/{PHONE}/shared_prefs/addon_repo.xml shared_prefs/ && cp /data/data/{PHONE}/files/addons.json files/ && chown $o shared_prefs/* files/* && restorecon -R shared_prefs files && echo copied; ls -l files""").strip()[:400])
+    tv_ready()
     icon(TV, ".tv.TvActivity"); time.sleep(12)
     if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
     shot("tv-on-the-film")
