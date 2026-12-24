@@ -411,6 +411,16 @@ $parts = [ordered]@{
     $t = Get-Date; Start-Process $exe -ArgumentList "--prepare"
     $there = Until 90 { (Get-ChildItem $app -Filter "classes-*.jsa") -and -not (Get-Process Kinostash -ErrorAction SilentlyContinue) }
     Result "its classes are prepared" $there ("after {0:N0} s: $((Get-ChildItem $app -Filter *.jsa | ForEach-Object { "$($_.Name) $([int]($_.Length / 1MB)) MB" }) -join ', ')" -f ((Get-Date) - $t).TotalSeconds)
+    Get-Content "$env:LOCALAPPDATA\KinostashCache\prepare.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "Java said: $_" } | Log
+    if (-not $there) {
+      # What it does when it's started by hand.
+      Push-Location $app; $env:_JAVA_OPTIONS = "-Xshare:dump -XX:SharedClassListFile=resources/classes.lst -XX:SharedArchiveFile=by-hand.jsa"
+      $p = Start-Process $exe -ArgumentList "--nothing" -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\hand.txt" -RedirectStandardError "$env:RUNNER_TEMP\hand2.txt"
+      $env:_JAVA_OPTIONS = $null; Pop-Location
+      "By hand it ends with $($p.ExitCode): $((Get-ChildItem $app -Filter *.jsa | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')" | Log
+      Get-Content "$env:RUNNER_TEMP\hand.txt", "$env:RUNNER_TEMP\hand2.txt" -Tail 12 | ForEach-Object { "  $_" } | Log
+      (Get-Content "$app\Kinostash.cfg" | Select-String "java-options") | ForEach-Object { "  $_" } | Log
+    }
     Times "with its classes prepared"
     # Everything once, for the list.
     $env:_JAVA_OPTIONS = "-XX:DumpLoadedClassList=$((Get-Location).Path)\shots\classes.lst"

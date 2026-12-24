@@ -27,6 +27,9 @@ object ClassArchive {
     /** This start came from it. */
     val used: Boolean get() = "sharing" in System.getProperty("java.vm.info").orEmpty()
 
+    /** What Java says about it, in the cache: in case it doesn't work. */
+    private const val SAID = "prepare.log"
+
     @Volatile private var making: Process? = null
     @Volatile internal var over = false
 
@@ -61,7 +64,7 @@ object ClassArchive {
         // (The launcher leaves notes to itself there, by which the new one would take itself for this one.)
         ProcessBuilder(exe, NOTHING).directory(folder).apply { environment().run { keys.removeAll { it.startsWith("_JPACKAGE") }; putAll(variables) } }
             .redirectInput(ProcessBuilder.Redirect.from(File(if (File.separatorChar == '\\') "NUL" else "/dev/null")))
-            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            .redirectErrorStream(true).redirectOutput(File(cacheFolder().apply { mkdirs() }, SAID)).start()
     }
 
     /** Those of older versions, and what was left half done. */

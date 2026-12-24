@@ -61,6 +61,11 @@ fun main(args: Array<String>) {
     // One Kinostash at a time: if it's running already, that one opens what this one was started with.
     val asked = Opening.words(args)
     if (!Opening.first(platform.filesDir, asked)) exitProcess(0)
+    // What the window needs gets ready while the rest loads.
+    kotlin.concurrent.thread(name = "window-first", isDaemon = true) {
+        runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration; java.awt.Toolkit.getDefaultToolkit().screenSize }
+        runCatching { org.jetbrains.skia.FontMgr.default.familiesCount }
+    }
     step("alone")
     Core.init(platform)
     // (However it ends.)
