@@ -51,7 +51,8 @@ object ClassArchive {
             making = p
             if (over) stop()
             if (!p.waitFor(3, TimeUnit.MINUTES)) { stop(); return false }
-            if (p.exitValue() != 0 || new.length() == 0L) return false
+            // (The app is closing: an update may be about to take the place of all this. The next start makes it.)
+            if (over || p.exitValue() != 0 || new.length() == 0L) return false
             ready.delete() // (one that Java doesn't take, or else it's in use and stays)
             return new.renameTo(ready) || ready.isFile
         } finally {

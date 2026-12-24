@@ -47,6 +47,8 @@ class ClassArchiveTest {
 
     /** The app is closed while it's being made, and an update waits for its files. */
     @Test fun nothingGoesOnOnceTheAppIsClosed() {
+        // (Closed just as it's done: then it isn't put in place any more.)
+        ClassArchive.over = true; assertFalse(ClassArchive.make(ready, list, java("echo x > NEW"))); assertEquals(emptyList<String>(), there()); ClassArchive.over = false
         val at = System.currentTimeMillis(); var made = true
         val t = thread { made = ClassArchive.make(ready, list, java("sleep 30; echo x > NEW")) }
         Thread.sleep(300); ClassArchive.stop(); t.join(10_000)
