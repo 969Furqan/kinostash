@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.26.0
+- **Phone and TV: Kinostash no longer keeps the device busy for minutes, once a week.** To tell anime from other titles it goes through a list of all of them. On Android that kept the processor at full load for two and a half minutes on a fast test computer, and longer on a phone or a TV, with some 500 megabytes of memory in use. And it began again with every start until it had once got to the end. A warm phone, an empty battery, a TV that stutters: this can have been why. Now it takes three seconds, and while you browse Kinostash needs about 90 MB of memory.
+- **Windows: it opens in about half the time.** Kinostash gets its start ready in advance, once for each version, in the background. (After you've installed it by hand, the first start still takes as long as before. What it prepares takes about 70 MB on the disk.)
+- **The phone app is 25 MB instead of 69,** and so is every update from now on: everything Kinostash doesn't use is left out. It opens a little faster, too.
+- **Years of watched episodes don't slow the start down any more.** On a TV every row of Home went through all of them again.
+- **Shared web pages, and streams with very long lists of addresses, open sooner** on phones and TVs.
+- **Windows: minimized, Kinostash rests.** The banner on Home went on changing its pictures, though nobody could see it.
+- **Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.25.0
 - **Phone, computer and TV now agree about what you've watched and where you are.** Everything around your Stremio account was gone through again, and tried on thousands of made-up weeks with several devices, some of them offline half of the time. What gets better:
   - **Nothing you've watched gets lost,** also when two devices were offline and come back at the same moment, or when you mark episodes on one and watch on on the other.
