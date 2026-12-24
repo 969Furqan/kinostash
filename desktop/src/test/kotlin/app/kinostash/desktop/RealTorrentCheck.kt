@@ -1,0 +1,82 @@
+package app.kinostash.desktop
+
+import app.kinostash.android.Core
+import app.kinostash.android.data.StreamItem
+import app.kinostash.android.downloads.DownloadMeta
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.player.PlayRequest
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * Opt-in (KS_SWARM=a file that says what's shared: hash, tracker, size, film; KS_SERVER=server.js; KS_NODE=node; on Linux):
+ * the real streaming server with a real torrent, in Kinostash's own player and downloader, with room on the disk and without.
+ */
+class RealTorrentCheck {
+    private val said = System.getenv("KS_SWARM")?.let { JSONObject(File(it).readText()) }
+    private val gb = 1L shl 30
+    private var free = 100 * gb
+    private lateinit var server: DesktopServer
+    private lateinit var folder: File
+    private val hash get() = said!!.getString("hash")
+    private fun copy(size: String) = StreamItem("Test", "Film 1080p", "👤 9 💾 $size", hash, 0, null, listOf(said!!.getString("tracker")), "film.mkv")
+    private fun cache() = File(folder, "stremio-cache").walkBottomUp().filter { it.isFile }.sumOf { it.length() } shr 20
+    private fun until(what: String, seconds: Int = 30, ok: () -> Boolean): Long {
+        val from = System.nanoTime(); while (!ok()) { check((System.nanoTime() - from) / 1_000_000_000 < seconds) { "Never: $what" }; Thread.sleep(20) }; return (System.nanoTime() - from) / 1_000_000
+    }
+
+    private fun begin(name: String) {
+        assumeTrue(said != null && NativeDiscovery().discover())
+        val platform = TestPlatform("swarm-$name"); Core.init(platform); OfflineDownloads.init()
+        folder = File(platform.filesDir, "stremio-server"); File(folder, "bin").mkdirs()
+        Files.createSymbolicLink(File(folder, "bin/server-v4.21.1.js").toPath(), File(System.getenv("KS_SERVER")).toPath())
+        File(platform.filesDir, "node/v18.20.4/bin").mkdirs(); Files.createSymbolicLink(File(platform.filesDir, "node/v18.20.4/bin/node").toPath(), File(System.getenv("KS_NODE")).toPath())
+        platform.prefs("stremio_server_updates").edit().putString("good", "v4.21.1").putLong("last_check", System.currentTimeMillis()).commit()
+        server = DesktopServer(folder) { free }; Core.server = server
+    }
+
+    private fun play(size: String): PlayerSession {
+        val req = PlayRequest(copy(size), "Film", "movie", "tt1", "tt1", "Film", null, null)
+        Core.warmUp(req.stream) // (as pressing Play does)
+        return PlayerSession(req).also { DesktopPlayer.session.value = it }
+    }
+    private val PlayerSession.at get() = positionMs.longValue / 1000.0
+    /** It plays on from about there: how long that took. */
+    private fun PlayerSession.jump(to: Int): Long { seekTo(to * 1000L); return until("it plays at $to s", 40) { at > to + 0.4 && at < to + 20 && !isBuffering.value } }
+
+    @Test fun playing() {
+        for ((what, size) in listOf("room for it" to "331 MB", "no room for it" to "95 GB")) {
+            begin(what.replace(' ', '-')); free = 100 * gb
+            val s = play(size); val start = until("it plays", 60) { s.isPlaying.value && s.at > 0.5 }
+            val jumps = listOf(120, 200, 20, 60).map { s.jump(it) }
+            Thread.sleep(4_000)
+            println("RESULT $what: plays after $start ms, jumps $jumps ms, ${cache()} MB on the disk; server: ${runBlocking { java.net.URL("${app.kinostash.android.server.ServerUrls.base}/settings").readText() }.let { JSONObject(it).getJSONObject("values").getLong("cacheSize") } shr 20} MB may stay")
+            if (what == "room for it") {
+                free = 1 * gb // something else fills the drive
+                val at = s.at; var stood = 0L; var last = s.at; var lastAt = System.nanoTime(); val end = System.nanoTime() + 25_000_000_000
+                while (System.nanoTime() < end) { Thread.sleep(50); if (s.at != last) { last = s.at; lastAt = System.nanoTime() } else stood = maxOf(stood, (System.nanoTime() - lastAt) / 1_000_000) }
+                println("RESULT the drive fills up: from ${at.toInt()} s to ${s.at.toInt()} s in 25 s, stood still for $stood ms at most, ${cache()} MB on the disk, error ${s.error.value}")
+            }
+            s.close(); DesktopPlayer.session.value = null
+            runBlocking { server.films.left(hash) }; Thread.sleep(13_000); println("RESULT afterwards: ${cache()} MB on the disk")
+            server.stop()
+        }
+    }
+
+    @Test fun downloading() {
+        begin("download"); free = 1 * gb
+        val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!
+        Core.warmUp(copy("331 MB")) // (its title's page)
+        val t0 = System.nanoTime(); DesktopDownloader.ensureRunning(); var most = 0L
+        until("it's here", 200) { most = maxOf(most, cache()); val i = OfflineDownloads.store.get(d.id)!!; check(i.status != DownloadStatus.FAILED) { "${i.error}" }; i.status == DownloadStatus.COMPLETED }
+        val f = File(OfflineDownloads.store.get(d.id)!!.filePath!!)
+        println("RESULT downloaded ${f.length() shr 20} MB in ${(System.nanoTime() - t0) / 1_000_000_000} s, $most MB on the disk besides; the same: ${Files.mismatch(f.toPath(), File(said!!.getString("film")).toPath()) == -1L}")
+        server.stop()
+    }
+}

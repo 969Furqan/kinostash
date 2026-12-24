@@ -22,8 +22,15 @@ interface StreamingServer {
      * Start the server if it isn't running, and (given a torrent) start finding its peers right
      * away, without waiting for the player. Returns at once; failures are ignored. A [speculative]
      * warm-up (a copy you might play) is dropped again after a couple of minutes unless it's played.
+     * [size]: of the film, when that's known.
      */
-    fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList(), speculative: Boolean = false) {}
+    fun prewarm(infoHash: String? = null, trackers: List<String> = emptyList(), speculative: Boolean = false, size: Long? = null) {}
+
+    /**
+     * Asked before a torrent is started (off the main thread): how it's to be kept, or null for the server's own way. It may be there
+     * already, made for something else: then it's started afresh if need be. [size]: of the film, when that's known.
+     */
+    suspend fun windowFor(infoHash: String, size: Long? = null, download: Boolean = false): Window? = null
 
     /**
      * What's in a torrent, as the others who have it say; null when nobody answers within [maxMs].

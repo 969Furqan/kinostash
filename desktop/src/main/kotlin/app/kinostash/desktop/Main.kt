@@ -114,7 +114,7 @@ fun main(args: Array<String>) {
     if (CrashGuard.reason != null) return // (it asks whether to start again, and ends this)
     // The window is gone, and the rest needs none. Where you left the film still goes to Stremio, for your other
     // devices, if that's quick (else it goes with the next start).
-    val server = Thread { runCatching { (Core.server as DesktopServer).stop() } }.apply { start() }
+    val server = Thread { runCatching { (Core.server as DesktopServer).run { stop(); films.trim() } } }.apply { start() }
     runCatching { Core.stremioSync.sendNow() }
     // What you were watching just now is on the taskbar for next time.
     runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(3_000) { app.kinostash.android.data.GoingOn.now() } } }

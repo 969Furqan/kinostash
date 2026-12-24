@@ -59,7 +59,7 @@ object Core {
     /** Have the streaming server ready (and [stream]'s peers coming) before Play needs them. Never throws. */
     fun warmUp(stream: app.kinostash.android.data.StreamItem? = null) {
         if (!::server.isInitialized) return
-        runCatching { if (stream == null) server.prewarm() else server.prewarm(stream.infoHash, stream.trackers) }
+        runCatching { if (stream == null) server.prewarm() else server.prewarm(stream.infoHash, stream.trackers, size = stream.sizeBytes) }
     }
     /**
      * Streams for a title have loaded: start the copy "Play" would pick, so its peers are found
@@ -73,7 +73,7 @@ object Core {
             val hash = best.infoHash ?: return // direct links start instantly anyway
             if (!sure && (!platform.isUnmetered() || platform.isMetered())) return
             if (app.kinostash.android.downloads.OfflineDownloads.store.items.value.any { it.status.isActive }) return
-            server.prewarm(hash, best.trackers, speculative = true)
+            server.prewarm(hash, best.trackers, speculative = true, size = best.sizeBytes)
         }
     }
     lateinit var updates: app.kinostash.android.update.AppUpdates

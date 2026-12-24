@@ -48,10 +48,11 @@ object TorrentSwarm {
                 connectTimeout = 2_000; readTimeout = 5_000
                 try { inputStream.use { it.readBytes() } } finally { disconnect() }
             }
+            val window = app.kinostash.android.Core.server.windowFor(hash)
             (URL(ServerUrls.createUrl(hash)).openConnection() as HttpURLConnection).run {
                 requestMethod = "POST"; doOutput = true; connectTimeout = 2_000; readTimeout = 30_000
                 setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(ServerUrls.createBody(hash, trackers, minPeers = 60, maxPeers = 250, share = !MobileData.saving).toByteArray()) }
+                outputStream.use { it.write(ServerUrls.createBody(hash, trackers, minPeers = 60, maxPeers = 250, share = !MobileData.saving, window = window).toByteArray()) }
                 try { inputStream.use { it.readBytes() } } finally { disconnect() }
             }
             true

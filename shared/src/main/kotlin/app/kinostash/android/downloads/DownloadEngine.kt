@@ -343,7 +343,7 @@ abstract class DownloadEngine {
         if (netOk && powerOk && hoursOk && !streaming) active.drop(slots).firstOrNull { it.infoHash != null && it.moveTo == null && !OfflineDownloads.isAway(it) }?.let { next ->
             val hash = next.infoHash!!
             if (warmed.add(hash)) scope.launch(Dispatchers.IO) {
-                runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(hash, next.trackers) }
+                runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(next, hash) }
             }
         }
     }
@@ -357,7 +357,7 @@ abstract class DownloadEngine {
         Core.server.ensureRunning()
         boostServerSpeed(ServerUrls.base)
         val hash = item.infoHash ?: throw IOException("missing info hash")
-        startTorrent(hash, item.trackers)
+        startTorrent(item, hash)
         return ServerUrls.torrentUrl(hash, item.fileIdx, item.trackers, download = true)
     }
 
@@ -405,7 +405,9 @@ abstract class DownloadEngine {
                 if (segFile.exists()) { segFile.delete(); part.delete() }
             }
             var done = if (part.exists()) part.length() else 0L
-            val req = Request.Builder().url(url).header("Range", "bytes=$done-").build()
+            // (Up to its last byte, for a torrent: asked for "the rest", the streaming server on a computer gets all of the film at once, and keeps it.)
+            val last = if (start.infoHash != null) runCatching { probeRanges(url) }.getOrNull()?.let { "${it - 1}" }.orEmpty() else ""
+            val req = Request.Builder().url(url).header("Range", "bytes=$done-$last").build()
             val call = http.newCall(req)
             calls[id] = call
             myCall = call
@@ -668,10 +670,11 @@ abstract class DownloadEngine {
      * Start the torrent with a wide peer search (more peers than for streaming) before reading it,
      * so the download begins with as many sources as the swarm offers. Best effort.
      */
-    private fun startTorrent(hash: String, trackers: List<String>) {
+    private suspend fun startTorrent(item: DownloadItem, hash: String) {
         runCatching {
+            val window = Core.server.windowFor(hash, item.bytesTotal.takeIf { it > 0 } ?: DownloadStatusText.size(item), download = true)
             val req = Request.Builder().url(ServerUrls.createUrl(hash))
-                .post(ServerUrls.createBody(hash, trackers, minPeers = 80, maxPeers = 400).toRequestBody("application/json".toMediaTypeOrNull()))
+                .post(ServerUrls.createBody(hash, item.trackers, minPeers = 80, maxPeers = 400, window = window).toRequestBody("application/json".toMediaTypeOrNull()))
                 .build()
             http.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(req).execute().close()
         }.onFailure { System.err.println("DownloadEngine: couldn't start torrent $hash early: $it") }

@@ -67,7 +67,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                     watch(p)
                     if (waitReady(p, at, 30_000)) {
                         // Before any torrent starts: the server reads these when it creates one.
-                        withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() } }
+                        withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() }; runCatching { started() } }
                         updater.markGood(version)
                         _state.value = ServerState.Ready(version)
                         scope.launch {
@@ -100,23 +100,48 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         c.disconnect()
     }
 
+    // --- How each torrent is kept --------------------------------------------------------------
+
+    /** A quick word with the server: its answer, or null. With [body] it's told something. */
+    protected suspend fun ask(path: String, body: org.json.JSONObject? = null): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val r = okhttp3.Request.Builder().url(ServerUrls.base + path).apply { if (body != null) post(body.toString().toRequestBody("application/json".toMediaType())) }.build()
+            quick.newCall(r).execute().use { it.body?.string() }
+        }.getOrNull()
+    }
+    private val quick by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(1, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS).build() }
+
+    protected val torrents = object : Keeping.Torrents {
+        override suspend fun there(): Set<String>? = ask("/stats.json")?.let { said -> runCatching { org.json.JSONObject(said).keys().asSequence().toSet() }.getOrNull() }
+        override suspend fun remove(hash: String) { ask("/$hash/remove") }
+    }
+    protected open val keeping: Keeping by lazy { Keeping(torrents) }
+    /** It has just begun, and has no torrents yet. */
+    protected open suspend fun started() {}
+    /** Starts a torrent. (Its answer, what's in it, comes once somebody has told it: that can take any time.) */
+    protected fun start(hash: String, body: String) {
+        scope.launch { runCatching { withTimeoutOrNull(3 * 60_000L) { patient.newCall(okhttp3.Request.Builder().url(ServerUrls.createUrl(hash)).post(body.toRequestBody("application/json".toMediaType())).build()).await { } } } }
+    }
+    override suspend fun windowFor(infoHash: String, size: Long?, download: Boolean): Window? = keeping.windowFor(infoHash.lowercase(), size, download)
+
     /** Torrents already started by [prewarm] (the server keeps them while they're in use). */
     private val warmed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
     /** Torrents someone actually played (a speculative warm-up of these is kept). */
     private val played = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
-    override fun prewarm(infoHash: String?, trackers: List<String>, speculative: Boolean) {
+    override fun prewarm(infoHash: String?, trackers: List<String>, speculative: Boolean, size: Long?) {
         if (!speculative) infoHash?.lowercase()?.let { played.add(it) }
         scope.launch {
             runCatching { ensureRunning() }.onFailure { return@launch }
             val hash = infoHash?.lowercase() ?: return@launch
             if (!warmed.add(hash)) return@launch
             runCatching {
+                val window = windowFor(hash, size)
                 val c = URL(ServerUrls.createUrl(hash)).openConnection() as HttpURLConnection
                 c.requestMethod = "POST"; c.doOutput = true
                 c.connectTimeout = 3_000; c.readTimeout = 60_000 // answers once the torrent's metadata is in
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(ServerUrls.createBody(hash, trackers, share = !app.kinostash.android.player.MobileData.saving).toByteArray()) }
+                c.outputStream.use { it.write(ServerUrls.createBody(hash, trackers, share = !app.kinostash.android.player.MobileData.saving, window = window).toByteArray()) }
                 c.inputStream.use { it.readBytes() }
                 c.disconnect()
             }.onFailure { warmed.remove(hash) }
@@ -145,13 +170,15 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     }
 
     /** For questions the server answers once others on the internet did, however long that takes. */
-    private val patient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build() }
+    private val patient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS)
+        // (Torrents nobody has never get an answer: they mustn't take the place of others.)
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 64 }).build() }
 
     override suspend fun look(infoHash: String, trackers: List<String>, maxMs: Long): TorrentInfo? {
         val hash = infoHash.lowercase()
         ensureRunning()
         val ask = okhttp3.Request.Builder().url(ServerUrls.createUrl(hash))
-            .post(ServerUrls.createBody(hash, trackers).toRequestBody("application/json".toMediaType())).build()
+            .post(ServerUrls.createBody(hash, trackers, window = windowFor(hash)).toRequestBody("application/json".toMediaType())).build()
         try {
             return withTimeoutOrNull(maxMs) { patient.newCall(ask).await { r -> r.body?.string() } }?.let(TorrentInfo::from)
         } finally {

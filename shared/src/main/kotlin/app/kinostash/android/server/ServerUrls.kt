@@ -49,14 +49,14 @@ object ServerUrls {
     /** From now on at most this many bytes a second; -1: ask others for nothing more. (What a player asks for next sets it back to the usual.) */
     fun paceBody(bytesPerSecond: Long): String = org.json.JSONObject().put("growler", org.json.JSONObject().put("flood", 0).put("pulse", bytesPerSecond)).toString()
 
-    /** [minPeers]/[maxPeers]: how many peers to look for; downloads ask for more than streaming. [share]: others get from you what you have. */
-    fun createBody(infoHash: String, trackers: List<String>, minPeers: Int = 40, maxPeers: Int = 200, share: Boolean = true): String {
+    /** [minPeers]/[maxPeers]: how many peers to look for; downloads ask for more than streaming. [share]: others get from you what you have. [window]: how it's kept. */
+    fun createBody(infoHash: String, trackers: List<String>, minPeers: Int = 40, maxPeers: Int = 200, share: Boolean = true, window: Window? = null): String {
         val sources = org.json.JSONArray(peerSources(infoHash, trackers))
         return org.json.JSONObject()
             .put("torrent", org.json.JSONObject().put("infoHash", infoHash.lowercase()))
             .put("peerSearch", org.json.JSONObject().put("sources", sources).put("min", minPeers).put("max", maxPeers))
             .put("guessFileIdx", org.json.JSONObject())
-            .apply { if (!share) put("uploads", false) }
+            .apply { if (!share) put("uploads", false); window?.into(this) }
             .toString()
     }
 }

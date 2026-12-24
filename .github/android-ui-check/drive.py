@@ -40,6 +40,7 @@ PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
 BIG = {**TITLE, "id": "kscheck13", "name": "Check big", "description": "The same film, with a gigabyte of nothing after it."}
+TORRENT = {**TITLE, "id": "kscheck14", "name": "Check torrent", "description": "A real one: Big Buck Bunny, by the Blender Foundation, free for everybody."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
 DATA = {**TITLE, "id": "kscheck8", "name": "Check data", "description": "The same film, big and small."}
@@ -49,7 +50,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG)}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT)}
 
 
 def bencode(v):
@@ -80,6 +81,7 @@ STREAMS = {
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
+    "kscheck14": {"name": "Check 1080p", "title": "Big Buck Bunny 1080p\n👤 50 💾 263 MB", "infoHash": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", "fileIdx": 1},
     "kscheck7": {"name": "Check 720p", "title": "Check ready 720p", "url": HOST + "/ready/film.mkv"},
     "kscheck10": [{"name": "Check 1080p", "title": f"Check {n} 1080p\n👤 {seeds}", "infoHash": hash, "fileIdx": 0, "sources": [f"tracker:{HOST}/{at}"]} for n, seeds, hash, at in (("nobody", 90, "12" * 20, "nobody"), ("somebody", 9, HASH, "announce"))],
     **{id: [{"name": f"Check {q}", "title": f"Check {id} {q}\n💾 {size}", "url": f"{HOST}/{id}/{q}/film.mkv"} for q, size in (("1080p", "8 GB"), ("720p", "900 MB"))] for id in ("kscheck8", "kscheck9")},
@@ -417,6 +419,21 @@ def opening_tv():
 
 def doing(what, fn, *a, rest=1.5):
     log("  " + what); fn(*a); time.sleep(rest); there()
+
+
+def torrent():
+    """A real torrent is downloaded, from people all over the world: how fast, and does the streaming server find room for what comes in?"""
+    page("kscheck14", "Check torrent"); time.sleep(6); download_button(); began = time.time(); seen = []
+    def far():
+        m = re.search(r"Downloading (\d+)%", texts()); seen.append((round(time.time() - began), int(m[1]) if m else texts()[-160:] if not seen else None))
+        return "Downloaded" in texts()
+    here = wait(far, 420, 2); took = time.time() - began
+    server = sh("logcat -d -s StremioServer:I", timeout=60); full = server.count("circular buf is full")
+    shot("torrent"); log("how far, by seconds:", [x for x in seen if x[1] is not None][:60])
+    check("a torrent is downloaded", bool(here), f"{276134947 / took / 1e6:.1f} MB a second ({took:.0f} s)")
+    check("the server had room for all that came in", full == 0, f"no room {full} times")
+    if here:
+        speed0 = sh(f"find /data/media/0/Android/data/{PHONE}/files -size +200M | head -1").strip(); log("its file:", speed0, sh(f"sha1sum '{speed0}'", 120).split()[0] if speed0 else "")
 
 
 def frames(pkg):
@@ -1456,8 +1473,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

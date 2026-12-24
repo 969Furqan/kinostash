@@ -200,6 +200,12 @@ object DownloadStatusText {
 
     private val SIZE = Regex("""^[\d.,]+\s*[KMGT]?B$""")
 
+    /** How big its addon said it is, before any of it is here. */
+    fun size(d: DownloadItem): Long? = d.subtitle.split(" · ").firstOrNull { SIZE.matches(it.trim()) }?.let { s ->
+        val unit = "BKMGT".indexOf(s.trim().dropLast(1).last().uppercaseChar()).coerceAtLeast(0)
+        Regex("[\\d.,]+").find(s)?.value?.replace(',', '.')?.toDoubleOrNull()?.let { (it * (1L shl 10 * unit)).toLong() }
+    }
+
     /** The download's subtitle ("1080P · 1.4 GB · Torrentio") tidied: "1080p", "4K", and without the size when [dropSize]. */
     fun subtitle(d: DownloadItem, dropSize: Boolean = false): String =
         d.subtitle.split(" · ").map { it.trim() }.filter { it.isNotEmpty() && !(dropSize && SIZE.matches(it)) }
