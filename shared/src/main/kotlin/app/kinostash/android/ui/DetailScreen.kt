@@ -124,13 +124,24 @@ object MetaCache {
     /** Start loading a title's details now (a finger on its poster, the mouse resting on it). */
     fun prefetch(type: String, id: String) { if (fresh(type, id) == null) start(type, id) }
 
+    /** Where a title is from, which an anime site doesn't say: those that go by its IMDb number do. (Its page doesn't wait for that; what it should sound like is only needed to play it.) */
+    private fun origin(type: String, id: String, m: MetaDetail) {
+        val tt = m.imdbId?.takeIf { m.countriesGuessed && it != id } ?: return
+        Core.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val there = runCatching { Core.addons.meta(if (m.type == "movie") "movie" else "series", tt) }.getOrNull()?.takeIf { !it.countriesGuessed && it.countries.isNotEmpty() } ?: return@launch
+            synchronized(map) {
+                for (key in setOf("$type/$id", "${m.type}/${m.id}")) map[key]?.let { map[key] = Kept(it.meta.copy(countries = there.countries, countriesGuessed = false), it.at) }
+            }
+        }
+    }
+
     private fun start(type: String, id: String): kotlinx.coroutines.Deferred<MetaDetail?> {
         val key = "$type/$id"
         // Started only once it's in the map, so finishing always removes it (a failure isn't kept).
         val d = loading.computeIfAbsent(key) {
             Core.appScope.async(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 // Under the id asked for as well, if the addon gives the title another: that's the one looked up here.
-                try { Core.addons.meta(type, id)?.also { put(it); if (it.type != type || it.id != id) put(type, id, it) } } finally { loading.remove(key) }
+                try { Core.addons.meta(type, id)?.also { put(it); if (it.type != type || it.id != id) put(type, id, it); origin(type, id, it) } } finally { loading.remove(key) }
             }
         }
         d.start()

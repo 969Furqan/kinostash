@@ -1,6 +1,7 @@
 package app.kinostash.android.data
 
 import app.kinostash.android.platform.Platform
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelChildren
@@ -154,6 +155,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val searches = ProgressiveCache<SearchSection>(background, max = 32, ttlMs = 10 * 60_000L)
     private val streamRuns = ProgressiveCache<StreamItem>(background, max = 24, ttlMs = 10 * 60_000L)
+    private val numbers = OtherNumbers(File(platform.filesDir, "other_numbers.txt"), background, ::meta)
 
     private fun searchKey(query: String, type: String?) = "${type.orEmpty()}|${query.trim().lowercase()}"
 
@@ -292,7 +294,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
     suspend fun askMissing(type: String, id: String, now: Boolean = false): Partial<StreamItem>? {
         val key = "$type|$id"
         val had = streamRuns.ended(key) ?: return null
-        val more = askForStreams(_addons.value.filter { it.name in had.failed && it.supports("stream", type, id) }, type, id, now).last()
+        val more = askForStreams(understand("stream", type, id).filter { it.name in had.failed }, type, id, now).last()
         if (more.items.isEmpty() && more.failed == had.failed) return had
         return Partial(together(listOf(had.items, more.items)), complete = true, failed = more.failed).also { streamRuns.add(key, had, it) }
     }
@@ -302,17 +304,45 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
 
     private fun fetchStreams(type: String, id: String, fresh: Boolean = false) = askForStreams(
         // The links you opened yourself count as one more addon.
-        listOfNotNull(OwnLinks.ADDON.takeIf { links?.hasCopy(id) == true }) + (if (OwnLinks.isOwn(id)) emptyList() else _addons.value.filter { it.supports("stream", type, id) }),
+        listOfNotNull(OwnLinks.ADDON.takeIf { links?.hasCopy(id) == true }) + (if (OwnLinks.isOwn(id)) emptyList() else understand("stream", type, id)),
         type, id, fresh,
     )
 
-    private fun askForStreams(who: List<Addon>, type: String, id: String, fresh: Boolean) = fanOut(
-        who, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
-        timeoutFor = { a -> AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs) },
-        name = { a -> a.name },
-        fetch = { a -> if (a === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(a, type, id, fresh) },
-        merge = ::together,
-    )
+    /** The addons that can say something about [id], be it by the one it has in the other numbering ([OtherNumbers]). */
+    private fun understand(what: String, type: String, id: String): List<Addon> {
+        val other = OtherNumbers.kind(id)
+        return _addons.value.filter { it.supports(what, type, id) || (other != null && it.supports(what, type, other)) }
+    }
+
+    /** What an addon is asked: for the copies of a video by its id, or by its [other] one. [found]: how many it had by the first (null: it failed). */
+    private class Ask(val addon: Addon, val other: Boolean, val found: CompletableDeferred<Int?>?)
+
+    /**
+     * Every addon is asked by the video's own id. One that goes by the other numbering alone is asked by that, and so is
+     * one that knows both but had hardly anything: anime are often listed under one of them only.
+     */
+    private fun askForStreams(who: List<Addon>, type: String, id: String, fresh: Boolean): Flow<Partial<StreamItem>> {
+        val kind = OtherNumbers.kind(id)
+        val first = who.filter { it === OwnLinks.ADDON || it.supports("stream", type, id) }.map { Ask(it, false, CompletableDeferred()) }
+        val then = if (kind == null) emptyList() else who.filter { it !== OwnLinks.ADDON && it.supports("stream", type, kind) }.map { a -> Ask(a, true, first.firstOrNull { it.addon === a }?.found) }
+        fun budget(a: Addon) = AddonClient.health.budget(a.baseUrl, AddonHttp.Kind.STREAM.baseMs, AddonHttp.Kind.STREAM.maxMs)
+        return fanOut(
+            first + then, timeoutMs = AddonHttp.Kind.STREAM.baseMs,
+            // (One that's asked twice ends by itself: that it has no more to say isn't worth a word.)
+            timeoutFor = { q -> if (!q.other) budget(q.addon) else if (q.found == null) budget(q.addon) + NUMBER_MS else 2 * AddonHttp.Kind.STREAM.maxMs + NUMBER_MS },
+            name = { q -> q.addon.name },
+            fetch = { q ->
+                if (!q.other) try {
+                    (if (q.addon === OwnLinks.ADDON) links!!.streams(id) else AddonClient.streams(q.addon, type, id, fresh)).also { l -> q.found?.complete(l.count { it.isPlayable }) }
+                } finally { q.found?.complete(null) }
+                else if (q.found == null) numbers.of(type, id)?.let { AddonClient.streams(q.addon, type, it, fresh) }
+                else q.found.await()?.takeIf { it < HARDLY_ANY }?.let {
+                    withTimeoutOrNull(NUMBER_MS) { numbers.of(type, id) }?.let { n -> withTimeoutOrNull(AddonHttp.Kind.STREAM.baseMs) { runCatching { AddonClient.streams(q.addon, type, n, fresh) }.getOrNull() } }
+                }
+            },
+            merge = ::together,
+        )
+    }
 
     private fun together(lists: List<List<StreamItem>>) =
         StreamAggregator.aggregate(lists.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true))
@@ -334,14 +364,16 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      * another one has answered. One that takes longer than [withinMs] is left out: it mustn't keep the others' from you.
      */
     suspend fun subtitles(type: String, id: String, extra: String = "", withinMs: Long = 10_000, some: (List<SubtitleItem>) -> Unit = {}): List<SubtitleItem> = coroutineScope {
-        val asked = _addons.value.filter { !OwnLinks.isOwn(id) && it.supports("subtitles", type, id) }
+        val asked = if (OwnLinks.isOwn(id)) emptyList() else understand("subtitles", type, id)
         val answers = arrayOfNulls<List<SubtitleItem>>(asked.size)
         fun there() = answers.filterNotNull().flatten()
         asked.mapIndexed { i, a ->
             async {
                 val got = withTimeoutOrNull(withinMs) {
-                    (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, id, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
-                        ?: runCatching { AddonClient.subtitles(a, type, id) }.getOrDefault(emptyList())
+                    // (Most only go by IMDb's numbers.)
+                    val by = if (a.supports("subtitles", type, id)) id else numbers.of(type, id) ?: return@withTimeoutOrNull null
+                    (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, by, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
+                        ?: runCatching { AddonClient.subtitles(a, type, by) }.getOrDefault(emptyList())
                 }
                 if (!got.isNullOrEmpty()) synchronized(answers) { answers[i] = got; some(there()) }
             }
@@ -352,6 +384,10 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
     companion object {
         /** Ask the next meta addon too when the one before hasn't answered in this long. */
         const val META_HEDGE_MS = 3_000L
+        /** With fewer copies than this by one id, an addon is asked by the other one as well. */
+        private const val HARDLY_ANY = 5
+        /** What finding the other id may take. */
+        private const val NUMBER_MS = 12_000L
         const val TORRENTSDB = "https://torrentsdb.com/manifest.json"
         private const val TORRENTSDB_ID = "com.torrentsdb.addon"
         private const val BUNDLED_TORRENTSDB = "bundled_torrentsdb"

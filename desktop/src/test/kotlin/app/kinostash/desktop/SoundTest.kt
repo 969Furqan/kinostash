@@ -1,6 +1,9 @@
 package app.kinostash.desktop
 
 import app.kinostash.android.Core
+import app.kinostash.android.FakeAddons
+import app.kinostash.android.data.ChineseNames
+import app.kinostash.android.data.MetaDetail
 import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.SoundLanguages
 import app.kinostash.android.data.SoundWish
@@ -18,7 +21,13 @@ import app.kinostash.android.player.CopyRanker
 import app.kinostash.android.player.Sound
 import app.kinostash.android.player.SourceFallback
 import app.kinostash.android.player.TrackMemory
+import app.kinostash.android.ui.MetaCache
+import app.kinostash.android.ui.TitleActions
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -78,6 +87,43 @@ class SoundTest {
         assertEquals("a handful of copies tells nothing", "eng", made("Italy", "United Kingdom", copies = list("ITA" to 4, "" to 2)))
         val rrr = SoundWish.original(listOf("India"), list("HINDI" to 42, "TELUGU" to 14, "" to 40))
         assertTrue("any of India's", "tel" in rrr && "hin" in rrr); assertEquals("so what the file begins with is right", emptyList<String>(), SoundWish(null, rrr).tracks)
+    }
+
+    @Test fun animationFromTheEast() {
+        fun made(vararg countries: String, copies: List<StreamItem> = emptyList()) = SoundWish.original(countries.toList(), copies, drawn = true).joinToString()
+        // Hardly any copy says it's Chinese, and a good many are dubbed. (The shows and the shares are real.)
+        assertEquals("The Daily Life of the Immortal King", "zho", made("China", copies = list("" to 18, "ENG" to 15, "RUS" to 3, "CHINESE" to 1)))
+        assertEquals("A Mortal's Journey", "zho", made("China", copies = list("" to 9, "RUS" to 13)))
+        assertEquals("Link Click", "zho", made("Japan", "China", copies = list("" to 20, "ENG" to 27, "CHINESE" to 10, "JAPANESE" to 2))); assertEquals("zho", made("Japan", "China"))
+        assertEquals("jpn", made("Japan", copies = list("" to 30, "ENG" to 20))); assertEquals("kor", made("South Korea")); assertEquals("a film with actors may be in English", "eng", SoundWish.original(listOf("Japan"), list("" to 30, "ENG" to 20)).single())
+        assertEquals("drawn elsewhere", "eng", made("France", copies = list("" to 60, "ENG" to 20, "RUS" to 20))); assertEquals("eng", made("Japan", "United States"))
+    }
+
+    @Test fun chineseNames() {
+        for (n in listOf("Xian Ni", "Shen Yin Wangzuo 2", "Douluo Dalu 2: Jueshi Tangmen", "Shiguang Daili Ren", "Guimi Zhi Zhu", "Xian Wang de Richang Shenghuo 3", "Quanzhi Gaoshou", "Xing Chen Bian: Yu Li Cang Hai", "Xīngchén Biàn", "Da Zhu Zai (2023) 2nd Season", "Tunshi Xingkong"))
+            assertTrue(n, ChineseNames.isOne(n))
+        for (n in listOf("One Piece", "Naruto: Shippuuden", "Shingeki no Kyojin", "Kimetsu no Yaiba", "Sousou no Frieren", "Jujutsu Kaisen", "Bang Dream!", "To Be Hero X", "Long Way Home", "Angelique", "Gintama", "Mushishi", "Steins;Gate", "Kong", "", "2nd Season", "ONA", "鬼滅の刃", "Ao no Exorcist", "Hunter x Hunter"))
+            assertFalse(n, ChineseNames.isOne(n))
+    }
+
+    /** Kitsu never says where a show is from. Its name may tell, or whoever has it by its IMDb number. */
+    @Test fun whereAnAnimeIsFrom() = FakeAddons().use { addons ->
+        val cine = addons.addon("Cine", """{"resources":[{"name":"meta","types":["movie","series"],"idPrefixes":["tt"]}],"catalogs":[]}""")
+        val kitsu = addons.addon("Kitsu", """{"resources":[{"name":"meta","types":["movie","series"],"idPrefixes":["kitsu"]}],"catalogs":[]}""")
+        addons.install()
+        fun kitsu(id: Int, name: String, tt: String? = null) = kitsu.answer("/meta/series/kitsu:$id.json", """{"meta":{"id":"kitsu:$id","type":"series","name":"$name"${tt?.let { ""","imdb_id":"$it"""" }.orEmpty()}}}""")
+        cine.answer("/meta/series/tt23139038.json", """{"meta":{"id":"tt23139038","type":"series","name":"To Be Hero X","country":"China, Japan"}}""")
+        kitsu(48036, "Xian Ni"); kitsu(46672, "To Be Hero X", "tt23139038"); kitsu(12, "One Piece")
+        val some = list("" to 8, "ENG" to 6)
+        runBlocking {
+            fun sound(m: MetaDetail) = TitleActions.sound(m, some).original.single()
+            assertEquals("zho", sound(MetaCache.load("series", "kitsu:48036")!!)); assertEquals("jpn", sound(MetaCache.load("series", "kitsu:12")!!))
+            // The page is there at once; where it's from follows.
+            val hero = MetaCache.load("series", "kitsu:46672")!!
+            withTimeout(5_000) { while (MetaCache.get("series", "kitsu:46672")!!.countriesGuessed) delay(20) }
+            assertEquals(listOf("China", "Japan"), MetaCache.get("series", "kitsu:46672")!!.countries)
+            assertEquals("the page that's open doesn't know yet", "zho", sound(hero)); assertEquals(listOf("zho"), Sound.tracks("kitsu:46672"))
+        }
     }
 
     @Test fun howWellItFits() {

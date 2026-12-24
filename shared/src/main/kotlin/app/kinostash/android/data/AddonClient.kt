@@ -291,6 +291,9 @@ object AddonClient {
         // Lists are keyed by video id; some addons repeat entries.
         val unique = videos.distinctBy { it.id }
         videos.clear(); videos.addAll(unique)
+        // ("France, Germany", or a list of them.)
+        val countries = (m.optJSONArray("country")?.strings() ?: m.optStr("country")?.split(',').orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }
+        val guess = countries.isEmpty() && (type == "anime" || AnimeIds.isAnime(id))
         return MetaDetail(
             id = m.optString("id", id),
             type = m.optString("type", type),
@@ -314,9 +317,8 @@ object AddonClient {
             // (higher for series across the board) decides where Trakt has nothing.
             popularity = (m.optJSONObject("popularities")?.optDouble("trakt", 0.0) ?: 0.0) + m.optDouble("popularity", 0.0),
             imdbId = m.optStr("imdb_id")?.takeIf { it.startsWith("tt") },
-            // ("France, Germany", or a list of them.)
-            countries = (m.optJSONArray("country")?.strings() ?: m.optStr("country")?.split(',').orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }
-                .ifEmpty { if (type == "anime" || AnimeIds.isAnime(id)) listOf("Japan") else emptyList() },
+            countries = if (guess) listOf(if (ChineseNames.isOne(m.optString("name"))) "China" else "Japan") else countries,
+            countriesGuessed = guess,
         )
     }
 

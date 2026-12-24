@@ -206,7 +206,7 @@ object TitleActions {
     }
 
     /** What [meta] should sound like. */
-    fun sound(meta: MetaDetail, copies: List<StreamItem>) = app.kinostash.android.player.Sound.wish(meta.type, meta.id, copies, meta.countries)
+    fun sound(meta: MetaDetail, copies: List<StreamItem>) = app.kinostash.android.player.Sound.wish(meta.type, meta.id, copies, meta.takeIf { !it.countriesGuessed } ?: MetaCache.get(meta.type, meta.id) ?: meta)
 
     /** Every addon's copies: a download is worth waiting for the best one. */
     private suspend fun allCopies(meta: MetaDetail, videoId: String): Partial<StreamItem> {

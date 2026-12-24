@@ -42,9 +42,9 @@ object TrackMemory {
     fun forgetAudio(metaId: String) { if (audio(metaId) != null) prefs.edit().remove("audio:$metaId").apply() }
 
     /** What this film or show was made in (see [Sound]), and how many copies told that. */
-    fun original(metaId: String): Pair<List<String>, Int>? = prefs.getString("orig:$metaId", null)?.split('|')?.let { p -> p[0].split(',').filter { it.isNotEmpty() } to (p.getOrNull(1)?.toIntOrNull() ?: 0) }
+    fun original(metaId: String): Pair<List<String>, Int>? = prefs.getString("made:$metaId", null)?.split('|')?.let { p -> p[0].split(',').filter { it.isNotEmpty() } to (p.getOrNull(1)?.toIntOrNull() ?: 0) }
 
-    fun rememberOriginal(metaId: String, languages: List<String>, copies: Int) { prefs.edit().putString("orig:$metaId", languages.joinToString(",") + "|" + copies).apply() }
+    fun rememberOriginal(metaId: String, languages: List<String>, copies: Int) { prefs.edit().remove("orig:$metaId").putString("made:$metaId", languages.joinToString(",") + "|" + copies).apply() }
 
     /** The playback speed you set for this show, or null for normal speed. */
     fun speed(metaId: String): Float? = prefs.getString("speed:$metaId", null)?.toFloatOrNull()?.let(::validSpeed)

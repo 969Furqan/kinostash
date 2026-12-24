@@ -6,7 +6,7 @@ Each has its pictures' numbers along the top edge (see styled.py), and a tone.
 import os, subprocess, sys
 import styled
 
-PICTURE = lambda w, h: f"testsrc2=size={styled.W}x{styled.H}:rate=24,{styled.NUMBERS},scale={w}:{h}"
+PICTURE = lambda w, h: f"testsrc2=size={styled.W}x{styled.H}:rate=24,drawbox=x=0:y=0:w=iw:h={styled.EDGE}:color=black:t=fill,{styled.NUMBERS},scale={w}:{h}"
 X265 = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=48"]
 AAC = ["-c:a", "aac", "-b:a", "96k"]
 # name: (what it is, width, height, options, how the file's name ends)

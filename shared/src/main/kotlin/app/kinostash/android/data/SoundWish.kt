@@ -92,8 +92,11 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
          * France, "Snowpiercer" from South Korea, and both are in English. Its [copies] do. In 68 films looked
          * at, 14% or more of a foreign one's copies name its language (one of them: 7%), but 9% at most of an
          * English one's name that of another country it's from.
+         *
+         * [drawn]: it's an animation. Nobody in the East draws one in English, whatever the copies don't say; and when it's
+         * from China and Japan, it's a Chinese one that was dubbed.
          */
-        fun original(countries: List<String>, copies: List<StreamItem> = emptyList()): List<String> {
+        fun original(countries: List<String>, copies: List<StreamItem> = emptyList(), drawn: Boolean = false): List<String> {
             val can = countries.flatMap { c -> if (c in ENGLISH) listOf("eng") else SPOKEN[c].orEmpty() }.distinct()
             val said = copies.map { it.sound.languages }
             fun share(l: String) = if (said.isEmpty()) 0.0 else said.count { l in it }.toDouble() / said.size
@@ -101,6 +104,7 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
             if (said.size >= MANY) said.flatten().toSet().filter { it != "eng" && it != "rus" }.maxByOrNull(::share)?.takeIf { share(it) >= 0.28 }?.let { return ifIndian(it) }
             val foreign = can.filter { it != "eng" }
             if (foreign.isEmpty()) return can
+            if (drawn && "eng" !in can && foreign.any { it in EASTERN }) return listOf(foreign.sortedBy { if (it == "zho") 0 else 1 }.maxByOrNull { if (said.size < FEW) 0.0 else share(it) }!!)
             if (said.size < FEW) return if ("eng" in can) listOf("eng") else ifIndian(foreign.first())
             val most = foreign.maxByOrNull(::share)!!
             return if (share(most) >= if ("eng" in can) 0.12 else 0.05) ifIndian(most) else listOf("eng")
@@ -109,6 +113,7 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
         /** (The Hindi dub of a Telugu film is named more often than its own language.) */
         private fun ifIndian(l: String) = if (l in INDIAN) listOf(l) + (INDIAN - l) else listOf(l)
 
+        private val EASTERN = setOf("jpn", "zho", "kor")
         private const val FEW = 12
         private const val MANY = 25
     }

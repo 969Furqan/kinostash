@@ -91,6 +91,8 @@ data class MetaDetail(
     val imdbId: String? = null,
     /** Where it was made, as the addon writes it: "South Korea", "France". */
     val countries: List<String> = emptyList(),
+    /** The addon doesn't say that (anime sites don't): it's what it looks like. */
+    val countriesGuessed: Boolean = false,
 )
 
 /** A stream from a stream addon: a torrent ([infoHash]) or a direct link ([url]). */

@@ -47,6 +47,8 @@ OFFLINE = {**TITLE, "id": "kscheck16", "name": "Check offline", "description": "
 STYLED = {**TITLE, "id": "kscheck17", "name": "Check styled", "description": "A film with the kind of subtitles anime comes with."}
 MOVING = {**TITLE, "id": "kscheck18", "name": "Check moving", "description": "A film with a block that moves, and a subtitle that moves with it."}
 FORMATS = {n: {**TITLE, "id": f"kscheck2{i}", "name": f"Check {n}", "description": "A film in one of the formats copies come in."} for i, n in enumerate(("avc", "hevc8", "hevc10", "hevc10mp4", "hevc4k", "av1", "hi10", "eac3", "dts", "both"))}
+DONGHUA = {**TITLE, "id": "kscheck30", "name": "Check donghua", "description": "In HEVC with ten bits, and in H.264."}
+UNNAMED = {**TITLE, "id": "kscheck31", "name": "Check unnamed", "description": "The same, but the copies don't say which is which."}
 TORRENT = {**TITLE, "id": "kscheck14", "name": "Check torrent", "description": "A real one: Big Buck Bunny, by the Blender Foundation, free for everybody."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
@@ -57,7 +59,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
 
 
 def bencode(v):
@@ -90,6 +92,8 @@ STREAMS = {
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
     **{t["id"]: {"name": "Check", "title": f"Check {n}", "url": f"{HOST}/formats/{n}{'.mp4' if n.endswith('mp4') else '.mkv'}"} for n, t in FORMATS.items()},
     "kscheck18": {"name": "Check 720p", "title": "Check moving 720p", "url": HOST + "/moving/film.mkv"},
+    "kscheck30": [{"name": f"Check {q}", "title": f"[Check] Donghua - 01 [{q} {how}].mkv", "url": f"{HOST}/formats/{n}.mkv?donghua"} for q, how, n in (("1080p", "HEVC 10bit", "hevc10"), ("720p", "x264", "avc"))],
+    "kscheck31": [{"name": f"Check {q}", "title": f"[Check] Unnamed - 01 [{q}].mkv", "url": f"{HOST}/formats/{n}.mkv?unnamed"} for q, n in (("1080p", "hevc10"), ("720p", "avc"))],
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
@@ -127,7 +131,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/guarded/") and self.headers.get("Referer") != HOST + "/from":
             self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
-        if path.endswith(".mkv"): return self.film(body)
+        if path.endswith((".mkv", ".mp4")): return self.film(body)
         asked.append((time.time(), path, 0))
         id = urllib.parse.unquote(path.split("/")[-1].removesuffix(".json"))
         if path.startswith("/pieces/"):
@@ -570,6 +574,29 @@ def formats():
         check(f"{f.ALL[n][0]}: plays with its picture", moves, f"{'' if plays else 'never '}playing after {after:.0f} s; pictures {seen}; at {film()}; {'' if moves else 'on screen: ' + says}")
         check(f"{f.ALL[n][0]}: and with its sound", sounds(), "")
         key("KEYCODE_BACK"); time.sleep(1); key("KEYCODE_BACK"); time.sleep(1); os.remove(os.path.join(folder, n + f.ALL[n][4]))
+
+
+def moving(name):
+    """Which of the film's pictures are on screen, three times: they go on when it plays."""
+    import styled
+    seen = []
+    for k in range(3): shot(f"{name}-{k + 1}"); p = f"shots/{shots:02d}-{name}-{k + 1}.png"; seen.append(styled.number(p, in_the_middle(p))); time.sleep(0.7)
+    return None not in seen and len(set(seen)) > 1, seen
+
+
+def donghua():
+    """Copies in a format that doesn't play on this device (HEVC with ten bits, as most Chinese animation), next to one that does."""
+    import formats as f
+    folder = os.path.join(os.path.dirname(FILM), "formats"); os.makedirs(folder, exist_ok=True)
+    for n in ("hevc10", "avc"): f.make(folder, n)
+    for t, what in ((DONGHUA, "the copies say what they are"), (UNNAMED, "they don't say")):
+        since = time.time(); page(t["id"], t["name"]); play_button(); began = time.time()
+        plays = wait(lambda: playing() and where() > 1.5, 60, 0.2); after = time.time() - began; said = texts()[:200]; time.sleep(5)
+        moves, seen = moving(t["name"].split()[1]); got = [p.split("/")[-1].split("?")[0] for at, p, _ in asked if at > since and "/formats/" in p]
+        check(f"{what}: it plays with its picture", moves and sounds(), f"{'' if plays else 'never '}playing after {after:.0f} s ({said}); pictures {seen}; asked for {list(dict.fromkeys(got))}; {'' if moves else 'on screen: ' + texts()[:200]}")
+        if t is DONGHUA: check("the one that can't isn't tried", "hevc10.mkv" not in got, "")
+        key("KEYCODE_BACK"); time.sleep(1)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(1)
 
 
 def styled_tv():
@@ -1689,8 +1716,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, formats):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, formats) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, formats, donghua):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, formats, donghua) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
