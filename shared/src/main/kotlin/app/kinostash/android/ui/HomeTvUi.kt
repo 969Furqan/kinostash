@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,6 +209,10 @@ internal fun HomeTvRemote(c: Casting, onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 val on = now
                 if (on != null && trouble == null) RemoteFace(on, c::seekTo, c::seekBy, c::toggle, c::next) { c.stop(); onClose() } else WhatsOn(req.metaName.ifBlank { req.title }, req.label, req.poster)
+                val skip by c.skip.collectAsState()
+                skip?.takeIf { trouble == null && on != null }?.let { s ->
+                    Button(onClick = { c.seekTo(s.to) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF111111)), modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) { Text(s.label, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
                 note?.let { Busy(it) }
                 trouble?.let { Text(it, color = Color(0xFFFFB4A8), fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp)) }
                 val v = volume
@@ -214,6 +221,7 @@ internal fun HomeTvRemote(c: Casting, onClose: () -> Unit) {
                     Text("$v", color = Muted, fontSize = 14.sp)
                     IconButton(onClick = { c.louder(2) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Louder") }
                 }
+                if (on != null && trouble == null) Text("Another sound or other subtitles that are in the film: with the TV's own remote.", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         },
         confirmButton = {
@@ -246,6 +254,8 @@ fun OnTvBar(modifier: Modifier = Modifier) {
                     color = if (trouble != null) Color(0xFFFFB4A8) else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            val skip by c.skip.collectAsState()
+            skip?.takeIf { now != null && trouble == null }?.let { s -> TextButton(onClick = { c.seekTo(s.to) }) { Text(s.label, color = Accent, maxLines = 1) } }
             if (now != null && trouble == null) IconButton(onClick = { c.toggle() }) { Icon(if (now?.playing == true) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now?.playing == true) "Pause on the TV" else "Play on the TV", tint = Color.White) }
             IconButton(onClick = { c.stop() }) { Icon(Icons.Outlined.Stop, "Stop on the TV", tint = Color.White) }
         }

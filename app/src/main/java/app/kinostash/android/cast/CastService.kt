@@ -59,7 +59,7 @@ class CastService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val c = HomeTvs.on.value
-        when (intent?.action) { TOGGLE -> c?.toggle(); NEXT -> c?.next(); STOP -> c?.stop() }
+        when (intent?.action) { TOGGLE -> c?.toggle(); NEXT -> c?.next(); STOP -> c?.stop(); SKIP -> c?.skip?.value?.let { c.seekTo(it.to) } }
         // (Android wants to see it at once, whatever comes of it.)
         if (session == null) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "On your TV", NotificationManager.IMPORTANCE_LOW))
@@ -84,7 +84,7 @@ class CastService : Service() {
         following = c; job?.cancel(); shown = emptyList()
         job = scope.launch {
             launch { c.volume.collect { v -> volume(c, v) } }
-            launch { combine(c.now, c.note, c.trouble, c.request) { now, note, trouble, r -> now to (trouble ?: note) to r }.collect { (a, _) -> show(c, a.first, a.second) } }
+            launch { combine(c.now, c.note, c.trouble, c.request, c.skip) { now, note, trouble, r, _ -> now to (trouble ?: note) to r }.collect { (a, _) -> show(c, a.first, a.second) } }
             c.over.first { it }
             if (HomeTvs.on.value.let { it == null || it === c }) stopSelf()
         }
@@ -114,7 +114,7 @@ class CastService : Service() {
                 .build(),
         )
         val length = now?.durationMs ?: 0
-        val looks = listOf(title, r.label, note, state, now?.hasNext, length, art, c.tv.name)
+        val looks = listOf(title, r.label, note, state, now?.hasNext, length, art, c.tv.name, c.skip.value?.label)
         if (looks == shown) return
         shown = looks
         s.setMetadata(
@@ -138,9 +138,10 @@ class CastService : Service() {
             .setContentTitle(r?.let { listOfNotNull(it.metaName.ifBlank { it.title }, it.label).joinToString(" · ") } ?: "Kinostash").setContentText(c?.let { it.trouble.value ?: it.note.value ?: "On ${it.tv.name}" })
         art?.let { b.setLargeIcon(it) }
         var n = 0
+        if (now != null) c.skip.value?.let { b.addAction(button(android.R.drawable.ic_media_ff, it.label, SKIP)); n++ }
         if (now != null) { b.addAction(if (now.playing) button(android.R.drawable.ic_media_pause, "Pause", TOGGLE) else button(android.R.drawable.ic_media_play, "Play", TOGGLE)); n++; if (now.hasNext) { b.addAction(button(android.R.drawable.ic_media_next, "Next episode", NEXT)); n++ } }
         b.addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Stop", STOP)); n++
-        return b.setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(*IntArray(n) { it })).build()
+        return b.setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(*IntArray(minOf(n, 3)) { it })).build()
     }
 
     override fun onDestroy() {
@@ -153,7 +154,7 @@ class CastService : Service() {
     companion object {
         private const val CHANNEL = "on_tv"
         private const val ID = 7303
-        private const val TOGGLE = "toggle"; private const val NEXT = "next"; private const val STOP = "stop"
+        private const val TOGGLE = "toggle"; private const val NEXT = "next"; private const val STOP = "stop"; private const val SKIP = "skip"
         fun start(ctx: Context) { runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, CastService::class.java)) } }
     }
 }

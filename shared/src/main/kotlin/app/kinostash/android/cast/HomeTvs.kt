@@ -16,6 +16,8 @@ import app.kinostash.android.player.Cue
 import app.kinostash.android.player.Glances
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.ResumePoint
+import app.kinostash.android.player.SkipSegment
+import app.kinostash.android.player.SkipSession
 import app.kinostash.android.player.SleepTimer
 import app.kinostash.android.player.SubtitleChoices
 import app.kinostash.android.player.SubtitleFiles
@@ -172,6 +174,17 @@ internal class AppWorld : Casting.World {
     }
 
     override fun soon(r: PlayRequest) { Core.appScope.launch { runCatching { following(r)?.let { (m, v) -> Core.addons.prefetchStreams(m.type, v.id) } } } }
+
+    private var session: SkipSession? = null
+    override fun skip(r: PlayRequest, at: Long, length: Long): Casting.Skip? {
+        if (r.metaType != "series") return null
+        val s = session?.takeIf { it.videoId == r.videoId } ?: SkipSession(r.metaId, r.videoId, Core.appScope).also { session = it }
+        s.appSeek() // (a TV's word for where it is is too rough to learn an intro from what you skip)
+        s.onProgress(at, length)
+        return s.offer(at, length)?.let { Casting.Skip(it.kind.label, s.target(it, length), alone = it.kind == SkipSegment.Kind.INTRO && Core.settings.autoSkipIntro) }
+    }
+
+    override fun asleep(): Boolean = SleepTimer.consumeIfDue().also { if (it) Core.platform.toast("Sleep timer: stopped on the TV") }
 
     override fun wrong(e: Exception) = app.kinostash.android.data.ProblemLog.record("TV at home", e.toString(), e)
 

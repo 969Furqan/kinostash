@@ -40,6 +40,10 @@ class Casting internal constructor(
         /** About to be over: what comes next may get ready. */
         fun soon(r: PlayRequest) {}
         fun resume(r: PlayRequest): Long
+        /** What there is to skip at [at] now: an intro, the credits. */
+        fun skip(r: PlayRequest, at: Long, length: Long): Skip? = null
+        /** The sleep timer has run out. */
+        fun asleep(): Boolean = false
         /** Something went wrong that shouldn't have. */
         fun wrong(e: Exception) {}
         /** It's over with [r], or with everything (null). */
@@ -51,6 +55,12 @@ class Casting internal constructor(
     /** [head]: how the file begins. [length]: how long the film is, for a TV that doesn't say. */
     class Found(val file: File?, val url: String?, val size: Long?, val name: String?, val head: ByteArray, val length: suspend () -> Long? = { null })
 
+    /** "Skip intro", to [to]; [alone]: without being asked, as you've set it. */
+    class Skip(val label: String, val to: Long, val alone: Boolean)
+
+    private val _skip = MutableStateFlow<Skip?>(null)
+    /** What can be skipped right now. */
+    val skip: StateFlow<Skip?> get() = _skip
     val request = MutableStateFlow(first)
     private val _now = MutableStateFlow<TvNowPlaying?>(null)
     /** What's on, and where it is; null until the TV plays. */
@@ -97,7 +107,7 @@ class Casting internal constructor(
         try {
             var r = first; var at = from
             while (true) {
-                request.value = r; _trouble.value = null; _now.value = null
+                request.value = r; _trouble.value = null; _now.value = null; _skip.value = null
                 val end = try { show(r, at) } catch (e: CancellationException) { throw e } catch (e: Renderer.Refused) { End.Cant("${tv.name} doesn't take it (${e.code} ${e.what})".replace(" )", ")"), format = true) } catch (e: IOException) { End.Lost } catch (e: Exception) { world.wrong(e); End.Cant("That didn't work. Try again, or another copy.", format = false) }
                 world.left(r)
                 when (end) {
@@ -154,7 +164,7 @@ class Casting internal constructor(
         val began = System.currentTimeMillis(); var toGo = from; var sought = 0; var seen = false; var misses = 0; var kicked = began
         var at = 0L; var length = 0L; var kept = 0L; var soon = false; var movedAt = 0L
         // A few never say where they are, or how long the film is: then that's reckoned here.
-        var tells = false; var reckoned = 0L; var played = 0L; var last = 0L; var measured = false; var soughtAt = 0L; var doubt = false
+        var tells = false; var reckoned = 0L; var played = 0L; var last = 0L; var measured = false; var soughtAt = 0L; var doubt = false; var skipped = -1L
         /** (On its way to where you were it isn't at the beginning, whatever it says.) */
         fun keep() { if (seen) world.progress(r, if (toGo > 0) toGo else at, length, true) }
         if (_volume.value == null) runCatching { _volume.value = tv.volume() }
@@ -210,6 +220,11 @@ class Casting internal constructor(
                     _now.value = TvNowPlaying(r.metaName.ifBlank { r.title }, r.label, r.poster, if (toGo > 0) toGo else at, length, s == Renderer.State.PLAYING, _hasNext.value, t)
                     _note.value = null
                     if (toGo == 0L && t - kept > 5 * pace) { kept = t; world.progress(r, at, length, false) }
+                    // (It's offered as long as it's there; what goes by itself goes once.)
+                    val offer = if (toGo == 0L && length > 0) world.skip(r, at, length) else null
+                    if (offer != null && offer.alone && offer.to != skipped && s == Renderer.State.PLAYING) { skipped = offer.to; wishes.trySend(Wish.To(offer.to)) }
+                    _skip.value = offer?.takeIf { !it.alone || skipped != it.to }
+                    if (world.asleep()) { keep(); runCatching { tv.stop() }; return End.Stopped }
                     if (!soon && length > 5 * 60_000 && length - at < 3 * 60_000) { soon = true; world.soon(r) }
                 }
                 Renderer.State.LOADING -> {

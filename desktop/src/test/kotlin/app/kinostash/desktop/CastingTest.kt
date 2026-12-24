@@ -125,6 +125,18 @@ class CastingTest {
         c2.stop(); until("over") { c2.over.value }
     }
 
+    @Test fun introsAndTheSleepTimer() {
+        val t = tv(); var alone = false; var asleep = false
+        val w = object : Casting.World by World() { override fun skip(r: PlayRequest, at: Long, length: Long) = if (at in 60_000..118_000) Casting.Skip("Skip intro", 120_000, alone) else null; override fun asleep() = asleep }
+        val c = Casting(look(t).single(), request(), 0, home, scope, w, pace = 40); until("it plays") { c.now.value?.playing == true }; assertNull(c.skip.value)
+        // Offered while it's there.
+        c.seekTo(70_000); until("it's offered") { c.skip.value?.label == "Skip intro" }; c.seekTo(c.skip.value!!.to); until("skipped") { t.position >= 120_000 && c.skip.value == null }
+        // By itself, and only once: whoever goes back wants to see it.
+        alone = true; c.seekTo(65_000); until("by itself") { t.position >= 120_000 }; assertNull(c.skip.value); Thread.sleep(200)
+        c.seekTo(65_000); until("back") { t.position in 65_000..70_000 }; Thread.sleep(400); assertTrue("${t.position}", t.position in 65_000..70_000)
+        asleep = true; until("asleep") { c.over.value }; assertEquals("STOPPED", t.state)
+    }
+
     /** One that says neither where it is nor how long the film is. */
     @Test fun aSilentOne() {
         val t = tv { tellsLength = false; tellsPlace = false; length = 90_000 }; val w = World(); val f = w.found(request())!!; w.found = { Casting.Found(f.file, null, f.size, f.name, f.head) { 90_000 } }
