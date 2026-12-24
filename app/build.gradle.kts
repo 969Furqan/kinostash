@@ -54,9 +54,10 @@ android {
 
     buildTypes {
         release {
-            // R8 shrinking is off until the release build has been verified on devices (a minified
-            // 0.1.0 crashed on launch while the identical debug build runs).
-            isMinifyEnabled = false
+            // Only what's used, and made quicker (R8): two thirds of the app were icons and library code nobody
+            // needs. What it does to the app is tried on a real Android (.github/android-ui-check).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
