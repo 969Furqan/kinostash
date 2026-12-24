@@ -424,7 +424,8 @@ def doing(what, fn, *a, rest=1.5):
 
 def server_look():
     """The streaming server doesn't answer: what is it doing?"""
-    pid = (sh("pidof libstremionode.so").split() or [""])[0]
+    # (On the emulator a translator runs it, as it's made for ARM: that's what its process is called there.)
+    pid = (sh("pgrep -f stremionode").split() or [""])[0]; log("processes:", sh("ps -A -o PID,PPID,S,PCPU,RSS,NAME,ARGS | grep -i 'stremio\\|kinostash' | grep -v grep").replace("\n", "; ")[:700])
     if not pid: return log("the server isn't there any more")
     threads = lambda: {l.split()[0]: l.split()[1:] for l in sh(f"for t in /proc/{pid}/task/*; do echo $(basename $t) $(cat $t/comm | tr ' ' _) $(cat $t/wchan) $(cut -d')' -f2 $t/stat | cut -d' ' -f2,13,14); done").splitlines() if len(l.split()) > 4}
     a = threads(); time.sleep(5); b = threads()
@@ -443,19 +444,16 @@ def answers():
 
 def torrents():
     """The same with the speed limit, again and again, each time with a new server: does it ever get stuck?"""
-    limited(); stuck = 0
-    for n in range(6):
-        id = f"kscheck14{n}"; sh(f"am force-stop {PHONE}"); time.sleep(1); icon(); time.sleep(6); page(id, f"Check torrent {n}"); time.sleep(5); download_button(); last, since, best = -1, time.time(), 0
-        end = time.time() + 45
-        while time.time() < end:
-            m = re.search(r"Downloading (\d+)%", texts()); far = int(m[1]) if m else 0
-            if far > last: last, since = far, time.time()
-            if time.time() - since > 14 and not answers():
-                stuck += 1; log(f"round {n}: stuck at {last}%"); server_look(); break
-            time.sleep(2)
-        log(f"round {n}: at {last}%, the server answers: {answers()}")
-        sh(f"am force-stop {PHONE}"); sh(f"rm -rf /data/media/0/Android/data/{PHONE}/files/Movies/*")
-    check("the streaming server never gets stuck", stuck == 0, f"stuck {stuck} times of 6")
+    limited(); stuck = 0; rounds = 16
+    for n in range(rounds):
+        sh(f"am force-stop {PHONE}"); sh(f"rm -rf /data/media/0/Android/data/{PHONE}/files/Movies/*; rm -f /data/data/{PHONE}/files/offline_downloads.json*"); icon(); time.sleep(5)
+        page("kscheck14", "Check torrent"); time.sleep(3); download_button(); began = time.time(); ok = True
+        # (When it does, it's within the first seconds.)
+        while time.time() - began < 18 and ok: time.sleep(2); ok = answers() or answers()
+        m = re.search(r"Downloading (\d+)%", texts()); log(f"round {n}: {m[0] if m else '?'} after {time.time() - began:.0f} s, the server answers: {ok}")
+        if not ok: stuck += 1; server_look()
+        if stuck == 3: break
+    check("the streaming server never gets stuck", stuck == 0, f"stuck {stuck} times of {n + 1}")
 
 
 def torrent_limited():
