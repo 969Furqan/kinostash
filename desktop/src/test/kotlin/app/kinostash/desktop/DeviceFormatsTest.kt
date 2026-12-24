@@ -90,6 +90,8 @@ class DeviceFormatsTest {
         DeviceFormats.own = { l -> l.codec == Codec.HEVC && l.quality != VideoQuality.P2160 }
         assertEquals("the one that takes no effort", avc, StreamPicker.pick(listOf(four, ten, small, avc), QualityPref.BEST))
         assertEquals("but not when hardly anybody shares it", ten, StreamPicker.pick(listOf(four, ten, small, avc.copy(description = avc.description.replace("👤 8", "👤 1"))), QualityPref.BEST))
+        val poor = copy("Show - 01 [480p x264].mkv", 300, quality = "480p")
+        assertEquals("nor when it's a worse picture", ten, StreamPicker.pick(listOf(four, ten, small, poor), QualityPref.of(VideoQuality.P1080))); assertEquals("which may be what you want", poor, StreamPicker.pick(listOf(four, ten, small, poor), QualityPref.of(VideoQuality.P480)))
         assertEquals("without it, one the app can do", ten, StreamPicker.pick(listOf(four, ten, small), QualityPref.BEST)); assertEquals("what's too much for it only when there's nothing else", four, StreamPicker.pick(listOf(four), QualityPref.BEST))
         assertTrue(DeviceFormats.plays(ten)); assertFalse(DeviceFormats.shows(ten)); assertFalse(DeviceFormats.plays(four)); assertEquals("the ones that play first", listOf(ten, avc, small, four), StreamAggregator.aggregate(listOf(four, small, ten, avc)))
         // It's too slow for that here: a smaller one, now and next time.

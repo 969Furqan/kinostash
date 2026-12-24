@@ -22,7 +22,7 @@ import app.kinostash.android.data.VideoQuality
  * (HEVC), and a good deal of older anime (H.264). The processor does it, which takes more power and doesn't do for 4K everywhere.
  */
 @UnstableApi
-class OwnPicture(joiningMs: Long, handler: Handler?, listener: VideoRendererEventListener?, dropped: Int, /** It can't keep up, whatever it leaves out. (Said on the player's own thread, once a film.) */ private val tooSlow: () -> Unit) :
+class OwnPicture(joiningMs: Long, handler: Handler?, listener: VideoRendererEventListener?, dropped: Int, /** The device may well manage: it goes first. */ private val leaveIt: (Format) -> Boolean, /** It can't keep up, whatever it leaves out. (Said on the player's own thread, once a film.) */ private val tooSlow: () -> Unit) :
     DecoderVideoRenderer(joiningMs, handler, listener, dropped) {
     private val screen = Screen()
     private var decoder: PictureDecoder? = null
@@ -37,6 +37,7 @@ class OwnPicture(joiningMs: Long, handler: Handler?, listener: VideoRendererEven
     override fun supportsFormat(format: Format): Int = RendererCapabilities.create(
         if (!can(format)) C.FORMAT_UNSUPPORTED_TYPE
         else if (format.cryptoType != C.CRYPTO_TYPE_NONE) C.FORMAT_UNSUPPORTED_DRM
+        else if (leaveIt(format)) C.FORMAT_EXCEEDS_CAPABILITIES
         else C.FORMAT_HANDLED,
         RendererCapabilities.ADAPTIVE_NOT_SEAMLESS, RendererCapabilities.TUNNELING_NOT_SUPPORTED,
     )

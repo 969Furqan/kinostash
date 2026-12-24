@@ -86,12 +86,13 @@ object DeviceFormats {
 
     /**
      * Those of [copies] that can be shown here; all of them when none can. The ones the app has to decode itself
-     * only count when nobody to speak of shares any of the others.
+     * only count when they're in a better quality than any other that's shared to speak of.
      */
     fun shown(copies: List<StreamItem>): List<StreamItem> {
         if (decoders == null && failed.isEmpty() && torrents.isEmpty()) return copies
         val easy = copies.filter(::shows)
-        return if (easy.any { !it.isTorrent || (it.seeders ?: ENOUGH) >= ENOUGH }) easy else copies.filter(::plays).ifEmpty { copies }
+        val best = easy.filter { !it.isTorrent || (it.seeders ?: ENOUGH) >= ENOUGH }.minOfOrNull { VideoQuality.rank(it.quality) }
+        return copies.filter { shows(it) || (plays(it) && (best == null || VideoQuality.rank(it.quality) < best)) }.ifEmpty { copies }
     }
 
     /** It couldn't show one like that, whatever it says. */

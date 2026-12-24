@@ -54,7 +54,7 @@ class PictureDecoder(private val format: Format) : Decoder<DecoderInputBuffer, V
     init {
         if (at == 0L) throw DecoderException("No decoder for ${format.sampleMimeType}")
         repeat(INPUTS) { emptied += DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT) }
-        repeat(PICTURES) { free += Picture(::back) }
+        repeat(if (format.width * format.height > 2_500_000) FEWER else PICTURES) { free += Picture(::back) }
         thread = Thread(::work, "OwnPicture").apply { start() }
     }
 
@@ -158,6 +158,8 @@ class PictureDecoder(private val format: Format) : Decoder<DecoderInputBuffer, V
         private const val INPUTS = 8
         /** This many wait to be shown: when a few are hard, there's something in hand. */
         private const val PICTURES = 6
+        /** (In 4K each takes 12 MB.) */
+        private const val FEWER = 3
         private val THREADS = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
         private val NOWHERE: ByteBuffer = ByteBuffer.allocateDirect(1)
 

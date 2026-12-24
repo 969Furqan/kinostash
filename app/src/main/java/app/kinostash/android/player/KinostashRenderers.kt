@@ -48,7 +48,7 @@ class KinostashRenderers(context: Context, private val styled: StyledSubtitles, 
             override fun supportsFormat(selector: MediaCodecSelector, format: Format): Int =
                 if (OwnPicture.can(format) && Decoders.look(format)?.let(DeviceFormats::hasFailed) == true) RendererCapabilities.create(C.FORMAT_EXCEEDS_CAPABILITIES) else super.supportsFormat(selector, format)
         }
-        out += OwnPicture(joiningMs, handler, listener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, tooSlow)
+        out += OwnPicture(joiningMs, handler, listener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, { Decoders.may(context, it) }, tooSlow)
     }
 
     override fun buildAudioRenderers(

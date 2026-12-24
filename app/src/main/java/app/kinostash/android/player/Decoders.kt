@@ -17,6 +17,10 @@ object Decoders {
     /** The device says what it can decode. (One that doesn't even name H.264 leaves something out.) */
     val told: Boolean get() = of(MimeTypes.VIDEO_H264).isNotEmpty()
 
+    /** One of its decoders knows this kind of format, and hasn't failed at it. (Whether it's fast enough, or has the "level" the file claims, is another matter: most play far more than they say.) */
+    fun may(context: Context, f: Format): Boolean =
+        f.sampleMimeType?.let(::of).orEmpty().any { it.isFormatFunctionallySupported(context, f) } && look(f)?.let(app.kinostash.android.data.DeviceFormats::hasFailed) != true
+
     fun shows(context: Context, l: Look): Boolean {
         val codec = l.codec ?: return true
         if (!told) return true
