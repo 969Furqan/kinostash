@@ -71,7 +71,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                 var lastError = "no server version available"
                 for ((version, script) in order) {
                     val at = AtomicReference<String?>()
-                    val p = withContext(Dispatchers.IO) { launch(script, at) }
+                    val p = withContext(Dispatchers.IO) { launch(script, at, version) }
                     process = p
                     watch(p)
                     if (waitReady(p, at, 30_000)) {
@@ -220,14 +220,10 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
 
     /** It runs, and doesn't answer any more. Who reads from it notices when it's stopped, and comes back. */
     private suspend fun revive() {
-        val stuck = process ?: return
+        // (Somebody else is at it: that's as good.)
+        if (mutex.tryLock()) try { _state.value = ServerState.Stopped } finally { mutex.unlock() }
         log("No answer any more: it's started afresh")
         DownloadEngine.current?.serverGone()
-        mutex.withLock {
-            if (process !== stuck) return@withLock // somebody else was quicker
-            withContext(Dispatchers.IO) { end() }
-            _state.value = ServerState.Stopped
-        }
         ensureRunning()
     }
 
@@ -253,13 +249,17 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     // --- process ---------------------------------------------------------------------------
 
     /** Start [script]. [at] is set to the address it says it's at, once it does. */
-    private fun launch(script: File, at: AtomicReference<String?>): Process {
+    private fun launch(script: File, at: AtomicReference<String?>, version: String): Process {
         val pb = ProcessBuilder(nodeCommand(script) + script.absolutePath).directory(dir).redirectErrorStream(true)
         pb.environment().apply {
             put("APP_PATH", dir.absolutePath) // server settings + torrent cache
             put("NO_CORS", "1")
             put("NO_HTTPS_SERVER", "1")
             put("CASTING_DISABLED", "1")
+            // Before it clears up, it starts other programs to be told how much room there is ("df", or "cmd" and "wmic"): in the middle of
+            // a film, again and again, and where Android translates programs (on a PC, on many Chromebooks) now and then it never gets
+            // through that. This has it do without. (What else that may mean in a later version nobody knows: only for the one that's been checked.)
+            if (version == ServerUpdater.BASELINE_VERSION) put("WEBOS_ENV", "1")
             environment(this)
         }
         logFile.delete()
@@ -338,7 +338,8 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
 
     private suspend fun reachable(waitMs: Int = 1_500): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val c = URL("${ServerUrls.base}/settings").openConnection() as HttpURLConnection
+            // (Not its settings: on Windows it starts two other programs to answer that.)
+            val c = URL("${ServerUrls.base}/heartbeat").openConnection() as HttpURLConnection
             c.connectTimeout = 500; c.readTimeout = waitMs
             try { c.responseCode in 200..499 } finally { c.disconnect() }
         }.getOrDefault(false)

@@ -189,8 +189,10 @@ $parts = [ordered]@{
 
   # What it takes to ask the streaming server something: the ones Kinostash asks, and what they start.
   asking = {
-    Start-Process $exe -ArgumentList "--open"; Wait-App | Out-Null; Start-Sleep 25
+    Start-Process $exe -ArgumentList "`"magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny`""; Wait-App | Out-Null; Start-Sleep 25
     $at = "http://127.0.0.1:11470"
+    # (Windows' newest versions come without it, those before with it.)
+    "wmic: $((Add-WindowsCapability -Online -Name "WMIC~~~~" -ErrorAction SilentlyContinue | Out-String).Trim() -replace '\s+', ' ')" | Log
     foreach ($q in "/heartbeat", "/settings", "/stats.json", "/settings", "/heartbeat") {
       $times = foreach ($n in 1..8) { [math]::Round((Measure-Command { try { Invoke-WebRequest "$at$q" -UseBasicParsing -TimeoutSec 20 | Out-Null } catch { "$q`: $_" | Log } }).TotalMilliseconds) }
       "GET $q takes $($times -join ', ') ms" | Log
@@ -220,7 +222,14 @@ $parts = [ordered]@{
       $node = Server | Select-Object -First 1; $script:froze = $node.Id; "Freezing $($node.Id) ($($node.Path)): $([W]::NtSuspendProcess($node.Handle))" | Log; $began = Get-Date
       $new = Until 60 { Server }; $after = ((Get-Date) - $began).TotalSeconds; Shot "frozen-$time"
       Result "frozen, time $time`: another server's started" $new ("after {0:N0} s" -f $after)
-      Start-Sleep 6; $moves = Until 30 { (Moves) -and (Plays) }; $on = ((Get-Date) - $began).TotalSeconds; Shot "goes-on-$time"
+      # (What the player asked the new one, and whom it's connected to.)
+      foreach ($look in 1..3) {
+        $log = Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "heartbeat|stats.json" } | ForEach-Object { $_ -replace "[?&]tr=tracker\S*", "?…" }
+        "after $([int]((Get-Date) - $began).TotalSeconds) s, the new one's log: $(($log | Select-Object -Last 12) -join ' / ')" | Log
+        "connections: $((Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.RemotePort -in 11470..11474 -or $_.LocalPort -in 11470..11474 } | ForEach-Object { "$($_.LocalPort)>$($_.RemotePort) $($_.State) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name)" }) -join '; ')" | Log
+        Start-Sleep 2
+      }
+      $moves = Until 30 { (Moves) -and (Plays) }; $on = ((Get-Date) - $began).TotalSeconds; Shot "goes-on-$time"
       Result "frozen, time $time`: the film goes on" $moves ("{0:N0} s after it froze" -f $on)
       Result "frozen, time $time`: the stuck one is gone" (-not (Get-Process -Id $node.Id -ErrorAction SilentlyContinue))
       Start-Sleep 8

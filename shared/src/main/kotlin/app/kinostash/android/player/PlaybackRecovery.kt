@@ -119,6 +119,8 @@ class PlaybackRecovery(
     /** The start of the streaming server this copy is read from, and how many have ended with it on. */
     private var servedBy: Int? = null
     private var serversGone = 0
+    /** Nothing has moved since that server was gone, and another one is there: since when. */
+    private var leftSince = 0L
 
     /**
      * A copy is starting (a new one, or the same one again after a reconnect). [online] is false for
@@ -152,7 +154,7 @@ class PlaybackRecovery(
         beside = null; besideFrom = ALONGSIDE_MS; besideWaits = 0; speedNow = 0
         stall = StallWatch(now)
         offer = null; suggestedAt = 0; stallSwitchTried = false
-        linkStuckSince = 0
+        linkStuckSince = 0; leftSince = 0
     }
 
     /** Whether there's a network this copy can come through, at this moment. */
@@ -190,6 +192,11 @@ class PlaybackRecovery(
         val dt = if (lastTick == 0L) 0L else t - lastTick
         lastTick = t
         if (!online || current == null || switching || waiting) return Action.None
+
+        // The streaming server it's read from is gone, another one is there, and the player hasn't noticed: it would wait for good.
+        if (!torrent || !s.wantsPlay || s.started && !s.buffering || server().let { it == null || it == servedBy }) leftSince = 0
+        else if (leftSince == 0L) leftSince = t
+        else if (t - leftSince >= LEFT_MS && ++serversGone <= MOST_SERVERS) return Action.Reconnect(restartSwarm = false, message = "Connection dropped. Reconnecting…")
 
         if (!s.started) {
             if (!s.wantsPlay) return Action.None // paused on purpose: the wait doesn't count
@@ -330,6 +337,8 @@ class PlaybackRecovery(
 
         /** So many times in a row the streaming server may end with a copy on. */
         const val MOST_SERVERS = 3
+        /** The player has this long to notice by itself that the server it read from is gone, and to go on with the new one. */
+        const val LEFT_MS = 4_000L
 
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L

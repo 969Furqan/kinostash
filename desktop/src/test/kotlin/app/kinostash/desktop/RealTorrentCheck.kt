@@ -41,6 +41,9 @@ class RealTorrentCheck {
         server = DesktopServer(folder) { free }; Core.server = server
     }
 
+    /** (Whole films: a few of them fill the disk.) */
+    @org.junit.After fun clear() { if (::folder.isInitialized) { runCatching { server.stop() }; folder.parentFile.parentFile.takeIf { it.name.startsWith("ks-") }?.deleteRecursively() } }
+
     private fun play(size: String): PlayerSession {
         val req = PlayRequest(copy(size), "Film", "movie", "tt1", "tt1", "Film", null, null)
         Core.warmUp(req.stream) // (as pressing Play does)
@@ -93,7 +96,8 @@ class RealTorrentCheck {
         val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!
         app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 12L shl 20
         DesktopDownloader.ensureRunning(); fun now() = OfflineDownloads.store.get(d.id)!!
-        until("a quarter", 60) { now().bytesDone > 80 shl 20 }; val pid = node(); val had = now().bytesDone; freeze(); val from = System.nanoTime()
+        var told = 0L
+        until("a quarter", 60) { val i = now(); if (System.currentTimeMillis() - told > 2_000) { told = System.currentTimeMillis(); println("RESULT ${i.status} ${i.bytesDone shr 20} MB, ${i.speed shr 10} KB/s, ${i.peers} peers, ${i.error}") }; i.bytesDone > 80 shl 20 }; val pid = node(); val had = now().bytesDone; freeze(); val from = System.nanoTime()
         until("another one", 60) { runCatching { node() }.getOrNull().let { it != null && it != pid } }; val there = (System.nanoTime() - from) / 1_000_000
         until("it goes on", 60) { now().bytesDone > had + (20 shl 20) }; val on = (System.nanoTime() - from) / 1_000_000
         until("it's here", 200) { val i = now(); check(i.status != DownloadStatus.FAILED) { "${i.error}" }; i.status == DownloadStatus.COMPLETED }

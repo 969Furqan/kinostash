@@ -211,6 +211,23 @@ class PlaybackRecoveryTest {
         assertTrue("a link isn't read from it", gone(30) is Action.NoneLeft)
     }
 
+    /** VLC on Windows doesn't notice that the server it reads from is gone: the picture stands still, and nothing more would ever happen. */
+    @Test fun thePlayerDoesntNoticeThatTheServerIsGone() {
+        val a = torrent("a", "1080p", 90); copies = listOf(a, torrent("b", "1080p", 40))
+        begin(a); play(20)
+        // Stuck: nobody can say anything about it, and it isn't the copy's fault.
+        assertEquals(Action.None, run(15, buffering = true)); server = null; assertEquals("still being started", Action.None, run(6, buffering = true))
+        server = 2; assertEquals("it may notice by itself", Action.None, run(4, buffering = true))
+        assertTrue(run(1, buffering = true) is Action.Reconnect); begin(a)
+        assertEquals("the same server from here on", Action.None, run(10, buffering = true)); play(12)
+        // It did notice, and plays on.
+        server = 3; assertEquals(Action.None, run(3, buffering = true)); assertEquals(Action.None, play(30))
+        // Paused: there's time.
+        server = 4; assertEquals(Action.None, run(30, buffering = true, wantsPlay = false)); assertTrue(run(5, buffering = true) is Action.Reconnect); begin(a)
+        // Before there's any picture.
+        server = 5; assertTrue(run(6, buffering = true, started = false) is Action.Reconnect)
+    }
+
     @Test fun withSwitchingOffADroppedConnectionIsStillReconnected() = runBlocking {
         auto = false
         val a = link("a", "1080p"); copies = listOf(a, link("b", "1080p"))

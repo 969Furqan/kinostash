@@ -122,19 +122,14 @@ abstract class DownloadEngine {
     // downloads run we raise both and put the previous values back afterwards. These apply to
     // torrents the server starts after the change.
 
-    @Volatile private var savedCaps: org.json.JSONObject? = null
-    /** Which start of the server that was. (Afterwards it has its usual ones again.) */
-    private var boosted: Any? = null
+    /** Where they were raised, and which of the server's starts that was: started again, it has its usual ones. */
+    private class Raised(val base: String, val run: Int?)
+    private var raised: Raised? = null
 
     @Synchronized private fun boostServerSpeed(base: String) {
-        val now = Core.server.state.value
-        if (savedCaps != null && boosted === now) return
+        val run = Core.server.run
+        if (raised?.run == run && raised != null) return
         runCatching {
-            val current = http.newCall(Request.Builder().url("$base/settings").build()).execute().use { r ->
-                org.json.JSONObject(r.body?.string() ?: "{}").optJSONObject("values") ?: org.json.JSONObject()
-            }
-            val saved = org.json.JSONObject()
-            for (k in SPEED_KEYS) saved.put(k, current.opt(k) ?: org.json.JSONObject.NULL)
             // With a speed limit set, the server keeps to it too (rather than racing ahead of what we read).
             val cap = SpeedLimit.bytesPerSec.takeIf { it > 0 } ?: BOOST_SPEED
             postSettings(base, org.json.JSONObject().apply {
@@ -142,24 +137,17 @@ abstract class DownloadEngine {
                 put("btDownloadSpeedHardLimit", cap)
                 put("btMaxConnections", BOOST_CONNECTIONS)
             })
-            savedCaps = saved; boosted = now
-            serverBaseForCaps = base
+            raised = Raised(base, run)
         }.onFailure { System.err.println("DownloadEngine: couldn't raise server speed caps ${it}") }
     }
 
-    @Volatile private var serverBaseForCaps: String? = null
-
     @Synchronized private fun restoreServerSpeed() {
-        val saved = savedCaps ?: return
-        val base = serverBaseForCaps ?: return
-        savedCaps = null
+        val was = raised ?: return
+        raised = null
+        if (was.run != Core.server.run) return
         runCatching {
-            val body = org.json.JSONObject()
-            for (k in SPEED_KEYS) {
-                val v = saved.opt(k)
-                if (v != null && v != org.json.JSONObject.NULL) body.put(k, v)
-            }
-            if (body.length() > 0) postSettings(base, body)
+            val usual = Core.settings.torrentProfile.values
+            postSettings(was.base, org.json.JSONObject().apply { for (k in SPEED_KEYS) usual[k]?.let { put(k, it) } })
         }.onFailure { System.err.println("DownloadEngine: couldn't restore server speed caps ${it}") }
     }
 
