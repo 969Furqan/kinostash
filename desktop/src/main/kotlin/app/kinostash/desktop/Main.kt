@@ -68,6 +68,7 @@ fun main(args: Array<String>) {
     }
     step("alone")
     Core.init(platform)
+    app.kinostash.desktop.ui.InThePauses.use()
     // (However it ends.)
     Runtime.getRuntime().addShutdownHook(Thread { ClassArchive.stop(); Core.saveNow() })
     // Anything that would crash a background thread goes into the problem log (Settings → About).

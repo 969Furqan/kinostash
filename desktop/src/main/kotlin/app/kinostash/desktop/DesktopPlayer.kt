@@ -200,6 +200,8 @@ object DesktopPlayer : PlayerLauncher {
     val fullscreen = app.kinostash.android.ui.appState { mutableStateOf(false) }
     /** The main app window (to put fullscreen on the same monitor). */
     var mainWindow: java.awt.Window? = null
+    /** Nobody sees the window: nothing needs to be drawn. */
+    val minimized get() = !fullscreen.value && (mainWindow as? java.awt.Frame)?.let { it.extendedState and java.awt.Frame.ICONIFIED != 0 } == true
 
     private fun closeSession(s: PlayerSession) { fullscreen.value = false; s.close(); if (session.value === s) session.value = null }
 
@@ -240,6 +242,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private var factory: MediaPlayerFactory? = null
     @Volatile var mp: EmbeddedMediaPlayer? = null
         private set
+    private val still = StillPicture()
+    /** The same, to ask it for something (not only how things are). */
+    private val engine: EmbeddedMediaPlayer? get() { still.wake(); return mp }
 
     // UI state
     val frame = mutableStateOf<ImageBitmap?>(null)
@@ -356,7 +361,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 object : RenderCallback {
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
                         val bufs = buffers
-                        if (bufs.isEmpty()) return
+                        // (Seen again, the film's next picture is there in a moment, and a paused one is drawn anew by VLC.)
+                        if (bufs.isEmpty() || DesktopPlayer.minimized && frame.value != null) return
+                        val shown = bufs[current].takeIf { frame.value === it.image }?.pixels
+                        if (shown != null && StillPicture.same(nativeBuffers[0], shown)) { if (!wantsPlay) still.rest(); return }
                         val busy = drawing
                         val next = (1..bufs.size).map { (current + it) % bufs.size }.first { i -> i != current && bufs[i].image !== busy }
                         val fb = bufs[next]
@@ -385,7 +393,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 opened = true; isPlaying.value = true; isBuffering.value = false; status.value = null; error.value = null; problem.value = null
                 applySound()
                 // Paused while it was loading: it stays paused. (Never from VLC's own thread.)
-                if (!wantsPlay) scope.launch { if (!wantsPlay) mp?.controls()?.setPause(true) }
+                if (!wantsPlay) scope.launch { if (!wantsPlay) engine?.controls()?.setPause(true) }
             }
             override fun paused(mediaPlayer: MediaPlayer) { isPlaying.value = false }
             override fun stopped(mediaPlayer: MediaPlayer) { isPlaying.value = false }
@@ -395,7 +403,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             override fun elementaryStreamSelected(mediaPlayer: MediaPlayer, type: uk.co.caprica.vlcj.media.TrackType, id: Int) {
                 // VLC turns on a file's default subtitles by itself, once it finds them: not when
                 // subtitles are off, or on top of the addon one we're drawing.
-                if (type == uk.co.caprica.vlcj.media.TrackType.TEXT && id >= 0 && ownSubtitlesOff()) scope.launch { mp?.subpictures()?.setTrack(-1) }
+                if (type == uk.co.caprica.vlcj.media.TrackType.TEXT && id >= 0 && ownSubtitlesOff()) scope.launch { engine?.subpictures()?.setTrack(-1) }
             }
             override fun error(mediaPlayer: MediaPlayer) {
                 // Not on VLC's own thread: switching stops and restarts the player.
@@ -482,7 +490,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
         // middle. (The streaming server reads ahead by itself.)
         val ahead = if (url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
-        mp?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray(), *ahead)
+        engine?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray(), *ahead)
     }
 
     /** VLC plays a live channel like a film a few seconds long: ask what it is. */
@@ -647,7 +655,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val own = embeddedSubtitleTracks().firstOrNull { t ->
             OfflineSubtitles.sameLanguage(languageOf(t.label), lang) || t.label.contains(languageDisplayName(lang), true) || t.label.contains(lang, true)
         }
-        if (own != null) { mp?.subpictures()?.setTrack(own.id); tracksVersion.intValue++; return }
+        if (own != null) { engine?.subpictures()?.setTrack(own.id); tracksVersion.intValue++; return }
         val read = subtitles.inLanguage(lang).take(2).firstOrNull { loadSub(it) } ?: subtitles.best(lang)?.takeIf { loadSub(it) } ?: return
         if (activeAddon == null && !ownSubtitleChosen && preferredSubtitleLanguage() == lang) { pickedForYou = read; selectAddon(read) }
     }
@@ -697,7 +705,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         activeCues = lines
         activeAddon = sub
         ownSubtitleChosen = false
-        mp?.subpictures()?.setTrack(-1) // don't also show a built-in track
+        engine?.subpictures()?.setTrack(-1) // don't also show a built-in track
         tracksVersion.intValue++
     }
 
@@ -740,7 +748,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         fun Track.says(code: String) = OfflineSubtitles.sameLanguage(app.kinostash.android.player.languageCode(languageOf(label)), code) || label.contains(languageDisplayName(code), true) || label.contains(code, true)
         val tracks = audioTracks()
         val right = wanted.firstNotNullOfOrNull { l -> tracks.filter { it.says(l) }.ifEmpty { null } } ?: return
-        if (right.none { it.selected }) { mp?.audio()?.setTrack(right.first().id); tracksVersion.intValue++ }
+        if (right.none { it.selected }) { engine?.audio()?.setTrack(right.first().id); tracksVersion.intValue++ }
     }
 
     fun selectSubtitle(t: Track?) {
@@ -756,9 +764,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
 
     private fun selectSubtitleNow(t: Track?) {
         when {
-            t == null -> { ownSubtitleChosen = false; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(-1) }
+            t == null -> { ownSubtitleChosen = false; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); engine?.subpictures()?.setTrack(-1) }
             t.addon != null -> { pickedForYou = null; scope.launch { selectAddon(t.addon) } }
-            else -> { ownSubtitleChosen = true; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); mp?.subpictures()?.setTrack(t.id) }
+            else -> { ownSubtitleChosen = true; activeAddon = null; activeCues = emptyList(); cues.value = emptyList(); engine?.subpictures()?.setTrack(t.id) }
         }
         tracksVersion.intValue++
     }
@@ -768,14 +776,14 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             .map { Track(it.id(), it.description() ?: "Track ${it.id()}", mp?.audio()?.track() == it.id()) }
 
     fun selectAudio(t: Track) {
-        mp?.audio()?.setTrack(t.id); tracksVersion.intValue++
+        engine?.audio()?.setTrack(t.id); tracksVersion.intValue++
         languageOf(t.label).takeIf { it.isNotBlank() && it != t.label }?.let { app.kinostash.android.player.TrackMemory.rememberAudio(req.metaId, it) }
     }
 
     /** Shift subtitles (addon ones by our renderer, built-in ones through VLC). */
     fun changeSubtitleDelay(deltaMs: Int) {
         subtitleDelayMs.intValue += deltaMs
-        mp?.subpictures()?.setDelay(subtitleDelayMs.intValue * 1000L)
+        engine?.subpictures()?.setDelay(subtitleDelayMs.intValue * 1000L)
     }
 
     // --- Playback ----------------------------------------------------------------------------
@@ -788,9 +796,9 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (error.value != null && !engineMissing.value) return retry()
         wantsPlay = true
         handedOver = false
-        mp?.controls()?.setPause(false)
+        engine?.controls()?.setPause(false)
     }
-    fun pause() { wantsPlay = false; keyPausedAt = 0; mp?.controls()?.setPause(true) }
+    fun pause() { wantsPlay = false; keyPausedAt = 0; engine?.controls()?.setPause(true) }
     fun togglePlay() { if (wantsPlay && error.value == null) pause() else play() }
 
     /** The player's window is the one in front. */
@@ -823,16 +831,16 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         override fun isLoaded() = mp != null && opened && error.value == null && (durationMs.longValue > 0 || live.value)
         override fun isOver() = over
         override fun isLive() = live.value
-        override fun play() { wantsPlay = true; mp?.controls()?.setPause(false) }
+        override fun play() { wantsPlay = true; engine?.controls()?.setPause(false) }
         override fun pause() { this@PlayerSession.pause() }
         override fun seekTo(ms: Long) { skip.value?.appSeek(); goTo(ms) }
         // (A live channel is where it is: everyone's counts from another moment.)
-        override fun setRate(rate: Float) { mp?.controls()?.setRate(if (live.value) 1f else rate) }
+        override fun setRate(rate: Float) { engine?.controls()?.setRate(if (live.value) 1f else rate) }
     }
 
     private fun attachParty(ref: app.kinostash.android.groups.PartyRef) {
         party.value?.stop()
-        if (speed.floatValue != 1f) { speed.floatValue = 1f; mp?.controls()?.setRate(1f) }
+        if (speed.floatValue != 1f) { speed.floatValue = 1f; engine?.controls()?.setRate(1f) }
         party.value = app.kinostash.android.groups.PartySession(
             ref, partyPlayer, scope, // (Not when you're going to sleep after this episode.)
             onNext = { if (!app.kinostash.android.player.SleepTimer.stopsAfterEpisode) Core.appScope.launch(Dispatchers.Main) { app.kinostash.android.groups.WatchParties.join(ref.groupId) } },
@@ -876,27 +884,27 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val d = durationMs.longValue
         val to = if (d > 1_000) ms.coerceIn(0, d - 1_000) else ms.coerceAtLeast(0)
         if (!arrived) startAt = to
-        mp?.controls()?.setTime(to)
+        engine?.controls()?.setTime(to)
         positionMs.longValue = to
         return to
     }
     fun startOver() { seekTo(0); resumedFrom.longValue = 0 }
     fun setSpeed(v: Float) {
         if (party.value != null) { if (v != 1f) Core.platform.toast("In a watch party everyone watches at normal speed"); return }
-        speed.floatValue = v; mp?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v)
+        speed.floatValue = v; engine?.controls()?.setRate(v); app.kinostash.android.player.TrackMemory.rememberSpeed(req.metaId, v)
     }
     private var volumeJob: Job? = null
 
     fun setVolume(v: Int) {
         volume.intValue = v.coerceIn(0, 200)
-        mp?.audio()?.setVolume(volume.intValue)
+        engine?.audio()?.setVolume(volume.intValue)
         if (muted.value && volume.intValue > 0) toggleMute() // louder or softer: you want to hear it
         volumeJob?.cancel()
         volumeJob = scope.launch { delay(800); keepVolume() }
     }
     /** For the next film. (Not silence: that would look like a film without sound.) */
     private fun keepVolume() { volume.intValue.takeIf { it > 0 && it != Core.settings.playerVolume }?.let { Core.settings.playerVolume = it } }
-    fun toggleMute() { val m = !muted.value; mp?.audio()?.setMute(m); muted.value = m }
+    fun toggleMute() { val m = !muted.value; engine?.audio()?.setMute(m); muted.value = m }
     fun nextFit() { fit.value = fit.value.next; app.kinostash.android.player.TrackMemory.rememberFit(req.metaId, fit.value.kept) }
 
     /** Another copy getting ready while this one plays on. */
@@ -935,7 +943,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         val pos = where()
         saveProgress(force = true)
         if (byHand && party.value == null) wantsPlay = true
-        mp?.controls()?.stop()
+        engine?.controls()?.stop()
         ownSubtitleChosen = false // the other copy has its own subtitles: pick from those afresh
         endedEarlyAt = -1
         req = req.copy(stream = stream, filePath = null, downloadId = null)
@@ -1002,7 +1010,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun releaseEngine() {
         if (!released.compareAndSet(false, true)) return
         // (Only then does it let go of its file, which may be waiting to be deleted or moved.)
-        Thread { runCatching { mp?.controls()?.stop(); mp?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null) }.start()
+        Thread { runCatching { engine?.controls()?.stop(); engine?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null) }.start()
     }
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */

@@ -338,6 +338,28 @@ class DesktopPlayerLiveTest {
         return PlayerSession(PlayRequest(copies.first { it.name.startsWith("Nobody") }, "Film", "movie", "tt1", "tt1", "Film", null, null)).also { session = it; DesktopPlayer.session.value = it }
     }
 
+    /** Paused, the picture is drawn once, and VLC's drawing thread rests. It's there at once when it's needed: to play on, to jump, to close. */
+    @Test fun aPausedPictureIsDrawnOnce() {
+        val s = play("video/long.mkv")
+        until("it plays") { s.isPlaying.value && s.at > 1 }
+        fun paused() { s.pause(); until("paused") { !s.isPlaying.value }; Thread.sleep(StillPicture.SETTLES_MS + 2 * StillPicture.REST_MS) }
+        fun after(what: String, act: () -> Unit): Long { val v = s.frameVersion.intValue; val from = System.nanoTime(); act(); until(what) { s.frameVersion.intValue != v }; return (System.nanoTime() - from) / 1_000_000 }
+        val on = ArrayList<Long>(); val jumps = ArrayList<Long>()
+        repeat(4) {
+            paused()
+            val v = s.frameVersion.intValue; Thread.sleep(1_000)
+            assertEquals("the same picture isn't drawn again", v, s.frameVersion.intValue)
+            on += after("it plays on") { s.play() }
+            paused()
+            jumps += after("the picture there") { s.seekTo(20_000L + it * 30_000) }
+        }
+        println("RESULT plays on after $on ms, another picture after $jumps ms")
+        assertTrue("$on", on.sorted()[1] < 350); assertTrue("$jumps", jumps.sorted()[1] < 1_000)
+        paused()
+        val from = System.nanoTime(); s.close(); until("it's closed") { s.mp == null || runCatching { s.state() }.getOrNull().let { it == null || it == State.STOPPED } }
+        assertTrue("closed at once", (System.nanoTime() - from) / 1_000_000 < 1_500)
+    }
+
     /** A torrent that nobody sends: after some seconds the next one is tried too, and plays. */
     @Test fun aTorrentNobodySends() {
         val start = System.currentTimeMillis()

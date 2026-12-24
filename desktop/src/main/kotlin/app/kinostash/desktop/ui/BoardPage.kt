@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -112,7 +111,7 @@ fun BoardPage(nav: DesktopNav) {
     val together = app.kinostash.android.ui.rememberTogetherRow()
     val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
-    val listStates = HomeTabs.TABS.associate { (t, _) -> t to rememberLazyListState() }
+    val listStates = HomeTabs.TABS.associate { (t, _) -> t to app.kinostash.android.ui.rememberPageState() }
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
     val releases by Core.upcoming.releases.collectAsState()
     val upcomingEpisodes = remember(releases) { UpcomingMovies.libraryEpisodes() }
@@ -266,7 +265,7 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
         if (hovered) return@LaunchedEffect
         delay(9_000)
         // (Minimized, nobody sees it, and without a window to show them in the pictures of the change would be drawn as fast as the computer can.)
-        while (app.kinostash.desktop.DesktopPlayer.mainWindow?.let { it is java.awt.Frame && it.extendedState and java.awt.Frame.ICONIFIED != 0 } == true) delay(1_000)
+        while (app.kinostash.desktop.DesktopPlayer.minimized) delay(1_000)
         index = (index + 1) % items.size
     }
     val preview = items[index.coerceIn(0, items.lastIndex)]
@@ -381,7 +380,7 @@ fun SearchPage(nav: DesktopNav, query: String, initialType: String = "") {
         app.kinostash.android.data.SearchTop.libraryMatches(query, library) { HomeTabs.accepts(type, it.type, it.id) }
     }
     val top = app.kinostash.android.ui.rememberTopResult(query, r, search.searching, type.ifEmpty { null })
-    val list = rememberLazyListState()
+    val list = app.kinostash.android.ui.rememberPageState()
     app.kinostash.android.ui.KeepPlace(list, above = 2 + listOf(top.title != null || top.pending, mine.isNotEmpty()).count { it })
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {

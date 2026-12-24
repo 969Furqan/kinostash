@@ -123,7 +123,8 @@ $parts = [ordered]@{
   cost = {
     function Threads-Now {
       $times = @{}; $names = @{}
-      foreach ($p in Get-Process Kinostash -ErrorAction SilentlyContinue) {
+      # (The app itself: the one that has the window. Not the one that started it, nor the one that prepares the classes for the next start.)
+      foreach ($p in Get-Process Kinostash -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending | Where-Object { $_.MainWindowHandle -ne 0 -or $_.Threads.Count -gt 25 } | Select-Object -First 1) {
         foreach ($t in $p.Threads) { try { $times[[int]$t.Id] = $t.TotalProcessorTime.TotalMilliseconds } catch {} }
         & "$env:JAVA_HOME\bin\jcmd.exe" $p.Id Thread.print 2>$null | ForEach-Object {
           if ($_ -match '^"([^"]+)".*\bnid=(0x[0-9a-fA-F]+|\d+)') { $names[[int]$(if ($Matches[2] -like "0x*") { [Convert]::ToInt32($Matches[2], 16) } else { $Matches[2] })] = $Matches[1] -replace "[-_ #]*\d+", "" }
@@ -134,9 +135,10 @@ $parts = [ordered]@{
     function Cost($what, $most) {
       $a = Threads-Now; Start-Sleep 15; $b = Threads-Now; $ms = ($b.at - $a.at).TotalMilliseconds; $by = @{}
       foreach ($id in $b.times.Keys) { $n = $b.names[$id]; if (-not $n) { $n = "(the player's)" }; $by[$n] += ($b.times[$id] - [double]$a.times[$id]) / $ms * 100 }
+      $alone = ($b.times.Keys | Where-Object { -not $b.names[$_] } | ForEach-Object { ($b.times[$_] - [double]$a.times[$_]) / $ms * 100 } | Sort-Object -Descending | Select-Object -First 5 | ForEach-Object { "{0:N1}" -f $_ }) -join " "
       $own = ($by.GetEnumerator() | Where-Object { $_.Key -ne "(the player's)" } | Measure-Object Value -Sum).Sum
       $top = ($by.GetEnumerator() | Sort-Object Value -Descending | Where-Object { $_.Value -ge 0.1 } | Select-Object -First 12 | ForEach-Object { "{0} {1:N1}%" -f $_.Key, $_.Value }) -join ", "
-      Result "$what`: Kinostash itself has little to do" ($own -lt $most) ("{0:N1}% of a core besides the player's: {1}" -f $own, $top)
+      Result "$what`: Kinostash itself has little to do" ($own -lt $most) ("{0:N1}% of a core besides the player's: {1}; the player's threads: {2}" -f $own, $top, $alone)
     }
     Start-Process $exe -ArgumentList "`"$film`""
     Start-Sleep 40; if (-not (Plays)) { throw "The film isn't on (nothing after this counts)" }
@@ -351,7 +353,8 @@ $parts = [ordered]@{
     $magnet = "magnet:?xt=urn:btih:$hash&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337"
     $ours = "`"$exe`" `"%1`""
     function Command($scheme, $root = "HKCU:") { Reg "$root\Software\Classes\$scheme\shell\open\command" }
-    function Ids { (Get-Process Kinostash -ErrorAction SilentlyContinue).Id | Sort-Object }
+    # (Without the one that prepares the app's classes for the next start, which comes and goes by itself.)
+    function Ids { (Get-CimInstance Win32_Process -Filter "Name='Kinostash.exe'" | Where-Object { $_.CommandLine -notlike "*--prepare*" }).ProcessId | Sort-Object }
     function One($what) {
       $title = [W]::Title([W]::GetForegroundWindow())
       Result "$what`: one Kinostash" ([W]::Apps().Count -eq 1) "$([W]::Apps().Count) windows, processes $(Ids)"
@@ -367,7 +370,10 @@ $parts = [ordered]@{
 
     Start-Process $magnet; Wait-App | Out-Null; Start-Sleep 15
     Shot "a-magnet-starts-it"
-    Result "a magnet link finds its title" ((Get-Content "$env:APPDATA\Kinostash\own_links.json" -Raw -ErrorAction SilentlyContinue) -match "$hash.*tt1254207") (Get-Content "$env:APPDATA\Kinostash\own_links.json" -Raw -ErrorAction SilentlyContinue)
+    # (Cinemeta's search has days on which it doesn't know this film: then the link stays by itself.)
+    $known = "$((Invoke-RestMethod "https://v3-cinemeta.strem.io/catalog/movie/top/search=big%20buck%20bunny.json" -TimeoutSec 20 -ErrorAction SilentlyContinue).metas.id)" -match "tt1254207"
+    $links = Get-Content "$env:APPDATA\Kinostash\own_links.json" -Raw -ErrorAction SilentlyContinue
+    Result "a magnet link finds its title" ($links -match $(if ($known) { "$hash.*tt1254207" } else { $hash })) "Cinemeta knows it: $known | $links"
     $before = "$(Ids)"
     From-Elsewhere 'start "" "stremio:///detail/series/tt0903747/tt0903747%%3A1%%3A2"'; Start-Sleep 9
     Shot "a-link-while-it-runs"

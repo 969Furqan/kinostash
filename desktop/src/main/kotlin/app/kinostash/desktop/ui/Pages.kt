@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -125,7 +124,7 @@ fun DiscoverPage(nav: DesktopNav) {
     var fetched by remember(catalogKey, genre) { mutableStateOf(0) }
     var loading by remember(catalogKey, genre) { mutableStateOf(false) }
     var end by remember(catalogKey, genre) { mutableStateOf(false) }
-    val grid = androidx.compose.runtime.key(catalogKey, genre) { rememberLazyGridState() }
+    val grid = androidx.compose.runtime.key(catalogKey, genre) { app.kinostash.android.ui.rememberGridState() }
 
     suspend fun more() {
         val (a, c) = selected ?: return
@@ -294,7 +293,7 @@ fun LibraryPage(nav: DesktopNav) {
                 },
                 color = Muted, modifier = Modifier.padding(32.dp),
             )
-            val libGrid = rememberLazyGridState()
+            val libGrid = app.kinostash.android.ui.rememberGridState()
             Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), libGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, if (picked != null) 100.dp else 32.dp),
@@ -323,7 +322,7 @@ fun LibraryPage(nav: DesktopNav) {
             val byDay = remember(history) {
                 history.filterNot { it.upNext }.sortedByDescending { it.updatedAt }.distinctBy { it.metaId }.take(300).groupBy { dayKey(it.updatedAt) }
             }
-            val historyGrid = rememberLazyGridState()
+            val historyGrid = app.kinostash.android.ui.rememberGridState()
             Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), historyGrid, contentPadding = PaddingValues(32.dp, 8.dp, 32.dp, 32.dp),
