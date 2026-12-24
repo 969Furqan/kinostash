@@ -283,7 +283,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
             if (continueWatching.isNotEmpty()) {
                 item(key = "cw-title") { SectionTitle("Continue watching") }
                 item(key = "cw") {
-                    app.kinostash.android.data.FirstSight("continue")
+                    app.kinostash.android.data.FirstSight()
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
                             // Removing one slides the rest over instead of jumping.

@@ -15,7 +15,7 @@ object StartTimes {
     private val steps = ConcurrentLinkedQueue<String>()
     @Volatile private var over = false
 
-    fun step(name: String) { if (!over) steps += "$name ${Core.device.sinceStart()}" }
+    fun step(name: String, at: Long = Core.device.sinceStart()) { if (!over) steps += "$name $at" }
 
     /** Home shows posters. */
     fun posters() {

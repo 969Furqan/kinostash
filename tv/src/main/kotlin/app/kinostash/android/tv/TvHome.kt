@@ -147,7 +147,7 @@ fun TvHome(nav: TvNav) {
                     verticalArrangement = Arrangement.spacedBy(26.dp),
                 ) {
                     if (continueList.isNotEmpty()) item(key = "continue") {
-                        app.kinostash.android.data.FirstSight("continue")
+                        app.kinostash.android.data.FirstSight()
                         CompositionLocalProvider(LocalBringIntoViewSpec provides outer) {
                             ContinueRow(continueList, nav) { focusedCard = it }
                         }

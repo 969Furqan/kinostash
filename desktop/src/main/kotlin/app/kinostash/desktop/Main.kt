@@ -53,9 +53,12 @@ fun main(args: Array<String>) {
         exitProcess(0)
     }
     val platform = DesktopPlatform(APP_VERSION)
+    fun step(name: String) = app.kinostash.android.data.StartTimes.step(name, platform.sinceStart())
+    step("main")
     // One Kinostash at a time: if it's running already, that one opens what this one was started with.
     val asked = Opening.words(args)
     if (!Opening.first(platform.filesDir, asked)) exitProcess(0)
+    step("alone")
     Core.init(platform)
     // (However it ends.)
     Runtime.getRuntime().addShutdownHook(Thread { Core.saveNow() })
@@ -94,6 +97,7 @@ fun main(args: Array<String>) {
     Opening.start(asked)
     Core.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { WindowsLinks.register() }
 
+    step("ready")
     try {
         application(exitProcessOnExit = false) { CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides CrashGuard) { Windows(platform) } }
     } catch (e: Throwable) { CrashGuard.stop(e) }
@@ -188,6 +192,7 @@ private fun ApplicationScope.Windows(platform: DesktopPlatform) {
             val snackbar = remember { SnackbarHostState() }
             LaunchedEffect(Unit) { platform.messages.collect { snackbar.showSnackbar(it) } }
             Box(Modifier.fillMaxSize()) {
+                app.kinostash.android.data.FirstSight("window")
                 app.kinostash.desktop.ui.DesktopRoot()
                 Opening.Host { app.kinostash.desktop.ui.DesktopShortcuts.nav?.search(it) }
                 DesktopPlayer.Overlay() // the player opens inside this window

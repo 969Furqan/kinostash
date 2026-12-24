@@ -86,7 +86,7 @@ object Core {
 
     fun init(devicePlatform: Platform) {
         device = devicePlatform
-        val step = app.kinostash.android.data.StartTimes::step
+        fun step(name: String) = app.kinostash.android.data.StartTimes.step(name)
         step("init")
         profiles = app.kinostash.android.data.Profiles(devicePlatform)
         // From here on, [platform] is the profile's view of the device.

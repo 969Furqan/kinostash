@@ -355,15 +355,22 @@ def years(pkg):
 def middle(l): return sorted(l)[len(l) // 2] if l else -1
 
 
-def time_to_open(pkg, activity, times=9):
+def there():
+    """The phone is still there. (The emulator goes away by itself now and then.)"""
+    if adb("get-state").strip() != "device": raise RuntimeError("the emulator went away (that's not the app)")
+
+
+def time_to_open(pkg, activity, times=7):
     """Cold starts, nothing of it in memory: the time until its window is there, and what the app says about each step."""
-    window, steps = [], {}
+    window, steps, silent = [], {}, 0
     for _ in range(times):
+        there()
         sh(f"am force-stop {pkg}"); sh("sync; echo 3 > /proc/sys/vm/drop_caches"); sh("logcat -c"); time.sleep(2.5)
         out = sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {pkg}/app.kinostash.android{activity}")
         m = re.search(r"TotalTime: (\d+)", out)
         if m: window.append(int(m[1]))
-        said = wait(lambda: re.search(r"KinostashStart: (.+)", sh("logcat -d -s KinostashStart:D")), 25, 0.4)
+        said = wait(lambda: re.search(r"KinostashStart: (.+)", sh("logcat -d -s KinostashStart:D")), 12 if silent < 2 else 1, 0.4)
+        silent += not said
         for name, ms in re.findall(r"(\w+) (\d+)", said[1] if said else ""): steps.setdefault(name, []).append(int(ms))
     return f"window {middle(window)} ms ({min(window or [0])}-{max(window or [0])}); " + ", ".join(f"{k} {middle(v)}" for k, v in sorted(steps.items(), key=lambda x: middle(x[1])))
 
@@ -375,7 +382,7 @@ def opening():
         log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
         icon(TV, ".tv.TvActivity"); time.sleep(25)
         shot("tv-first-start")
-    log(adb("root").strip()); time.sleep(4); adb("wait-for-device", timeout=60)
+    log(adb("root").strip()); time.sleep(4); adb("wait-for-device", timeout=60); there()
     sh("setprop log.tag.KinostashStart DEBUG")
     log("processor: " + sh("nproc").strip() + ", " + sh("getprop ro.product.cpu.abilist").strip())
     for pkg, activity in both:
