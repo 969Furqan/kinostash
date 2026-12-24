@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -431,12 +432,12 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     val dur = s.durationMs.longValue
                     if (s.live.value) app.kinostash.android.player.LiveMark(Modifier.weight(1f)) else {
                     Text(fmt(dragging?.let { (it * dur).toLong() } ?: s.positionMs.longValue), color = Color.White, fontSize = 13.sp)
-                    Slider(
+                    SeekBar(
                         value = dragging ?: if (dur > 0) (s.positionMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                        onValueChange = { dragging = it; touch() },
-                        onValueChangeFinished = { dragging?.let { s.seekTo((it * dur).toLong()) }; dragging = null },
+                        here = if (dur > 0) (s.hereMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                        onChange = { dragging = it; touch() },
+                        onDone = { dragging?.let { s.seekTo((it * dur).toLong()) }; dragging = null },
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF)),
                     )
                     // Click: length / time left / when it ends.
                     Text(
@@ -723,4 +724,23 @@ private fun SleepButton(series: Boolean, onTouch: () -> Unit) {
             if (series) androidx.compose.material3.DropdownMenuItem(text = { Text("End of this episode") }, onClick = { timer.setEndOfEpisode(); open = false })
         }
     }
+}
+
+/** [here]: a film that's being downloaded is here as far as this, and gets there without internet. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SeekBar(value: Float, here: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    val colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Color(0x44FFFFFF))
+    Slider(
+        value = value, onValueChange = onChange, onValueChangeFinished = onDone, modifier = modifier, colors = colors,
+        track = { state ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                SliderDefaults.Track(state, colors = colors)
+                if (here > value) Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                    val from = size.width * value + 10.dp.toPx(); val to = size.width * here
+                    if (to > from) drawRect(Color(0x77FFFFFF), Offset(from, 0f), Size(to - from, size.height))
+                }
+            }
+        },
+    )
 }

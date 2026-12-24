@@ -264,6 +264,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val isBuffering = mutableStateOf(true)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
+    /** One that's being downloaded is here as far as this. */
+    val hereMs = mutableLongStateOf(0)
     val skip = mutableStateOf<app.kinostash.android.player.SkipSession?>(null)
     val volume: MutableIntState = mutableIntStateOf(before?.volume?.intValue ?: Core.settings.playerVolume)
     val muted: MutableState<Boolean> = mutableStateOf(before?.muted?.value == true)
@@ -999,7 +1001,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun claim(screen: Boolean, keys: Boolean) {
         KeepAwake.set(screen && !closed)
         MediaKeys.hold(keys && !closed)
-        if (closed) makeWay.end() else makeWay.update(online, wantsPlay || handedOver)
+        if (closed) makeWay.end() else makeWay.update(online && !Unfinished.isHere(this), wantsPlay || handedOver)
     }
 
     fun close() {
@@ -1067,6 +1069,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 if (mp != null) {
                     val t = where()
                     positionMs.longValue = t
+                    durationMs.longValue.let { d -> hereMs.longValue = if (d > 0) Unfinished.upTo(this@PlayerSession, t.toFloat() / d)?.let { (it * d).toLong() } ?: 0 else 0 }
                     upNext.onProgress(t, durationMs.longValue, wantsPlay)
                     skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {

@@ -282,7 +282,9 @@ open class PlayerActivity : ComponentActivity() {
                     }
                     // (Not known while another copy loads: then it's still as long as the one before.)
                     if (p.length > 0 || live.value) durationMs.longValue = p.length
-                    bufferedMs.longValue = p.bufferedPosition
+                    // (Of one that's being downloaded: as far as it's here.)
+                    val here = if (p.length > 0) Unfinished.upTo(this@PlayerActivity, p.currentPosition.toFloat() / p.length)?.let { (it * p.length).toLong() } else null
+                    bufferedMs.longValue = maxOf(p.bufferedPosition, here ?: 0)
                     tellButtons()
                 }
                 keepScreenOn()
@@ -678,7 +680,7 @@ open class PlayerActivity : ComponentActivity() {
         applyPlay()
     }
 
-    private fun makeWay() = makeWay.update(online, wantsPlay.value || handedOver, visible || handedOver)
+    private fun makeWay() = makeWay.update(online && !Unfinished.isHere(this), wantsPlay.value || handedOver, visible || handedOver)
 
     /** The screen stays on this long from now: while a film plays or loads, and for a while after; then the device's own timeout applies. */
     private fun stayAwake(ms: Long = if (party.value != null) PARTY_AWAKE_MS else PAUSED_AWAKE_MS) { awakeUntil = SystemClock.elapsedRealtime() + ms }

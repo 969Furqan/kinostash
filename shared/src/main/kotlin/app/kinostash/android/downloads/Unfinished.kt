@@ -45,7 +45,7 @@ object Unfinished {
     internal fun begins(id: String, now: Incoming) { files[id] = now }
 
     /** What's there of [id], also while nothing works on it. Null: nothing yet, or not in parts. */
-    fun incoming(id: String): Incoming? = files[id]?.takeIf { it.file.exists() } ?: load(id)?.let { files[id] = it; it }
+    fun incoming(id: String): Incoming? = files[id]?.takeIf { it.file.exists() } ?: load(id).also { if (it != null) files[id] = it else files.remove(id) }
 
     private fun load(id: String): Incoming? {
         val d = OfflineDownloads.store.get(id)?.takeIf { it.status != DownloadStatus.COMPLETED && it.bytesTotal > 0 } ?: return null
@@ -89,6 +89,18 @@ object Unfinished {
         fronts.getOrPut(d.id) { Front() }
         if (d.status == DownloadStatus.PAUSED) OfflineDownloads.resume(d.id) else OfflineDownloads.kick()
         DownloadEngine.current?.watched(d.id)
+    }
+
+    /** All of what [player] watches is here by now: it needs nothing more from the internet. */
+    fun isHere(player: Any): Boolean = upTo(player, 0f) == 1f
+
+    /** How far what [player] watches is here without a gap, from [share] of it on (in bytes, so about). Null: it isn't one of these. */
+    fun upTo(player: Any, share: Float): Float? {
+        val id = synchronized(players) { players[player] }?.id ?: return null
+        if (OfflineDownloads.store.get(id)?.status == DownloadStatus.COMPLETED) return 1f
+        val seg = incoming(id)?.seg ?: return null
+        val at = (seg.total * share.toDouble()).toLong().coerceIn(0, seg.total - 1)
+        return ((at + seg.there(at)).toDouble() / seg.total).toFloat().coerceAtMost(0.999f)
     }
 
     /** It turns out that [id] can't be watched like this, for now or [forGood]. */
