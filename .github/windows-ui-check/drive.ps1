@@ -224,8 +224,8 @@ $parts = [ordered]@{
       Result "frozen, time $time`: another server's started" $new ("after {0:N0} s" -f $after)
       # (What the player asked the new one, and whom it's connected to.)
       foreach ($look in 1..3) {
-        $log = Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "heartbeat|stats.json" } | ForEach-Object { $_ -replace "[?&]tr=tracker\S*", "?…" }
-        "after $([int]((Get-Date) - $began).TotalSeconds) s, the new one's log: $(($log | Select-Object -Last 12) -join ' / ')" | Log
+        $said = Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "heartbeat|stats.json" } | ForEach-Object { $_ -replace "[?&]tr=tracker\S*", "?…" }
+        "after $([int]((Get-Date) - $began).TotalSeconds) s, the new one's log: $(($said | Select-Object -Last 12) -join ' / ')" | Log
         "connections: $((Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.RemotePort -in 11470..11474 -or $_.LocalPort -in 11470..11474 } | ForEach-Object { "$($_.LocalPort)>$($_.RemotePort) $($_.State) $((Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).Name)" }) -join '; ')" | Log
         Start-Sleep 2
       }
@@ -234,6 +234,15 @@ $parts = [ordered]@{
       Result "frozen, time $time`: the stuck one is gone" (-not (Get-Process -Id $node.Id -ErrorAction SilentlyContinue))
       Start-Sleep 8
     }
+    # Something else fills the drive: the film goes on from memory, and what's on the drive is gone.
+    $cache = "$env:APPDATA\Kinostash\stremio-server\stremio-cache"; $fill = "$env:SystemDrive\kinostash-fill.bin"
+    function Cached { $n = 0; foreach ($f in Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue) { try { $h = [IO.File]::Open($f.FullName, "Open", "Read", "ReadWrite,Delete"); $n += $h.Length; $h.Close() } catch { $n += $f.Length } }; [math]::Round($n / 1MB) }
+    "$(Cached) MB of the film on the drive" | Log; fsutil file createnew $fill ([long]((Get-PSDrive ($env:SystemDrive[0])).Free - 1.2GB)) | Log; $began = Get-Date
+    $gone = Until 40 { (Cached) -lt 5 }; Result "the drive fills up: the film goes to memory" $gone ("{0} MB on the drive after {1:N0} s" -f (Cached), ((Get-Date) - $began).TotalSeconds)
+    Start-Sleep 2; $moves = Until 60 { (Moves) -and (Plays) }; $on = ((Get-Date) - $began).TotalSeconds; Shot "goes-on-from-memory"
+    Result "the drive fills up: the film goes on" $moves ("{0:N0} s after it did" -f $on)
+    Start-Sleep 10; Result "the drive fills up: and stays on" (Until 10 { (Moves) -and (Plays) }) "$(Cached) MB on the drive"
+    Remove-Item $fill -Force -ErrorAction SilentlyContinue
     [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 4
     Result "closed: no server is left" (-not (Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*Kinostash*" }))
   }

@@ -82,7 +82,7 @@ object Core {
     private val writing by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "watch-history").apply { isDaemon = true } } }
 
     /** What's still being written is on the disk once this returns: the app is about to end, or somebody else reads it. */
-    fun saveNow() { runCatching { history.flush() } }
+    fun saveNow(whole: Boolean = false) { runCatching { history.flush(whole) } }
 
     fun init(devicePlatform: Platform) {
         device = devicePlatform

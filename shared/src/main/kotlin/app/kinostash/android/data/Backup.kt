@@ -38,7 +38,7 @@ object Backup {
         "kinostash-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now)) + ".json"
 
     fun export(platform: Platform, now: Long = System.currentTimeMillis()): String {
-        app.kinostash.android.Core.saveNow()
+        app.kinostash.android.Core.saveNow(whole = true) // (where you are in what's playing, too)
         val files = JSONObject()
         FILES.forEach { name -> File(dirFor(platform, name), name).takeIf { it.isFile }?.let { files.put(name, it.readText()) } }
         val prefs = JSONObject()

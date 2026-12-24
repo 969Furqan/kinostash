@@ -39,7 +39,8 @@ class BackupTest {
         val now = System.currentTimeMillis() // (all in the same moment, even)
         fun at(id: String, minutes: Int) = app.kinostash.android.data.WatchEntry(id, id, "movie", id, null, null, minutes * 60_000L, 6_000_000, now)
         val laptop = TestPlatform("backup-playing"); app.kinostash.android.Core.init(laptop)
-        listOf(10, 11, 12).forEach { app.kinostash.android.Core.history.update(at("ttbackup1", it)) }
+        // (The list is on the disk already when it goes on: then only the place in it is written, next to the list.)
+        listOf(10, 11, 12).forEach { app.kinostash.android.Core.history.update(at("ttbackup1", it)); app.kinostash.android.Core.history.flush() }
         val text = Backup.export(laptop)
         assertEquals(1, Backup.summary(text)!!.historyItems)
 

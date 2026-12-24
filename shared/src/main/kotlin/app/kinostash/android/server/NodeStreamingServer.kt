@@ -222,7 +222,9 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     private suspend fun revive() {
         // (Somebody else is at it: that's as good.)
         if (mutex.tryLock()) try { _state.value = ServerState.Stopped } finally { mutex.unlock() }
-        log("No answer any more: it's started afresh")
+        // (The report in Settings has it: nobody notices otherwise.)
+        val last = runCatching { logFile.useLines { l -> l.filter { it.isNotBlank() }.lastOrNull() } }.getOrNull()
+        app.kinostash.android.data.ProblemLog.record("Streaming server", "It didn't answer any more, and was started afresh." + (last?.let { " The last thing it said: ${it.take(200)}" } ?: ""))
         DownloadEngine.current?.serverGone()
         ensureRunning()
     }

@@ -166,7 +166,7 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
         val now = clock()
         val done = e.finished && before?.finished != true
         if (force || done || e.videoId != ticking) { ticking = e.videoId; lastSave = now; save() }
-        else { tick.set(e); if (now - lastSave > 10_000) { lastSave = now; writer.execute(::flush) } }
+        else { tick.set(e); if (now - lastSave > 10_000) { lastSave = now; writer.execute { flush() } } }
         // Sync on player exit (force) and when an episode becomes watched, not on every progress tick.
         // (Watched to its end once more counts, too: it may have been marked as unwatched on another device meanwhile.)
         if (done || force && e.counts) onChange?.invoke(e.metaId, Change(if (done) mapOf(e.videoId to true) else emptyMap(), Place.MOVED))
@@ -275,17 +275,17 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
     private fun save() {
         unsaved = false
         changes.incrementAndGet()
-        writer.execute(::flush)
+        writer.execute { flush() }
     }
 
     private val disk = Any()
     private var saved = 0L
     private val tick = AtomicReference<WatchEntry?>()
 
-    /** Everything that's new is on the disk once this returns. (Several changes in a row are written once.) */
-    fun flush() = synchronized(disk) {
+    /** Everything that's new is on the disk once this returns. (Several changes in a row are written once.) [whole]: all of it in the list, nothing next to it. */
+    fun flush(whole: Boolean = false) = synchronized(disk) {
         val upTo = changes.get(); val place = tick.getAndSet(null)
-        if (saved != upTo) {
+        if (saved != upTo || whole && (place != null || playing.isFile)) {
             file.save(_entries.value, ::json); saved = upTo
             playing.delete()
         } else if (place != null) runCatching { playing.writeAtomic(json(place).toString()) }

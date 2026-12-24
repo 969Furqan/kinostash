@@ -100,6 +100,7 @@ class StreamingServerTest {
         ask("/hang"); assertEquals(null, who())
         assertTrue("another one is there", wait(12_000) { who().let { it != null && it != first } })
         assertTrue("${server.state.value}", wait(3_000) { server.state.value is ServerState.Ready })
+        assertTrue("it's in the report", "didn't answer any more" in app.kinostash.android.data.ProblemLog.report("test"))
         assertTrue("the first one is gone", !ProcessHandle.of(first.toLong()).map { it.isAlive }.orElse(false))
         // And again.
         val second = who()!!; ask("/hang")

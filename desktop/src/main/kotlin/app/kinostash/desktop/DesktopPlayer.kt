@@ -137,6 +137,8 @@ object DesktopPlayer : PlayerLauncher {
         }
     }
 
+    internal val films get() = runCatching { (Core.server as? DesktopServer)?.films }.getOrNull()
+
     /** Local file, streaming-server URL (torrents; starts the server) or direct link. */
     internal suspend fun resolveUrl(req: PlayRequest): String? {
         val s = req.stream
@@ -147,7 +149,7 @@ object DesktopPlayer : PlayerLauncher {
                 runCatching { Core.server.ensureRunning() }.onFailure {
                     Core.platform.toast("Streaming server failed: ${it.message}", long = true); return null
                 }
-                (Core.server as? DesktopServer)?.films?.open(s.infoHash, s.trackers, s.sizeBytes, s.fileIdx)
+                films?.open(s.infoHash, s.trackers, s.sizeBytes, s.fileIdx)
                 ServerUrls.torrentUrl(s.infoHash, s.fileIdx, s.trackers)
             }
             else -> s?.address()
@@ -461,7 +463,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null })
-        (Core.server as? DesktopServer)?.films?.playing(this, req.stream?.infoHash?.takeIf { online }, req.stream?.trackers.orEmpty())
+        DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online }, req.stream?.trackers.orEmpty())
         if (resumeAt == null) {
             val saved = if (local != null && downloadId != null) OfflineSubtitles.saved(downloadId) else emptyList()
             subtitles.copyIs(req, saved)
@@ -1003,7 +1005,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         runCatching { OfflineDownloads.store.flush(force = true) }
         recoveryWatch?.cancel()
         scope.cancel()
-        (Core.server as? DesktopServer)?.films?.playing(this, null)
+        DesktopPlayer.films?.playing(this, null)
         // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
         if (engineReady) releaseEngine()
         app.kinostash.android.downloads.AutoClean.run()
