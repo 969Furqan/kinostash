@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 jobs:
-  # Only "swarm:<variants>:<times>": how the streaming server gets on with real torrents of free things (see .github/swarm-check).
+  # Only "swarm:<variants>:<times>[:open]": how the streaming server gets on with real torrents of free things (see .github/swarm-check).
   swarm:
     if: startsWith(inputs.only, 'swarm')
     runs-on: ubuntu-latest
@@ -46,8 +46,8 @@ jobs:
           # (The one Kinostash begins with.)
           v=$(sed -n 's/.*BASELINE_VERSION = "\([^"]*\)".*/\1/p' shared/src/main/kotlin/app/kinostash/android/server/ServerUpdater.kt | head -1)
           curl -sfL -o server.js "https://dl.strem.io/server/$v/desktop/server.js" && echo "server $v"
-          IFS=: read -r _ variants times <<< "$ONLY"
-          node --version; timeout 2500 python3 .github/swarm-check/swarm.py "$PWD/server.js" "$WHAT" "${variants:-memory,memory+keep}" "${times:-4}"
+          IFS=: read -r _ variants times how <<< "$ONLY"
+          node --version; timeout 2500 python3 .github/swarm-check/swarm.py "$PWD/server.js" "$WHAT" "${variants:-memory,memory+keep}" "${times:-4}" $how
 
   apps:
     if: ${{ !startsWith(inputs.only, 'swarm') }}

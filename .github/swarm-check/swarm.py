@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How a player gets on with a real torrent: Stremio's streaming server as Kinostash runs it, real peers, free things.
 
-Usage: swarm.py server.js <torrent address or magnet hash> <variant,variant,…> <times>
+Usage: swarm.py server.js <torrent address or magnet hash> <variant,variant,…> <times> [open]  (open: only how it's opened)
 It opens the "film" as players do (its start, its end, the place it goes on at), plays for a while and jumps. Per step: seconds
 to the first byte, and the longest wait after that. A variant: "memory" (as on the phone and the TV), "disk" (as on Windows),
 with "+keep" for one connection that's kept open meanwhile, "+8of45" for a look-ahead of 8 MB in a window of 45 (as Kinostash
@@ -10,7 +10,7 @@ parts, onto something that takes 10 MB a second: what's got of that, and how oft
 """
 import hashlib, http.client, json, os, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
-server, what, variants, times = sys.argv[1], sys.argv[2], sys.argv[3].split(","), int(sys.argv[4])
+server, what, variants, times, only_open = sys.argv[1], sys.argv[2], sys.argv[3].split(","), int(sys.argv[4]), "open" in sys.argv[5:]
 FAST = {"btMaxConnections": 200, "btHandshakeTimeout": 20000, "btRequestTimeout": 4000, "btDownloadSpeedSoftLimit": 4194304, "btDownloadSpeedHardLimit": 39321600, "btMinPeersForStable": 10}
 TRACKERS = ["udp://tracker.opentrackr.org:1337/announce", "udp://open.demonii.com:1337/announce", "udp://open.stealth.si:80/announce", "udp://tracker.torrent.eu.org:451/announce", "udp://exodus.desync.com:6969/announce", "udp://explodie.org:6969/announce", "udp://tracker.dler.org:6969/announce"]
 
@@ -77,6 +77,7 @@ def run(variant):
             out[name] = (round(first if first is not None else 99, 1), round(worst, 1)); out.setdefault("bad", []).append(name + bad) if bad else None
             return time.time() - s
         t0 = time.time(); read("start", 0, 300 << 10); read("end", size - (400 << 10), 400 << 10); mid = int(size * 0.4); read("there", mid, 2 << 20); out["opened"] = round(time.time() - t0, 1)
+        if only_open: read("plays", mid + (2 << 20), 12 << 20, 2.5e6); return out
         read("plays", mid + (2 << 20), 40 << 20, 2.5e6)
         t0 = time.time()
         for i, share in enumerate((0.6, 0.2, 0.8)): read(f"jump{i + 1}", int(size * share), 5 << 20)
@@ -113,6 +114,9 @@ for n in range(times):
         o = run(v); all[v].append(o); print(f"{v:14} {json.dumps(o)}", flush=True); time.sleep(5)
 print("RESULT " + what.rsplit("/", 1)[-1][:60])
 for v, l in all.items():
+    if only_open:
+        o = sorted(o["opened"] for o in l if "opened" in o); w = sorted(o["plays"][1] for o in l if "plays" in o); d = sorted(o["details"] for o in l if "details" in o)
+        print(f"RESULT {v:14} {len(o)}/{len(l)} runs: opened in {statistics.median(o) if o else -1:.1f} s, {sum(o) / max(1, len(o)):.1f} on average {o}; details after {d}; longest waits {w}", flush=True); continue
     ok = [o for o in l if "jumps" in o]; mid = lambda k: statistics.median(o[k] for o in ok) if ok else -1
     waits = sorted(o["plays"][1] for o in ok); ends = sorted(o["end"][0] for o in ok); jumps = sorted(o[f"jump{i}"][0] for o in ok for i in (1, 2, 3))
     print(f"RESULT {v:14} {len(ok)}/{len(l)} runs: opened in {mid('opened')} s ({sorted(o['opened'] for o in ok)}); its end after {ends}; longest waits while playing {waits}; first byte after a jump {jumps}; {mid('peers')} peers; download {sorted(o.get('download', -1) for o in ok)} MB/s, stood still for {sorted(o.get('stood still', -1) for o in ok)} s, full {[o.get('full') for o in ok]}", flush=True)
