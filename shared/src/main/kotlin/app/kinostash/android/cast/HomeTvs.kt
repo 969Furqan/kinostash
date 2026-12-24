@@ -164,7 +164,6 @@ internal class AppWorld : Casting.World {
     private suspend fun following(r: PlayRequest) = if (r.metaType != "series") null else MetaCache.load(r.metaType, r.metaId)?.let { m -> TitleActions.nextEpisode(m, r.videoId)?.let { m to it } }
 
     override suspend fun next(r: PlayRequest): PlayRequest? {
-        if (SleepTimer.consumeEndOfEpisode()) return null
         val (meta, video) = following(r) ?: return null
         OfflineDownloads.store.items.value.filter { it.videoId == video.id && it.status != DownloadStatus.FAILED }.minByOrNull { if (it.status == DownloadStatus.COMPLETED) 0 else 1 }
             ?.takeIf { it.status == DownloadStatus.COMPLETED && OfflineDownloads.missing(it) == null || Unfinished.canBeWatched(it) }?.let { return it.request() }
@@ -184,6 +183,7 @@ internal class AppWorld : Casting.World {
         return s.offer(at, length)?.let { Casting.Skip(it.kind.label, s.target(it, length), alone = it.kind == SkipSegment.Kind.INTRO && Core.settings.autoSkipIntro) }
     }
 
+    override fun lastOne(): Boolean = SleepTimer.consumeEndOfEpisode()
     override fun asleep(): Boolean = SleepTimer.consumeIfDue().also { if (it) Core.platform.toast("Sleep timer: stopped on the TV") }
 
     override fun wrong(e: Exception) = app.kinostash.android.data.ProblemLog.record("TV at home", e.toString(), e)

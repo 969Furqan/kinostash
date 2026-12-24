@@ -51,7 +51,7 @@ class Renderer internal constructor(
     suspend fun seek(ms: Long) { av("Seek", "Unit" to "REL_TIME", "Target" to clock(ms)) }
 
     suspend fun state(): State {
-        val r = av("GetTransportInfo")
+        val r = ask(transport, TRANSPORT, "GetTransportInfo", with = quick)
         return when (r["CurrentTransportState"]?.uppercase()) {
             "PLAYING", "RECORDING" -> State.PLAYING
             "PAUSED_PLAYBACK", "PAUSED_RECORDING" -> State.PAUSED
@@ -62,7 +62,7 @@ class Renderer internal constructor(
     }
 
     suspend fun position(): Position {
-        val r = av("GetPositionInfo")
+        val r = ask(transport, TRANSPORT, "GetPositionInfo", with = quick)
         return Position(ms(r["RelTime"]) ?: ms(r["AbsTime"]) ?: 0, ms(r["TrackDuration"]) ?: 0, r["TrackURI"])
     }
 
@@ -85,6 +85,7 @@ class Renderer internal constructor(
         private val XML = "text/xml; charset=\"utf-8\"".toMediaType()
         // (Never through a proxy, and nothing kept: it's a device in the same house.)
         private val http: OkHttpClient by lazy { AddonClient.http.newBuilder().cache(null).proxy(java.net.Proxy.NO_PROXY).connectTimeout(3, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS).build() }
+        private val quick: OkHttpClient by lazy { http.newBuilder().readTimeout(5, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build() }
         private val patient: OkHttpClient by lazy { http.newBuilder().readTimeout(40, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build() }
 
         fun escaped(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").filter { it >= ' ' || it == '\n' || it == '\t' }

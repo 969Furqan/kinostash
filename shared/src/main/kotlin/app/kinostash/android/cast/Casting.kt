@@ -44,6 +44,8 @@ class Casting internal constructor(
         fun skip(r: PlayRequest, at: Long, length: Long): Skip? = null
         /** The sleep timer has run out. */
         fun asleep(): Boolean = false
+        /** It's to end with this episode. */
+        fun lastOne(): Boolean = false
         /** Something went wrong that shouldn't have. */
         fun wrong(e: Exception) {}
         /** It's over with [r], or with everything (null). */
@@ -112,9 +114,10 @@ class Casting internal constructor(
                 world.left(r)
                 when (end) {
                     is End.Go -> { r = end.r; at = end.at; tried.clear() }
-                    End.Over -> { _note.value = "Next episode…"; val n = if (_hasNext.value) next(r) else null; if (n == null) break; r = n; at = world.resume(n); tried.clear() }
+                    End.Over -> { _note.value = "Next episode…"; val n = if (_hasNext.value && !world.lastOne()) next(r) else null; if (n == null) break; r = n; at = world.resume(n); tried.clear() }
                     End.Stopped -> break
-                    End.Lost -> { _trouble.value = "${tv.name} doesn't answer. Is it still on, and in the same Wi-Fi?"; when (val w = asked()) { is End.Go -> { r = w.r; at = w.at } else -> break } }
+                    // (Mostly it's been switched off, and that was all: after a while this ends, too.)
+                    End.Lost -> { _trouble.value = "${tv.name} doesn't answer. Is it still on, and in the same Wi-Fi?"; when (val w = asked(GONE)) { is End.Go -> { r = w.r; at = w.at } else -> break } }
                     is End.Cant -> {
                         tried += r; val where = _now.value?.positionMs ?: at
                         // (Most often it's the format. There are others.)
@@ -132,18 +135,22 @@ class Casting internal constructor(
     private suspend fun <T> safely(what: suspend () -> T?): T? = try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { world.wrong(e); null }
     private suspend fun next(r: PlayRequest) = safely { world.next(r) }
 
-    /** It can't go on by itself: what now? */
-    private suspend fun asked(): End { _note.value = null; while (true) when (val w = wishes.receive()) { Wish.Again -> return End.Go(request.value, world.resume(request.value)); is Wish.Play -> return End.Go(w.r, w.at); Wish.Stop -> return End.Stopped; else -> {} } }
+    /** It can't go on by itself: what now? (Nobody says for [patience] seconds: then it's over.) */
+    private suspend fun asked(patience: Int = LEFT): End = withTimeoutOrNull(patience * pace) { answer() } ?: End.Stopped
+    private suspend fun answer(): End { _note.value = null; while (true) when (val w = wishes.receive()) { Wish.Again -> return End.Go(request.value, world.resume(request.value)); is Wish.Play -> return End.Go(w.r, w.at); Wish.Stop -> return End.Stopped; else -> {} } }
 
     private suspend fun show(r: PlayRequest, from: Long): End {
         _note.value = "Getting it ready…"
+        while (wishes.tryReceive().isSuccess) { /* (what was meant for the film before) */ }
         val began = System.currentTimeMillis()
         val words = scope.launchWords(r)
         val f = world.find(r) { _note.value = it } ?: return End.Cant("This copy doesn't answer. Try another one.", format = true)
         val kind = Kind.of(f.head, f.name) ?: return End.Cant("Videos in pieces and live channels can't be sent to a TV like this.", format = false)
         val takes = tv.takes()
-        server.film = CastServer.Film(kind.typeFor(takes, tv.maker), kind.ending, f.file, f.url)
-        server.words = withTimeoutOrNull((WORDS_MS - (System.currentTimeMillis() - began)).coerceAtLeast(0)) { words() }?.takeIf { it.isNotEmpty() }?.let { SubtitleParser.toSrt(it).toByteArray() }
+        server.give(
+            CastServer.Film(kind.typeFor(takes, tv.maker), kind.ending, f.file, f.url),
+            withTimeoutOrNull((WORDS_MS - (System.currentTimeMillis() - began)).coerceAtLeast(0)) { words() }?.takeIf { it.isNotEmpty() }?.let { SubtitleParser.toSrt(it).toByteArray() },
+        )
         launchNext(r)
         _note.value = "Starting on ${tv.name}…"
         val hint = scope.launch { delay(7 * pace); _note.value = "Starting on ${tv.name}… If it asks whether this device may play something, say yes on the TV." }
@@ -161,7 +168,7 @@ class Casting internal constructor(
     }
 
     private suspend fun follow(r: PlayRequest, from: Long, f: Found, plays: () -> Unit): End {
-        val began = System.currentTimeMillis(); var toGo = from; var sought = 0; var seen = false; var misses = 0; var kicked = began
+        val began = System.currentTimeMillis(); var toGo = from; var sought = 0; var seen = false; var heard = began; var kicked = began
         var at = 0L; var length = 0L; var kept = 0L; var soon = false; var movedAt = 0L
         // A few never say where they are, or how long the film is: then that's reckoned here.
         var tells = false; var reckoned = 0L; var played = 0L; var last = 0L; var measured = false; var soughtAt = 0L; var doubt = false; var skipped = -1L
@@ -174,7 +181,8 @@ class Casting internal constructor(
             try {
                 when (w) {
                     null -> {}
-                    Wish.Stop -> { keep(); runCatching { tv.stop() }; return End.Stopped }
+                    // (Nobody waits for the TV's answer to that.)
+                    Wish.Stop -> { keep(); scope.launch(Dispatchers.IO) { runCatching { tv.stop() } }; return End.Stopped }
                     is Wish.Play -> { keep(); return End.Go(w.r, w.at) }
                     Wish.Next -> { next(r)?.let { keep(); return End.Go(it, world.resume(it)) } }
                     Wish.Toggle -> if (_now.value?.playing == true) { tv.pause(); _now.value = _now.value?.copy(playing = false, positionMs = place(), at = System.currentTimeMillis()) } else { tv.play(); _now.value = _now.value?.copy(playing = true, at = System.currentTimeMillis()) }
@@ -189,10 +197,11 @@ class Casting internal constructor(
                     is Wish.Loud -> ((_volume.value ?: tv.volume() ?: 20) + w.by).coerceIn(0, 100).let { tv.volume(it); _volume.value = it }
                     Wish.Again -> tv.play()
                 }
-            } catch (e: Renderer.Refused) { /* (not now, it says) */ }
-            val s = try { tv.state().also { misses = 0 } } catch (e: IOException) {
-                if (e is Renderer.Refused) Renderer.State.LOADING
-                else { if (++misses > LOST) { keep(); return End.Lost }; if (misses > 3) _note.value = "${tv.name} doesn't answer…"; continue }
+            } catch (e: IOException) { /* (not now, it says; or it got lost on the way) */ }
+            val s = try { tv.state().also { heard = System.currentTimeMillis() } } catch (e: IOException) {
+                val quiet = System.currentTimeMillis() - heard
+                if (e is Renderer.Refused) { heard = System.currentTimeMillis(); Renderer.State.LOADING }
+                else { if (quiet > LOST * pace) { keep(); return End.Lost }; if (quiet > 6 * pace) _note.value = "${tv.name} doesn't answer…"; continue }
             }
             val t = System.currentTimeMillis()
             when (s) {
@@ -309,8 +318,8 @@ class Casting internal constructor(
         const val TRIES = 4
         const val WORDS_MS = 6_000L
         const val NEAR_MS = 15_000L
-        /** So many times in a row without an answer: it's gone. */
-        const val LOST = 25
+        /** So many seconds without an answer: it's gone. And so many more until nobody waits for it any longer; or, when it has trouble, for you. */
+        const val LOST = 30; const val GONE = 90; const val LEFT = 900
         /** So many seconds it has to come for the film, to get it going, and to load it. */
         const val COME = 15; const val START = 30; const val LOAD = 60
     }

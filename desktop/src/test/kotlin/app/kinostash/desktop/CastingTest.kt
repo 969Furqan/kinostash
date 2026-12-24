@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,7 +109,7 @@ class CastingTest {
         val t = tv { length = 400_000; speed = 1.0 }; val w = World().apply { next = request("Show", "tt2:1:2") }; val c = cast(t, w, request("Show", "tt2:1:1"))
         until("it plays") { c.now.value?.playing == true && c.now.value?.hasNext == true }
         val first = t.url; c.seekTo(395_000); t.speed = 30.0; until("the next one") { c.request.value.videoId == "tt2:1:2" && t.state == "PLAYING" }
-        t.speed = 1.0; assertEquals(first, t.url); assertTrue(w.kept.any { it == Triple("tt2:1:1", 400_000L, true) })
+        t.speed = 1.0; assertNotEquals("its own address", first, t.url); assertTrue(w.kept.any { it == Triple("tt2:1:1", 400_000L, true) })
         // The last one: then it's over.
         until("it's on") { c.now.value?.playing == true }; assertFalse(c.now.value!!.hasNext); c.seekTo(396_000); t.speed = 30.0; until("over") { c.over.value }
     }
@@ -163,6 +164,9 @@ class CastingTest {
         val t = tv(); val w = World(); val c = cast(t, w); until("it plays") { c.now.value?.playing == true }
         t.close(); until("it's said") { c.trouble.value != null }; assertTrue(c.trouble.value!!, "doesn't answer" in c.trouble.value!!)
         c.stop(); until("over") { c.over.value }
+        // Nobody says anything: it's been switched off, and that was all.
+        val t2 = tv("Kitchen"); val w2 = World(); val c2 = cast(t2, w2, at = 70_000); until("it plays") { (c2.now.value?.positionMs ?: 0) >= 70_000 && t2.position >= 70_000 }
+        t2.close(); until("it's said") { c2.trouble.value != null }; assertFalse(c2.over.value); until("over by itself") { c2.over.value }; assertTrue(w2.kept.last().second >= 70_000)
     }
 
     @Test fun somebodyElsesFilm() {
@@ -189,6 +193,8 @@ class CastingTest {
     @Test fun partsOfAFile() {
         assertEquals(0L..99L, CastServer.part(null, 100)); assertEquals(10L..99L, CastServer.part("bytes=10-", 100)); assertEquals(10L..19L, CastServer.part("bytes=10-19", 100)); assertEquals(10L..99L, CastServer.part("bytes=10-500", 100))
         assertEquals(80L..99L, CastServer.part("bytes=-20", 100)); assertEquals(0L..99L, CastServer.part("bytes=-200", 100)); assertNull(CastServer.part("bytes=100-", 100)); assertNull(CastServer.part("bytes=-0", 100)); assertEquals(0L..99L, CastServer.part("npt=1-", 100))
+        fun ip(s: String) = InetAddress.getByName(s).address
+        assertTrue(CastServer.together(ip("192.168.1.5"), ip("192.168.1.200"), 24)); assertFalse(CastServer.together(ip("192.168.1.5"), ip("192.168.2.5"), 24)); assertTrue(CastServer.together(ip("192.168.1.5"), ip("192.168.2.5"), 22)); assertFalse(CastServer.together(ip("10.8.0.2"), ip("192.168.1.5"), 24)); assertFalse(CastServer.together(ip("::1"), ip("192.168.1.5"), 24))
         assertEquals("1:02:03", Renderer.clock(3_723_900)); assertEquals(3_723_900L, Renderer.ms("1:02:03.900")); assertEquals(2_530_000L, Renderer.ms("00:42:10")); assertNull(Renderer.ms("NOT_IMPLEMENTED")); assertNull(Renderer.ms(null)); assertNull(Renderer.ms(""))
     }
 
@@ -204,7 +210,8 @@ class CastingTest {
             val url = "http://127.0.0.1:${site.address.port}/f.mkv"; val t = tv(); val w = World().apply { found = { Casting.Found(null, url, bytes.size.toLong(), "f.mkv", bytes.copyOf(512)) } }; val c = cast(t, w)
             until("it plays") { c.now.value?.playing == true }; assertEquals("bytes 1000-1999/${bytes.size}", t.answered["Content-Range"]); assertTrue("$asked", "bytes=1000-1999" in asked)
             fun code(u: String) = (java.net.URI(u).toURL().openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection).responseCode
-            assertEquals(200, code(t.url!!)); assertEquals(404, code(t.url!!.replace(Regex("/[0-9a-f]{32}/"), "/${"0".repeat(32)}/")))
+            assertEquals(200, code(t.url!!)); assertEquals(404, code(t.url!!.replace(Regex("/[0-9a-f]{32}/"), "/${"0".repeat(32)}/"))); assertEquals(404, code(t.url!!.replace("/1/film", "/0/film")))
+            assertTrue("asked for bare: $asked", "bytes=0-0" in asked)
             val at = t.url!!; c.stop(); until("over") { c.over.value }; assertTrue("nothing's handed out any more", runCatching { code(at) }.getOrDefault(0) != 200)
         } finally { site.stop(0) }
     }

@@ -230,7 +230,10 @@ internal fun HomeTvRemote(c: Casting, onClose: () -> Unit) {
                 TextButton(onClick = { c.again() }) { Text("Try again", color = Accent, maxLines = 1) }
             } else TextButton(onClick = onClose) { Text("Close", maxLines = 1) }
         },
-        dismissButton = { if (now == null || trouble != null) TextButton(onClick = { c.stop(); onClose() }) { Text(if (trouble != null) "End it" else "Cancel", maxLines = 1) } },
+        dismissButton = {
+            if (now == null || trouble != null) TextButton(onClick = { c.stop(); onClose() }) { Text(if (trouble != null) "End it" else "Cancel", maxLines = 1) }
+            else if (req.metaId.isNotBlank() && req.stream != null) TextButton(onClick = { onClose(); Incoming.openCopies(req.metaType, req.metaId, req.videoId) }) { Text("Other copies", color = Accent, maxLines = 1) }
+        },
     )
 }
 

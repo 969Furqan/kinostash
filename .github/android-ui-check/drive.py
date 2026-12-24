@@ -647,7 +647,7 @@ def any_tv():
     sh(f"mkdir -p {os.path.dirname(f)}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><map><string name=\"addresses\">10.0.2.2</string></map>' > {f}; chown -R {who}:{who} {os.path.dirname(f)}; restorecon -R {os.path.dirname(f)}; chmod 660 {f}")
     icon(); time.sleep(8); page(); play_button()
     if not check("the film plays on the phone", wait(lambda: playing() and where() > 5, 60), f"{film()}"): return shot("no-film")
-    controls(); at = where(); tap("Play on TV"); ok = wait(lambda: find("Check TV"), 15); shot("which-tv")
+    headset("pause"); time.sleep(2); controls(); at = where(); tap("Play on TV"); ok = wait(lambda: find("Check TV"), 15); shot("which-tv")
     if not check("the TV is found", ok, texts()[:300]): return
     tap("Check TV"); on = wait(lambda: tv.state == "PLAYING" and tv.at > 2, 40, 0.2); time.sleep(2); shot("tv-remote")
     if not check("it plays there", on, f"{tv.state}, told {tv.told}, {tv.trouble}; on the phone: {texts()[:300]}"): return
@@ -679,7 +679,7 @@ def glances_tv():
     check("the first Back takes the buttons away", shows and "Audio & subtitles" not in texts(), f"there before: {shows}")
     key("KEYCODE_DPAD_RIGHT"); check("a press goes ten seconds on", wait(lambda: abs(where(TV) - began - 10) < 1, 5, 0.2), f"{began:.1f} -> {where(TV):.1f}")
     time.sleep(3); key("KEYCODE_DPAD_UP"); time.sleep(1); key("KEYCODE_DPAD_UP"); time.sleep(2); d = dp(); before = picture("tv-bar"); began = where(TV); seen = []
-    hold = threading.Thread(target=lambda: sh("for n in $(seq 1 24); do input keyevent KEYCODE_DPAD_RIGHT; done")); hold.start(); time.sleep(4)
+    hold = threading.Thread(target=lambda: sh("end=$(($(date +%s) + 12)); while [ $(date +%s) -lt $end ]; do input keyevent KEYCODE_DPAD_RIGHT; done")); hold.start(); time.sleep(3)
     while hold.is_alive() and len(seen) < 3:
         at = where(TV); p = picture(f"tv-looking-{len(seen)}"); size = [int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", p], capture_output=True, text=True).stdout.strip().split(",")[:2]]
         seen.append((round(changed(before, p, 0, size[1] - 320 * d, size[0], 110 * d), 2), at))
