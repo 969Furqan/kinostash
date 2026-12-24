@@ -17,7 +17,7 @@ on:
         description: "Only these parts (names from drive.py), or lists of them, each on a phone of its own: [\"calls\", \"tv\"]. Empty: all"
         required: false
       gpu:
-        description: "How the emulator draws (its -gpu). Empty: swiftshader_indirect"
+        description: "How the emulator draws (its -gpu). Empty: swangle_indirect (with swiftshader_indirect it crashes when Home is scrolled or the phone turned)"
         required: false
 
 permissions:
@@ -122,7 +122,7 @@ jobs:
           # (A TV only lets a computer in whose key it knows as it starts.)
           mkdir -p "$HOME/.android"; [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"; adb start-server; export ADB_VENDOR_KEYS="$HOME/.android/adbkey"
           # (If it ever ends by itself, the log says how.)
-          nohup sh -c 'emulator -avd phone $CARD -no-window -no-audio -no-boot-anim -no-snapshot -skip-adb-auth -gpu ${{ inputs.gpu || 'swiftshader_indirect' }} -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
+          nohup sh -c 'emulator -avd phone $CARD -no-window -no-audio -no-boot-anim -no-snapshot -skip-adb-auth -gpu ${{ inputs.gpu || 'swangle_indirect' }} -memory 4096 -cores 4; echo "The emulator ended at $(date +%T) with $?"' > emulator.log 2>&1 &
           phone=$!
           for i in $(seq 1 200); do
             [ "$(timeout 20 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
