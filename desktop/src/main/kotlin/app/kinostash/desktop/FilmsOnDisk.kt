@@ -100,8 +100,7 @@ class FilmsOnDisk(
         if (again || most != told) { local.limit(most); told = most }
     }
 
-    /** The server has just begun, without any torrent. */
-    suspend fun started(): Unit = lock.withLock { forget(); tell(again = true) }
+    override suspend fun started(): Unit = lock.withLock { forget(); tell(again = true) }
 
     /** Its files, from when it was kept on the disk. (The server lets go of them a moment after it was told to.) */
     private suspend fun clear(hash: String) { val dir = of(hash) ?: return; repeat(20) { if (!dir.exists() || dir.deleteRecursively()) return; delay(150) } }

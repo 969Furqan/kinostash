@@ -41,6 +41,9 @@ open class Keeping(protected val server: Torrents, protected val now: () -> Long
         window(hash)
     }
 
+    /** The server has just begun, without any torrent. */
+    open suspend fun started(): Unit = lock.withLock { forget() }
+
     /** How a film of [size] is kept that's going to be played. */
     protected open suspend fun toPlay(hash: String, size: Long?): Kind = Kind.PLAY
     protected open suspend fun toDownload(hash: String, size: Long?): Kind = Kind.DOWNLOAD

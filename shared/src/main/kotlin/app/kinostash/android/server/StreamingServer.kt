@@ -17,6 +17,8 @@ interface StreamingServer {
     val pendingUpdate: StateFlow<String?>
     val logFile: File
     suspend fun ensureRunning()
+    /** Counts how many times it has been started; null while it isn't there. Another one than before: what was read from it has broken off. */
+    val run: Int? get() = null
 
     /**
      * Start the server if it isn't running, and (given a torrent) start finding its peers right

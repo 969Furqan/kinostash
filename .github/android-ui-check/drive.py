@@ -442,6 +442,32 @@ def answers():
     return "200" in sh("printf 'GET /settings HTTP/1.0\\r\\n\\r\\n' | timeout 8 nc -W 8 127.0.0.1 11470 | head -1", timeout=30)
 
 
+def frozen():
+    """The streaming server stops answering, in the middle of a film and of a download: both go on by themselves."""
+    def servers(): return [p for p in sh("pgrep -f stremionode").split() if "T" not in sh(f"cut -d')' -f2 /proc/{p}/stat")]
+    def freeze():
+        was = servers(); sh(f"kill -STOP {' '.join(was)}"); log("frozen:", was, "answers:", answers()); return time.time()
+    seed(); page("kscheck2", "Check torrent"); play_button()
+    if check("the torrent plays", wait(lambda: playing() and where() > 2, 150), f"{film()}"):
+        time.sleep(8); since = freeze()
+        # Somewhere in the film that isn't there yet.
+        for _ in range(12): key("KEYCODE_MEDIA_FAST_FORWARD"); time.sleep(0.15)
+        time.sleep(1); to = where(); shot("frozen")
+        new = wait(servers, 60, 1); there = time.time() - since
+        check("the server's started afresh", bool(new), f"after {there:.0f} s: {new}")
+        on = wait(lambda: playing() and where() > to + 3, 90, 1)
+        check("the film goes on", bool(on), f"{time.time() - since:.0f} s after it froze, from {to:.0f} s of the film: {film()}; on screen: {texts()[:200]}"); shot("goes-on")
+        time.sleep(15); check("and stays on", playing() and where() > to + 14, f"{film()}")
+        key("KEYCODE_BACK"); time.sleep(1)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    limited(); page("kscheck14", "Check torrent"); time.sleep(3); download_button()
+    def far(): m = re.search(r"Downloading (\d+)%", texts()); return int(m[1]) if m else -1
+    if not check("a download gets going", wait(lambda: far() >= 6, 90, 1), texts()[:200]): return
+    had = far(); since = freeze(); seen = []
+    def on(): seen.append((round(time.time() - since), far())); return seen[-1][1] >= had + 4
+    check("the download goes on", bool(wait(on, 120, 2)), f"from {had}%: {seen}")
+
+
 def torrents():
     """The same with the speed limit, again and again, each time with a new server: does it ever get stuck?"""
     limited(); stuck = 0; rounds = 16
@@ -1523,8 +1549,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

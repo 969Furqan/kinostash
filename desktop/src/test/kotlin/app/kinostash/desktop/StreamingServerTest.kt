@@ -30,7 +30,7 @@ class StreamingServerTest {
     private var words = ""
 
     @Before fun setUp() {
-        val platform = TestPlatform("server"); Core.init(platform)
+        val platform = TestPlatform("server"); Core.init(platform); OfflineDownloads.init()
         val dir = File(platform.filesDir, "stremio-server")
         // One that has worked before is on the disk: nothing to download.
         File(dir, "bin").mkdirs(); File(dir, "bin/server-v0.0.1.js").writeText("")
@@ -40,12 +40,15 @@ class StreamingServerTest {
                 listOf(ProcessHandle.current().info().command().get(), "-cp", System.getProperty("java.class.path"), StandInServer::class.java.name)
             override fun environment(env: MutableMap<String, String>) { env["WORDS"] = words }
             override fun killStale(pid: Int) {}
+            override val pulseMs get() = 200L
+            override val pulseWaitMs get() = 400
         }
     }
 
     @After fun tearDown() {
         server.stop()
         taken.forEach { it.close() }
+        OfflineDownloads.setStreaming(this, false)
         ServerUrls.base = ServerUrls.BASE_URL
     }
 
@@ -85,6 +88,58 @@ class StreamingServerTest {
 
     @Test fun aLaterVersionSaysItDifferently() { words = "Listening on"; stremioOnThePort(); start(); assertItsOurs() }
 
+    // --- It doesn't answer any more ----------------------------------------------------------------
+
+    private fun ask(path: String) = runCatching { (java.net.URL(ServerUrls.base + path).openConnection() as java.net.HttpURLConnection).run { readTimeout = 1_000; connectTimeout = 500; try { inputStream.bufferedReader().readText() } finally { disconnect() } } }.getOrNull()
+    private fun who() = ask("/who")
+    private fun wait(ms: Long, what: () -> Boolean): Boolean { val end = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < end) { if (what()) return true; Thread.sleep(50) }; return false }
+
+    @Test fun stuckInTheMiddleOfAFilm() {
+        start(); val first = who()!!
+        OfflineDownloads.setStreaming(this, true)
+        ask("/hang"); assertEquals(null, who())
+        assertTrue("another one is there", wait(12_000) { who().let { it != null && it != first } })
+        assertTrue("${server.state.value}", wait(3_000) { server.state.value is ServerState.Ready })
+        assertTrue("the first one is gone", !ProcessHandle.of(first.toLong()).map { it.isAlive }.orElse(false))
+        // And again.
+        val second = who()!!; ask("/hang")
+        assertTrue("a third one", wait(12_000) { who().let { it != null && it != second } })
+    }
+
+    @Test fun busyForAMomentIsFine() {
+        start(); val first = who()!!
+        OfflineDownloads.setStreaming(this, true)
+        repeat(4) { ask("/busy"); Thread.sleep(500) }
+        assertEquals(first, who())
+    }
+
+    @Test fun stuckWhileNobodyNeedsIt() {
+        start(); val first = who()!!
+        ask("/hang"); Thread.sleep(2_500)
+        assertTrue("left alone", ProcessHandle.of(first.toLong()).map { it.isAlive }.orElse(false))
+        start() // now it's needed
+        assertNotEquals(first, who()); assertTrue(server.state.value is ServerState.Ready)
+    }
+
+    @Test fun itEndsInTheMiddleOfAFilm() {
+        start(); val first = who()!!
+        ask("/end"); assertTrue(wait(5_000) { server.state.value is ServerState.Stopped }); Thread.sleep(700)
+        assertTrue("nobody needs it", server.state.value is ServerState.Stopped)
+        start(); val second = who()!!; assertNotEquals(first, second)
+        OfflineDownloads.setStreaming(this, true); Thread.sleep(300)
+        ask("/end")
+        assertTrue("there again", wait(12_000) { who().let { it != null && it != second } })
+    }
+
+    /** The app is closed with a download on: it doesn't come back by itself. */
+    @Test fun stoppedInTheMiddleOfAFilm() {
+        start(); val first = who()!!
+        OfflineDownloads.setStreaming(this, true); Thread.sleep(300)
+        server.stop(); Thread.sleep(2_500)
+        assertEquals(null, who()); assertTrue("${server.state.value}", server.state.value is ServerState.Stopped)
+        assertTrue(!ProcessHandle.of(first.toLong()).map { it.isAlive }.orElse(false))
+    }
+
     @Test fun itsUsualPlace() {
         start()
         // (Unless something else on this computer has the port.)
@@ -98,6 +153,11 @@ object StandInServer {
     @JvmStatic fun main(args: Array<String>) {
         val s = (11470..11474).firstNotNullOf { runCatching { HttpServer.create(InetSocketAddress(it), 0) }.getOrNull() }
         val folder = org.json.JSONObject.quote(System.getenv("APP_PATH"))
+        // (It has one thread for everything, as the real one does.)
+        s.createContext("/who") { it.answer("${ProcessHandle.current().pid()}") }
+        s.createContext("/hang") { Thread.sleep(600_000) }
+        s.createContext("/busy") { Thread.sleep(350); it.answer("") }
+        s.createContext("/end") { Runtime.getRuntime().halt(1) }
         s.createContext("/") { it.answer("""{"values":{"appPath":$folder}}""") }
         s.start()
         println((System.getenv("WORDS").ifEmpty { "EngineFS server started at" }) + " http://127.0.0.1:${s.address.port}")

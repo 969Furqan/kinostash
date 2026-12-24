@@ -123,9 +123,12 @@ abstract class DownloadEngine {
     // torrents the server starts after the change.
 
     @Volatile private var savedCaps: org.json.JSONObject? = null
+    /** Which start of the server that was. (Afterwards it has its usual ones again.) */
+    private var boosted: Any? = null
 
     @Synchronized private fun boostServerSpeed(base: String) {
-        if (savedCaps != null) return
+        val now = Core.server.state.value
+        if (savedCaps != null && boosted === now) return
         runCatching {
             val current = http.newCall(Request.Builder().url("$base/settings").build()).execute().use { r ->
                 org.json.JSONObject(r.body?.string() ?: "{}").optJSONObject("values") ?: org.json.JSONObject()
@@ -139,7 +142,7 @@ abstract class DownloadEngine {
                 put("btDownloadSpeedHardLimit", cap)
                 put("btMaxConnections", BOOST_CONNECTIONS)
             })
-            savedCaps = saved
+            savedCaps = saved; boosted = now
             serverBaseForCaps = base
         }.onFailure { System.err.println("DownloadEngine: couldn't raise server speed caps ${it}") }
     }
@@ -520,7 +523,7 @@ abstract class DownloadEngine {
             } else {
                 retryAt[id] = System.currentTimeMillis() + 10_000L * count
                 store.update(id) {
-                    it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = "Retrying… (${t.message ?: "connection problem"})")
+                    it.copy(status = DownloadStatus.QUEUED, speed = 0, bytesDone = Segments.progressOf(part, segFile), error = "Retrying… (${t.message?.takeIf { m -> m != "Canceled" } ?: "connection problem"})")
                 }
             }
         } finally {
@@ -688,6 +691,18 @@ abstract class DownloadEngine {
         System.err.println("DownloadEngine: $id crawling with few peers, looking for fresh ones")
         refreshing.add(id)
         runCatching { http.newCall(Request.Builder().url("$base/$hash/remove").build()).execute().close() }
+        calls[id]?.cancel()
+        rangeCalls[id]?.forEach { it.cancel() }
+    }
+
+    /** How far each was when the streaming server last had to be started afresh. */
+    private val doneWhenGone = ConcurrentHashMap<String, Long>()
+
+    /** The streaming server doesn't answer any more, and is started afresh: its torrents go on from what's there of them. */
+    fun serverGone() = jobs.keys.forEach { id ->
+        val item = store.get(id)?.takeIf { it.infoHash != null && it.status.isActive } ?: return@forEach
+        // (Nothing at all came in since the last time: then it counts as one more try, and not every try's at once.)
+        if (doneWhenGone.put(id, item.bytesDone) != item.bytesDone) refreshing.add(id)
         calls[id]?.cancel()
         rangeCalls[id]?.forEach { it.cancel() }
     }

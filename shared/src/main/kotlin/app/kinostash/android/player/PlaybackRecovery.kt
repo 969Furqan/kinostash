@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
  * behave the same and the rules can be tested without a player:
  *
  *  - an error: reconnect a copy that dropped mid-film (once in a while), else switch copies;
+ *  - the streaming server had to be started afresh: reconnect, as that says nothing about the copy;
  *  - hardly any data after some seconds: the next copy gets ready meanwhile, and plays if it can before this one;
  *  - no picture after a long wait: switch copies;
  *  - a torrent stuck mid-film with almost no data ([StallWatch]): reconnect it, then offer a better
@@ -42,6 +43,8 @@ class PlaybackRecovery(
     private val internet: suspend (url: String?) -> Boolean = { true },
     private val now: () -> Long = System::currentTimeMillis,
     ranker: CopyRanker = CopyRanker.Picker,
+    /** See [app.kinostash.android.server.StreamingServer.run]. */
+    private val server: () -> Int? = { runCatching { app.kinostash.android.Core.server.run }.getOrNull() },
 ) {
     /** One second of playback, as the player sees it. */
     data class Sample(
@@ -113,6 +116,9 @@ class PlaybackRecovery(
     private var linkStuckSince = 0L
     private var lighterTried = false
     private val gaveUp = HashSet<Reason>()
+    /** The start of the streaming server this copy is read from, and how many have ended with it on. */
+    private var servedBy: Int? = null
+    private var serversGone = 0
 
     /**
      * A copy is starting (a new one, or the same one again after a reconnect). [online] is false for
@@ -123,9 +129,10 @@ class PlaybackRecovery(
         current?.let { prev ->
             if (stream == null || SourceFallback.key(prev) != SourceFallback.key(stream)) {
                 if (goodMs >= GOOD_MS && !switching) fallback.noteGood(prev) else fallback.noteTried(prev)
-                goodMs = 0
+                goodMs = 0; serversGone = 0
             }
         }
+        servedBy = server()
         current = stream
         this.online = online && stream != null
         switching = false
@@ -160,11 +167,14 @@ class PlaybackRecovery(
     /** The player reported an error. */
     suspend fun onError(started: Boolean, network: Boolean): Action = lock.withLock {
         val reason = if (started) Reason.FAILED_MIDWAY else Reason.FAILED_TO_START
+        if (goodMs >= GOOD_MS) serversGone = 0
         goodMs = 0
         when {
             switching || waiting -> Action.None
             !online || current == null -> Action.NoneLeft(reason)
             !reachable() -> offline(restartSwarm = false)
+            // The streaming server has ended, or was stuck and had to be started afresh. (Always with this copy? Then it's the copy after all.)
+            torrent && server() != servedBy && ++serversGone <= MOST_SERVERS -> Action.Reconnect(restartSwarm = false, message = "Connection dropped. Reconnecting…")
             // A dropped connection mid-film: reconnect the same copy once in a while before giving up on it.
             started && network && fallback.retrySame() -> Action.Reconnect(restartSwarm = false, message = "Connection dropped. Reconnecting…")
             !autoSwitch() -> Action.NoneLeft(reason)
@@ -317,6 +327,9 @@ class PlaybackRecovery(
 
         /** What the player shows meanwhile. */
         const val ALONGSIDE_NOTE = "This copy is slow to start. Getting another one ready, too…"
+
+        /** So many times in a row the streaming server may end with a copy on. */
+        const val MOST_SERVERS = 3
 
         /** A direct link buffering this long without playing is reconnected, then switched. */
         const val LINK_STALL_MS = 30_000L

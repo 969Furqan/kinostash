@@ -68,7 +68,8 @@ class AheadOnly(private val film: Film, private val server: Server = Streaming, 
         val jumped = last?.let { (at, p) -> pos < p - JUMP_MS || pos > p + (t - at) * film.speed + JUMP_MS } == true
         last = t to pos
         if (jumped || film.waiting && t - changedAt > PATIENCE_MS) { base = s.fetched to pos; go(hash); return }
-        val (fetched, from) = base ?: (s.fetched to pos).also { base = it }
+        // (Less than before: it was started afresh, and counts from there.)
+        val (fetched, from) = base?.takeIf { it.first <= s.fetched } ?: (s.fetched to pos).also { base = it }
         if (film.durationMs <= 0 || s.size <= 0) return
         val perMs = s.size.toDouble() / film.durationMs
         val aheadMs = (s.fetched - fetched) / perMs - (pos - from)

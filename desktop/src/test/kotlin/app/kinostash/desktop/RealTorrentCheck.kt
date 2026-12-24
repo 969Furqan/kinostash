@@ -69,6 +69,38 @@ class RealTorrentCheck {
         }
     }
 
+    /** The server's own process, as the system sees it. */
+    private fun node() = File(folder, "node.pid").readText().trim()
+    /** It stops in the middle of everything, and keeps its connections: nobody hears anything from it any more. */
+    private fun freeze() { println("(frozen: ${node()})"); ProcessBuilder("kill", "-STOP", node()).start().waitFor() }
+
+    @Test fun frozenWhilePlaying() {
+        begin("frozen"); free = 100 * gb
+        val s = play("331 MB"); until("it plays", 60) { s.isPlaying.value && s.at > 0.5 }; Thread.sleep(5_000)
+        for (n in 1..2) {
+            val pid = node(); val at = s.at; freeze(); val from = System.nanoTime()
+            until("another one", 60) { runCatching { node() }.getOrNull().let { it != null && it != pid } }; val there = (System.nanoTime() - from) / 1_000_000
+            // (It stands still where the frozen one left it, and goes on from there.)
+            var last = s.at; var lastAt = System.nanoTime(); var stood = 0L; val end = System.nanoTime() + 25_000_000_000
+            while (System.nanoTime() < end) { Thread.sleep(50); if (s.at != last) { last = s.at; stood = maxOf(stood, (System.nanoTime() - lastAt) / 1_000_000); lastAt = System.nanoTime() } }
+            println("RESULT frozen at ${at.toInt()} s of the film: a new one after $there ms; at ${s.at.toInt()} s now, moving ${(System.nanoTime() - lastAt) / 1_000_000 < 3_000}, stood still for $stood ms more, the same copy ${s.req.stream?.infoHash == hash}, error ${s.error.value}, note ${s.status.value}")
+        }
+        s.close(); DesktopPlayer.session.value = null; server.stop()
+    }
+
+    @Test fun frozenWhileDownloading() {
+        begin("frozen-download"); free = 1 * gb
+        val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!
+        app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 12L shl 20
+        DesktopDownloader.ensureRunning(); fun now() = OfflineDownloads.store.get(d.id)!!
+        until("a quarter", 60) { now().bytesDone > 80 shl 20 }; val pid = node(); val had = now().bytesDone; freeze(); val from = System.nanoTime()
+        until("another one", 60) { runCatching { node() }.getOrNull().let { it != null && it != pid } }; val there = (System.nanoTime() - from) / 1_000_000
+        until("it goes on", 60) { now().bytesDone > had + (20 shl 20) }; val on = (System.nanoTime() - from) / 1_000_000
+        until("it's here", 200) { val i = now(); check(i.status != DownloadStatus.FAILED) { "${i.error}" }; i.status == DownloadStatus.COMPLETED }
+        println("RESULT frozen at ${had shr 20} MB: a new one after $there ms, going on after $on ms; the same: ${Files.mismatch(File(now().filePath!!).toPath(), File(said!!.getString("film")).toPath()) == -1L}")
+        app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 0; server.stop()
+    }
+
     @Test fun downloading() {
         begin("download"); free = 1 * gb
         val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!

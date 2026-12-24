@@ -21,7 +21,6 @@ class DesktopServer(folder: File = File(Core.platform.filesDir, "stremio-server"
         override suspend fun limit(bytes: Long) { ask("/settings", org.json.JSONObject().put("cacheSize", bytes)) }
     }, File(folder, "stremio-cache"), Core.appScope, free)
     override val keeping get() = films
-    override suspend fun started() = films.started()
 
     override fun nodeCommand(script: File): List<String> = listOf(NodeRuntime.ensure(Core.platform.filesDir).absolutePath)
 

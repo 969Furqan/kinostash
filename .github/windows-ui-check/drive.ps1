@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -185,6 +185,32 @@ $parts = [ordered]@{
       Stop-App
     }
     Remove-Item $fill -Force -ErrorAction SilentlyContinue
+  }
+
+  # The streaming server stops answering in the middle of a film: another one's started, and the film goes on by itself.
+  frozen = {
+    $bunny = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
+    function Server { Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*Kinostash*" -and $_.Id -ne $script:froze } }
+    function Look { $b = New-Object Drawing.Bitmap 1000, 560; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(100, 120, 0, 0, $b.Size); $g.Dispose(); $l = foreach ($x in 0..24) { foreach ($y in 0..13) { $c = $b.GetPixel($x * 40, $y * 40); $c.R + $c.G + $c.B } }; $b.Dispose(); ,$l }
+    # The picture moves: many dots of it are others a moment later.
+    function Moves { $a = Look; Start-Sleep -Milliseconds 700; $b = Look; $n = 0; for ($i = 0; $i -lt $a.Count; $i++) { if ([math]::Abs($a[$i] - $b[$i]) -gt 12) { $n++ } }; $n -gt 20 }
+    $script:froze = 0
+    Start-Process $exe -ArgumentList "`"$bunny`""; Wait-App | Out-Null; Start-Sleep 25
+    $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1200, 800, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 3
+    $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1])
+    Result "the torrent plays" (Until 90 { Plays }); Start-Sleep 20
+    Result "its picture moves" (Until 20 { Moves })
+    foreach ($time in 1..2) {
+      $node = Server | Select-Object -First 1; $script:froze = $node.Id; "Freezing $($node.Id) ($($node.Path)): $([W]::NtSuspendProcess($node.Handle))" | Log; $began = Get-Date
+      $new = Until 60 { Server }; $after = ((Get-Date) - $began).TotalSeconds; Shot "frozen-$time"
+      Result "frozen, time $time`: another server's started" $new ("after {0:N0} s" -f $after)
+      Start-Sleep 6; $moves = Until 30 { (Moves) -and (Plays) }; $on = ((Get-Date) - $began).TotalSeconds; Shot "goes-on-$time"
+      Result "frozen, time $time`: the film goes on" $moves ("{0:N0} s after it froze" -f $on)
+      Result "frozen, time $time`: the stuck one is gone" (-not (Get-Process -Id $node.Id -ErrorAction SilentlyContinue))
+      Start-Sleep 8
+    }
+    [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 4
+    Result "closed: no server is left" (-not (Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*Kinostash*" }))
   }
 
   # Opened with a film, again and again: the window comes and stays, and the film plays. (1.10.0 could close its
@@ -600,7 +626,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }

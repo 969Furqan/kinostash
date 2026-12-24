@@ -33,7 +33,9 @@ class PlaybackRecoveryTest {
         looking = { looked += it },
         internet = { url -> internet || url?.let(Connectivity::onOwnNetwork) == true },
         now = { t },
+        server = { server },
     )
+    private var server: Int? = 1
 
     private fun torrent(hash: String, q: String, seeds: Int) = StreamItem("A", q, "x 👤 $seeds", hash, 0, null, emptyList(), null)
     private fun link(id: String, q: String) = StreamItem("A", q, "x", null, null, "https://cdn.example/$id.mkv", emptyList(), null)
@@ -189,6 +191,24 @@ class PlaybackRecoveryTest {
         begin(a)
         assertEquals(Action.NoneLeft(Reason.FAILED_TO_START), r.onError(started = false, network = false))
         assertEquals(0, fetches)
+    }
+
+    /** The streaming server was stuck, or has ended: that says nothing about the copy, so it goes on, however often. */
+    @Test fun theStreamingServerIsStartedAfresh() = runBlocking {
+        val a = torrent("a", "1080p", 90); val b = torrent("b", "1080p", 40); copies = listOf(a, b)
+        begin(a); play(5)
+        fun gone(now: Int?, started: Boolean = true) = runBlocking { server = now; r.onError(started, network = false) }
+        assertTrue(gone(2) is Action.Reconnect); begin(a); play(12)
+        assertTrue("a moment later, still being started", gone(null) is Action.Reconnect); server = 3; begin(a); play(12)
+        repeat(5) { n -> assertTrue(gone(4 + n) is Action.Reconnect); begin(a); play(12) }
+        // Before there's any picture, too.
+        begin(a); assertTrue(gone(20, started = false) is Action.Reconnect); begin(a)
+        // It ends each time this copy is on: then it's the copy.
+        play(3); assertTrue(gone(21) is Action.Reconnect); begin(a); play(3); assertTrue(gone(22) is Action.Reconnect); begin(a); play(3)
+        assertEquals(Action.Switch(b, Reason.FAILED_MIDWAY), gone(23).let { if (it is Action.Reconnect) { begin(a); play(3); gone(24) } else it })
+        // A link has nothing to do with it.
+        val c = link("c", "1080p"); copies = listOf(c); begin(c); play(3)
+        assertTrue("a link isn't read from it", gone(30) is Action.NoneLeft)
     }
 
     @Test fun withSwitchingOffADroppedConnectionIsStillReconnected() = runBlocking {

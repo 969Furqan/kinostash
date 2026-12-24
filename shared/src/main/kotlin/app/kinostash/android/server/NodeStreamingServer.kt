@@ -3,12 +3,18 @@ package app.kinostash.android.server
 import app.kinostash.android.Core
 import app.kinostash.android.data.AddonHttp.await
 import app.kinostash.android.data.TorrentInfo
+import app.kinostash.android.downloads.DownloadEngine
+import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.OfflineDownloads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +52,8 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var process: Process? = null
+    @Volatile private var starts = 0
+    override val run: Int? get() = starts.takeIf { _state.value is ServerState.Ready && process?.isAlive == true }
 
     private val pidFile get() = File(dir.apply { mkdirs() }, "node.pid")
     override val logFile: File get() = File(dir, "server.log")
@@ -54,10 +62,11 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     /** Start the server if needed and wait until it answers. Throws if it can't start. */
     override suspend fun ensureRunning() {
         mutex.withLock {
-            if (_state.value is ServerState.Ready && process?.isAlive == true && reachable()) return
+            // (Busy, it can take a moment to answer. That's no reason to cut off a film that's playing.)
+            if (_state.value is ServerState.Ready && process?.isAlive == true && (reachable() || reachable(4_000))) return
             _state.value = ServerState.Starting
             try {
-                withContext(Dispatchers.IO) { killStaleFromPidFile() }
+                withContext(Dispatchers.IO) { end(); killStaleFromPidFile() }
                 val order = withContext(Dispatchers.IO) { updater.launchOrder() }
                 var lastError = "no server version available"
                 for ((version, script) in order) {
@@ -67,9 +76,12 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                     watch(p)
                     if (waitReady(p, at, 30_000)) {
                         // Before any torrent starts: the server reads these when it creates one.
-                        withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() }; runCatching { started() } }
+                        warmed.clear()
+                        withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() }; runCatching { keeping.started() } }
                         updater.markGood(version)
+                        starts++
                         _state.value = ServerState.Ready(version)
+                        lookAfter()
                         scope.launch {
                             runCatching { updater.checkForUpdate() }
                             _pendingUpdate.value = updater.candidateVersion
@@ -116,8 +128,6 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         override suspend fun remove(hash: String) { ask("/$hash/remove") }
     }
     protected open val keeping: Keeping by lazy { Keeping(torrents) }
-    /** It has just begun, and has no torrents yet. */
-    protected open suspend fun started() {}
     /** Starts a torrent. (Its answer, what's in it, comes once somebody has told it: that can take any time.) */
     protected fun start(hash: String, body: String) {
         scope.launch { runCatching { withTimeoutOrNull(3 * 60_000L) { patient.newCall(okhttp3.Request.Builder().url(ServerUrls.createUrl(hash)).post(body.toRequestBody("application/json".toMediaType())).build()).await { } } } }
@@ -186,10 +196,53 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         }
     }
 
+    // --- Is it still there? ----------------------------------------------------------------------
+
+    /** Somebody reads from it: a film, or a torrent that's being downloaded. */
+    @Volatile private var needed = false
+    private val looksAfter = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** While it's needed: see [Pulse]. */
+    private fun lookAfter() {
+        if (looksAfter.getAndSet(true)) return
+        scope.launch {
+            combine(OfflineDownloads.streaming, OfflineDownloads.store.items) { plays, items ->
+                plays || items.any { it.infoHash != null && it.status == DownloadStatus.DOWNLOADING }
+            }.distinctUntilChanged().collectLatest {
+                needed = it
+                // (On its own: the downloads let go of it for that, and then it's not needed for a moment.)
+                if (it) Pulse.watch(pulseMs, { _state.value !is ServerState.Ready || reachable(pulseWaitMs) }) { scope.launch { runCatching { revive() } }.join() }
+            }
+        }
+    }
+    protected open val pulseMs get() = Pulse.EVERY_MS
+    protected open val pulseWaitMs get() = Pulse.WAIT_MS
+
+    /** It runs, and doesn't answer any more. Who reads from it notices when it's stopped, and comes back. */
+    private suspend fun revive() {
+        val stuck = process ?: return
+        log("No answer any more: it's started afresh")
+        DownloadEngine.current?.serverGone()
+        mutex.withLock {
+            if (process !== stuck) return@withLock // somebody else was quicker
+            withContext(Dispatchers.IO) { end() }
+            _state.value = ServerState.Stopped
+        }
+        ensureRunning()
+    }
+
+    /** Stops the one that's running, whatever it's doing. */
+    private fun end() {
+        val p = process ?: return
+        process = null
+        runCatching { p.destroyForcibly(); p.waitFor(3, TimeUnit.SECONDS) }
+    }
+
     /** Stop the server (blocking up to a few seconds: call off the main thread). */
     fun stop() {
-        process?.let { stopNow(it) }
-        process = null
+        // (First: it isn't missed, see [watch].)
+        val p = process; process = null
+        p?.let { stopNow(it) }
         _state.value = ServerState.Stopped
     }
 
@@ -230,9 +283,12 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         scope.launch {
             runCatching { p.waitFor() }
             if (process === p) {
+                val ran = _state.value is ServerState.Ready
                 process = null
                 pidFile.delete()
                 _state.value = ServerState.Stopped // the next ensureRunning() starts it again
+                // In the middle of a film or a download: right away.
+                if (needed && ran) runCatching { ensureRunning() }
             }
         }
     }
@@ -280,10 +336,10 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         org.json.JSONObject(said).getJSONObject("values").getString("appPath") == dir.absolutePath
     }.getOrDefault(false)
 
-    private suspend fun reachable(): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun reachable(waitMs: Int = 1_500): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val c = URL("${ServerUrls.base}/settings").openConnection() as HttpURLConnection
-            c.connectTimeout = 500; c.readTimeout = 1_500
+            c.connectTimeout = 500; c.readTimeout = waitMs
             try { c.responseCode in 200..499 } finally { c.disconnect() }
         }.getOrDefault(false)
     }
