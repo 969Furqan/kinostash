@@ -263,7 +263,10 @@ private fun Hero(items: List<MetaPreview>, nav: DesktopNav) {
     var hovered by remember { mutableStateOf(false) }
     LaunchedEffect(items, hovered, index) {
         if (hovered) return@LaunchedEffect
-        delay(9_000); index = (index + 1) % items.size
+        delay(9_000)
+        // (Minimized, nobody sees it, and without a window to show them in the pictures of the change would be drawn as fast as the computer can.)
+        while (app.kinostash.desktop.DesktopPlayer.mainWindow?.let { it is java.awt.Frame && it.extendedState and java.awt.Frame.ICONIFIED != 0 } == true) delay(1_000)
+        index = (index + 1) % items.size
     }
     val preview = items[index.coerceIn(0, items.lastIndex)]
     var detail by remember(preview.id) { mutableStateOf(MetaCache.get(preview.type, preview.id)) }
