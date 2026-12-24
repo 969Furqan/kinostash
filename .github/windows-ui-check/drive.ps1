@@ -78,9 +78,19 @@ function Until($seconds, $what) { foreach ($s in 1..($seconds * 2)) { if (& $wha
 function Stop-App { Get-Process Kinostash -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 function Wait-App($seconds = 60) { Until $seconds { [W]::App() -ne $none } }
 function Hover($c) { [W]::SetCursorPos(($c.L + $c.R) / 2, ($c.T + $c.B) / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos(($c.L + $c.R) / 2 + 15, ($c.T + $c.B) / 2 + 10); Start-Sleep 1 }
-function Install($more = "") { $p = Start-Process msiexec -ArgumentList "/i `"$Msi`" /qn /norestart $more" -Wait -PassThru; if ($p.ExitCode) { "msiexec says $($p.ExitCode)" | Log } }
+# Windows' installer, with a log. One that stands still is shown and ended: it once took all the time there was, and nobody could tell why.
+function Msi($arguments, $as) {
+  $p = Start-Process msiexec -ArgumentList "$arguments /qn /norestart /l*v `"$((Get-Location).Path)\shots\$as.log`"" -PassThru; $p.Handle | Out-Null
+  if ($p.WaitForExit(240000)) { if ($p.ExitCode) { "msiexec $arguments says $($p.ExitCode)" | Log }; return }
+  Shot "installer-stands-still"
+  Get-CimInstance Win32_Process | Where-Object Name -match "msiexec|Kinostash|node|cmd|conhost" | ForEach-Object { "$($_.ProcessId), started by $($_.ParentProcessId) at $($_.CreationDate): $($_.CommandLine)" } | Log
+  Get-Content "shots\$as.log" -Tail 25 -ErrorAction SilentlyContinue | Log
+  Result "Windows' installer comes to its end" $false $arguments
+  $p.Kill(); Start-Sleep 5
+}
+function Install($more = "", $from = $Msi) { Msi "/i `"$from`" $more" "install" }
 function Installed { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq "Kinostash" }
-function Uninstall { Stop-App; Installed | ForEach-Object { Start-Process msiexec -ArgumentList "/x $($_.PSChildName) /qn /norestart /l*v shots\uninstall.log" -Wait } }
+function Uninstall { Stop-App; Installed | ForEach-Object { Msi "/x $($_.PSChildName)" "uninstall" } }
 # Not somebody's very first start, so that no greeting is in the way.
 function Used-Before($roaming) { New-Item -ItemType Directory -Force "$roaming\Kinostash\prefs" | Out-Null; "done=true" | Set-Content "$roaming\Kinostash\prefs\welcome.properties" }
 function Reg($key, $name = "(default)") { (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).$name }
@@ -397,25 +407,34 @@ $parts = [ordered]@{
     }
   }
 
-  # It takes itself for an old version, and gets the newest release by itself: with the button (then it comes back),
-  # and as it's closed, from another folder and for somebody whose name isn't plain English.
+  # It gets the newest release by itself: with the button (then it comes back), and as it's closed, from another folder
+  # and for somebody whose name isn't plain English. The newest release itself is tried as people get it, from the one
+  # before (Windows doesn't put the same version over itself from a file with another name); any other version takes
+  # itself for an old one.
   update = {
     $latest = (gh release view --repo $env:GITHUB_REPOSITORY --json tagName -q .tagName).TrimStart("v")
+    $from = $Msi; $asItIs = $env:V -eq $latest
+    if ($asItIs) {
+      $before = (gh release list --repo $env:GITHUB_REPOSITORY --limit 6 --exclude-drafts --exclude-pre-releases --json tagName -q ".[].tagName" | Where-Object { $_ -ne "v$latest" } | Select-Object -First 1).TrimStart("v")
+      $from = "$env:RUNNER_TEMP\kinostash-$before-windows-x64.msi"
+      curl.exe -fsSL --retry 4 -o $from "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$before/kinostash-$before-windows-x64.msi"
+      "From $before to $latest" | Log
+    }
     $was = $env:LOCALAPPDATA, $env:APPDATA
     foreach ($button in $true, $false) {
       $what = $(if ($button) { "update with the button" } else { "update on closing, for Zoë, in another folder" })
       Uninstall
       $folder = $(if ($button) { "$($was[0])\Kinostash" } else { "$($was[0])\Zoë & Co\Apps\Kinostash" })
-      Install $(if (-not $button) { "INSTALLDIR=`"$folder`"" })
+      Install $(if (-not $button) { "INSTALLDIR=`"$folder`"" }) $from
       $cfg = "$folder\app\Kinostash.cfg"
-      (Get-Content $cfg) -replace '-Dkinostash\.version=.*', '-Dkinostash.version=1.0.1' | Set-Content $cfg
+      if (-not $asItIs) { (Get-Content $cfg) -replace '-Dkinostash\.version=.*', '-Dkinostash.version=1.0.1' | Set-Content $cfg }
       if (-not $button) { $env:LOCALAPPDATA = "$($was[0])\Zoë & Co\Local"; $env:APPDATA = "$($was[0])\Zoë & Co\Roaming"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null }
       Used-Before $env:APPDATA
       Start-Process "$folder\Kinostash.exe"
-      $msi = { Get-ChildItem "$env:LOCALAPPDATA\Kinostash*" -Recurse -Filter "kinostash-$latest-windows-x64.msi" -ErrorAction SilentlyContinue }
-      Result "$what`: $latest is fetched" (Until 240 { & $msi }) "$((& $msi).FullName)"
+      $fetched = { Get-ChildItem "$env:LOCALAPPDATA\Kinostash*" -Recurse -Filter "kinostash-$latest-windows-x64.msi" -ErrorAction SilentlyContinue }
+      Result "$what`: $latest is fetched" (Until 240 { & $fetched }) "$((& $fetched).FullName)"
       Start-Sleep 8
-      $updates = (& $msi).DirectoryName
+      $updates = (& $fetched).DirectoryName
       Shot "update-ready"
       $old = (Get-Process Kinostash).Id
       if ($button) {
