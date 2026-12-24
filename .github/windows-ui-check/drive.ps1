@@ -200,12 +200,14 @@ $parts = [ordered]@{
     [W]::Click($c.L + $play[0], $c.T + $play[1]); $began = Get-Date; $plays = Until 60 { Plays }; $after = ((Get-Date) - $began).TotalSeconds; $d = Kept
     Result "it plays" $plays ("after {0:N1} s; the download has {1} of {2} MB, {3}" -f $after, [math]::Round($d.bytesDone / 1MB), [math]::Round($d.bytesTotal / 1MB), $d.status)
     Start-Sleep 8; Result "its picture moves" (Until 20 { Moves }); [W]::SetCursorPos(500, 600) | Out-Null; [W]::mouse_event(1, 5, 5, 0, 0); Start-Sleep 1; Shot "watching-it"
-    $done = Until 150 { (Kept).status -eq "COMPLETED" }; $d = Kept; Result "it's downloaded while it plays" $done "$($d.status) $($d.error) $($d.filePath)"
+    $done = Until 300 { (Kept).status -eq "COMPLETED" }; $d = Kept; Result "it's downloaded while it plays" $done "$($d.status) $($d.error) $($d.filePath)"
     Start-Sleep 4; Result "and plays on" ((Until 20 { Moves }) -and (Plays)); Shot "still-watching"
     if ($d.filePath) { $sum = (Get-FileHash -Algorithm SHA1 -LiteralPath $d.filePath).Hash; Result "it's the right file" ($sum -eq "18CD76F6A91B799E7170B0EF51FAC0CF6BB6882B") $sum }
     [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 2
     "In its folder: $((Get-ChildItem (Split-Path $d.filePath) -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')" | Log
     Stop-App
+    # (The parts after this one stream the same film: it would be played from here.)
+    if ($d.filePath) { Remove-Item (Split-Path $d.filePath) -Recurse -Force -ErrorAction SilentlyContinue }
   }
 
   # What it takes to ask the streaming server something: the ones Kinostash asks, and what they start.

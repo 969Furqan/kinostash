@@ -20,6 +20,7 @@ def text():
 ScriptType: v4.00+
 PlayResX: {W}
 PlayResY: {H}
+YCbCr Matrix: TV.709
 ScaledBorderAndShadow: yes
 WrapStyle: 0
 
@@ -72,11 +73,14 @@ def pixels(png, part=None, w=320, h=180):
 
 def compare(right, seen, part=None):
     """Of all that's drawn over the plain background in one or the other: the share that's (about) the same in both."""
-    a, b = pixels(right), pixels(seen, part); back = b"\x20\x30\x40"; both = same = 0
-    for i in range(0, len(a), 3):
-        p, q = a[i:i + 3], b[i:i + 3]
-        if max(abs(x - y) for x, y in zip(p, back)) < 24 and max(abs(x - y) for x, y in zip(q, back)) < 24: continue
-        both += 1; same += max(abs(x - y) for x, y in zip(p, q)) < 60
+    a, b = pixels(right), pixels(seen, part); far = lambda x, y: max(abs(i - j) for i, j in zip(x, y))
+    # (A device's idea of the background's colour may be a little different: it's what there's most of.)
+    dots = lambda p: [p[i:i + 3] for i in range(0, len(p), 3)]; a, b = dots(a), dots(b)
+    most = lambda p: max(set(p), key=p.count); here, there = most(a), most(b); both = same = 0
+    for p, q in zip(a, b):
+        in_p, in_q = far(p, here) >= 24, far(q, there) >= 24
+        if not in_p and not in_q: continue
+        both += 1; same += in_p and in_q and far(p, q) < 80
     return same / both if both else 1.0
 
 

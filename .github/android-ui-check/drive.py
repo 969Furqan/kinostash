@@ -496,7 +496,12 @@ def looks_right(pkg, what, least):
     for n, (t, name) in enumerate(((4.5, "signs and a font"), (14, "karaoke, and one that moves"), (24, "a font that isn't there"), (34, "a lot at once"))):
         if not wait(lambda: playing(pkg) and where(pkg) >= t, 60, 0.1): return check(f"{what}: gets to {t} s", False, f"{film(pkg)}")
         if n == 3: load = busy(pkg, 2); check(f"{what}: with a lot at once the film goes on", playing(pkg), f"{load:.0%} of a core; {film(pkg)}")
-        pause(); time.sleep(6); at = film(pkg)[1]  # (the controls go away meanwhile)
+        pause(); time.sleep(2); at = film(pkg)[1]
+        # (The player's buttons come up when it's paused: away with them.)
+        size = [int(x) for x in re.findall(r"\d+", sh("wm size").split(":")[-1])]
+        if pkg == TV: key("KEYCODE_BACK")
+        elif any("720p" in x[0] for x in nodes()): sh(f"input tap {max(size) // 4} {min(size) // 3}")
+        time.sleep(3)
         shot(f"{'tv-' if pkg == TV else ''}styled-{n + 1}"); seen = f"shots/{shots:02d}-{'tv-' if pkg == TV else ''}styled-{n + 1}.png"; right = seen.replace("shots/", "shots/right-")
         styled.draw(STYLED_FILM, at, right)
         w, h = (int(x) for x in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", seen], capture_output=True, text=True).stdout.strip().split(",")[:2])

@@ -10,7 +10,6 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
-import androidx.media3.exoplayer.text.TextRenderer
 
 /** Hands the film's own ASS subtitles to [subtitles], line by line as they're read. (When that can't draw them, Media3's own renderer shows their words.) */
 @UnstableApi
@@ -73,20 +72,4 @@ internal class StyledRenderer(private val subtitles: StyledSubtitles) : BaseRend
             return ((h * 60 + m) * 60 + s) * 1000 + cs * 10
         }
     }
-}
-
-/** Media3's renderer for all the other subtitles in films, [laterMs] later (or earlier, when that's below zero). */
-@UnstableApi
-internal class RetimedText(private val text: TextRenderer, private val laterMs: () -> Int) : Renderer by text {
-    override fun render(positionUs: Long, elapsedRealtimeUs: Long) = text.render(positionUs - laterMs() * 1000L, elapsedRealtimeUs)
-
-    /** (A line that would stay longer than the film doesn't keep the film from ending.) */
-    override fun isEnded() = text.isEnded || text.hasReadStreamToEnd()
-
-    // (Those that have something to say by themselves in the interface: Kotlin doesn't hand them on.)
-    override fun getDurationToProgressUs(positionUs: Long, elapsedRealtimeUs: Long) = text.getDurationToProgressUs(positionUs, elapsedRealtimeUs)
-    override fun supportsResetPositionWithoutKeyFrameReset(positionUs: Long) = text.supportsResetPositionWithoutKeyFrameReset(positionUs)
-    override fun setPlaybackSpeed(currentPlaybackSpeed: Float, targetPlaybackSpeed: Float) = text.setPlaybackSpeed(currentPlaybackSpeed, targetPlaybackSpeed)
-    override fun enableMayRenderStartOfStream() = text.enableMayRenderStartOfStream()
-    override fun release() = text.release()
 }
