@@ -20,16 +20,23 @@ internal class CrashGuard(private val context: Context) {
         film = name
         // It was on, with these subtitles, when the app ended last time.
         kept.getString(ON, null)?.takeIf { !marked }?.let { last ->
-            val bad = if (crashed()) (list() + last).takeLast(50) else list()
-            kept.edit().remove(ON).putString(BAD, bad.joinToString("\n")).apply()
-            if (last in bad) ProblemLog.record("Subtitles", "The app closed while it drew the subtitles of this film as they were made. They're plain for it from now on.")
+            // (Android 9 and 10 don't say why an app ended: there it takes two times, as it could have been anything.)
+            val crashed = if (Build.VERSION.SDK_INT >= 30) crashed() else last in list(ONCE)
+            val e = kept.edit().remove(ON)
+            if (crashed) {
+                e.putString(BAD, (list(BAD) + last).distinct().takeLast(50).joinToString("\n"))
+                ProblemLog.record("Subtitles", "The app closed while it drew the subtitles of this film as they were made. They're plain for it from now on.")
+            } else if (Build.VERSION.SDK_INT < 30) e.putString(ONCE, (list(ONCE) + last).distinct().takeLast(50).joinToString("\n"))
+            e.apply()
+            return name == last && crashed || name in list(BAD)
         }
-        return name in list()
+        return name in list(BAD)
     }
 
-    private fun list() = kept.getString(BAD, "").orEmpty().split('\n').filter { it.isNotEmpty() }
+    private fun list(which: String) = kept.getString(which, "").orEmpty().split('\n').filter { it.isNotEmpty() }
 
-    private fun crashed(): Boolean = if (Build.VERSION.SDK_INT < 30) true else runCatching {
+    @androidx.annotation.RequiresApi(30)
+    private fun crashed(): Boolean = runCatching {
         context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()?.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
     }.getOrDefault(false)
 
@@ -38,5 +45,5 @@ internal class CrashGuard(private val context: Context) {
 
     fun off() { if (marked) { marked = false; kept.edit().remove(ON).apply() } }
 
-    private companion object { const val ON = "on"; const val BAD = "bad" }
+    private companion object { const val ON = "on"; const val BAD = "bad"; const val ONCE = "once" }
 }

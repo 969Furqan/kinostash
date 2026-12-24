@@ -251,6 +251,8 @@ class StyledSubtitles(context: Context) : VideoFrameMetadataListener {
     /** A place for the fonts of a film that's being opened. */
     internal fun newFonts(): FilmFonts = synchronized(places) {
         val little = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+        // (Each time the film is loaded again they come again: only the last ones are needed.)
+        while (places.size > 1) places.removeAt(0).delete()
         FilmFonts(File(folder, "${System.nanoTime()}-${films++}"), if (little) 32 * MB else 96 * MB).also { places += it }
     }
 

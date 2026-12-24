@@ -9,6 +9,7 @@ import app.kinostash.android.player.SubtitleText
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,5 +123,19 @@ class SubtitleTextTest {
             assertEquals(2, asked) // kept once it was good
             assertNull(SubtitleFiles.cues(SubtitleItem("b", "http://127.0.0.1:${server.address.port}/film.mkv", "eng")))
         } finally { server.stop(0) }
+    }
+
+    @Test fun whichFilesHaveALookOfTheirOwn() {
+        fun ass(vararg lines: String) = "[Script Info]\n[V4+ Styles]\nFormat: Name, Fontname\nStyle: Default,Arial\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + lines.joinToString("\n")
+        fun line(words: String, style: String = "Default") = "Dialogue: 0,0:00:01.00,0:00:02.00,$style,,0,0,0,,$words"
+        val own = SubtitleParser::hasOwnLook
+        for (words in listOf("{\\pos(10,20)}Sign", "{\\an8\\fad(200,200)}Hi", "{\\k20}Ka{\\k30}ra", "{\\c&H00FF00&}Green", "{\\1c&HFF&}Red", "{\\fnImpact}Loud", "{\\p1}m 0 0 l 5 5", "{\\t(\\frz360)}Turns", "{\\blur3}Soft", "{\\bord0}Bare", "{\\move(1,2,3,4)}Moves"))
+            assertTrue(words, own(ass(line("Hello"), line(words))))
+        for (words in listOf("Hello", "{\\i1}Hello{\\i0}", "{\\an8}At the top", "{\\b1}Bold", "{a note by the translator}Hello", "{\\q2}Hello", "50 \\pos of it"))
+            assertFalse(words, own(ass(line(words), line("Bye"))))
+        assertTrue("two styles", own(ass(line("Hello"), line("Later that day", "Sign"))))
+        assertFalse("only the names differ in the list of styles", own(ass(line("Hello"), line("Bye")).replace("Style: Default,Arial", "Style: Default,Arial\nStyle: Sign,Arial")))
+        assertFalse(own("1\n00:00:01,000 --> 00:00:02,000\n{\\pos(1,2)}Hi\n"))
+        assertFalse(own(""))
     }
 }

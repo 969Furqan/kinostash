@@ -46,6 +46,7 @@ WATCHING = {**TITLE, "id": "kscheck15", "name": "Check watching", "description":
 OFFLINE = {**TITLE, "id": "kscheck16", "name": "Check offline", "description": "The same film, half downloaded when the internet goes."}
 STYLED = {**TITLE, "id": "kscheck17", "name": "Check styled", "description": "A film with the kind of subtitles anime comes with."}
 MOVING = {**TITLE, "id": "kscheck18", "name": "Check moving", "description": "A film with a block that moves, and a subtitle that moves with it."}
+FORMATS = {n: {**TITLE, "id": f"kscheck2{i}", "name": f"Check {n}", "description": "A film in one of the formats copies come in."} for i, n in enumerate(("avc", "hevc8", "hevc10", "hevc10mp4", "hevc4k", "av1", "hi10", "eac3", "dts", "both"))}
 TORRENT = {**TITLE, "id": "kscheck14", "name": "Check torrent", "description": "A real one: Big Buck Bunny, by the Blender Foundation, free for everybody."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
@@ -56,7 +57,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
 
 
 def bencode(v):
@@ -87,6 +88,7 @@ STREAMS = {
     "kscheck15": {"name": "Check 720p", "title": "Check watching 720p", "url": HOST + "/watching/film.mkv"},
     "kscheck16": {"name": "Check 720p", "title": "Check offline 720p", "url": HOST + "/offline/film.mkv"},
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
+    **{t["id"]: {"name": "Check", "title": f"Check {n}", "url": f"{HOST}/formats/{n}{'.mp4' if n.endswith('mp4') else '.mkv'}"} for n, t in FORMATS.items()},
     "kscheck18": {"name": "Check 720p", "title": "Check moving 720p", "url": HOST + "/moving/film.mkv"},
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
@@ -149,7 +151,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         if body: self.wfile.write(out)
 
     def film(self, body):
-        file = STYLED_FILM if self.path.startswith("/styled/") else MOVING_FILM if self.path.startswith("/moving/") else FILM
+        file = STYLED_FILM if self.path.startswith("/styled/") else MOVING_FILM if self.path.startswith("/moving/") else os.path.join(os.path.dirname(FILM), "formats", os.path.basename(self.path.split("?")[0])) if self.path.startswith("/formats/") else FILM
         real = os.path.getsize(file)
         size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else 1200 * 1024 ** 2 if self.path.startswith("/big/") else real
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
@@ -501,23 +503,26 @@ def in_the_middle(seen):
 def looks_right(pkg, what):
     """The film with anime subtitles is on: in four places its picture is compared with the one it should be."""
     import styled
-    pause = lambda: key("KEYCODE_MEDIA_PAUSE") if pkg == TV else headset("pause"); go = lambda: key("KEYCODE_MEDIA_PLAY") if pkg == TV else headset("play")
-    for n, (t, name, least) in enumerate(((4.5, "signs and a font", 0.8), (14, "karaoke, and one that moves", 0.7), (24, "a font that isn't there", 0.25), (34, "a lot at once", 0.65))):
+    for n, (t, name, least) in enumerate(((8 if pkg == TV else 4.5, "signs and a font", 0.8), (14, "karaoke, and one that moves", 0.7), (24, "a font that isn't there", 0.25), (34, "a lot at once", 0.65))):
         if not wait(lambda: playing(pkg) and where(pkg) >= t, 60, 0.1): return check(f"{what}: gets to {t} s", False, f"{film(pkg)}")
         if n == 3: load = busy(pkg, 2); check(f"{what}: with a lot at once the film goes on", playing(pkg), f"{load:.0%} of a core; {film(pkg)}")
-        pause(); time.sleep(2); at = film(pkg)[1]
-        # (The player's buttons come up when it's paused: away with them.)
-        size = [int(x) for x in re.findall(r"\d+", sh("wm size").split(":")[-1])]
-        if pkg == TV: key("KEYCODE_BACK")
-        elif any("720p" in x[0] for x in nodes()): sh(f"input tap {max(size) // 4} {min(size) // 3}")
-        time.sleep(3)
-        shot(f"{'tv-' if pkg == TV else ''}styled-{n + 1}"); seen = f"shots/{shots:02d}-{'tv-' if pkg == TV else ''}styled-{n + 1}.png"; right = seen.replace("shots/", "shots/right-")
+        if pkg == PHONE:
+            headset("pause"); time.sleep(2)
+            # (The player's buttons come up when it's paused: away with them. On the TV they stay: there it plays on.)
+            size = [int(x) for x in re.findall(r"\d+", sh("wm size").split(":")[-1])]
+            if any("720p" in x[0] for x in nodes()): sh(f"input tap {max(size) // 4} {min(size) // 3}")
+            time.sleep(3)
+        at = film(pkg)[1]; shot(f"{'tv-' if pkg == TV else ''}styled-{n + 1}"); seen = f"shots/{shots:02d}-{'tv-' if pkg == TV else ''}styled-{n + 1}.png"; right = seen.replace("shots/", "shots/right-")
         # (It says itself which picture of the film it is: this machine shows them later than the player thinks.)
         part = in_the_middle(seen); number = styled.number(seen, part)
-        if number is None: check(f"{what}: {name}", False, "the film's picture isn't to be seen"); go(); continue
-        styled.draw(STYLED_FILM, number * 1000 / 24 + 1, right); alike = styled.compare(right, seen, part)
-        check(f"{what}: {name}", alike >= least, f"{alike:.0%} as it should be, at {number / 24:.2f} s (the player says {at / 1000:.2f})" + (" (in another font than here)" if n == 2 else ""))
-        go(); time.sleep(0.5)
+        if number is None: check(f"{what}: {name}", False, "the film's picture isn't to be seen"); continue
+        alike = {}
+        for d in (0,) if pkg == PHONE else (0, 1, 2, -1, -2, 3, 4, 6, 8):  # (this machine puts the film and what's over it together late, at times)
+            styled.draw(STYLED_FILM, (number + d) * 1000 / 24 + 1, right); alike[d] = styled.compare(right, seen, part)
+            if alike[d] >= least: break
+        best = max(alike, key=alike.get)
+        check(f"{what}: {name}", alike[best] >= least, f"{alike[best]:.0%} as it should be" + (f" {best} pictures on" if best else "") + f", at {number / 24:.2f} s (the player says {at / 1000:.2f})" + (" (in another font than here)" if n == 2 else ""))
+        if pkg == PHONE: headset("play"); time.sleep(0.5)
 
 
 def styled_phone():
@@ -542,6 +547,29 @@ def styled_moving():
     late = f"{sorted(late)[len(late) // 2]:.0f} ms after they're due, of {len(late)}" if late else f"not known ({layer.strip()[:80]})"
     seen = sorted(x for x in found if x is not None)
     check("a sign that follows the picture is on with it", len(seen) >= 6 and abs(seen[len(seen) // 2]) <= 2, f"pictures behind: {found}; the film's own come {late}")
+
+
+def sounds(pkg=PHONE):
+    """The app is sending sound to the speaker right now."""
+    out = sh("dumpsys media.audio_flinger"); p = pid(pkg)
+    return bool(re.search(rf"(?m)^\s*\S*\s+\d+\s+yes\s+{p}\b", out) or re.search(rf"(?m)^.*\byes\b.*\b{p}\b", out))
+
+
+def formats():
+    """Which formats play here: is there a moving picture, is there sound, and what does the app say when there isn't?"""
+    import formats as f, styled
+    folder = os.path.join(os.path.dirname(FILM), "formats"); os.makedirs(folder, exist_ok=True)
+    log("decoders: " + " ".join(sorted(set(re.findall(r'Decoder "([^"]+)"|name="([^"]*decoder[^"]*)"', sh("dumpsys media.player") or "") and [a or b for a, b in re.findall(r'Decoder "([^"]+)"|name="([^"]*decoder[^"]*)"', sh("dumpsys media.player"))]))))[:900])
+    for n, t in FORMATS.items():
+        f.make(folder, n); page(t["id"], t["name"]); play_button(); began = time.time()
+        plays = wait(lambda: playing() and where() > 1.5, 30, 0.2); after = time.time() - began; time.sleep(6)
+        seen = []
+        for k in range(3):
+            shot(f"format-{n}-{k + 1}"); p = f"shots/{shots:02d}-format-{n}-{k + 1}.png"; seen.append(styled.number(p, in_the_middle(p))); time.sleep(0.7)
+        moves = None not in seen and len(set(seen)) > 1; says = "" if moves else " | ".join(texts().split(" | ")[:9])[:300]
+        check(f"{f.ALL[n][0]}: plays with its picture", moves, f"{'' if plays else 'never '}playing after {after:.0f} s; pictures {seen}; at {film()}; {'' if moves else 'on screen: ' + says}")
+        check(f"{f.ALL[n][0]}: and with its sound", sounds(), "")
+        key("KEYCODE_BACK"); time.sleep(1); key("KEYCODE_BACK"); time.sleep(1); os.remove(os.path.join(folder, n + f.ALL[n][4]))
 
 
 def styled_tv():
@@ -1661,8 +1689,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, formats):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, formats) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

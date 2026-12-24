@@ -138,6 +138,25 @@ class PlayerStyledTest : PlayerRig() {
         until("off") { onScreen(5_500); dots().isEmpty() }
     }
 
+    @Test fun whatYouPickedStaysAfterAReconnect() {
+        assumeTrue(lib != null && dejavu.exists())
+        val head = Mkv.ASS_HEADER.replace("Test font", "DejaVu Serif").toByteArray()
+        fun sign(n: Int, colour: String) = ass(n, "{\\an7\\pos(0,0)\\c&H$colour&}SIGN")
+        bytes = mkvWithIndex(
+            listOf(film(), track(2, Mkv.SUBTITLES, "S_TEXT/ASS", head), track(3, Mkv.SUBTITLES, "S_TEXT/ASS", head)), attachments(file("a.ttf", dejavu.readBytes())),
+            (0 until 60).map { s -> cluster(s * 1_000L, picture(0), line(2, 0, 1_000, sign(s, "00FF00")), line(3, 0, 1_000, sign(s, "FFFFFF"))) },
+        )
+        play("film.mkv"); player.styled.video = VideoSize(640, 360)
+        untilDrawn("the first one", { 4_500 }) { dots().keys == setOf("green") }
+        player.selectTrack(C.TRACK_TYPE_TEXT, player.tracks(C.TRACK_TYPE_TEXT)[1]) // (both are English: the whole of it, and signs and songs only)
+        untilDrawn("the second one", { player.player!!.currentPosition }) { dots().keys == setOf("white") }
+        val loaded = reloads
+        player.retry()
+        until("loaded again") { reloads > loaded }
+        untilDrawn("the second one again", { player.player!!.currentPosition }) { dots().keys == setOf("white") }
+        assertEquals(listOf(false, true), player.tracks(C.TRACK_TYPE_TEXT).map { it.selected })
+    }
+
     @Test fun anAddonsFileKeepsItsLookToo() {
         anime()
         untilDrawn("the film's own", { 4_500 }) { dots().keys == setOf("green") }

@@ -498,6 +498,9 @@ open class PlayerActivity : ComponentActivity() {
     /** Some subtitles here come with a look of their own. */
     val haveOwnLook get() = addonTracks.any { it.script != null } || tracks { f -> f.takeIf { it.sampleMimeType == MimeTypes.TEXT_SSA } }.isNotEmpty()
 
+    /** The one that's on is shown in it. */
+    val ownLookShown get() = styled.can && (styled.fileShown || shownAddon == null && player?.currentTracks?.groups.orEmpty().any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.isTrackSelected(it) && g.getTrackFormat(it).sampleMimeType == MimeTypes.TEXT_SSA } })
+
     /** Subtitles keep the look they were made with, or show in the one you've chosen for all. */
     fun keepOwnLook(on: Boolean) {
         settings.subtitleOwnLook = on

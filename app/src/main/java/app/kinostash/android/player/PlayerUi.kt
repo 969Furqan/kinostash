@@ -194,7 +194,7 @@ fun PlayerUi(a: PlayerActivity) {
 
         // Subtitles, full-screen and independent of the video's resize mode. Its own composable, so a
         // new subtitle line redraws only the subtitles, not the whole player UI.
-        SubtitleLayer(a, showSampleWhenEmpty = sheet == Sheet.STYLE)
+        SubtitleLayer(a, showSampleWhenEmpty = sheet == Sheet.STYLE && a.subStyleVersion.intValue.let { !a.ownLookShown })
         StyledLayer(a, resize)
 
         // Gesture layer: tap = controls, double-tap sides = seek, vertical swipe sides = brightness / volume.

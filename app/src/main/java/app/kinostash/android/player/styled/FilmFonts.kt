@@ -31,5 +31,10 @@ internal class FilmFonts(private val folder: File, private val most: Long) {
     /** Nobody needs them any more. */
     fun delete() { listen(null); folder.deleteRecursively() }
 
+    // They're part of how the player describes a track, and it goes by that when the film is loaded again: the one you picked is still
+    // the same one then, whatever became of its fonts.
+    override fun equals(other: Any?) = other is FilmFonts
+    override fun hashCode() = 1
+
     private companion object { const val MOST_FONTS = 300 }
 }

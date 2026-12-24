@@ -121,6 +121,28 @@ class SubtitleChoicesTest {
         } finally { OfflineDownloads.store.remove(item.id) }
     }
 
+    /** An .ass file is saved with a download as it was made, if there's more to it than words; one without comes as .srt, which more players read. */
+    @Test fun animeSubtitlesAreSavedWithTheirLook() = runBlocking {
+        val a = subs("Anime"); val name = "Anime.S01E01.1080p.WEB.mkv"
+        a.answer("/subtitles/movie/tt8304/filename=$name.json", a.offers(listOf("LOOK", "eng", "Anime.1080p.WEB-ONE"), listOf("WORDS", "eng", "Anime.1080p.WEB-TWO")))
+        fun ass(sign: String) = "[Script Info]\n[V4+ Styles]\nFormat: Name, Fontname\nStyle: Default,Arial\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+            (0 until 60).joinToString("\n") { "Dialogue: 0,0:%02d:%02d.00,0:%02d:%02d.50,Default,,0,0,0,,$sign".format(it / 6, it % 6 * 10, it / 6, it % 6 * 10 + 2) + "Line $it" }
+        a.answer("/srt/LOOK", ass("{\\pos(10,20)}")); a.answer("/srt/WORDS", ass(""))
+        addons.install()
+        Core.settings.subtitleLanguage = "en"
+        val item = OfflineDownloads.enqueue(copy(name, "ac".repeat(20)).copy(description = "Anime 1080p WEB\n👤 5"), DownloadMeta("Anime", null, "movie", "tt8304", "tt8304", "Anime", null, null, null))!!
+        try {
+            assertEquals(2, OfflineSubtitles.fetch(item))
+            val saved = OfflineSubtitles.saved(item.id)
+            val files = saved.associate { it.release to it.url.substringAfterLast('.') }
+            assertEquals(mapOf("Anime.1080p.WEB-ONE" to "ass", "Anime.1080p.WEB-TWO" to "srt"), files)
+            val look = SubtitleFiles.file(saved.first { it.url.endsWith(".ass") })!!
+            assertEquals(ass("{\\pos(10,20)}"), look.script)
+            assertEquals("Line 0", look.lines.first().text)
+            assertEquals(null, SubtitleFiles.file(saved.first { it.url.endsWith(".srt") })!!.script)
+        } finally { OfflineDownloads.store.remove(item.id) }
+    }
+
     @Test fun whatWasReadIsKeptButNotForEver() {
         val dir = File(System.getProperty("java.io.tmpdir"), "tidy-${System.nanoTime()}").apply { mkdirs() }
         fun files(n: Int) = repeat(n) { File(dir, "f$it").apply { writeText("x") }.setLastModified(1_000_000_000_000L + it * 1_000L) }

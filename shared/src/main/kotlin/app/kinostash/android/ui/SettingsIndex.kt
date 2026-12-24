@@ -33,7 +33,7 @@ object SettingsIndex {
         Entry("Swipe sideways to seek", SettingsPage.PLAYER, "gesture scrub"),
         Entry("Continue where I left off", SettingsPage.PLAYER, "resume position"),
         Entry("Subtitle language", SettingsPage.SUBTITLES, "default language captions"),
-        Entry("Subtitle style", SettingsPage.SUBTITLES, "size colour color background outline position"),
+        Entry("Subtitle style", SettingsPage.SUBTITLES, "size colour color background outline position anime ass fonts signs karaoke plain"),
         Entry("Subtitle timing", SettingsPage.SUBTITLES, "delay sync offset"),
         Entry("Download on Wi-Fi only", SettingsPage.DOWNLOADS, "mobile data cellular network"),
         Entry("Where downloads are saved", SettingsPage.DOWNLOADS, "storage space folder location place path directory memory sd card external drive disk usb move phone full"),

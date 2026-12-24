@@ -112,7 +112,7 @@ internal class Lately(val stream: SampleStream, private val format: Format, priv
         // (After a jump back they come again.)
         if (at >= 0 && read.any { it.timeUs == l.timeUs && it.data.contentEquals(l.data) }) return l
         read.add(if (at >= 0) at + 1 else -at - 1, l); size += l.data.size
-        while (size > MOST || read.first().timeUs < read.last().timeUs - KEPT_US) size -= (if (l.timeUs == read.first().timeUs && read.size > 1) read.removeLast() else read.removeFirst()).data.size
+        while (read.size > 1 && (size > MOST || read.first().timeUs < read.last().timeUs - KEPT_US)) size -= (if (l.timeUs == read.first().timeUs && read.size > 1) read.removeLast() else read.removeFirst()).data.size
         return l
     }
 
