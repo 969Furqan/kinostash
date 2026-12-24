@@ -434,9 +434,33 @@ def used_tv():
     tv_ready(); sh(f"cmd package compile --reset {TV}")
     for _ in range(4): sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=8)
     for code in ["KEYCODE_DPAD_DOWN"] * 3 + ["KEYCODE_DPAD_RIGHT"] * 4 + ["KEYCODE_DPAD_UP"] * 2: doing(code, key, code, rest=0.8)
+    sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=10)
     if go_to("Check film"): tv_play("film"); wait(lambda: playing(TV), 40); time.sleep(6)
     for _ in range(2): doing("back", key, "KEYCODE_BACK", rest=3)
     used_methods(TV)
+
+
+def memory(pkg=PHONE):
+    """How much of the phone's memory it holds, in MB, and in how many pictures."""
+    out = sh(f"dumpsys meminfo {pkg}")
+    n = {k: int(v) // 1024 for k, v in re.findall(r"(TOTAL PSS|Java Heap|Native Heap|Graphics|Code):\s+(\d+)", out)}
+    pictures = re.search(r"(?:Bitmap|bitmaps?)[^\n]*", sh(f"am dump-bitmaps {pkg}", timeout=30))
+    return f"{n}  {pictures[0][:200] if pictures else ''}"
+
+
+def scrolled():
+    """Home, scrolled slowly down and up again: the memory it takes, and that it holds."""
+    sh(f"am force-stop {PHONE}"); icon(); time.sleep(12)
+    log("at first: " + memory())
+    with open("shots/bitmaps.txt", "w") as f: f.write(sh(f"am dump-bitmaps {PHONE}", timeout=60) + "\n" + sh(f"dumpsys meminfo {PHONE}"))
+    for n in range(12):
+        doing(f"down {n + 1}", sh, "input swipe 360 1200 360 900 700", rest=2); log("   " + memory())
+    shot("scrolled-down")
+    with open("shots/bitmaps-down.txt", "w") as f: f.write(sh(f"am dump-bitmaps {PHONE}", timeout=60) + "\n" + sh(f"dumpsys meminfo {PHONE}"))
+    for n in range(4): doing(f"up {n + 1}", sh, "input swipe 360 600 360 1400 300", rest=2)
+    log("at last: " + memory())
+    for y1, y2 in ((1300, 400), (1300, 400), (1300, 400), (400, 1300), (400, 1300)): doing("a quick one", sh, f"input swipe 360 {y1} 360 {y2} 250")
+    shot("scrolled")
 
 
 def traced(pkg=PHONE, activity=".ui.MainActivity"):
@@ -1211,8 +1235,10 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv) and step.__name__ not in only: continue
+# (As it goes along: if the emulator ends, its own log is gone with it.)
+subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
