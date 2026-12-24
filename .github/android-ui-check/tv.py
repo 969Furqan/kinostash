@@ -2,8 +2,9 @@
 
 It speaks what TVs of all makers do (UPnP AV / DLNA). The emulator's network ends at this machine: it's asked at 10.0.2.2, and what the
 phone hands out is fetched through adb. What would be on its screen is taken out of the film with ffmpeg.
+"python tv.py" is a TV for an app on this very machine (the Windows check): /state says what it does.
 """
-import http.server, re, socket, subprocess, threading, time, urllib.parse, urllib.request
+import http.server, json, re, socket, subprocess, threading, time, urllib.parse, urllib.request
 from html import escape, unescape
 
 HOME = "10.0.2.2"  # this machine, as the emulator sees it
@@ -14,8 +15,8 @@ def clock(s): return f"{int(s) // 3600}:{int(s) // 60 % 60:02d}:{int(s) % 60:02d
 
 
 class Tv:
-    def __init__(self, name="Check TV", port=8767):
-        self.name, self.port = name, port
+    def __init__(self, name="Check TV", port=8767, at=HOME, direct=False):
+        self.name, self.port, self.home, self.direct = name, port, at, direct
         self.state, self.url, self.about, self.volume, self.told, self.length, self.trouble = "NO_MEDIA_PRESENT", None, "", 20, [], 0.0, None
         self._at, self._since = 0.0, time.time()
         tv = self
@@ -26,6 +27,7 @@ class Tv:
             def say(self, code, text):
                 b = text.encode(); self.send_response(code); self.send_header("Content-Type", 'text/xml; charset="utf-8"'); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
             def do_GET(self):
+                if self.path == "/state": return self.say(200, json.dumps({"state": tv.state, "at": tv.at, "length": tv.length, "told": tv.told, "volume": tv.volume, "trouble": tv.trouble}))
                 if self.path != "/desc.xml": return self.say(404, "")
                 self.say(200, f'<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>'
                               f"<friendlyName>{tv.name}</friendlyName><manufacturer>Nobody Electronics</manufacturer><modelName>Model 1</modelName><UDN>uuid:check-tv</UDN><serviceList>{service('RenderingControl')}{service('ConnectionManager')}{service('AVTransport')}</serviceList></device></root>")
@@ -45,7 +47,7 @@ class Tv:
         except OSError: pass  # (then only who asks it by itself gets an answer)
         while True:
             q, who = s.recvfrom(4096); q = q.decode("latin-1"); kind = re.search(r"(?im)^ST:\s*(\S+)", q)
-            if q.startswith("M-SEARCH") and kind: s.sendto(f"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://{HOME}:{self.port}/desc.xml\r\nSERVER: Linux UPnP/1.0 CheckTv/1.0\r\nST: {kind[1]}\r\nUSN: uuid:check-tv::{kind[1]}\r\n\r\n".encode(), who)
+            if q.startswith("M-SEARCH") and kind: s.sendto(f"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://{self.home}:{self.port}/desc.xml\r\nSERVER: Linux UPnP/1.0 CheckTv/1.0\r\nST: {kind[1]}\r\nUSN: uuid:check-tv::{kind[1]}\r\n\r\n".encode(), who)
 
     @property
     def at(self):
@@ -75,6 +77,7 @@ class Tv:
 
     def here(self):
         """Where the film can be fetched from this machine."""
+        if self.direct: return self.url
         u = urllib.parse.urlparse(self.url); subprocess.run(["adb", "forward", "tcp:8768", f"tcp:{u.port}"], check=True, capture_output=True)
         return f"http://127.0.0.1:8768{u.path}"
 
@@ -96,3 +99,10 @@ class Tv:
 
     def header(self, name):
         r = urllib.request.urlopen(urllib.request.Request(self.here(), method="HEAD"), timeout=20); return r.headers.get(name)
+
+
+if __name__ == "__main__":
+    # (Its address in the network: the one what's meant for elsewhere leaves from.)
+    out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); out.connect(("192.0.2.1", 9)); own = out.getsockname()[0]; out.close()
+    Tv(at=own, direct=True); print("on", own, flush=True)
+    while True: time.sleep(60)

@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,glances,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,glances,tv,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -381,6 +381,33 @@ $parts = [ordered]@{
     [W]::SetForegroundWindow([W]::FindLike("OtherWindow")) | Out-Null; Start-Sleep 2
     [W]::Media(0xB3); Check "the play key is left to other apps" $false
     Shot "end"
+  }
+
+  # A TV in the network without an app on it (.github/android-ui-check/tv.py, on this machine): the film goes on there from the player,
+  # Windows stays awake for it, and it stops when Kinostash is closed.
+  tv = {
+    $env:PATH += ";C:\ProgramData\chocolatey\bin"
+    $tv = Start-Process python -ArgumentList ".github\android-ui-check\tv.py" -WindowStyle Hidden -PassThru
+    function Tv { try { (Invoke-WebRequest "http://127.0.0.1:8767/state" -UseBasicParsing -TimeoutSec 3).Content | ConvertFrom-Json } catch { $null } }
+    if (-not (Until 60 { (Tv) -ne $null })) { throw "The TV for this check isn't there" }
+    Start-Process $exe -ArgumentList "`"$film`""
+    if (-not (Wait-App) -or -not (Until 60 { Plays })) { throw "The film isn't on (nothing after this counts)" }
+    Start-Sleep 5; $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 12
+    $c = [W]::Client($main); Hover $c; Shot "tv-the-player"
+    # (The third of the player's buttons from the right.)
+    [W]::Click($c.R - 128, $c.T + 28); Start-Sleep 7; Shot "tv-which"
+    [W]::Click([int](($c.L + $c.R) / 2) - 60, [int](($c.T + $c.B) / 2) - 13)
+    $on = Until 40 { (Tv).state -eq "PLAYING" }; Start-Sleep 3; Shot "tv-remote"; $t = Tv
+    Result "the film goes on on the TV" $on ("$($t.state) at {0:N0} s of {1:N0}, told: $($t.told -join ', '), $($t.trouble)" -f $t.at, $t.length)
+    if ($on) {
+      Result "from where it was" ($t.at -gt 10 -and $t.at -lt 60) ("{0:N0} s" -f $t.at)
+      $keeps = powercfg /requests | Out-String; Result "Windows stays awake for it, its screen needn't" ($keeps -match "(?s)SYSTEM:\s+\[PROCESS\][^\r\n]*Kinostash" -and $keeps -notmatch "(?s)DISPLAY:\s+\[PROCESS\][^\r\n]*Kinostash") ($keeps -replace "\s+", " ")
+      Start-Sleep 15; $u = Tv; Result "it goes on" ($u.state -eq "PLAYING" -and $u.at -gt $t.at + 12) ("{0:N0} -> {1:N0} s" -f $t.at, $u.at); Shot "tv-later"
+      [W]::PostMessage($main, 0x10, $none, $none) | Out-Null
+      Result "the TV stops when Kinostash is closed" (Until 15 { (Tv).state -eq "STOPPED" }) "$((Tv).state)"
+    }
+    Get-Content "$env:APPDATA\Kinostash\problems.log" -Tail 6 -ErrorAction SilentlyContinue | ForEach-Object { "the app's own log: $_" } | Log
+    $tv | Stop-Process -Force -ErrorAction SilentlyContinue
   }
 
   # A film that comes in pieces (HLS), and a channel that never ends: played by the VLC that comes with the app.
