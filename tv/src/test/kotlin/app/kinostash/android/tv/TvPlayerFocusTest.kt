@@ -151,6 +151,23 @@ class TvPlayerFocusTest {
         scenario.close()
     }
 
+    /** The film fails while the buttons were up: they can't be seen any more, so Back leaves at once. */
+    @Test fun backFromAProblem() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false; serve()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun copy(name: String) = StreamItem("Test", name, "", null, null, server.url("/$name").toString(), emptyList(), name)
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy("film.mkv"), "Film", "movie", "tt88", "tt88", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 200 }
+        a.firstFrame.value = true; press(Key.MediaPause); until("the buttons") { there("Audio & subtitles") }
+        broken = true; scenario.onActivity { a.switchSource(copy("gone.mkv")) }; until("what's wrong") { there("Try again") && focused("Try again") }
+        backKey(a); until("out") { a.isFinishing }
+        scenario.close()
+    }
+
     /** ◀ ▶: a press jumps at once, holding looks for a place and the film goes there once, OK goes there sooner, and Back not at all. */
     @Test fun lookingForAPlace() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)

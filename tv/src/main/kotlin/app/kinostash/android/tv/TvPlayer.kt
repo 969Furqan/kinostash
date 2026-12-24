@@ -172,7 +172,8 @@ fun TvPlayerUi(a: PlayerActivity) {
     var onNone by remember { mutableStateOf(false) }
     var letGo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun go() { aim?.let { a.skip.value?.appSeek(); a.seekTo(it) }; aim = null; a.glances.done() }
-    BackHandler(enabled = panel == null && (controls || upNextShowing || aim != null)) {
+    // (Only for what's there to be seen: with a problem on the screen, Back leaves the player.)
+    BackHandler(enabled = panel == null && (err == null && (controls || upNextShowing) || aim != null)) {
         if (aim != null) { aim = null; a.glances.done(); return@BackHandler }
         if (upNextShowing) a.upNext.dismiss()
         controls = false
