@@ -113,7 +113,7 @@ class WatchHistory(platform: Platform, private val clock: () -> Long = System::c
         val all = file.load { text -> SavedFile.list(text) { arr, i -> read(arr.getJSONObject(i)) } }.orEmpty()
         // The app didn't get to write the rest of it (it was killed, or the battery ran out).
         val last = if (playing.isFile) runCatching { read(JSONObject(playing.readText())) }.getOrNull() ?: return all else return all
-        if (all.any { it.videoId == last.videoId && it.updatedAt >= last.updatedAt }) return all
+        if (all.any { it.videoId == last.videoId && it.updatedAt > last.updatedAt }) return all // (of the same moment: this one was written after the list)
         changes.incrementAndGet()
         return listOf(last) + all.filterNot { it.videoId == last.videoId }
     }

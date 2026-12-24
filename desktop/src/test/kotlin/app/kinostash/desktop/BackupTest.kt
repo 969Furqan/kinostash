@@ -36,7 +36,8 @@ class BackupTest {
 
     /** Made while a film plays: it has where you are in it, and restored elsewhere it isn't mixed with what played there. */
     @Test fun madeInTheMiddleOfAFilm() {
-        fun at(id: String, minutes: Int) = app.kinostash.android.data.WatchEntry(id, id, "movie", id, null, null, minutes * 60_000L, 6_000_000, System.currentTimeMillis())
+        val now = System.currentTimeMillis() // (all in the same moment, even)
+        fun at(id: String, minutes: Int) = app.kinostash.android.data.WatchEntry(id, id, "movie", id, null, null, minutes * 60_000L, 6_000_000, now)
         val laptop = TestPlatform("backup-playing"); app.kinostash.android.Core.init(laptop)
         listOf(10, 11, 12).forEach { app.kinostash.android.Core.history.update(at("ttbackup1", it)) }
         val text = Backup.export(laptop)

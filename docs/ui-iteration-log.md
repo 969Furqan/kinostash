@@ -998,3 +998,8 @@ Opening faster, and coming to rest (1.26.0).
 - The check's new parts "quiet" and "quiet_tv": left alone, the app comes to rest (under a third of a core) and holds less than 330 MB, on Home, on a title's page, with a paused film and in the background. The same on Windows.
 - Checks: they make sure the emulator is on Wi-Fi, can run side by side (a list of lists in "only"), and keep Android's log as it goes along.
 - Windows, minimized: 15% of a core, because the banner on Home went on and nothing held back the drawing without a window; it waits now.
+
+Downloads: DownloadStatusText.brief/here/together; one answer for "what is there of this video, of this copy" (OfflineDownloads.of), used by the title pages, the lists of copies, the groups and the sidebar. Asking again resumes a paused one, retries a failed one with a copy that hasn't been tried, and fetches one whose file is gone.
+Windows: identical pictures aren't copied and drawn again, VLC's drawing thread rests while paused (StillPicture), nothing is drawn while minimized. Lists are put together in the pauses between frames (InThePauses): Compose has no such thing on the desktop.
+Home: the next three rows are fetched ahead, and a whole row's posters are prepared, not only two (RowsAhead).
+Checks: scroll, scroll_tv, download_cost (Android), cost (Windows).

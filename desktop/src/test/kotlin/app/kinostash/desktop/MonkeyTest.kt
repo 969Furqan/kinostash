@@ -69,6 +69,7 @@ class MonkeyTest {
 
     @Test fun monkey() {
         org.junit.Assume.assumeTrue(System.getenv("KS_MONKEY") != null)
+        app.kinostash.desktop.ui.InThePauses.use() // (as the app does)
         // Nothing of this goes out into the world (groups, sign-ins).
         for (p in listOf("http", "https")) { System.setProperty("$p.proxyHost", "127.0.0.1"); System.setProperty("$p.proxyPort", "1") }
         System.setProperty("http.nonProxyHosts", "127.0.0.1|localhost")

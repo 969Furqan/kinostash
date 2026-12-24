@@ -98,7 +98,7 @@ class DownloadOnItsPageTest {
         be(DownloadStatus.FAILED, 41, "HTTP 503")
         until("that it failed") { rule.onAllNodesWithText("Download failed").fetchSemanticsNodes().size == 2 }
         rule.onAllNodesWithContentDescription("Retry download")[0].performClick()
-        until("another try") { rule.onAllNodesWithText("Download queued · 41%").fetchSemanticsNodes().size == 2 }
+        until("another try, with how far it was on the button") { there("Download queued · 41%") && there("Download queued") }
         assertEquals(1, all.size)
     }
 }

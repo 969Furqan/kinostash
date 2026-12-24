@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.27.0
+- **Downloads tell you what they're really doing**, on the title's page and in the list of copies (phone and Windows): waiting for Wi‑Fi, needing space, queued, paused or failed. So far, everything that waited said "Downloading 0%". You can pause, resume and retry right there, too
+- **Asking for a download again works**: one you had paused carries on from where it was (it used to say "Downloading" and stay paused), one that failed tries another copy, and one whose file you deleted is fetched again
+- **Windows: more than one episode of a season pack.** Once you had one of them, the pack was marked as "Downloaded" for all the others, and its download button was off
+- **Windows: a paused film no longer keeps the computer busy.** It took a third of a processor core, now a tenth, and next to nothing while minimized. A film that plays on in a minimized window needs less than a third of what it did
+- **Smoother scrolling** on phone and Windows: Home's rows are fetched and put together before you get to them, so there are far fewer moments at which the page stands still
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.26.0
 - **Phone and TV: Kinostash no longer keeps the device busy for minutes, once a week.** To tell anime from other titles it goes through a list of all of them. On Android that kept the processor at full load for two and a half minutes on a fast test computer, and longer on a phone or a TV, with some 500 megabytes of memory in use. And it began again with every start until it had once got to the end. A warm phone, an empty battery, a TV that stutters: this can have been why. Now it takes three seconds, and while you browse Kinostash needs about 90 MB of memory.
 - **Windows: it opens in about half the time.** Kinostash gets its start ready in advance, once for each version, in the background. (After you've installed it by hand, the first start still takes as long as before. What it prepares takes about 70 MB on the disk.)
