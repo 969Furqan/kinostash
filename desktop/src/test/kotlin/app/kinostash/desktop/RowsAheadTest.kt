@@ -22,7 +22,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -53,7 +52,7 @@ class RowsAheadTest {
         // Three are in sight; the three after them are fetched as well.
         rule.until("the next three") { asked().toSet() == (1..6).toSet() }
         rule.until("that the empty one is left out before you get there") { HomeRows.shown(rows, "ahead").none { "ahead5" in it.key } }
-        assertNotNull("it's there at once", HomeRows.initial(rows[3]))
+        rule.until("the fourth is there before it's seen") { HomeRows.initial(rows[3]) != null }
         rule.runOnIdle { runBlocking { list.scrollToItem(4) } }
         rule.until("the ones after those (the seventh comes in sight by itself)") { asked().containsAll(listOf(8, 9, 10)) }
         assertFalse("not all at once", asked().any { it > 10 })

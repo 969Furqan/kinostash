@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.28.0
+- **Windows: streaming no longer fills your drive.** By itself, the streaming server puts a whole film on drive C: as fast as it comes in, and goes on until not a byte is left. Now a film there isn't plenty of room for plays from memory, one that's playing while something else fills the drive goes over to memory, and what you've watched is cleared away a few minutes later
+- **Windows: a big torrent download needs its room once, not twice**, when the drive doesn't have plenty
+- **Phone: torrent downloads keep their speed on fast connections.** When more came in than the storage could take, they dropped to a fraction of it, with parts of the file fetched again and again
+- **Films and downloads don't get stuck any more when the streaming server does.** If it stops answering, it's started afresh by itself, and they go on from where they were, within about half a minute. Before, a download could stand still for 8 minutes, and a film until you closed it. (Phone, TV and Windows)
+- **Less work in the background:** the streaming server no longer starts other programs just to look at the free space
+- **Backups made while a film plays** have the place you're at, not an older one
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.27.0
 - **Downloads tell you what they're really doing**, on the title's page and in the list of copies (phone and Windows): waiting for Wi‑Fi, needing space, queued, paused or failed. So far, everything that waited said "Downloading 0%". You can pause, resume and retry right there, too
 - **Asking for a download again works**: one you had paused carries on from where it was (it used to say "Downloading" and stay paused), one that failed tries another copy, and one whose file you deleted is fetched again

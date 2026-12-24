@@ -1003,3 +1003,10 @@ Downloads: DownloadStatusText.brief/here/together; one answer for "what is there
 Windows: identical pictures aren't copied and drawn again, VLC's drawing thread rests while paused (StillPicture), nothing is drawn while minimized. Lists are put together in the pauses between frames (InThePauses): Compose has no such thing on the desktop.
 Home: the next three rows are fetched ahead, and a whole row's posters are prepared, not only two (RowsAhead).
 Checks: scroll, scroll_tv, download_cost (Android), cost (Windows).
+
+How each torrent is kept (Keeping, Window): a download gets a window of its own, 8 MB ahead of each reader in 45 MB, as four readers with the server's 15 MB don't fit into its 45 (real torrents, storage taking 10 MB/s: 2-3 MB/s before, 10 now, same memory). One made for something else is started afresh.
+Windows (FilmsOnDisk): on the disk only if 10 GB stay free, else from memory (165 MB ahead in 256); looked after while it plays; cleared away three minutes after closing and when the program ends.
+A streaming server that doesn't answer any more (Pulse: two unanswered questions of 7 s) is started afresh, downloads go on from what's there, a player reconnects without that counting against the copy, also when it hasn't noticed (VLC on Windows doesn't). It's in the report.
+The server is asked for its heartbeat instead of its settings (on Windows it starts cmd and wmic to answer those: 85 ms, now 2), and doesn't start df/wmic before it clears up (WEBOS_ENV, only for the version that was checked): on an emulator, where Android translates programs, 1 in 20 downloads got stuck there for good.
+Backup: the place in what's playing goes into the list first (missing since 1.26.0).
+Checks: torrent, torrent_limited, torrents, frozen (Android); room, frozen, asking (Windows); swarm and hang (real torrents, server only), with a look inside a stuck server (stuck.py).
