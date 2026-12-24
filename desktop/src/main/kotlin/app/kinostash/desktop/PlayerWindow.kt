@@ -100,6 +100,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -301,8 +302,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     var start = Offset.Zero; var mode = 0; var startPos = 0L; var startVal = 0f
                     detectDragGestures(
                         onDragStart = { o -> start = o; mode = 0; startPos = s.positionMs.longValue },
-                        onDragEnd = { scrub?.let { s.seekTo(it.second) }; scrub = null },
-                        onDragCancel = { scrub = null },
+                        onDragEnd = { scrub?.let { s.seekTo(it.second) }; scrub = null; s.glances.done() },
+                        onDragCancel = { scrub = null; s.glances.done() },
                         onDrag = { change, _ ->
                             val d = change.position - start
                             if (mode == 0 && (abs(d.x) > 12 || abs(d.y) > 12)) {
@@ -314,7 +315,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                                     val frac = d.x / size.width
                                     val delta = (frac * 120_000 * (1 + abs(frac))).toLong()
                                     val dur = s.durationMs.longValue.takeIf { it > 0 } ?: Long.MAX_VALUE
-                                    scrub = startPos to (startPos + delta).coerceIn(0, dur)
+                                    val to = (startPos + delta).coerceIn(0, dur)
+                                    scrub = startPos to to; s.glances.look(to)
                                 }
                                 2 -> if (settings.swipeBrightness) {
                                     val v2 = (startVal - d.y / size.height * 1.3f).coerceIn(0.15f, 1f)
@@ -335,7 +337,12 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
 
         // Seek / volume feedback
         seekBubble?.let { Bubble(it) }
-        scrub?.let { (a, b) -> Bubble((if (b >= a) "+" else "−") + fmt(abs(b - a)) + "\n" + fmt(b) + " / " + fmt(s.durationMs.longValue)) }
+        scrub?.let { (a, b) ->
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                app.kinostash.android.ui.GlanceCard(s.glances, null, 320.dp)
+                Box { Bubble((if (b >= a) "+" else "−") + fmt(abs(b - a)) + "\n" + fmt(b) + " / " + fmt(s.durationMs.longValue)) }
+            }
+        }
         hud?.let { (icon, value) ->
             Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, tint = Color.White)
@@ -359,7 +366,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 else TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             !hasFrame -> Unit // the loading screen shows the progress
-            s.isBuffering.value || s.status.value != null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+            (s.isBuffering.value || s.status.value != null) && scrub == null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
                 IconButton(onClick = { s.togglePlay(); touch() }, modifier = Modifier.size(64.dp)) {
                     Icon(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))
@@ -378,7 +385,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     }
                 }
             }
-            controls && sheet != Sheet.STYLE -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            controls && sheet != Sheet.STYLE && scrub == null -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!s.live.value) Round(Icons.Outlined.Replay10, "Back") { s.seekBy(-step) }
                 Round(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { s.togglePlay() }
                 if (!s.live.value) Round(Icons.Outlined.Forward10, "Forward") { s.seekBy(step) }
@@ -435,13 +442,32 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                     val dur = s.durationMs.longValue
                     if (s.live.value) app.kinostash.android.player.LiveMark(Modifier.weight(1f)) else {
                     Text(fmt(dragging?.let { (it * dur).toLong() } ?: s.positionMs.longValue), color = Color.White, fontSize = 13.sp)
-                    SeekBar(
-                        value = dragging ?: if (dur > 0) (s.positionMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                        here = if (dur > 0) (s.hereMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                        onChange = { dragging = it; touch() },
-                        onDone = { dragging?.let { s.seekTo((it * dur).toLong()) }; dragging = null },
-                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                    )
+                    // Where the mouse is on the bar: what the film shows there, before you go.
+                    var over by remember { mutableStateOf<Float?>(null) }
+                    val place = (dragging ?: over)?.takeIf { dur > 0 }
+                    LaunchedEffect(place, dur) { if (place != null) s.glances.look((place * dur).toLong()) else s.glances.done() }
+                    DisposableEffect(Unit) { onDispose { s.glances.done() } }
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 12.dp).pointerInput(Unit) {
+                        val ends = SEEK_ENDS.toPx()
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Initial)
+                                over = if (e.type == PointerEventType.Exit) null else e.changes.firstOrNull()?.let { ((it.position.x - ends) / (size.width - 2 * ends)).coerceIn(0f, 1f) }
+                            }
+                        }
+                    }) {
+                        if (place != null) app.kinostash.android.ui.AboveBar(place, SEEK_ENDS, beyond = 70.dp, gap = 4.dp) {
+                            // (Smaller in a small window: it doesn't get as far up as the buttons in the middle.)
+                            app.kinostash.android.ui.GlanceCard(s.glances, fmt((place * dur).toLong()), (this@BoxWithConstraints.maxWidth * 0.36f).coerceIn(120.dp, 256.dp))
+                        }
+                        SeekBar(
+                            value = dragging ?: if (dur > 0) (s.positionMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                            here = if (dur > 0) (s.hereMs.longValue.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                            onChange = { dragging = it; touch() },
+                            onDone = { dragging?.let { s.seekTo((it * dur).toLong()) }; dragging = null },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // Click: length / time left / when it ends.
                     Text(
                         app.kinostash.android.player.TimeLabel.text(s.positionMs.longValue, dur, s.speed.floatValue),
@@ -728,6 +754,9 @@ private fun SleepButton(series: Boolean, onTouch: () -> Unit) {
         }
     }
 }
+
+/** The middle of the thumb is this far from the bar's end when it's all the way there. */
+private val SEEK_ENDS = 2.dp
 
 /** [here]: a film that's being downloaded is here as far as this, and gets there without internet. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

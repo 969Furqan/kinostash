@@ -129,6 +129,12 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     }
     init { isMetered() }
 
+    // What decodes the small pictures over the seek bar comes with the app (see decoders/build.sh).
+    init {
+        val dll = System.getProperty("compose.application.resources.dir")?.let { File(it, "decoders.dll") }
+        if (dll?.isFile == true && System.getProperty("kinostash.decoders") == null) System.setProperty("kinostash.decoders", dll.path)
+    }
+
     // Laptop battery (Win32_Battery.BatteryStatus: 1 = on battery; 2+ = plugged in / charging / full),
     // read in the background at most every 30 s so nothing waits on PowerShell; null = no battery.
     @Volatile private var battery: Int? = null

@@ -116,6 +116,81 @@ class TvPlayerFocusTest {
         scenario.close()
     }
 
+    /** ◀ ▶: a press jumps at once, holding looks for a place and the film goes there once, OK goes there sooner, and Back not at all. */
+    @Test fun lookingForAPlace() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false
+        serve()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "film", "", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Film", "movie", "tt86", "tt86", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 200 && a.durationMs.longValue == 180_064L }
+        a.firstFrame.value = true
+        press(Key.MediaPause); until("the controls") { there("Audio & subtitles") }
+        val jumps = ArrayList<Long>()
+        scenario.onActivity { a.player!!.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPositionDiscontinuity(from: androidx.media3.common.Player.PositionInfo, to: androidx.media3.common.Player.PositionInfo, reason: Int) {
+                if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK) jumps += to.positionMs
+            }
+        }) }
+        fun at() = a.player!!.currentPosition
+        fun hold(k: Key, ms: Long) { rule.onRoot().performKeyInput { keyDown(k); advanceEventTime(ms); keyUp(k) }; rule.waitForIdle() }
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; until("the controls gone") { !there("Audio & subtitles") }
+
+        // Once: there it goes, without waiting for more.
+        val was = at()
+        press(Key.DirectionRight); assertEquals(listOf(was + 10_000), jumps)
+        rule.mainClock.advanceTimeBy(2_000); jumps.clear()
+        rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        press(Key.DirectionLeft); assertEquals(listOf(was), jumps); jumps.clear()
+
+        // Held for two seconds: the cursor goes on, and the film stays until it's been let go for a moment.
+        rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        hold(Key.DirectionRight, 1_500)
+        assertEquals("not one jump on the way", emptyList<Long>(), jumps); assertEquals(was, at())
+        until("one jump") { jumps.size == 1 }
+        assertTrue("far enough: $jumps", jumps[0] in was + 60_000..was + 120_000); jumps.clear()
+        rule.mainClock.advanceTimeBy(3_000); rule.waitForIdle(); assertEquals(emptyList<Long>(), jumps)
+
+        // OK: at once. And it's not "pause", nor does it bring the controls.
+        val there = at(); rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        hold(Key.DirectionLeft, 1_000); assertEquals(0, jumps.size); press(Key.DirectionCenter)
+        assertEquals(1, jumps.size); assertTrue("$jumps", jumps[0] <= there - 40_000); assertTrue(!there("Audio & subtitles")); assertTrue(!a.wantsPlay.value); jumps.clear()
+
+        // Back: nowhere.
+        val here = at(); rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        hold(Key.DirectionRight, 1_000); scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000); rule.waitForIdle(); assertEquals(emptyList<Long>(), jumps); assertEquals(here, at()); assertTrue(!a.isFinishing)
+
+        // The end is the end, and the start the start.
+        rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        hold(Key.DirectionLeft, 4_000); until("the start") { jumps == listOf(0L) }; jumps.clear()
+        rule.mainClock.advanceTimeBy(3_000); rule.waitForIdle()
+        // The bar with focus does the same.
+        press(Key.DirectionUp); until("the controls") { there("Audio & subtitles") && rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        press(Key.DirectionUp); press(Key.DirectionRight); assertEquals(listOf(10_000L), jumps); jumps.clear()
+        rule.onRoot().performKeyInput { advanceEventTime(2_000) }
+        hold(Key.DirectionRight, 1_200); assertEquals(0, jumps.size); press(Key.DirectionCenter); assertEquals(1, jumps.size); assertTrue(!a.wantsPlay.value)
+        scenario.close()
+    }
+
+    /** How far a held button gets, by how long the film is. */
+    @Test fun holdingGoesFaster() {
+        fun held(ms: Long, dur: Long): Long { val s = SeekSteps(); var t = 5_000L; var sum = s.next(t, false, dur); assertTrue(s.single); t += 400; while (t <= 5_000 + ms) { sum += s.next(t, true, dur); t += 50 }; return sum / 1_000 }
+        val film = 7_200_000L; val episode = 1_440_000L
+        assertTrue("slow at first: ${held(1_500, film)}", held(1_500, film) in 60..120)
+        assertTrue("through a film in a quarter of a minute: ${held(18_000, film)}", held(18_000, film) in 5_400..7_600)
+        assertTrue("an episode: ${held(3_000, episode)}", held(3_000, episode) in 180..330)
+        assertTrue("and its end: ${held(12_000, episode)}", held(12_000, episode) in 1_000..1_500)
+        // Pressed quickly instead.
+        val s = SeekSteps(); assertEquals(listOf(10L, 10, 10, 10, 20, 20, 20, 20, 30), (0..8).map { s.next(9_000L + it * 200, false, film) / 1_000 })
+        assertEquals(10_000L, s.next(20_000, false, film)); assertTrue(s.single)
+    }
+
     /** A film with two English tracks that don't say what sets them apart (the second is often for the hard of hearing). */
     @Test fun twoTracksOfTheSameName() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)

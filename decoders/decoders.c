@@ -189,3 +189,95 @@ JNIEXPORT void JNICALL Java_app_kinostash_android_player_own_Native_hurry(JNIEnv
     c->skip_loop_filter = how >= 2 ? AVDISCARD_ALL : how == 1 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
     c->skip_frame = how >= 3 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
 }
+
+/* --- One picture by itself, for the seek bar ------------------------------------------------ */
+
+typedef struct { float y0, yk, rv, gu, gv, bu; int shift, beyond; } Colours;
+
+static Colours colours(const AVFrame *f, int depth) {
+    double kr = 0.2126, kb = 0.0722; int full = f->color_range == AVCOL_RANGE_JPEG;
+    if (f->colorspace == AVCOL_SPC_BT2020_NCL || f->colorspace == AVCOL_SPC_BT2020_CL) { kr = 0.2627; kb = 0.0593; }
+    else if (f->colorspace == AVCOL_SPC_SMPTE170M || f->colorspace == AVCOL_SPC_BT470BG || (f->colorspace != AVCOL_SPC_BT709 && f->height < 700)) { kr = 0.299; kb = 0.114; }
+    double kg = 1 - kr - kb, s = full ? 1 : 255.0 / 224;
+    Colours c = { full ? 0 : 16, full ? 1 : 255.0 / 219, 2 * (1 - kr) * s, -2 * (1 - kb) * kb / kg * s, -2 * (1 - kr) * kr / kg * s, 2 * (1 - kb) * s, depth - 8,
+        f->color_trc == AVCOL_TRC_SMPTE2084 ? 1 : f->color_trc == AVCOL_TRC_ARIB_STD_B67 ? 2 : 0 };
+    return c;
+}
+
+/* From what a bright screen would show to what every screen can (as Screen.kt does it for the film itself). */
+static void calm(float *rgb, int beyond) {
+    float l[3];
+    for (int i = 0; i < 3; i++) {
+        float e = rgb[i] < 0 ? 0 : rgb[i] > 1 ? 1 : rgb[i];
+        if (beyond == 1) { float p = powf(e, 1 / 78.84375f), n = p - 0.8359375f; l[i] = powf((n < 0 ? 0 : n) / (18.8515625f - 18.6875f * p), 1 / 0.1593017578125f) * 10000 / 203; }
+        else l[i] = e <= 0.5f ? e * e / 3 : (expf((e - 0.55991073f) / 0.17883277f) + 0.28466892f) / 12;
+    }
+    if (beyond == 2) { float y = 0.2627f * l[0] + 0.678f * l[1] + 0.0593f * l[2], k = powf(y < 0.0001f ? 0.0001f : y, 0.2f) * 1000 / 203; for (int i = 0; i < 3; i++) l[i] *= k; }
+    float top = l[0] > l[1] ? l[0] : l[1]; if (l[2] > top) top = l[2]; if (top < 0.0001f) top = 0.0001f;
+    float k = (1 + top / 25) / (1 + top) * 1.6f, r = l[0] * k, g = l[1] * k, b = l[2] * k;
+    float o[3] = { 1.6605f * r - 0.5876f * g - 0.0728f * b, -0.1246f * r + 1.1329f * g - 0.0083f * b, -0.0182f * r - 0.1006f * g + 1.1187f * b };
+    for (int i = 0; i < 3; i++) rgb[i] = o[i] <= 0 ? 0 : o[i] >= 1 ? 1 : powf(o[i], 1 / 2.2f);
+}
+
+/* The points of [plane] from [x0] to [x1] and [y0] to [y1], on average, as eight bits. */
+static float mean(const AVFrame *f, int plane, int x0, int x1, int y0, int y1, int shift) {
+    /* (Of a big picture every other one, or every third, will do.) */
+    int sx = (x1 - x0) / 6 + 1, sy = (y1 - y0) / 6 + 1; long sum = 0; int n = 0;
+    for (int y = y0; y < y1; y += sy) {
+        const uint8_t *row = f->data[plane] + (ptrdiff_t)y * f->linesize[plane];
+        if (shift) { const uint16_t *wide = (const uint16_t *)row; for (int x = x0; x < x1; x += sx, n++) sum += wide[x]; }
+        else for (int x = x0; x < x1; x += sx, n++) sum += row[x];
+    }
+    return n ? (float)sum / n / (1 << shift) : 0;
+}
+
+static inline int byte(float v) { return v <= 0 ? 0 : v >= 1 ? 255 : (int)(v * 255 + 0.5f); }
+
+/*
+ * The key picture that's in [data], no wider than [most]: its points, and how wide and high it is in [size]. Null when it can't be decoded.
+ * It has a decoder of its own for that moment, so the film that's on isn't disturbed.
+ */
+JNIEXPORT jintArray JNICALL Java_app_kinostash_android_player_own_Native_glance(JNIEnv *env, jclass k, jint kind, jbyteArray extra, jbyteArray data, jint most, jintArray size) {
+    const AVCodec *codec = codec_of(kind); jintArray result = NULL; jint *out = NULL;
+    AVCodecContext *c = NULL; AVPacket *p = av_packet_alloc(); AVFrame *f = av_frame_alloc();
+    jsize n = extra ? (*env)->GetArrayLength(env, extra) : 0, m = (*env)->GetArrayLength(env, data);
+    av_log_set_level(AV_LOG_QUIET);
+    if (!codec || !p || !f || m <= 0 || most < 16 || !(c = avcodec_alloc_context3(codec)) || av_new_packet(p, m) < 0) goto done;
+    if (n > 0) {
+        if (!(c->extradata = av_mallocz(n + AV_INPUT_BUFFER_PADDING_SIZE))) goto done;
+        (*env)->GetByteArrayRegion(env, extra, 0, n, (jbyte *)c->extradata); c->extradata_size = n;
+    }
+    (*env)->GetByteArrayRegion(env, data, 0, m, (jbyte *)p->data);
+    p->flags |= AV_PKT_FLAG_KEY;
+    c->thread_count = 1; c->skip_loop_filter = AVDISCARD_ALL; c->err_recognition = AV_EF_IGNORE_ERR;
+    c->flags |= AV_CODEC_FLAG_OUTPUT_CORRUPT; /* (one that others may still be needed for, by the book: it looks fine all the same) */
+    if (avcodec_open2(c, codec, NULL) < 0 || avcodec_send_packet(c, p) < 0) goto done;
+    avcodec_send_packet(c, NULL);
+    if (avcodec_receive_frame(c, f) < 0) goto done;
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
+    if (!d || d->nb_components < 1 || d->comp[0].depth > 16 || d->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL) || !(d->flags & AV_PIX_FMT_FLAG_PLANAR) || f->width < 16 || f->height < 16) goto done;
+    double wide = f->width; if (f->sample_aspect_ratio.num > 0 && f->sample_aspect_ratio.den > 0) wide = wide * f->sample_aspect_ratio.num / f->sample_aspect_ratio.den;
+    int w = wide < most ? (int)wide : most, h = (int)(w * f->height / wide + 0.5);
+    if (h > most * 2) { w = w * (most * 2) / h; h = most * 2; }
+    if (w < 2 || h < 2 || !(out = malloc((size_t)w * h * sizeof *out))) goto done;
+    Colours q = colours(f, d->comp[0].depth); int grey = d->nb_components < 3, lw = d->log2_chroma_w, lh = d->log2_chroma_h, cw = AV_CEIL_RSHIFT(f->width, lw), ch = AV_CEIL_RSHIFT(f->height, lh);
+    for (int y = 0; y < h; y++) {
+        int y0 = (int)((int64_t)y * f->height / h), y1 = (int)((int64_t)(y + 1) * f->height / h); if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < w; x++) {
+            int x0 = (int)((int64_t)x * f->width / w), x1 = (int)((int64_t)(x + 1) * f->width / w); if (x1 <= x0) x1 = x0 + 1;
+            float l = (mean(f, 0, x0, x1, y0, y1, q.shift) - q.y0) * q.yk / 255, u = 0, v = 0;
+            if (!grey) {
+                int cx0 = x0 >> lw, cx1 = AV_CEIL_RSHIFT(x1, lw), cy0 = y0 >> lh, cy1 = AV_CEIL_RSHIFT(y1, lh);
+                cx1 = cx1 > cw ? cw : cx1; cy1 = cy1 > ch ? ch : cy1; cx0 = cx0 >= cx1 ? cx1 - 1 : cx0; cy0 = cy0 >= cy1 ? cy1 - 1 : cy0;
+                u = (mean(f, 1, cx0, cx1, cy0, cy1, q.shift) - 128) / 255; v = (mean(f, 2, cx0, cx1, cy0, cy1, q.shift) - 128) / 255;
+            }
+            float rgb[3] = { l + q.rv * v, l + q.gu * u + q.gv * v, l + q.bu * u };
+            if (q.beyond) calm(rgb, q.beyond);
+            out[(size_t)y * w + x] = (jint)(0xFF000000u | (uint32_t)byte(rgb[0]) << 16 | (uint32_t)byte(rgb[1]) << 8 | (uint32_t)byte(rgb[2]));
+        }
+    }
+    if ((result = (*env)->NewIntArray(env, w * h))) { (*env)->SetIntArrayRegion(env, result, 0, w * h, out); jint s[2] = { w, h }; (*env)->SetIntArrayRegion(env, size, 0, 2, s); }
+done:
+    free(out); avcodec_free_context(&c); av_packet_free(&p); av_frame_free(&f);
+    return result;
+}

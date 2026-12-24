@@ -77,12 +77,12 @@ class SoundDecoder(format: Format) : SimpleDecoder<DecoderInputBuffer, SimpleDec
         private const val ROOM = 1 shl 16
 
         fun kind(mime: String?): Int = when (mime) {
-            MimeTypes.AUDIO_AC3 -> 1
-            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> 2
-            MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> 3
-            MimeTypes.AUDIO_TRUEHD -> 4
-            MimeTypes.AUDIO_MPEG_L2 -> 5
-            MimeTypes.AUDIO_ALAC -> 6
+            MimeTypes.AUDIO_AC3 -> Native.AC3
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> Native.EAC3
+            MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> Native.DTS
+            MimeTypes.AUDIO_TRUEHD -> Native.TRUEHD
+            MimeTypes.AUDIO_MPEG_L2 -> Native.MP2
+            MimeTypes.AUDIO_ALAC -> Native.ALAC
             else -> 0
         }
 

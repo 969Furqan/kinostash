@@ -119,8 +119,9 @@ private enum class TvPanel { TRACKS, SOURCES }
 
 /**
  * Remote controls, as on Crunchyroll's TV player:
- * - OK plays/pauses and shows the controls; ◀ ▶ jump back/forward 10 s (holding them goes faster);
- *   ▲ ▼ show the controls. Media keys work too.
+ * - OK plays/pauses and shows the controls; ◀ ▶ jump back/forward 10 s. Held (or pressed quickly), they look for a place, with a
+ *   picture of what's there, and the film goes there once they've been let go (OK: at once, Back: not at all). ▲ ▼ show the controls.
+ *   Media keys work too.
  * - "Skip intro" and "Up next" appear bottom right and take OK straight away.
  * - The controls: the progress bar (◀ ▶ on it seeks), play, ±10 s, audio & subtitles, other copies, next episode.
  * - Back hides the controls or a panel first, then leaves.
@@ -131,7 +132,7 @@ fun TvPlayerUi(a: PlayerActivity) {
     var controls by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<TvPanel?>(null) }
     var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // A seek shown on its own: the bar appears for a moment without the controls.
+    // Counts what ◀ ▶ did: the bar appears for a moment without the controls.
     var seekShownAt by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
@@ -161,21 +162,25 @@ fun TvPlayerUi(a: PlayerActivity) {
     // Paused by something else than OK here (the remote's own pause button, the assistant, a phone): show where things are.
     val going = a.wantsPlay.value && !a.held.value
     LaunchedEffect(going) { if (!going && a.firstFrame.value && panel == null) controls = true }
-    BackHandler(enabled = panel == null && (controls || upNextShowing)) {
+    // The place that's being looked for. The film goes there once: going along with every press it would have to load anew each time.
+    var aim by remember { mutableStateOf<Long?>(null) }
+    val steps = remember { SeekSteps() }
+    var letGo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun go() { aim?.let { a.skip.value?.appSeek(); a.seekTo(it) }; aim = null; a.glances.done() }
+    BackHandler(enabled = panel == null && (controls || upNextShowing || aim != null)) {
+        if (aim != null) { aim = null; a.glances.done(); return@BackHandler }
         if (upNextShowing) a.upNext.dismiss()
         controls = false
     }
 
-    var seekStep by remember { mutableLongStateOf(10_000L) }
-    var lastSeekAt by remember { mutableLongStateOf(0L) }
-    fun seek(forward: Boolean) {
-        // Held down (or pressed quickly), each jump gets bigger: 10 s, then 30 s, then a minute.
-        val now = System.currentTimeMillis()
-        seekStep = if (now - lastSeekAt < 600) (seekStep * 3 / 2).coerceAtMost(60_000L) else 10_000L
-        lastSeekAt = now
-        a.skip.value?.appSeek()
-        a.seekBy(if (forward) seekStep else -seekStep)
-        seekShownAt = now
+    fun seek(forward: Boolean, e: AKeyEvent) {
+        val by = steps.next(e.eventTime, e.repeatCount > 0, dur).let { if (forward) it else -it }
+        if (by == 0L) return
+        if (a.live.value || dur <= 0) { a.skip.value?.appSeek(); a.seekBy(by) }
+        else ((aim ?: a.player?.currentPosition ?: pos) + by).coerceIn(0, dur).let { aim = it; if (!steps.single) a.glances.look(it) }
+        seekShownAt++
+        // (Not by what's composed: on a TV with a lot to do that can come later than the next press.)
+        letGo?.cancel(); letGo = if (aim != null) scope.launch { delay(LET_GO_MS); go() } else null
     }
 
     Box(
@@ -183,6 +188,8 @@ fun TvPlayerUi(a: PlayerActivity) {
             .focusRequester(root)
             .onPreviewKeyEvent { e ->
                 lastKey = System.currentTimeMillis()
+                // Pressed once, and let go of: that was all.
+                if (e.type == KeyEventType.KeyUp && aim != null && steps.single && e.nativeKeyEvent.keyCode in SEEK_KEYS) go()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Media keys work everywhere.
                 when (e.nativeKeyEvent.keyCode) {
@@ -190,10 +197,11 @@ fun TvPlayerUi(a: PlayerActivity) {
                     AKeyEvent.KEYCODE_MEDIA_PLAY -> { a.play(); return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_PAUSE -> { a.pause(); return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_STOP -> { a.finish(); return@onPreviewKeyEvent true }
-                    AKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seek(true); return@onPreviewKeyEvent true }
-                    AKeyEvent.KEYCODE_MEDIA_REWIND, AKeyEvent.KEYCODE_MEDIA_PREVIOUS -> { seek(false); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seek(true, e.nativeKeyEvent); return@onPreviewKeyEvent true }
+                    AKeyEvent.KEYCODE_MEDIA_REWIND, AKeyEvent.KEYCODE_MEDIA_PREVIOUS -> { seek(false, e.nativeKeyEvent); return@onPreviewKeyEvent true }
                     AKeyEvent.KEYCODE_MEDIA_NEXT -> { if (a.upNext.next.value != null) { a.upNext.playNow(); return@onPreviewKeyEvent true } }
                 }
+                if (aim != null && e.key in OK_KEYS) { go(); return@onPreviewKeyEvent true }
                 if (controls || panel != null || err != null) return@onPreviewKeyEvent false
                 // Controls hidden: the remote drives playback directly.
                 when (e.key) {
@@ -205,8 +213,8 @@ fun TvPlayerUi(a: PlayerActivity) {
                         }
                         true
                     }
-                    Key.DirectionLeft -> { seek(false); true }
-                    Key.DirectionRight -> { seek(true); true }
+                    Key.DirectionLeft -> { seek(false, e.nativeKeyEvent); true }
+                    Key.DirectionRight -> { seek(true, e.nativeKeyEvent); true }
                     Key.DirectionUp, Key.DirectionDown -> { controls = true; true }
                     else -> false
                 }
@@ -244,16 +252,17 @@ fun TvPlayerUi(a: PlayerActivity) {
 
         // A seek with the controls hidden: just the bar, for a moment.
         var seekBar by remember { mutableStateOf(false) }
-        LaunchedEffect(seekShownAt) { if (seekShownAt > 0) { seekBar = true; delay(1_500); seekBar = false } }
+        LaunchedEffect(seekShownAt) { if (seekShownAt > 0) { seekBar = true; delay(LET_GO_MS + 1_000); seekBar = false } }
         AnimatedVisibility(seekBar && !controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))).padding(horizontal = 56.dp, vertical = 32.dp)) {
-                ProgressLine(pos, dur, a.bufferedMs.longValue, focused = false)
-                TimeRow(pos, dur)
+                AimCard(a, aim, dur)
+                ProgressLine(aim ?: pos, dur, a.bufferedMs.longValue, focused = false)
+                TimeRow(aim ?: pos, dur)
             }
         }
 
         AnimatedVisibility(controls && err == null, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
-            Controls(a, playFocus, onPanel = { panelReturn = FocusMemory.last; panel = it }, onSeek = { fwd -> seek(fwd) })
+            Controls(a, playFocus, aim, onPanel = { panelReturn = FocusMemory.last; panel = it }, onSeek = ::seek)
         }
 
         // Waiting for a call or another app to finish: why, and that you don't have to.
@@ -289,7 +298,7 @@ fun TvPlayerUi(a: PlayerActivity) {
 }
 
 @Composable
-private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvPanel) -> Unit, onSeek: (Boolean) -> Unit) {
+private fun Controls(a: PlayerActivity, playFocus: FocusRequester, aim: Long?, onPanel: (TvPanel) -> Unit, onSeek: (Boolean, AKeyEvent) -> Unit) {
     val going = a.wantsPlay.value && !a.held.value
     Box(Modifier.fillMaxSize()) {
         // Title at the top.
@@ -302,7 +311,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
                 .padding(start = 56.dp, end = 56.dp, top = 80.dp, bottom = 36.dp),
         ) {
-            SeekBar(a, onSeek)
+            SeekBar(a, aim, onSeek)
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleButton(if (going) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (going) "Pause" else "Play", Modifier.focusRequester(playFocus)) { a.togglePlay() }
@@ -317,9 +326,46 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, onPanel: (TvP
     }
 }
 
+/** Over the bar, at the place that's being looked for ([aim]): what the film shows there. */
+@Composable
+private fun AimCard(a: PlayerActivity, aim: Long?, dur: Long) {
+    if (aim != null && dur > 0) app.kinostash.android.ui.AboveBar((aim.toFloat() / dur).coerceIn(0f, 1f), ends = 0.dp, beyond = 24.dp, gap = 8.dp) {
+        app.kinostash.android.ui.GlanceCard(a.glances, fmt(aim), 260.dp)
+    }
+}
+
+/** Without another press for this long, that's the place. (Long enough to see what's there, and go back a little.) */
+private const val LET_GO_MS = 900L
+private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+private val SEEK_KEYS = setOf(AKeyEvent.KEYCODE_DPAD_LEFT, AKeyEvent.KEYCODE_DPAD_RIGHT, AKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AKeyEvent.KEYCODE_MEDIA_REWIND, AKeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
+/**
+ * How far each press of ◀ ▶ goes. One by itself: ten seconds. A button that's held down says so twenty times a second: that's
+ * slow enough at first to follow the pictures, and gets through the whole film in a quarter of a minute later.
+ * (Some remotes can't hold: what comes from them are quick presses.)
+ */
+internal class SeekSteps {
+    /** The last one was one by itself, as far as anybody knows yet. */
+    var single = true; private set
+    private var last = 0L; private var stepped = 0L; private var since = 0L; private var quick = 0
+
+    fun next(now: Long, held: Boolean, dur: Long): Long {
+        val more = held || now - last < 600
+        single = !more; last = now
+        if (!more) { quick = 0; since = now }
+        val most = if (dur > 0) (dur / 100).coerceIn(10_000L, 60_000L) else 60_000L
+        val by = if (held) {
+            if (now - stepped < 110) return 0
+            when (now - since) { in 0..1_500 -> 10_000L; in 0..3_000 -> 20_000L; in 0..5_000 -> 30_000L; else -> 60_000L }
+        } else { if (more) quick++; if (quick < 4) 10_000L else if (quick < 8) 20_000L else 30_000L }
+        stepped = now
+        return by.coerceAtMost(most)
+    }
+}
+
 /** The progress bar; with focus, ◀ ▶ seek. */
 @Composable
-private fun SeekBar(a: PlayerActivity, onSeek: (Boolean) -> Unit) {
+private fun SeekBar(a: PlayerActivity, aim: Long?, onSeek: (Boolean, AKeyEvent) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Column(
@@ -327,8 +373,8 @@ private fun SeekBar(a: PlayerActivity, onSeek: (Boolean) -> Unit) {
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (e.key) {
-                    Key.DirectionLeft -> { onSeek(false); true }
-                    Key.DirectionRight -> { onSeek(true); true }
+                    Key.DirectionLeft -> { onSeek(false, e.nativeKeyEvent); true }
+                    Key.DirectionRight -> { onSeek(true, e.nativeKeyEvent); true }
                     Key.DirectionCenter, Key.Enter -> { a.togglePlay(); true }
                     else -> false
                 }
@@ -336,8 +382,9 @@ private fun SeekBar(a: PlayerActivity, onSeek: (Boolean) -> Unit) {
             .focusable(interactionSource = source),
     ) {
         if (a.live.value) return@Column app.kinostash.android.player.LiveMark(Modifier.padding(vertical = 8.dp))
-        ProgressLine(a.positionMs.longValue, a.durationMs.longValue, a.bufferedMs.longValue, focused)
-        TimeRow(a.positionMs.longValue, a.durationMs.longValue)
+        AimCard(a, aim, a.durationMs.longValue)
+        ProgressLine(aim ?: a.positionMs.longValue, a.durationMs.longValue, a.bufferedMs.longValue, focused)
+        TimeRow(aim ?: a.positionMs.longValue, a.durationMs.longValue)
     }
 }
 

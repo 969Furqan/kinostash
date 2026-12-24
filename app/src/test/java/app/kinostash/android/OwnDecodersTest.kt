@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.MediaExtractorCompat
 import androidx.test.core.app.ApplicationProvider
 import app.kinostash.android.data.DeviceFormats
 import app.kinostash.android.data.Look
+import app.kinostash.android.player.own.Native
 import app.kinostash.android.player.own.OwnPicture
 import app.kinostash.android.player.own.Picture
 import app.kinostash.android.player.own.PictureDecoder
@@ -210,5 +211,22 @@ class OwnDecodersTest {
         assertTrue(OwnPicture.can(look(Look.Codec.HEVC, true, "1080p"))); assertTrue(OwnPicture.can(look(Look.Codec.AVC, true, "720p")))
         assertFalse("too much", OwnPicture.can(look(Look.Codec.HEVC, true, "2160p"))); assertFalse("it has none for that", OwnPicture.can(look(Look.Codec.AV1, null, "1080p")))
         assertEquals(0, SoundDecoder.kind(MimeTypes.AUDIO_AAC)); assertEquals(0, PictureDecoder.kind(MimeTypes.VIDEO_AV1)); assertNull(runCatching { PictureDecoder(Format.Builder().setSampleMimeType(MimeTypes.VIDEO_AV1).build()) }.getOrNull())
+    }
+
+    /** What goes to Android's own decoders for the small pictures on the TV: the same picture with start codes instead of lengths. (Here ours reads it; it can both.) */
+    @Test fun asAndroidsDecodersWantIt() = kotlinx.coroutines.runBlocking {
+        for ((name, how) in mapOf("a.mkv" to arrayOf("-c:v", "libx264", "-pix_fmt", "yuv420p"), "a.mp4" to arrayOf("-c:v", "libx264", "-pix_fmt", "yuv420p"), "h.mkv" to arrayOf("-c:v", "libx265", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p10le"), "h.mp4" to arrayOf("-c:v", "libx265", "-x265-params", "log-level=error", "-tag:v", "hvc1", "-pix_fmt", "yuv420p"))) {
+            val f = File.createTempFile("glance", name); ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-t", "3", *how, "-g", "24", f.path)
+            val r = app.kinostash.android.player.Glances.Source.file(f).reader; val v = app.kinostash.android.data.FilmIndex.of(f.length(), r)!!.video!!
+            val data = v.picture(1, r)!!; val size = IntArray(2)
+            val right = Native.glance(v.kind, v.extra, data, 320, size)!!
+            val (head, length) = app.kinostash.android.player.own.SystemGlance.heads(v.kind, v.extra); assertEquals(name, 4, length)
+            val whole = head + app.kinostash.android.player.own.SystemGlance.starts(data, length)
+            org.junit.Assert.assertArrayEquals(name, right, Native.glance(v.kind, null, whole, 320, size)); assertEquals(320, v.wide); assertEquals(180, v.high)
+            f.delete()
+        }
+        // Odd ones: nothing, and no crash.
+        val r = java.util.Random(3)
+        repeat(300) { val b = ByteArray(r.nextInt(60)).also(r::nextBytes); if (b.isNotEmpty()) b[0] = 1; for (k in listOf(Native.H264, Native.HEVC)) app.kinostash.android.player.own.SystemGlance.heads(k, b); app.kinostash.android.player.own.SystemGlance.starts(b, 1 + r.nextInt(4)) }
     }
 }

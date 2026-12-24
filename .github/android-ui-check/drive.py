@@ -92,7 +92,7 @@ STREAMS = {
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
     **{t["id"]: {"name": "Check", "title": f"Check {n}", "url": f"{HOST}/formats/{n}{'.mp4' if n.endswith('mp4') else '.mkv'}"} for n, t in FORMATS.items()},
     "kscheck18": {"name": "Check 720p", "title": "Check moving 720p", "url": HOST + "/moving/film.mkv"},
-    "kscheck30": [{"name": f"Check {q}", "title": f"[Check] Donghua - 01 [{q} {how}].mkv", "url": f"{HOST}/formats/{n}.mkv?donghua"} for q, how, n in (("1080p", "HEVC 10bit", "hevc10"), ("720p", "x264", "avc"))],
+    "kscheck30": [{"name": f"Check {q}", "title": f"[Check] Donghua - 01 [{q} {how}].mkv", "url": f"{HOST}/formats/{n}.mkv?donghua"} for q, how, n in (("1080p", "HEVC 10bit", "hevc10"), ("1080p", "x264", "avc"))],
     "kscheck31": [{"name": f"Check {q}", "title": f"[Check] Unnamed - 01 [{q}].mkv", "url": f"{HOST}/formats/{n}.mkv?unnamed"} for q, n in (("1080p", "hevc10"), ("720p", "avc"))],
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
@@ -587,7 +587,7 @@ def on_screen(name):
 
 
 def donghua():
-    """Copies in a format that doesn't play on this device (HEVC with ten bits, as most Chinese animation), next to one that does."""
+    """Copies in a format this device can't show by itself (HEVC with ten bits, as most Chinese animation), next to one that's easy for it."""
     import formats as f
     folder = os.path.join(os.path.dirname(FILM), "formats"); os.makedirs(folder, exist_ok=True)
     for n in ("hevc10", "avc"): f.make(folder, n)
@@ -597,7 +597,8 @@ def donghua():
         plays = wait(lambda: playing() and where() > 1.5, 60, 0.2); after = time.time() - began; said = texts()[:200]; time.sleep(5)
         moves, seen = on_screen(t["name"].split()[1]); got = [p.split("/")[-1].split("?")[0] for at, p, _ in asked if at > since and "/formats/" in p]
         check(f"{what}: it plays with its picture", moves and sounds(), f"{'' if plays else 'never '}playing after {after:.0f} s ({said}); pictures {seen}; asked for {list(dict.fromkeys(got))}; {'' if moves else 'on screen: ' + texts()[:200]}")
-        if t is DONGHUA: check("the one that can't isn't tried", "hevc10.mkv" not in got, "")
+        # (In the same quality. A better one would be worth it: the app decodes it itself.)
+        if t is DONGHUA: check("the easy one is taken", "hevc10.mkv" not in got, "")
         key("KEYCODE_BACK"); time.sleep(1)
         if "PlayerActivity" in front(): key("KEYCODE_BACK")
         time.sleep(6)  # (the screen turns back)

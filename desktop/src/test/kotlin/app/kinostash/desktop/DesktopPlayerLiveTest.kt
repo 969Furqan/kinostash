@@ -699,6 +699,38 @@ class DesktopPlayerLiveTest {
         assertEquals("another one", Fit.FIT, play("video/long.mkv", id = "tt2").fit.value)
     }
 
+    /** The mouse over the seek bar shows what's there; a click goes there. (With our decoders, where KS_DECODERS says they are.) */
+    @Test fun whatsAtThePlaceUnderTheMouse() {
+        val lib = System.getenv("KS_DECODERS"); assumeTrue(lib != null); System.setProperty("kinostash.decoders", lib!!)
+        val s = play("video/long.mkv")
+        until("a picture") { s.frame.value != null }
+        val scene = ImageComposeScene(1200, 700, Density(1f)) { KinostashTheme { PlayerOverlay(s) {} } }
+        val began = System.nanoTime()
+        fun frames(ms: Int) = repeat(ms / 20) { scene.render(System.nanoTime() - began); Thread.sleep(20) }
+        fun mouse(x: Float, y: Float) { scene.sendPointerEvent(PointerEventType.Move, Offset(x, y)); frames(40) }
+        fun picture(name: String) = scene.render(System.nanoTime() - began).encodeToData()!!.bytes.let { File(System.getProperty("java.io.tmpdir"), "ks-$name.png").writeBytes(it) }
+        try {
+            frames(300)
+            for (x in listOf(300f, 420f, 600f)) mouse(x, 662f)
+            until("the picture there") { frames(20); s.glances.now.value != null }
+            val first = s.glances.now.value!!.ms
+            assertTrue("in the middle of it: $first", first in 100_000..200_000)
+            frames(200); picture("glance")
+            mouse(700f, 662f); until("another place, another picture") { frames(20); s.glances.now.value?.ms?.let { it > first } == true }
+            assertTrue("the film stays where it is", s.at < 30)
+            // Away from the bar.
+            mouse(700f, 300f); until("gone") { frames(20); s.glances.now.value == null }
+            // Dragging along it.
+            scene.sendPointerEvent(PointerEventType.Move, Offset(300f, 662f)); frames(40)
+            scene.sendPointerEvent(PointerEventType.Press, Offset(300f, 662f), button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true)); frames(40)
+            for (x in 310..900 step 10) scene.sendPointerEvent(PointerEventType.Move, Offset(x.toFloat(), 662f), buttons = PointerButtons(isPrimaryPressed = true)).also { frames(20) }
+            until("what's there") { frames(20); (s.glances.now.value?.ms ?: 0) > 200_000 }
+            picture("glance-drag")
+            scene.sendPointerEvent(PointerEventType.Release, Offset(900f, 662f), button = PointerButton.Primary); frames(100)
+            until("the film goes there") { frames(20); s.at > 200 }
+        } finally { scene.close() }
+    }
+
     private fun HttpExchange.reply(text: String) {
         val b = text.toByteArray(); responseHeaders.add("Content-Type", "application/json")
         sendResponseHeaders(200, b.size.toLong()); responseBody.use { it.write(b) }

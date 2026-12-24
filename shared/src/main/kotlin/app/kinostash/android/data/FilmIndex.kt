@@ -1,5 +1,7 @@
 package app.kinostash.android.data
 
+import app.kinostash.android.player.own.Native
+
 /**
  * Where in a video file the moments of the film are, from the index the file itself has: the cues of an
  * MKV or WebM, the sample tables of an MP4. Read with a few small requests, not the whole file.
@@ -11,7 +13,19 @@ class FilmIndex private constructor(
     private val offsets: LongArray,
     /** Other parts a player may read before it starts: fonts for the subtitles, chapters, tags. */
     val extras: List<LongRange> = emptyList(),
+    /** Its pictures, when they can be taken out one by one. */
+    val video: Video? = null,
 ) {
+    /**
+     * The key pictures: each can be shown without any other. [kind]: how they're packed (see [app.kinostash.android.player.own.Native]);
+     * [extra]: what a decoder has to know about all of them; [times]: when each comes, in ms. [wide] and [high]: how big they are (0: unknown).
+     */
+    class Video internal constructor(val kind: Int, val extra: ByteArray?, val times: LongArray, val wide: Int, val high: Int, private val take: suspend (Int, Reader) -> ByteArray?) {
+        /** The one to show for [ms]: at that moment, or the last before it. */
+        fun at(ms: Long): Int = floor(times, ms).coerceAtLeast(0)
+        suspend fun picture(i: Int, r: Reader): ByteArray? = try { take(i, r) } catch (e: IndexOutOfBoundsException) { null }
+    }
+
     /** Where to start reading to play from [ms]: the key picture at or before it. */
     fun offsetAt(ms: Long): Long = floor(times, ms).let { i -> if (i < 0) 0 else offsets[i] }
 
@@ -20,12 +34,6 @@ class FilmIndex private constructor(
 
     /** How far the film goes with everything up to [offset] in: the last key picture that begins before it. */
     fun timeAt(offset: Long): Long = floor(offsets, offset).let { i -> if (offset >= size) Long.MAX_VALUE else if (i < 0) 0 else times[i] }
-
-    private fun floor(a: LongArray, v: Long): Int {
-        var lo = 0; var hi = a.size - 1; var at = -1
-        while (lo <= hi) { val mid = (lo + hi) ushr 1; if (a[mid] <= v) { at = mid; lo = mid + 1 } else hi = mid - 1 }
-        return at
-    }
 
     /** Reads up to [count] bytes from [from] (fewer only at the end of the file). */
     fun interface Reader { suspend fun read(from: Long, count: Int): ByteArray }
@@ -56,14 +64,20 @@ class FilmIndex private constructor(
             return FilmIndex(size, LongArray(n) { durationMs * it / n }, LongArray(n) { size / n * it })
         }
 
-        private fun sorted(size: Long, points: List<Pair<Long, Long>>, extras: List<LongRange> = emptyList()): FilmIndex? {
+        private fun floor(a: LongArray, v: Long): Int {
+            var lo = 0; var hi = a.size - 1; var at = -1
+            while (lo <= hi) { val mid = (lo + hi) ushr 1; if (a[mid] <= v) { at = mid; lo = mid + 1 } else hi = mid - 1 }
+            return at
+        }
+
+        private fun sorted(size: Long, points: List<Pair<Long, Long>>, extras: List<LongRange> = emptyList(), video: Video? = null): FilmIndex? {
             // (Several tracks can have a cue for the same moment: the one furthest in front counts.)
             val byTime = points.filter { it.second in 0 until size }.groupBy({ it.first }, { it.second }).toSortedMap()
             if (byTime.isEmpty()) return null
             val times = LongArray(byTime.size); val offsets = LongArray(byTime.size)
             var i = 0; var last = 0L
             for ((t, o) in byTime) { last = maxOf(last, o.min()); times[i] = t; offsets[i] = last; i++ }
-            return FilmIndex(size, times, offsets, extras)
+            return FilmIndex(size, times, offsets, extras, video)
         }
 
         private const val EBML = 0x1A45DFA3L
@@ -87,6 +101,10 @@ class FilmIndex private constructor(
         private var segment = 0L
         private var scaleNs = 1_000_000L
         private val places = HashMap<Long, Long>()
+        private var pictures: Track? = null
+
+        /** The track with the pictures. [begins]: what each of them begins with, left out of all (some files save room that way). */
+        private class Track(val number: Long, val kind: Int, val extra: ByteArray?, val begins: ByteArray, val wide: Int = 0, val high: Int = 0)
 
         /** The element at [at] in [b], or null when it isn't all there. */
         private fun el(b: Bytes, at: Int): El? {
@@ -123,6 +141,80 @@ class FilmIndex private constructor(
             }
         }
 
+        private fun content(b: Bytes, e: El): ByteArray? = e.length?.takeIf { e.start + it <= b.b.size }?.let { b.b.copyOfRange(e.start, e.start + it.toInt()) }
+
+        private fun tracks(b: Bytes, e: El) = each(b, e.start, end(b, e)) { t ->
+            if (t.id == TRACK && pictures == null) {
+                var number = 0L; var type = 0L; var codec = ""; var extra: ByteArray? = null; var begins: ByteArray? = ByteArray(0); var wide = 0L; var high = 0L
+                each(b, t.start, end(b, t)) { p ->
+                    when (p.id) {
+                        TRACK_NUMBER -> number = number(b, p)
+                        TRACK_TYPE -> type = number(b, p)
+                        CODEC -> codec = content(b, p)?.toString(Charsets.ISO_8859_1).orEmpty().trimEnd('\u0000')
+                        PRIVATE -> extra = content(b, p)
+                        VIDEO -> each(b, p.start, end(b, p)) { if (it.id == WIDE) wide = number(b, it) else if (it.id == HIGH) high = number(b, it) }
+                        ENCODINGS -> each(b, p.start, end(b, p)) { one ->
+                            var how = 0L; var with: ByteArray? = null; var secret = false
+                            each(b, one.start, end(b, one)) { x ->
+                                if (x.id == ENCODING_TYPE) secret = number(b, x) != 0L
+                                else if (x.id == COMPRESSION) each(b, x.start, end(b, x)) { if (it.id == ALGORITHM) how = number(b, it) else if (it.id == SETTINGS) with = content(b, it) }
+                            }
+                            begins = with?.takeIf { how == LEFT_OUT && !secret }
+                        }
+                    }
+                }
+                val kind = when (codec) { "V_MPEG4/ISO/AVC" -> Native.H264; "V_MPEGH/ISO/HEVC" -> Native.HEVC; "V_MPEG4/ISO/ASP", "V_MPEG4/ISO/SP", "V_MPEG4/ISO/AP" -> Native.MPEG4; "V_MPEG2", "V_MPEG1" -> Native.MPEG2; else -> 0 }
+                if (type == 1L) pictures = Track(number, kind, extra, begins ?: ByteArray(0), wide.toInt(), high.toInt()).takeIf { kind != 0 && begins != null } ?: Track(-1, 0, null, ByteArray(0))
+            }
+        }
+
+        /** The key picture that comes at [ticks] (as the file counts), from the part of the file that begins at [place]. */
+        private suspend fun picture(r: Reader, t: Track, place: Long, ticks: Long): ByteArray? {
+            var b = Bytes(r.read(place, minOf(FIRST, size - place).toInt()))
+            /** Everything up to [upTo] is in; what isn't yet is read. */
+            suspend fun has(upTo: Long): Boolean {
+                if (upTo <= b.b.size) return true
+                if (upTo > MOST || place + upTo > size) return false
+                b = Bytes(b.b + r.read(place + b.b.size, maxOf(upTo - b.b.size, minOf(NEXT, size - place - b.b.size)).toInt()))
+                return upTo <= b.b.size
+            }
+            val cluster = el(b, 0)?.takeIf { it.id == CLUSTER } ?: return null
+            var at = cluster.start.toLong(); val end = minOf(size - place, cluster.length?.let { at + it } ?: Long.MAX_VALUE)
+            var base = 0L
+            /** What's in the block at [start] up to [end], when it's one of the pictures, and not one from before. */
+            fun block(start: Int, end: Int): ByteArray? {
+                val n = Integer.numberOfLeadingZeros(b.u8(start)) - 23
+                if (n !in 1..4 || b.uint(start, n) and ((1L shl (7 * n)) - 1) != t.number) return null
+                val time = base + b.uint(start + n, 2).toShort()
+                return if (time < ticks || b.u8(start + n + 2) and 0x06 != 0) null else t.begins + b.b.copyOfRange(start + n + 3, end)
+            }
+            while (at + 2 < end) {
+                has(minOf(at + 32, end))
+                val e = el(b, at.toInt()) ?: return null
+                val next = e.start + (e.length ?: return null)
+                when (e.id) {
+                    CLUSTER_TIME -> base = number(b, e)
+                    SIMPLE_BLOCK -> {
+                        val n = Integer.numberOfLeadingZeros(b.u8(e.start)) - 23
+                        // (Whether it is one is said before it: no need to read the others.)
+                        if (n in 1..4 && b.u8(e.start + n + 2) and 0x80 != 0 && b.uint(e.start, n) and ((1L shl (7 * n)) - 1) == t.number) { if (!has(next)) return null; block(e.start, next.toInt())?.let { return it } }
+                    }
+                    GROUP -> {
+                        val first = el(b, e.start)
+                        if (first?.id == BLOCK && b.u8(first.start) and 0x7F == t.number.toInt()) {
+                            if (!has(next)) return null
+                            var found: El? = null; var other = false
+                            each(b, e.start, next.toInt()) { if (it.id == BLOCK) found = it else if (it.id == REFERENCE) other = true }
+                            val f = found
+                            if (f?.length != null && !other) block(f.start, (f.start + f.length).toInt())?.let { return it }
+                        }
+                    }
+                }
+                at = next
+            }
+            return null
+        }
+
         private fun info(b: Bytes, e: El) = each(b, e.start, end(b, e)) { if (it.id == SCALE) number(b, it).takeIf { n -> n > 0 }?.let { n -> scaleNs = n } }
 
         /** The element at [place] in the file with its content, if it's what [id] says and no longer than [most]. */
@@ -144,6 +236,7 @@ class FilmIndex private constructor(
                 when (e.id) {
                     SEEK_HEAD -> seekHead(b, e)
                     INFO -> info(b, e)
+                    TRACKS -> if (end(b, e).toLong() == e.start + (e.length ?: 0)) tracks(b, e) else places[TRACKS] = headStart(b, e)
                     CUES, ATTACHMENTS, CHAPTERS, TAGS -> places[e.id] = headStart(b, e)
                     CLUSTER -> return@each
                 }
@@ -151,14 +244,20 @@ class FilmIndex private constructor(
             // Some files have a second list of places, further on.
             places[SEEK_HEAD]?.let { fetch(SEEK_HEAD, it, 1L shl 20) }?.let { (all, e) -> seekHead(all, e) }
             if (scaleNs == 1_000_000L) places[INFO]?.let { fetch(INFO, it, 1L shl 20) }?.let { (all, e) -> info(all, e) }
+            if (pictures == null) places[TRACKS]?.let { fetch(TRACKS, it, 8L shl 20) }?.let { (all, e) -> tracks(all, e) }
             val (all, cues) = places[CUES]?.let { fetch(CUES, it) } ?: return null
             val points = ArrayList<Pair<Long, Long>>()
+            val ones = java.util.TreeMap<Long, Long>() // the pictures' own
             each(all, cues.start, end(all, cues)) { point ->
                 if (point.id == CUE_POINT) {
                     var time = -1L
                     each(all, point.start, end(all, point)) { p ->
                         if (p.id == CUE_TIME) time = number(all, p)
-                        else if (p.id == CUE_TRACK && time >= 0) each(all, p.start, end(all, p)) { if (it.id == CUE_CLUSTER) points += (time * scaleNs / 1_000_000) to (segment + number(all, it)) }
+                        else if (p.id == CUE_TRACK && time >= 0) {
+                            var of = -1L; var place = -1L
+                            each(all, p.start, end(all, p)) { if (it.id == CUE_CLUSTER) place = segment + number(all, it) else if (it.id == CUE_TRACK_NUMBER) of = number(all, it) }
+                            if (place >= 0) { points += (time * scaleNs / 1_000_000) to place; if (of == pictures?.number) ones[time] = place }
+                        }
                     }
                 }
             }
@@ -167,7 +266,11 @@ class FilmIndex private constructor(
                 val e = el(Bytes(r.read(place, minOf(64L, size - place).toInt())), 0)?.takeIf { it.id == id } ?: return@mapNotNull null
                 e.length?.let { place..minOf(size, place + e.start + it) - 1 }
             }
-            return sorted(size, points, extras)
+            val video = pictures?.takeIf { it.kind != 0 && ones.isNotEmpty() }?.let { t ->
+                val ticks = ones.keys.toLongArray(); val at = ones.values.toLongArray()
+                Video(t.kind, t.extra, LongArray(ticks.size) { ticks[it] * scaleNs / 1_000_000 }, t.wide, t.high) { i, r -> picture(r, t, at[i], ticks[i]) }
+            }
+            return sorted(size, points, extras, video)
         }
 
         /** Where element [e] of the file's head begins (its id and length come before its content). */
@@ -182,6 +285,13 @@ class FilmIndex private constructor(
             const val SEEK_HEAD = 0x114D9B74L; const val SEEK = 0x4DBBL; const val SEEK_ID = 0x53ABL; const val SEEK_POSITION = 0x53ACL
             const val INFO = 0x1549A966L; const val SCALE = 0x2AD7B1L
             const val CUES = 0x1C53BB6BL; const val CUE_POINT = 0xBBL; const val CUE_TIME = 0xB3L; const val CUE_TRACK = 0xB7L; const val CUE_CLUSTER = 0xF1L
+            const val CUE_TRACK_NUMBER = 0xF7L
+            const val TRACKS = 0x1654AE6BL; const val TRACK = 0xAEL; const val TRACK_NUMBER = 0xD7L; const val TRACK_TYPE = 0x83L; const val CODEC = 0x86L; const val PRIVATE = 0x63A2L
+            const val VIDEO = 0xE0L; const val WIDE = 0xB0L; const val HIGH = 0xBAL
+            const val ENCODINGS = 0x6D80L; const val ENCODING_TYPE = 0x5033L; const val COMPRESSION = 0x5034L; const val ALGORITHM = 0x4254L; const val SETTINGS = 0x4255L; const val LEFT_OUT = 3L
+            const val CLUSTER_TIME = 0xE7L; const val SIMPLE_BLOCK = 0xA3L; const val GROUP = 0xA0L; const val BLOCK = 0xA1L; const val REFERENCE = 0xFBL
+            /** How much is read at first (a picture is a few hundred KB mostly), how much more at least, and in all. */
+            const val FIRST = 320L * 1024; const val NEXT = 128L * 1024; const val MOST = 24L * 1024 * 1024
             const val ATTACHMENTS = 0x1941A469L; const val CHAPTERS = 0x1043A770L; const val TAGS = 0x1254C367L
         }
     }
@@ -243,6 +353,12 @@ class FilmIndex private constructor(
             val stts = b.box(stbl, "stts") ?: return null
             val stsc = b.box(stbl, "stsc") ?: return null
             val places = b.box(stbl, "stco") ?: b.box(stbl, "co64") ?: return null
+            // How big each picture is, and what they're packed in.
+            val sizes = b.box(stbl, "stsz"); val same = sizes?.let { b.u32(it.start + 4) } ?: 0; val sized = sizes?.let { minOf(b.u32(it.start + 8), if (same > 0) Long.MAX_VALUE else (it.end - it.start - 12L) / 4) } ?: 0
+            fun size(i: Long) = if (i >= sized) 0L else if (same > 0) same else b.u32(sizes!!.start + 12 + i.toInt() * 4)
+            val entry = b.box(stbl, "stsd")?.let { boxes(b, it.start + 8, it.end).firstOrNull() }?.takeIf { it.type in PICTURES }
+            val how = entry?.let { boxes(b, it.start + 78, it.end).firstOrNull { x -> x.type == "avcC" || x.type == "hvcC" } }
+            val ones = ArrayList<LongArray>() // when, where, how big
             val wide = places.type == "co64"
             val chunks = b.u32(places.start + 4).toInt()
             if (chunks <= 0 || places.start + 8 + chunks.toLong() * (if (wide) 8 else 4) > places.end) return null
@@ -260,16 +376,29 @@ class FilmIndex private constructor(
             for (chunk in 0 until chunks) {
                 while (run + 1 < runs && b.u32(stsc.start + 8 + (run + 1) * 12) - 1 <= chunk) run++
                 val inChunk = b.u32(stsc.start + 8 + run * 12 + 4)
-                if (sync == null) points += (time * 1000 / scale) to place(chunk)
+                var from = place(chunk)
+                if (sync == null) points += (time * 1000 / scale) to from
                 for (k in 0 until inChunk) {
-                    if (sync != null && sample == syncAt(nextSync)) { points += (time * 1000 / scale) to place(chunk); nextSync++ }
+                    val bytes = size(sample)
+                    if (sync != null && sample == syncAt(nextSync)) { points += (time * 1000 / scale) to place(chunk); nextSync++; if (bytes in 1..MOST) ones += longArrayOf(time * 1000 / scale, from, bytes) }
+                    else if (sync == null && k == 0L && bytes in 1..MOST) ones += longArrayOf(time * 1000 / scale, from, bytes)
+                    from += bytes
                     while (left == 0L && step + 1 < steps) { step++; left = b.u32(stts.start + 8 + step * 8) }
                     if (left == 0L) break
                     time += b.u32(stts.start + 8 + step * 8 + 4); left--
                     if (++sample > MAX_SAMPLES) return null
                 }
             }
-            return sorted(size, points)
+            val video = how?.takeIf { ones.isNotEmpty() }?.let { h ->
+                Video(if (h.type == "avcC") Native.H264 else Native.HEVC, b.b.copyOfRange(h.start, h.end), LongArray(ones.size) { ones[it][0] }, (b.u32(entry.start + 24) shr 16).toInt(), (b.u32(entry.start + 24) and 0xFFFF).toInt()) { i, r -> r.read(ones[i][1], ones[i][2].toInt()).takeIf { it.size.toLong() == ones[i][2] } }
+            }
+            return sorted(size, points, video = video)
+        }
+
+        private companion object {
+            /** (Not Dolby Vision's own: its colours need more than that.) */
+            val PICTURES = setOf("avc1", "avc3", "hvc1", "hev1")
+            const val MOST = 24L * 1024 * 1024
         }
     }
 }

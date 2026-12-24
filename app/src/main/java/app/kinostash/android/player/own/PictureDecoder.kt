@@ -164,11 +164,11 @@ class PictureDecoder(private val format: Format) : Decoder<DecoderInputBuffer, V
         private val NOWHERE: ByteBuffer = ByteBuffer.allocateDirect(1)
 
         fun kind(mime: String?): Int = when (mime) {
-            MimeTypes.VIDEO_H264 -> 20
-            MimeTypes.VIDEO_H265 -> 21
-            MimeTypes.VIDEO_MP4V -> 22
-            MimeTypes.VIDEO_MPEG2 -> 23
-            MimeTypes.VIDEO_VC1 -> 24
+            MimeTypes.VIDEO_H264 -> Native.H264
+            MimeTypes.VIDEO_H265 -> Native.HEVC
+            MimeTypes.VIDEO_MP4V -> Native.MPEG4
+            MimeTypes.VIDEO_MPEG2 -> Native.MPEG2
+            MimeTypes.VIDEO_VC1 -> Native.VC1
             else -> 0
         }
 

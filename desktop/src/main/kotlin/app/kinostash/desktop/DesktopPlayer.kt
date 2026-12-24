@@ -1,5 +1,7 @@
 package app.kinostash.desktop
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import app.kinostash.android.player.Glances
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
@@ -326,6 +328,14 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     @Volatile private var over = false
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
+    /** When the film last had to wait for the network. */
+    @Volatile private var waitedAt = 0L
+    /** Small pictures of the film, for the seek bar. (From the network only while the film itself comes in well, and not when that's paid for by the gigabyte.) */
+    val glances = Glances(scope, mayFetch = {
+        !app.kinostash.android.player.MobileData.saving && !isBuffering.value && System.currentTimeMillis() - waitedAt > 10_000 && !copyChange.hasBeside
+    }) { points, w, h ->
+        java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB).apply { setRGB(0, 0, w, h, points, 0, w) }.toComposeImageBitmap()
+    }
     /** How many pictures VLC has handed over of this copy. */
     @Volatile private var pictures = 0
     /** Watches this copy each second and rescues it when it stalls. */
@@ -489,6 +499,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (url != currentUrl) live.value = false
         currentUrl = url
         online = local == null
+        glances.of(if (local != null) Glances.Source.file(local) else coming?.let(Unfinished::look) ?: Glances.Source.link(url))
         if (online && req.stream?.infoHash == null && coming == null) askIfLive(url)
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
@@ -617,6 +628,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 frozenSince = if (wantsPlay && opened && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
                 lastPos = pos
                 val buffering = isBuffering.value || (frozenSince != 0L && now - frozenSince >= FROZEN_MS)
+                if (buffering) waitedAt = now
                 // It goes on, and there's no picture: the graphics card can't cope with its format (or says it can). VLC can do it without.
                 unseen = if (!buffering && isPlaying.value && arrived && pictures == 0 && p.video().trackCount() > 0) unseen + 1 else 0
                 if (unseen >= UNSEEN_S && !DesktopPlayer.inSoftware) {

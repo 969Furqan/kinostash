@@ -4,6 +4,10 @@ import java.nio.ByteBuffer
 
 /** The way into FFmpeg's decoders (decoders/ in the project). Each one belongs to whoever opened it, and to one thread at a time. */
 internal object Native {
+    // What something's packed in, as decoders.c numbers it.
+    const val AC3 = 1; const val EAC3 = 2; const val DTS = 3; const val TRUEHD = 4; const val MP2 = 5; const val ALAC = 6
+    const val H264 = 20; const val HEVC = 21; const val MPEG4 = 22; const val MPEG2 = 23; const val VC1 = 24
+
     /** Something wasn't right in what it was given; what comes next may be. */
     const val BAD = -1
     /** There wasn't room enough for what came out. */
@@ -32,4 +36,10 @@ internal object Native {
     external fun receive(at: Long, info: LongArray): Int
     external fun picture(at: Long, out: ByteBuffer): Int
     external fun hurry(at: Long, how: Int)
+
+    /**
+     * The key picture in [data], by itself and no wider than [most]: its points (as 0xFFRRGGBB), and in [size] how wide and how high it is.
+     * Null when it can't be decoded. Only where [knows] says so.
+     */
+    external fun glance(kind: Int, extra: ByteArray?, data: ByteArray, most: Int, size: IntArray): IntArray?
 }

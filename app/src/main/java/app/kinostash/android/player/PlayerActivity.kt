@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -382,6 +383,7 @@ open class PlayerActivity : ComponentActivity() {
         }
         if (uri != currentUri) { kind = null; live.value = false }
         currentUri = uri
+        glances.of(when { local != null -> Glances.Source.file(local); coming != null -> Unfinished.look(coming); uri.scheme?.startsWith("http") == true -> Glances.Source.link(uri.toString()); else -> null })
         styled.film("${req.videoId} ${s?.key ?: local?.name}")
         val resume = resumeAt ?: ResumePoint.of(req.videoId, req.downloadId, settings.autoResume)
 
@@ -693,6 +695,16 @@ open class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Small pictures of the film, for the seek bar. (From the network only while the film itself has something in hand, and not when that's paid for by the gigabyte.) */
+    val glances: Glances by lazy {
+        val own = app.kinostash.android.player.own.Native.knows(app.kinostash.android.player.own.Native.H264)
+        Glances(lifecycleScope, mayFetch = {
+            !MobileData.saving && !copyChange.hasBeside && (!isPlaying.value || bufferedMs.longValue - positionMs.longValue > 8_000 || bufferedMs.longValue >= durationMs.longValue - 1_000)
+        }, decoder = if (own) Glances.Decoder.Own else app.kinostash.android.player.own.SystemGlance(applicationContext)) { points, w, h ->
+            android.graphics.Bitmap.createBitmap(points, w, h, android.graphics.Bitmap.Config.RGB_565).asImageBitmap()
+        }
+    }
+
     /** The app decodes the picture itself, and this device is too slow for that: on to a copy that's easier. (With none there it goes on as well as it can.) */
     private fun tooSlow() {
         if (notHere) return
@@ -784,6 +796,7 @@ open class PlayerActivity : ComponentActivity() {
     fun seekTo(ms: Long) {
         val to = ms.coerceAtLeast(0)
         player?.seekTo(to)
+        positionMs.longValue = to // (at once: the bar mustn't go back to where it was until it's asked again)
         party.value?.jumped(to)
     }
 

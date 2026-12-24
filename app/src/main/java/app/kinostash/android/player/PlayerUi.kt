@@ -252,8 +252,8 @@ fun PlayerUi(a: PlayerActivity) {
                     var dxTotal = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { startMs = a.player?.currentPosition ?: 0L; dxTotal = 0f },
-                        onDragEnd = { scrub?.let { (_, target) -> a.seekTo(target) }; scrub = null },
-                        onDragCancel = { scrub = null },
+                        onDragEnd = { scrub?.let { (_, target) -> a.seekTo(target) }; scrub = null; a.glances.done() },
+                        onDragCancel = { scrub = null; a.glances.done() },
                         onHorizontalDrag = { change, dx ->
                             if (locked || !settings.swipeSeek || sheet == Sheet.STYLE) return@detectHorizontalDragGestures
                             change.consume()
@@ -262,7 +262,8 @@ fun PlayerUi(a: PlayerActivity) {
                             // A full screen-width swipe = 2 minutes; long swipes speed up slightly.
                             val frac = dxTotal / size.width
                             val deltaMs = (frac * 120_000 * (1 + kotlin.math.abs(frac))).toLong()
-                            scrub = startMs to (startMs + deltaMs).coerceIn(0L, duration)
+                            val to = (startMs + deltaMs).coerceIn(0L, duration)
+                            scrub = startMs to to; a.glances.look(to)
                         },
                     )
                 },
@@ -271,12 +272,15 @@ fun PlayerUi(a: PlayerActivity) {
         // Swipe-to-seek indicator
         scrub?.let { (start, target) ->
             val d = target - start
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            app.kinostash.android.ui.GlanceCard(a.glances, null, 220.dp)
             Column(
-                Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 22.dp, vertical = 12.dp),
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 22.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text((if (d >= 0) "+" else "−") + fmt(kotlin.math.abs(d)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text("${fmt(target)} / ${fmt(a.player?.duration?.coerceAtLeast(0) ?: 0)}", color = Color.White, fontSize = 13.sp)
+            }
             }
         }
 
@@ -319,7 +323,7 @@ fun PlayerUi(a: PlayerActivity) {
 
         // Centre: buffering spinner with status + play/pause, or the big play/pause when controls are shown.
         val err = a.error.value
-        val showBuffer = a.firstFrame.value && (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0
+        val showBuffer = a.firstFrame.value && (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0 && !a.glances.looking.value
         val prob = a.problem.value
         if (err != null && prob != null) {
             app.kinostash.android.ui.ProblemView(prob, onFix = { f ->
@@ -363,7 +367,7 @@ fun PlayerUi(a: PlayerActivity) {
                     }
                 }
             }
-        } else if (controls && !locked && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null) {
+        } else if (controls && !locked && sheet != Sheet.STYLE && hud == null && seekSide == 0 && scrub == null && !a.glances.looking.value) {
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.Outlined.Replay10, "Back") { a.seekBy(-settings.seekStepSec * 1000L); touch() }
                 RoundButton(if (going) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", big = true) { a.togglePlay(); touch() }
@@ -538,11 +542,16 @@ private fun SeekBar(a: PlayerActivity, onTouch: () -> Unit) {
     val buffered = (a.bufferedMs.longValue.toFloat() / dur).coerceIn(0f, 1f)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(fmt((progress * dur).toLong()), color = Color.White, fontSize = 12.sp, modifier = Modifier.width(60.dp))
+        Box(Modifier.weight(1f)) {
+        // Above your finger: what the film shows where you let go.
+        if (scrubbing) app.kinostash.android.ui.AboveBar(scrub, ends = 7.dp, beyond = 60.dp, gap = 2.dp) {
+            app.kinostash.android.ui.GlanceCard(a.glances, fmt((scrub * dur).toLong()), 200.dp)
+        }
         Slider(
             value = progress,
-            onValueChange = { scrubbing = true; scrub = it; onTouch() },
-            onValueChangeFinished = { a.seekTo((scrub * dur).toLong()); scrubbing = false },
-            modifier = Modifier.weight(1f),
+            onValueChange = { scrubbing = true; scrub = it; onTouch(); a.glances.look((it * dur).toLong()) },
+            onValueChangeFinished = { a.seekTo((scrub * dur).toLong()); scrubbing = false; a.glances.done() },
+            modifier = Modifier.fillMaxWidth(),
             thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Accent)) },
             track = {
                 Canvas(Modifier.fillMaxWidth().height(4.dp)) {
@@ -554,6 +563,7 @@ private fun SeekBar(a: PlayerActivity, onTouch: () -> Unit) {
             },
             colors = SliderDefaults.colors(),
         )
+        }
         // Tap: length / time left / when it ends.
         Text(
             app.kinostash.android.player.TimeLabel.text((progress * dur).toLong(), dur, a.speed.floatValue),

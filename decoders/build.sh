@@ -2,6 +2,7 @@
 # Builds FFmpeg's decoders for what phones have none for, and the way to them from Kotlin (decoders.c), as one library:
 #   NDK=<android-ndk-r27c> decoders/build.sh app/src/phone/jniLibs              for the phone
 #   NDK=<android-ndk-r27c> SOUND=1 decoders/build.sh tv/src/main/jniLibs        for the TV: only the sound (TVs can decode every picture a film may come with)
+#   WINDOWS=1 decoders/build.sh desktop/resources/windows-x64                  for Windows (decoders.dll, with mingw-w64): only for the small pictures over the seek bar, VLC does the rest
 #   HOST=1 decoders/build.sh <folder>       the same for this machine (libdecoders-host.so), for the tests; CHECKED=1: with checks for mistakes in memory
 # FFmpeg is under the LGPL 2.1 or later (nothing in it that needs the GPL is built), see THIRD_PARTY_NOTICES.md.
 set -e
@@ -12,6 +13,7 @@ echo "$SHA  ffmpeg-$V.tar.xz" | sha256sum -c --quiet
 [ -d ffmpeg-$V ] || tar -xJf ffmpeg-$V.tar.xz
 JOBS=${JOBS:-$(nproc)}
 WANTED="ac3,eac3,dca,truehd,mp2,alac"; [ -n "$SOUND" ] || WANTED="$WANTED,h264,hevc,mpeg4,mpeg2video,vc1"
+[ -n "$WINDOWS" ] && WANTED="h264,hevc,mpeg4,mpeg2video"
 
 build() { # <name> <cc> <prefix of ar and the others> <configure's options> <options of the compiler>
     local dir="$work/$1${SOUND:+-sound}"; mkdir -p "$dir"; cd "$dir"
@@ -28,6 +30,16 @@ if [ -n "$HOST" ]; then
     J=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
     gcc -O2 $flags -Wall -fPIC -shared -I. -I../ffmpeg-$V -I"$J/include" -I"$J/include/linux" "$here/decoders.c" -o "$out/libdecoders-host${CHECKED:+-checked}.so" -Wl,--gc-sections -Wl,-Bsymbolic libavcodec/libavcodec.a libavutil/libavutil.a -lm -lpthread
     ls -la "$out"/libdecoders-host*.so; exit
+fi
+
+if [ -n "$WINDOWS" ]; then
+    cc=x86_64-w64-mingw32-gcc-posix
+    build windows $cc x86_64-w64-mingw32- "--target-os=mingw32 --arch=x86_64 --enable-cross-compile --enable-w32threads --disable-pthreads --disable-x86asm --enable-small" ""
+    # Java's own headers, but for how Windows says things.
+    J=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}; mkdir -p java; cp "$J/include/jni.h" java/
+    printf '#ifndef _JAVASOFT_JNI_MD_H_\n#define _JAVASOFT_JNI_MD_H_\n#define JNIEXPORT __declspec(dllexport)\n#define JNIIMPORT __declspec(dllimport)\n#define JNICALL __stdcall\ntypedef long jint;\ntypedef __int64 jlong;\ntypedef signed char jbyte;\n#endif\n' > java/jni_md.h
+    $cc -O2 -Wall -shared -Ijava -I. -I../ffmpeg-$V "$here/decoders.c" -o "$out/decoders.dll" -Wl,--gc-sections -Wl,--kill-at -static -static-libgcc libavcodec/libavcodec.a libavutil/libavutil.a -lm -lbcrypt
+    x86_64-w64-mingw32-strip "$out/decoders.dll"; ls -la "$out/decoders.dll"; exit
 fi
 
 T="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"

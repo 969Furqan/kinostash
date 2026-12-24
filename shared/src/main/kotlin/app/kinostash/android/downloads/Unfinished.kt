@@ -2,6 +2,7 @@ package app.kinostash.android.downloads
 
 import app.kinostash.android.Core
 import app.kinostash.android.data.PlayerChoice
+import app.kinostash.android.player.Glances
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.server.LinkRelay
 import app.kinostash.android.server.PlayerServer
@@ -101,6 +102,13 @@ object Unfinished {
         val seg = incoming(id)?.seg ?: return null
         val at = (seg.total * share.toDouble()).toLong().coerceIn(0, seg.total - 1)
         return ((at + seg.there(at)).toDouble() / seg.total).toFloat().coerceAtMost(0.999f)
+    }
+
+    /** For a look into [d] elsewhere than where it's being watched: only what's there already, nothing is fetched for that. */
+    fun look(d: DownloadItem): Glances.Source = Glances.Source("${d.id} unfinished", near = true, size = { d.bytesTotal.takeIf { it > 0 } }) { from, count ->
+        val now = incoming(d.id)
+        if (now == null || now.seg.there(from) < minOf(count.toLong(), now.seg.total - from)) throw java.io.IOException("Not there yet")
+        java.io.RandomAccessFile(now.file, "r").use { r -> r.seek(from); ByteArray(minOf(count.toLong(), now.seg.total - from).toInt()).also(r::readFully) }
     }
 
     /** It turns out that [id] can't be watched like this, for now or [forGood]. */
