@@ -165,7 +165,8 @@ fun TvPlayerUi(a: PlayerActivity) {
     }
     // Paused by something else than OK here (the remote's own pause button, the assistant, a phone): show where things are.
     val going = a.wantsPlay.value && !a.held.value
-    LaunchedEffect(going) { if (!going && a.firstFrame.value && panel == null) controls = true }
+    // (Also when that was before the first picture.)
+    LaunchedEffect(going, a.firstFrame.value) { if (!going && a.firstFrame.value && panel == null) controls = true }
     // The place that's being looked for. The film goes there once: going along with every press it would have to load anew each time.
     var aim by remember { mutableStateOf<Long?>(null) }
     val steps = remember { SeekSteps() }

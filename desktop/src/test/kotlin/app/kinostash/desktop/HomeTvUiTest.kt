@@ -98,7 +98,7 @@ class HomeTvUiTest {
         Core.player.play(request("Tears of Steel", "tt3")); until("where") { there("Play it where?") }; press("Living Room"); until("there") { tvs[0].url != null && "Tears of Steel" in tvs[0].about && tvs[0].state == "PLAYING" }
         assertEquals(1, here.size); until("the remote, for that") { there("Tears of Steel") && there("0:0") }
         assertTrue("where the first was left", Core.history.positionFor("tt1") in 95_000..130_000)
-        button("Stop"); until("over") { HomeTvs.on.value == null && !there("On Living Room") }; assertEquals("STOPPED", tvs[0].state)
+        button("Stop"); until("over") { HomeTvs.on.value == null && !there("On Living Room") }; until("the TV, too") { tvs[0].state == "STOPPED" }
         // Nothing on: it just plays here.
         Core.player.play(request("Sintel", "tt2")); assertEquals(2, here.size)
     }

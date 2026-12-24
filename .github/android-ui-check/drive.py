@@ -654,7 +654,9 @@ def any_tv():
     check("from where it was", abs(tv.at - at) < 25, f"{at:.0f} -> {tv.at:.0f}, told {tv.told}"); check("the phone's own player is closed", "PlayerActivity" not in front(), front())
     good, took, said = tv.screen("shots/on-the-tv.png"); check("there's a picture", good, f"after {took:.1f} s {said}; as {tv.header('Content-Type')}")
     # The phone's own buttons for what plays: headphones, the lock screen, and the volume keys.
-    key("KEYCODE_HOME"); time.sleep(2); sh("cmd statusbar expand-notifications"); time.sleep(2); shot("tv-in-the-notifications"); check("it's in the notifications", bool(find("On Check TV")), texts()[:300]); sh("cmd statusbar collapse")
+    # (What's shown there can't be read while its time moves on: Android says what it was given, and there's the picture.)
+    key("KEYCODE_HOME"); time.sleep(2); sh("cmd statusbar expand-notifications"); wait(lambda: "NotificationShade" in sh("dumpsys window | grep mCurrentFocus"), 20); time.sleep(5); shot("tv-in-the-notifications")
+    has = next((r for r in sh("dumpsys notification --noredact").split("NotificationRecord(")[1:] if f"pkg={PHONE} " in r and "On Check TV" in r), ""); names = re.findall(r'\[\d\] "([^"]*)" ->', has); check("it's in the notifications", "Pause" in names and "Stop" in names, f"{names} {has[:200]}"); sh("cmd statusbar collapse"); time.sleep(3)
     headset("pause"); check("pause on the phone pauses the TV", wait(lambda: tv.state == "PAUSED_PLAYBACK", 8, 0.2), f"{tv.state} {tv.told[-3:]}"); time.sleep(1)
     headset("play"); check("and play plays it", wait(lambda: tv.state == "PLAYING", 8, 0.2), f"{tv.state} {tv.told[-3:]}")
     was = tv.volume; key("KEYCODE_VOLUME_UP"); check("the volume keys are the TV's", wait(lambda: tv.volume > was, 8, 0.2), f"{was} -> {tv.volume}")
@@ -662,7 +664,9 @@ def any_tv():
     key("KEYCODE_SLEEP"); time.sleep(5); sh("dumpsys battery unplug; dumpsys deviceidle force-idle"); time.sleep(60)
     good, took, said = tv.screen("shots/on-the-tv-screen-off.png"); check("the TV still gets its film with the phone's screen off", good and took < 15, f"after {took:.1f} s {said}; {tv.state}")
     sh("dumpsys deviceidle unforce; dumpsys battery reset"); key("KEYCODE_WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(2)
-    icon(); time.sleep(3); shot("tv-bar"); check("the app says what's on", bool(find("On Check TV")), texts()[:300])
+    icon(); time.sleep(3)
+    if find("Close", exact=True): tap("Close", exact=True); time.sleep(2)  # (the remote, still open from before)
+    shot("tv-bar"); check("the app says what's on", bool(find("On Check TV")), texts()[:300])
     tap("On Check TV"); time.sleep(2); tap("Forward 10 seconds", exact=True); check("the remote jumps", wait(lambda: any(t.startswith("Seek") for t in tv.told[-3:]), 8, 0.2), f"{tv.told[-4:]}"); end = tv.at
     tap("Stop", exact=True); check("stop stops it", wait(lambda: tv.state == "STOPPED", 8, 0.2), f"{tv.state}"); time.sleep(3); check("and the phone is done with it", not find("On Check TV"), texts()[:200]); shot("tv-over")
     # Back on the phone, from there.
@@ -674,7 +678,9 @@ def glances_tv():
     tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
     if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
     tv_play("film")
-    if not check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 3, 90), f"{film(TV)}"): return shot("tv-no-film")
+    # (It goes on from where the part before left it: it has to move, not only to be somewhere.)
+    def moves(): was = where(TV); time.sleep(1); return playing(TV) and where(TV) > was + 0.5 and where(TV) > 3
+    if not check("the film plays on the TV", wait(moves, 90), f"{film(TV)}"): return shot("tv-no-film")
     key("KEYCODE_MEDIA_PAUSE"); time.sleep(3); began = where(TV); shows = "Audio & subtitles" in texts(); key("KEYCODE_BACK"); time.sleep(2)
     check("the first Back takes the buttons away", shows and "Audio & subtitles" not in texts(), f"there before: {shows}")
     key("KEYCODE_DPAD_RIGHT"); check("a press goes ten seconds on", wait(lambda: abs(where(TV) - began - 10) < 1, 5, 0.2), f"{began:.1f} -> {where(TV):.1f}")
@@ -1734,6 +1740,15 @@ def friend(what="state"):
 def together(): return friend()["party"] or {}
 
 
+def type_in(field, text):
+    """(On a slow emulator the keyboard, still opening, swallows some of what's typed.)"""
+    tap(field, 10, exact=True); time.sleep(1.5)
+    for _ in range(3):
+        sh(f"input text {text}")
+        if wait(lambda: any(n[0] in (text, "\u2022" * len(text)) for n in nodes()), 5): return
+        log(f"typed again: {texts()[:200]}"); sh("input keyevent KEYCODE_MOVE_END; " + "input keyevent KEYCODE_DEL; " * (len(text) + 3)); time.sleep(1)
+
+
 def party():
     """A watch party with a friend: both start at once, and what one of them does happens to the other. Then the next episode, for both."""
     def apart(): f, p = film(), together(); return abs(f[1] / 1000 - p["at"]) if f and p else 999
@@ -1745,7 +1760,7 @@ def party():
     icon(); time.sleep(2)
     tap("Groups", 20, exact=True); tap("Create a group", 20)
     for field, text in (("Group username", "check-party"), ("Password", "correct-horse"), ("Repeat password", "correct-horse")):
-        tap(field, 10, exact=True); time.sleep(1); sh(f"input text {text}"); time.sleep(0.5)
+        type_in(field, text)
     shot("create-a-group"); key("KEYCODE_BACK"); time.sleep(1)  # (the keyboard covers the button)
     tap("Create", 10, exact=True)
     check("the group is there", wait(lambda: find("connected"), 30), texts()[:200])

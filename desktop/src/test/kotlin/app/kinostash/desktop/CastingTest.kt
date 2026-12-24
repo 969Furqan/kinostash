@@ -102,7 +102,21 @@ class CastingTest {
         val t = tv { deafSeeks = 2; earlyPlays = 2 }; val w = World(); val c = cast(t, w, at = 300_000)
         until("there") { t.position >= 299_000 }; until("it's said") { (c.now.value?.positionMs ?: 0) >= 299_000 }
         assertEquals(listOf("Seek 0:05:00", "Seek 0:05:00", "Seek 0:05:00"), t.told.filter { it.startsWith("Seek") }); assertTrue("nothing kept from before that: ${w.kept}", w.kept.none { it.second < 200_000 })
-        c.stop(); until("over") { c.over.value }; assertEquals("STOPPED", t.state); assertTrue(w.kept.last().third && w.kept.last().second >= 299_000)
+        c.stop(); runBlocking { c.ended() }; assertEquals("STOPPED", t.state); assertTrue(w.kept.last().third && w.kept.last().second >= 299_000)
+    }
+
+    /** The film's over and the next one is being looked for: who presses Stop then, or picks something else, gets that. */
+    @Test fun whatYouWantBetweenTwoFilms() {
+        fun between(then: (Casting, PretendTv, World) -> Unit) {
+            val t = tv { length = 60_000 }; val w = World(); val looking = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+            val slow = object : Casting.World by w { override suspend fun hasNext(r: PlayRequest) = r.videoId == "tt1"; override suspend fun next(r: PlayRequest): PlayRequest? { looking.countDown(); go.await(); return request("Next", "tt2") } }
+            val c = Casting(look(t).single(), request(), 0, home, scope, slow, pace = 40); until("it plays") { c.now.value?.playing == true && c.now.value?.hasNext == true }
+            t.speed = 60.0; assertTrue(looking.await(8, java.util.concurrent.TimeUnit.SECONDS)); t.speed = 1.0; t.told.clear()
+            then(c, t, w); go.countDown(); until("one or the other") { c.over.value || c.now.value?.let { it.playing && it.title != "Film" } == true }
+            if (!c.over.value) { assertEquals("Another", c.now.value?.title); assertEquals(1, t.told.count { it == "Load" }); c.stop(); until("over") { c.over.value } } else assertEquals(emptyList<String>(), t.told.filter { it != "Stop" })
+        }
+        between { c, _, _ -> c.stop() }
+        between { c, _, _ -> c.play(request("Another", "tt3"), 0) }
     }
 
     @Test fun theNextEpisode() {

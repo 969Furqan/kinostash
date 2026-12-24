@@ -98,7 +98,7 @@ object HomeTvs {
     internal var pace = 1_000L
 
     /** This app's about to close: the TV stops, too. */
-    suspend fun end() { _on.value?.let { c -> c.stop(); withTimeoutOrNull(2_000) { c.over.first { it } } } }
+    suspend fun end() { _on.value?.let { c -> c.stop(); withTimeoutOrNull(2_000) { c.ended() } } }
 
     private const val FRESH_MS = 60_000L
 }

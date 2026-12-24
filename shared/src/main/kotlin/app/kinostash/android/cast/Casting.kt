@@ -1,6 +1,7 @@
 package app.kinostash.android.cast
 
 import app.kinostash.android.data.TvNowPlaying
+import app.kinostash.android.data.within
 import app.kinostash.android.player.Cue
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.SubtitleParser
@@ -12,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,7 +95,11 @@ class Casting internal constructor(
     fun louder(by: Int) { wishes.trySend(Wish.Loud(by)) }
     fun again() { wishes.trySend(Wish.Again) }
     /** (While it's still getting ready nobody listens to wishes: then it just ends.) */
-    fun stop() { if (_now.value != null || _trouble.value != null) wishes.trySend(Wish.Stop) else { job.cancel(); scope.launch(Dispatchers.IO) { runCatching { tv.stop() } } } }
+    fun stop() { if (_now.value != null || _trouble.value != null) wishes.trySend(Wish.Stop) else { job.cancel(); tellItToStop() } }
+    @Volatile private var told: Job? = null
+    private fun tellItToStop() { told = scope.launch(Dispatchers.IO) { runCatching { tv.stop() } } }
+    /** It's over, and the TV knows. */
+    suspend fun ended() { over.first { it }; told?.join() }
     /** Something else, on the same TV. */
     fun play(r: PlayRequest, at: Long) { wishes.trySend(Wish.Play(r, at)) }
 
@@ -143,7 +149,8 @@ class Casting internal constructor(
 
     private suspend fun show(r: PlayRequest, from: Long): End {
         _note.value = "Getting it ready…"
-        while (wishes.tryReceive().isSuccess) { /* (what was meant for the film before) */ }
+        // (What was meant for the film before. But whoever wanted to stop, or to see something else, still does.)
+        while (true) when (val w = wishes.tryReceive().getOrNull() ?: break) { Wish.Stop -> return End.Stopped; is Wish.Play -> return End.Go(w.r, w.at); else -> {} }
         val began = System.currentTimeMillis()
         val words = scope.launchWords(r)
         val f = world.find(r) { _note.value = it } ?: return End.Cant("This copy doesn't answer. Try another one.", format = true)
@@ -179,12 +186,12 @@ class Casting internal constructor(
         if (_volume.value == null) runCatching { _volume.value = tv.volume() }
         while (true) {
             // What you ask for comes first, right away.
-            val w = withTimeoutOrNull(pace) { wishes.receive() }
+            val w = wishes.within(pace)
             try {
                 when (w) {
                     null -> {}
                     // (Nobody waits for the TV's answer to that.)
-                    Wish.Stop -> { keep(); scope.launch(Dispatchers.IO) { runCatching { tv.stop() } }; return End.Stopped }
+                    Wish.Stop -> { keep(); tellItToStop(); return End.Stopped }
                     is Wish.Play -> { keep(); return End.Go(w.r, w.at) }
                     Wish.Next -> { next(r)?.let { keep(); return End.Go(it, world.resume(it)) } }
                     Wish.Toggle -> if (_now.value?.playing == true) { tv.pause(); _now.value = _now.value?.copy(playing = false, positionMs = place(), at = System.currentTimeMillis()) } else { tv.play(); _now.value = _now.value?.copy(playing = true, at = System.currentTimeMillis()) }

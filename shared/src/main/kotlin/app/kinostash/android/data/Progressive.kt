@@ -1,8 +1,10 @@
 package app.kinostash.android.data
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,8 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -92,7 +96,7 @@ suspend fun <S, R : Any> firstInOrder(sources: List<S>, hedgeMs: Long, fetch: su
         if (jobs.size < n && (0 until jobs.size).all { done[it] }) { startNext(); continue }
         // Wait for an answer, the moment to bring in the next source, or the end of a later answer's wait.
         val wakeAt = listOfNotNull(if (jobs.size < n) lastStart + hedgeMs else null, pick?.let { doneAt[it] + hedgeMs }).minOrNull()
-        val i = if (wakeAt == null) finished.receive() else withTimeoutOrNull((wakeAt - now()).coerceAtLeast(0)) { finished.receive() }
+        val i = if (wakeAt == null) finished.receive() else finished.within(wakeAt - now())
         if (i != null) { done[i] = true; doneAt[i] = now() }
         else if (jobs.size < n && now() >= lastStart + hedgeMs) startNext()
     }
@@ -126,6 +130,13 @@ suspend fun <T> Flow<Partial<T>>.settle(since: Long, moreMs: Long = 500, waitMs:
     } finally { asking.cancel() }
     got
 }
+
+/**
+ * The next thing that comes in, or null if nothing does for [ms]. A receive() inside withTimeoutOrNull isn't the same: what comes in at the very
+ * moment the time is up is taken out of the channel, and then nobody gets it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun <T> ReceiveChannel<T>.within(ms: Long): T? = select { onReceive { it }; onTimeout(ms.coerceAtLeast(0)) { null } }
 
 /** A source answered (possibly with nothing), as opposed to failing or timing out. */
 private class Answered<R>(val value: R?)

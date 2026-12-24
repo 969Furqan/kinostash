@@ -36,7 +36,7 @@ class CastServiceTest {
     private val film = File.createTempFile("cast", ".mkv").apply { deleteOnExit(); writeBytes(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()) + ByteArray(100_000)) }
 
     @Before fun setUp() { runBlocking { HomeTvs.forget() }; HomeTvs.pace = 60; HomeTvs.finder = { _, found -> Renderers.look(400, listOf(home), tv.port, listOf(null to home), found) } }
-    @After fun tearDown() { runBlocking { HomeTvs.forget() }; tv.close(); HomeTvs.finder = { _, _ -> } }
+    @After fun tearDown() { org.robolectric.shadows.ShadowAudioTrack.removeAudioDataListener(listening); runBlocking { HomeTvs.forget() }; tv.close(); HomeTvs.finder = { _, _ -> } }
 
     private fun until(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 12_000
@@ -46,7 +46,12 @@ class CastServiceTest {
     private fun says(n: Notification?) = n?.extras?.let { "${it.getCharSequence(Notification.EXTRA_TITLE)} | ${it.getCharSequence(Notification.EXTRA_TEXT)}" }
     private fun buttons() = shown()?.actions?.map { it.title.toString() }.orEmpty()
 
+    /** What this phone plays itself, meanwhile: only the silence that brings the buttons on headphones to the TV. */
+    private val heard = java.util.Collections.synchronizedList(ArrayList<ByteArray>())
+    private val listening = org.robolectric.shadows.ShadowAudioTrack.OnAudioDataWrittenListener { _, data, _ -> heard += data }
+
     @Test fun whatsOnTheTvIsOnThePhoneToo() {
+        org.robolectric.shadows.ShadowAudioTrack.addAudioDataListener(listening)
         HomeTvs.look(); until("it's found") { HomeTvs.found.value.size == 1 && !HomeTvs.looking.value }
         val r = PlayRequest(null, "The Film", "movie", "tt5", "tt5", "The Film", null, null, filePath = film.path)
         assertTrue(HomeTvs.play(HomeTvs.found.value.single(), r, 60_000))
@@ -55,10 +60,12 @@ class CastServiceTest {
         val service = Robolectric.buildService(CastService::class.java, asked).create().startCommand(0, 1)
         assertNotNull(shown()); until("what's on") { says(shown()) == "The Film | On Living Room" && buttons() == listOf("Pause", "Stop") }
         assertTrue(shown()!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        // Android gives those buttons to whoever made the last sound on the phone. This one can't be heard.
+        until("the buttons on headphones are the TV's") { heard.isNotEmpty() }; assertTrue(heard.single().let { s -> s.isNotEmpty() && s.all { it.toInt() == 0 } })
         fun press(name: String) { val i = shadowOf(shown()!!.actions.first { it.title == name }.actionIntent).savedIntent; assertEquals(CastService::class.java.name, i.component?.className); service.get().onStartCommand(i, 0, 2) }
         press("Pause"); until("paused") { tv.state == "PAUSED_PLAYBACK" && buttons() == listOf("Play", "Stop") }
         press("Play"); until("on again") { tv.state == "PLAYING" && buttons().first() == "Pause" }
-        press("Stop"); until("over") { HomeTvs.on.value == null && shadowOf(service.get()).isStoppedBySelf }; assertEquals("STOPPED", tv.state)
+        press("Stop"); until("over") { HomeTvs.on.value == null && shadowOf(service.get()).isStoppedBySelf }; until("the TV, too") { tv.state == "STOPPED" }
         service.destroy(); assertTrue(Core.history.positionFor("tt5") >= 59_000)
         // Left behind, or started for nothing: it ends by itself.
         val late = Robolectric.buildService(CastService::class.java, Intent(app, CastService::class.java)).create().startCommand(0, 1); assertTrue(shadowOf(late.get()).isStoppedBySelf); late.destroy()

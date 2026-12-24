@@ -1075,6 +1075,7 @@ open class PlayerActivity : ComponentActivity() {
         lastOpenAt = SystemClock.elapsedRealtime()
         sound.letGo()
         buttons?.release()
+        if (app.kinostash.android.cast.HomeTvs.on.value != null) app.kinostash.android.cast.CastService.claimButtons()
         party.value?.stop()
         // Clean up watched downloads (this one included, if you just finished it).
         saveProgress(force = true)

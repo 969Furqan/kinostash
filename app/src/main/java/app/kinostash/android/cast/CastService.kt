@@ -10,6 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaMetadata
 import android.media.VolumeProvider
 import android.media.session.MediaSession
@@ -36,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
@@ -84,6 +88,7 @@ class CastService : Service() {
         following = c; job?.cancel(); shown = emptyList()
         job = scope.launch {
             launch { c.volume.collect { v -> volume(c, v) } }
+            launch { c.now.first { it?.playing == true }; claimButtons() }
             launch { combine(c.now, c.note, c.trouble, c.request, c.skip) { now, note, trouble, r, _ -> now to (trouble ?: note) to r }.collect { (a, _) -> show(c, a.first, a.second) } }
             c.over.first { it }
             if (HomeTvs.on.value.let { it == null || it === c }) stopSelf()
@@ -155,6 +160,24 @@ class CastService : Service() {
         private const val CHANNEL = "on_tv"
         private const val ID = 7303
         private const val TOGGLE = "toggle"; private const val NEXT = "next"; private const val STOP = "stop"; private const val SKIP = "skip"
+
+        /**
+         * Android gives the buttons on headphones, a watch or in the car to the app that made the last sound on this phone, and to nobody once
+         * that app's player has closed. The film's sound is on the TV: a tenth of a second of silence here, and they're the TV's.
+         */
+        fun claimButtons() {
+            thread(name = "silence") {
+                runCatching {
+                    val rate = 44_100; val much = rate / 10 * 2 // (two bytes each)
+                    val t = AudioTrack.Builder()
+                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                        .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(much).build()
+                    try { t.write(ByteArray(much), 0, much); t.play(); Thread.sleep(400) } finally { t.release() }
+                }
+            }
+        }
+
         fun start(ctx: Context) { runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, CastService::class.java)) } }
     }
 }

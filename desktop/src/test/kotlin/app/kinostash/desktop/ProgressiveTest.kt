@@ -5,9 +5,11 @@ import app.kinostash.android.data.StreamAggregator
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.fanOut
 import app.kinostash.android.data.settle
+import app.kinostash.android.data.within
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
@@ -30,6 +32,14 @@ class ProgressiveTest {
         assertEquals(listOf("after 300", "after 10"), updates.last().items) // source order, not arrival order
         assertTrue(updates.last().complete)
         assertTrue(System.currentTimeMillis() - start < 2_000)
+    }
+
+    /** What comes in just when the time is up is there all the same: a press for the TV, or the only addon that has something. */
+    @Test fun nothingGetsLostWhenTheTimeIsUp() = runBlocking(Dispatchers.Default) {
+        val c = Channel<Int>(Channel.UNLIMITED); val n = 4_000; val end = System.currentTimeMillis() + 40_000
+        launch { repeat(n) { delay(1); c.send(it) } }
+        val got = ArrayList<Int>(); while (got.size < n) { assertTrue("only ${got.size} of $n came through", System.currentTimeMillis() < end); c.within(1)?.let { got += it } }
+        assertEquals((0 until n).toList(), got)
     }
 
     @Test fun aHangingSourceIsSkipped() = runBlocking {

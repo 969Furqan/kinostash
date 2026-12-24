@@ -394,13 +394,15 @@ $parts = [ordered]@{
     if (-not (Wait-App) -or -not (Until 60 { Plays })) { throw "The film isn't on (nothing after this counts)" }
     Start-Sleep 5; $main = [W]::App(); [W]::MoveWindow($main, 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 12
     $c = [W]::Client($main); Hover $c; Shot "tv-the-player"
+    # (A part before this one may have left it anywhere.)
+    $was = ((Get-Content "$env:APPDATA\Kinostash\watch_history.json" -Raw) | ConvertFrom-Json | Sort-Object updatedAt | Select-Object -Last 1).positionMs / 1000
     # (The third of the player's buttons from the right.)
     [W]::Click($c.R - 128, $c.T + 28); Start-Sleep 7; Shot "tv-which"
     [W]::Click([int](($c.L + $c.R) / 2) - 60, [int](($c.T + $c.B) / 2) - 13)
     $on = Until 40 { (Tv).state -eq "PLAYING" }; Start-Sleep 3; Shot "tv-remote"; $t = Tv
     Result "the film goes on on the TV" $on ("$($t.state) at {0:N0} s of {1:N0}, told: $($t.told -join ', '), $($t.trouble)" -f $t.at, $t.length)
     if ($on) {
-      Result "from where it was" ($t.at -gt 10 -and $t.at -lt 60) ("{0:N0} s" -f $t.at)
+      Result "from where it was" ($t.at -gt 10 -and [Math]::Abs($t.at - $was) -lt 45) ("{0:N0} s here, {1:N0} s there" -f $was, $t.at)
       $keeps = powercfg /requests | Out-String; Result "Windows stays awake for it, its screen needn't" ($keeps -match "(?s)SYSTEM:\s+\[PROCESS\][^\r\n]*Kinostash" -and $keeps -notmatch "(?s)DISPLAY:\s+\[PROCESS\][^\r\n]*Kinostash") ($keeps -replace "\s+", " ")
       Start-Sleep 15; $u = Tv; Result "it goes on" ($u.state -eq "PLAYING" -and $u.at -gt $t.at + 12) ("{0:N0} -> {1:N0} s" -f $t.at, $u.at); Shot "tv-later"
       [W]::PostMessage($main, 0x10, $none, $none) | Out-Null

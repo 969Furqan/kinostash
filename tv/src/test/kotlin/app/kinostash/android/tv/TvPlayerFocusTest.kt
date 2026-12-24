@@ -28,6 +28,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +149,22 @@ class TvPlayerFocusTest {
         assertTrue("the buttons are still there", there("Audio & subtitles")); until("where it was") { focused("Audio & subtitles") }
         backKey(a); until("the buttons, too") { !there("Audio & subtitles") }; assertTrue(!a.isFinishing)
         backKey(a); until("and then the player") { a.isFinishing }
+        scenario.close()
+    }
+
+    /** Paused before there's anything to see: with the first picture come the buttons, so it's seen that it's paused, and Back takes only them away. */
+    @Test fun pausedBeforeThePicture() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false; serve()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "film", "", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Film", "movie", "tt89", "tt89", "Film", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it; it.pause() }
+        until("paused") { !a.wantsPlay.value && !a.isPlaying.value }; assertFalse(there("Audio & subtitles"))
+        a.firstFrame.value = true; until("the buttons") { there("Audio & subtitles") }
+        backKey(a); until("only the picture") { !there("Audio & subtitles") }; assertFalse(a.isFinishing)
         scenario.close()
     }
 

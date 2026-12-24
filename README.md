@@ -19,6 +19,8 @@ start and buffer like the official app, and adds what the official app lacks: **
   pause automatically while you stream, and respect a **Wi-Fi only** switch. Grouped by series/movie and season.
   Keep them on the phone or its memory card (on Windows: in any folder), and move them when space runs low.
 - **Offline playback** with resume position. Picking a stream you've downloaded plays the local file.
+- **Plays what your phone can't**: decoders of its own for ten-bit video (donghua, anime) and for Dolby's and DTS's sound.
+  A small picture over the seek bar shows where you're jumping to.
 - **On your TV**: most TVs (Samsung, LG, Sony, Panasonic, Philips, …) play films that Kinostash hands them over your home
   network, without an app on them, with the phone or PC as the remote. Android TV has [an app of its own](#android-tv).
 - **Subtitles** from your subtitle addons, plus the video's own audio/subtitle tracks. Anime subtitles look the way they were made.
