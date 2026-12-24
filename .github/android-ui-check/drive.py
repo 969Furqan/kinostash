@@ -470,6 +470,72 @@ def busy(pkg, secs=10):
     a, t = used(), time.time(); time.sleep(secs); return (used() - a) / (time.time() - t)
 
 
+def threads(pkg, secs=15):
+    """Of each of the app's threads, how much of one of the processor's cores it keeps busy: {name: share}, the busiest first."""
+    def used():
+        t = {}
+        for l in sh(f"cat /proc/$(pidof -s {pkg})/task/*/stat", timeout=30).splitlines():
+            m = re.match(r"(\d+) \((.*)\) (.*)", l)
+            if m: f = m[3].split(); t[m[1]] = (m[2], (int(f[11]) + int(f[12])) / 100)
+        return t
+    a, since = used(), time.time(); time.sleep(secs); b, took = used(), time.time() - since
+    by = {}
+    for id, (name, v) in b.items():
+        n = re.sub(r"[-_ ]?\d+(:\d+)?$", "", name); by[n] = by.get(n, 0) + (v - a.get(id, (name, 0))[1]) / took
+    return dict(sorted(((n, v) for n, v in by.items() if v > 0.001), key=lambda x: -x[1]))
+
+
+def cost(pkg, what, main_most=0.06, all_most=0.35, server=True):
+    """What the app's own threads do while [what] goes on. (The picture is unpacked by another process, and drawn by Android.)"""
+    main = sh(f"cat /proc/$(pidof -s {pkg})/comm").strip()  # (its first thread has the app's name, cut off)
+    t = threads(pkg); total = sum(t.values())
+    log(f"COST {what}: {total:.1%} of a core: " + ", ".join(f"{'main' if n == main else n} {v:.1%}" for n, v in list(t.items())[:14]))
+    if server:
+        node = sh("ps -A -o PID,NAME,ARGS | grep -i node | grep -v grep | head -1").split()
+        if node:
+            def used(): f = sh(f"cat /proc/{node[0]}/stat").rsplit(")", 1)[-1].split(); return (int(f[11]) + int(f[12])) / 100 if len(f) > 13 else 0
+            a, since = used(), time.time(); time.sleep(8); log(f"   the streaming server: {(used() - a) / (time.time() - since):.1%} of a core")
+    check(f"{what}: the main thread has little to do", t.get(main, 0) < main_most, f"{t.get(main, 0):.1%} of a core")
+    check(f"{what}: and the others, too", total < all_most, f"{total:.1%}")
+
+
+def sampled(pkg, name, secs=10):
+    """What its threads do for a while, a sample every millisecond (for sampled.py)."""
+    file = f"/data/local/tmp/{name}.trace"; sh(f"rm -f {file}; am profile start --sampling 1000 $(pidof -s {pkg}) {file}"); time.sleep(secs)
+    sh(f"am profile stop $(pidof -s {pkg})"); time.sleep(4); adb("pull", file, f"shots/{name}.trace")
+
+
+def film_cost():
+    """What a film costs that just plays: the controls gone, nobody touching anything."""
+    seed(); page(); play_button(); check("the film plays", wait(lambda: playing() and where() > 2, 90), f"{film()}"); time.sleep(12); shot("just-playing")
+    cost(PHONE, "a film"); sampled(PHONE, "film")
+    check("it still plays", playing(), f"{film()}"); headset("pause"); time.sleep(8); cost(PHONE, "the film paused", 0.03, 0.1)
+    key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    page("kscheck2", "Check torrent"); play_button(); check("the torrent plays", wait(lambda: playing() and where() > 2, 120), f"{film()}"); time.sleep(12)
+    cost(PHONE, "a torrent"); shot("torrent-playing")
+
+
+def film_cost_tv():
+    """The same on the TV."""
+    seed(); tv_ready(); icon(TV, ".tv.TvActivity"); time.sleep(12)
+    if not check("the remote gets to the film", go_to("Check film"), front()): return shot("tv-not-on-the-film")
+    tv_play("film"); check("the film plays on the TV", wait(lambda: playing(TV) and where(TV) > 2, 90), f"{film(TV)}"); time.sleep(12); shot("tv-just-playing")
+    cost(TV, "a film on the TV"); sampled(TV, "film-tv")
+    key("KEYCODE_MEDIA_PAUSE"); time.sleep(8); cost(TV, "the TV's film paused", 0.03, 0.1)
+
+
+def download_cost():
+    """What a download costs, with the app open and in the background."""
+    global speed
+    speed = 6_000_000  # (a good connection; and as five gigabytes it's still at it when this is over)
+    page("kscheck11", "Check huge"); download_button()
+    time.sleep(12); log("on screen: " + texts()[:300]); cost(PHONE, "a download, on its title's page", 0.15, 1.2)
+    tap("Downloads", 5, exact=True, needed=False); time.sleep(6); shot("downloading"); cost(PHONE, "a download, on the downloads page", 0.15, 1.2); sampled(PHONE, "download")
+    key("KEYCODE_HOME"); time.sleep(8); cost(PHONE, "a download in the background", 0.06, 1.0)
+    speed = 0
+
+
 def at_rest(pkg, where, most, memory_most=330):
     share = busy(pkg); mb = memory(pkg)
     threads = sh(f"top -H -b -n 1 -m 4 -p $(pidof -s {pkg})", timeout=20).strip().splitlines()[-4:] if share > most else []
@@ -1318,8 +1384,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
