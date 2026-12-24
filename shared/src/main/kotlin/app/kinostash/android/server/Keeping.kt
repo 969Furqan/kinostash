@@ -36,7 +36,7 @@ open class Keeping(protected val server: Torrents, protected val now: () -> Long
         val want = if (download) toDownload(hash, size) else has ?: toPlay(hash, size)
         if (has == null || has != want && !isPlayed(hash)) {
             if (has != null) server.remove(hash)
-            keep(hash, want)
+            keep(hash, want); begins(hash, want)
         }
         window(hash)
     }
@@ -44,6 +44,8 @@ open class Keeping(protected val server: Torrents, protected val now: () -> Long
     /** How a film of [size] is kept that's going to be played. */
     protected open suspend fun toPlay(hash: String, size: Long?): Kind = Kind.PLAY
     protected open suspend fun toDownload(hash: String, size: Long?): Kind = Kind.DOWNLOAD
+    /** [hash] is about to be started like that. */
+    protected open suspend fun begins(hash: String, kind: Kind) {}
     protected open fun isPlayed(hash: String): Boolean = OfflineDownloads.streaming.value
 
     /** What the server has [hash] as; null: it doesn't have it. */

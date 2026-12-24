@@ -68,9 +68,11 @@ class FilmsOnDiskTest {
         // Nobody says how big: 8 GB are counted.
         free = 17 * gb; there.clear(); now += Keeping.SOON_MS + 1
         assertEquals(Keeping.IN_MEMORY, begins(a, null)); assertNull(begins(b, 7 * gb))
-        // What's there of it already needs no more room.
-        there.clear(); now += Keeping.SOON_MS + 1; file(a, 6 * gb)
-        assertNull(begins(a, 12 * gb))
+        // What's there of it already needs no more room. (And what's no use any more goes.)
+        there.clear(); now += Keeping.SOON_MS + 1; val f = file(a, 6 * gb)
+        assertNull(begins(a, 12 * gb)); assertTrue(f.exists())
+        there.clear(); now += Keeping.SOON_MS + 1; free = 9 * gb
+        assertEquals(Keeping.IN_MEMORY, begins(a, 12 * gb)); assertFalse(f.exists())
     }
 
     /** Got ready to be played, and then the drive fills up before you press Play: its files go, too. */

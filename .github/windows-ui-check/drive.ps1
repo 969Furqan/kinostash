@@ -163,7 +163,11 @@ $parts = [ordered]@{
   room = {
     $cache = "$env:APPDATA\Kinostash\stremio-server\stremio-cache"; $fill = "$env:SystemDrive\kinostash-fill.bin"
     $bunny = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
-    function Cached { [math]::Round((Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) }
+    # (Windows only writes down how big a file is once it's closed: until then one has to look into it.)
+    function Cached {
+      $n = 0; foreach ($f in Get-ChildItem $cache -Recurse -File -ErrorAction SilentlyContinue) { try { $h = [IO.File]::Open($f.FullName, "Open", "Read", "ReadWrite,Delete"); $n += $h.Length; $h.Close() } catch { $n += $f.Length } }
+      [math]::Round($n / 1MB)
+    }
     function Free { [math]::Round((Get-PSDrive ($env:SystemDrive[0])).Free / 1GB, 1) }
     foreach ($little in $false, $true) {
       $what = if ($little) { "little room" } else { "room enough" }

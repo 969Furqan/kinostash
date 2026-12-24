@@ -44,6 +44,9 @@ class FilmsOnDisk(
     /** (The name comes from an addon, and what's in this folder gets deleted: nothing but a real one.) */
     private fun of(hash: String): File? = if (HASH.matches(hash)) File(folder, hash) else null
 
+    /** What's there from before is no use to one that's in memory. */
+    override suspend fun begins(hash: String, kind: Kind) { if (kind != Kind.PLAY) clear(hash) }
+
     private fun fits(hash: String, size: Long?, file: Int?) = free() - ((size ?: USUAL) - onDisk(hash, file)).coerceAtLeast(0) >= SPARE
     override suspend fun toPlay(hash: String, size: Long?): Kind = if (fits(hash, size, null)) Kind.PLAY else Kind.MEMORY
     override suspend fun toDownload(hash: String, size: Long?): Kind =
