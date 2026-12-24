@@ -105,6 +105,31 @@ class RealTorrentCheck {
         app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 0; server.stop()
     }
 
+    private fun now(id: String) = OfflineDownloads.store.get(id)!!
+    private fun same(id: String) = Files.mismatch(File(now(id).filePath!!).toPath(), File(said!!.getString("film")).toPath()) == -1L
+
+    /** The film's opened in the middle of its download: it's played from what's there of it, and the rest comes in where it's needed. */
+    @Test fun watchedWhileItsDownloaded() {
+        for (room in listOf(true, false)) {
+            begin("watched-$room"); free = if (room) 100 * gb else 1 * gb
+            val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!
+            app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 10L shl 20
+            DesktopDownloader.ensureRunning(); until("some of it", 60) { now(d.id).bytesDone > 60 shl 20 }
+            app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 6L shl 20 // (so that it lasts while it's watched)
+            val had = now(d.id).bytesDone shr 20
+            DesktopPlayer.playDownload(now(d.id)); val s = DesktopPlayer.session.value!!
+            val start = until("it plays", 60) { s.isPlaying.value && s.at > 0.5 }
+            val jumps = listOf(120, 200, 20, 60, 150).map { s.jump(it) }
+            var last = s.at; var lastAt = System.nanoTime(); var stood = 0L; val end = System.nanoTime() + 15_000_000_000
+            while (System.nanoTime() < end) { Thread.sleep(50); if (s.at != last) { last = s.at; stood = maxOf(stood, (System.nanoTime() - lastAt) / 1_000_000); lastAt = System.nanoTime() } }
+            println("RESULT ${if (room) "with" else "without"} room, $had MB there: plays after $start ms, jumps $jumps ms, then stood still for $stood ms at most; ${now(d.id).bytesDone shr 20} MB there, ${now(d.id).status}, error ${s.error.value}")
+            app.kinostash.android.downloads.SpeedLimit.bytesPerSec = 0
+            until("all of it is there while it plays", 120) { now(d.id).status == DownloadStatus.COMPLETED }; val at = s.at; Thread.sleep(3_000)
+            println("RESULT finished meanwhile: plays on ${s.at > at + 2}, the same ${same(d.id)}")
+            s.close(); DesktopPlayer.session.value = null; Thread.sleep(1_000); server.stop()
+        }
+    }
+
     @Test fun downloading() {
         begin("download"); free = 1 * gb
         val d = OfflineDownloads.enqueue(copy("331 MB"), DownloadMeta("Film", null, "movie", "tt2", "tt2", "Film"))!!

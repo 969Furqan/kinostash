@@ -40,6 +40,8 @@ PIECES = {**TITLE, "id": "kscheck3", "name": "Check pieces", "description": "The
 CHANNEL = {**TITLE, "id": "kscheck4", "name": "Check channel", "description": "The same film, live."}
 QUALITIES = {**TITLE, "id": "kscheck5", "name": "Check qualities", "description": "The same film, in two qualities."}
 BIG = {**TITLE, "id": "kscheck13", "name": "Check big", "description": "The same film, with a gigabyte of nothing after it."}
+WATCHING = {**TITLE, "id": "kscheck15", "name": "Check watching", "description": "The same film, watched while it's downloaded."}
+OFFLINE = {**TITLE, "id": "kscheck16", "name": "Check offline", "description": "The same film, half downloaded when the internet goes."}
 TORRENT = {**TITLE, "id": "kscheck14", "name": "Check torrent", "description": "A real one: Big Buck Bunny, by the Blender Foundation, free for everybody."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
@@ -50,7 +52,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
 
 
 def bencode(v):
@@ -78,6 +80,8 @@ STREAMS = {
     "kscheck3": {"name": "Check 720p", "title": "Check pieces 720p", "url": HOST + "/pieces/film.m3u8"},
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
+    "kscheck15": {"name": "Check 720p", "title": "Check watching 720p", "url": HOST + "/watching/film.mkv"},
+    "kscheck16": {"name": "Check 720p", "title": "Check offline 720p", "url": HOST + "/offline/film.mkv"},
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
@@ -161,7 +165,7 @@ class Server(http.server.BaseHTTPRequestHandler):
                 while left > 0:
                     part = f.read(min(65536, left)) or bytes(min(65536, left))
                     self.wfile.write(part)
-                    left -= len(part)
+                    left -= len(part); sent[self.path] = sent.get(self.path, 0) + len(part)
                     if speed: time.sleep(len(part) / speed)
         except OSError:
             self.close_connection = True
@@ -173,6 +177,9 @@ class Quiet(http.server.ThreadingHTTPServer):
 
 
 threading.Thread(target=Quiet(("0.0.0.0", PORT), Server).serve_forever, daemon=True).start()
+
+
+sent = {}  # how many bytes of each film have gone out
 
 
 def from_the_start(since):
@@ -440,6 +447,41 @@ def server_look():
 def answers():
     """Does the streaming server answer?"""
     return "200" in sh("printf 'GET /settings HTTP/1.0\\r\\n\\r\\n' | timeout 8 nc -W 8 127.0.0.1 11470 | head -1", timeout=30)
+
+
+def unfinished():
+    """A film is watched while it's still being downloaded: from what's there of it, the rest where you are, and nothing twice. What's there plays without internet, too."""
+    global speed
+    size = os.path.getsize(FILM); speed = 450_000  # (on each connection)
+    def far(): m = re.search(r"Downloading (\d+)%", texts()); return int(m[1]) if m else -1
+    def kept(): return {d["videoId"]: d for d in json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json") or "[]")}
+    page("kscheck15", "Check watching"); time.sleep(3); download_button()
+    if not check("a download gets going", wait(lambda: far() >= 25, 90, 1), texts()[:200]): return
+    log(f"{far()}% there, {sent.get('/watching/film.mkv', 0) / 2**20:.0f} of {size / 2**20:.0f} MB sent"); shot("downloading")
+    since = time.time(); play_button()
+    if not check("it plays", wait(lambda: playing() and where() > 1, 60, 0.3), f"{film()} after {time.time() - since:.1f} s"): return shot("doesnt-play")
+    time.sleep(6); shot("watching-it"); check("it isn't loaded anew", from_the_start(since) == 0, f"{[(round(t - since, 1), b >> 20) for t, p, b in asked if t > since and 'watching' in p][:12]}")
+    jumped = time.time(); at = where()
+    for _ in range(25): key("KEYCODE_MEDIA_FAST_FORWARD"); time.sleep(0.05)
+    time.sleep(0.5); to = where(); on = wait(lambda: playing() and where() > to + 2, 60, 0.3)
+    check("it plays on after a jump", bool(on), f"from {at:.0f} to {to:.0f} s, {time.time() - jumped:.1f} s with the pressing; {film()}"); shot("after-a-jump")
+    speed = 3_000_000; done = wait(lambda: (kept().get("kscheck15") or {}).get("status") == "COMPLETED", 120, 2)
+    check("it's downloaded while it plays", bool(done), str({k: v for k, v in (kept().get("kscheck15") or {}).items() if k in ("status", "bytesDone", "bytesTotal", "error")}))
+    now = where(); time.sleep(8); check("and plays on", playing() and where() > now + 5, f"{film()}")
+    part = sent.get("/watching/film.mkv", 0) / size; check("nothing was loaded twice", part < 1.12, f"{part:.0%} of the film was sent")
+    key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    f = (kept().get("kscheck15") or {}).get("filePath"); a, b = sh(f"sha1sum '{f}'", 60).split()[:1], [hashlib.sha1(open(FILM, "rb").read()).hexdigest()]
+    check("it's the very same file", a == b, f"{f}: {a}")
+    # The internet goes with some of it there.
+    speed = 900_000; page("kscheck16", "Check offline"); time.sleep(3); download_button(); wait(lambda: far() >= 45, 90, 1); log(f"{far()}% there")
+    sh("cmd connectivity airplane-mode enable"); time.sleep(4); since = time.time(); play_button()
+    check("without internet it plays", wait(lambda: playing() and where() > 1, 40, 0.3), f"{film()} after {time.time() - since:.1f} s; {texts()[:200]}"); time.sleep(8)
+    check("and goes on", playing() and where() > 7, f"{film()}"); shot("without-internet")
+    sh("cmd connectivity airplane-mode disable"); time.sleep(1); key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    check("back online the download goes on", bool(wait(lambda: far() >= 50 or (kept().get("kscheck16") or {}).get("status") == "COMPLETED", 120, 2)), texts()[:200])
+    speed = 0
 
 
 def frozen():
@@ -1549,7 +1591,7 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen):
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished):
     if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then

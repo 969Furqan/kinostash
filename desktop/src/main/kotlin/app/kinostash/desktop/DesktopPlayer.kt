@@ -22,6 +22,7 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.downloads.OfflineSubtitles
+import app.kinostash.android.downloads.Unfinished
 import app.kinostash.android.downloads.formatBytes
 import app.kinostash.android.player.AheadOnly
 import app.kinostash.android.player.Cue
@@ -89,8 +90,8 @@ object DesktopPlayer : PlayerLauncher {
             Core.appScope.launch { openExternally(req, app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)) }
             return
         }
-        // Peers are found while the player window and video engine load, not after.
-        if (req.filePath == null) Core.warmUp(req.stream)
+        // Peers are found while the player window and video engine load, not after. (For one that's being downloaded the download does that.)
+        if (req.filePath == null && Unfinished.of(req) == null) Core.warmUp(req.stream)
         // The next episode goes on with the volume, the mute and the dimming of this one.
         val before = session.value
         before?.close()
@@ -107,8 +108,9 @@ object DesktopPlayer : PlayerLauncher {
                 label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
             ),
         )
-        // Still downloading, or its drive isn't connected: stream it from the very source it's from (needs internet).
-        if (!Core.platform.isOnline()) {
+        // Still downloading: what's there of it is played, and the rest comes in meanwhile (see [Unfinished]). Or its drive isn't
+        // connected: then it's streamed from the very source it's from. Both need internet, unless there's enough of it.
+        if (!Core.platform.isOnline() && !Unfinished.hasSome(d, app.kinostash.android.player.ResumePoint.share(d))) {
             Core.platform.toast("$gone Connect to the internet to watch it now.", long = true)
             return
         }
@@ -286,6 +288,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val cues = mutableStateOf<List<Cue>>(emptyList())
 
     private var online = false
+    /** The download it's played from while that's still coming in (see [Unfinished]). */
+    private var coming: DownloadItem? = null
     private val makeWay = app.kinostash.android.player.MakeWay(this) { System.nanoTime() / 1_000_000 }
     private var currentUrl: String? = null
     /** Reconnects or swaps a copy that fails, won't start, stalls or keeps buffering (Settings → Player). */
@@ -451,21 +455,24 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, scope)
         val p = mp ?: return
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: req.stream?.let { OfflineDownloads.completedFileFor(it) }
-        if (local == null && req.stream?.infoHash != null) status.value = "Starting streaming server…"
-        val url = DesktopPlayer.resolveUrl(req) ?: run { error.value = "Nothing to play"; return }
+        if (local == null && req.stream?.infoHash != null && Unfinished.of(req) == null) status.value = "Starting streaming server…"
+        // One that's still being downloaded is played from what's there of it, and the rest comes in where you are.
+        coming = if (local == null) Unfinished.of(req) else null
+        Unfinished.watch(this, coming)
+        val url = coming?.let(Unfinished::address) ?: DesktopPlayer.resolveUrl(req) ?: run { error.value = "Nothing to play"; return }
         // Closed while the streaming server was starting: don't hold downloads back for a closed player.
         if (closed) return
         if (url != currentUrl) live.value = false
         currentUrl = url
         online = local == null
-        if (online && req.stream?.infoHash == null) askIfLive(url)
+        if (online && req.stream?.infoHash == null && coming == null) askIfLive(url)
         val resume = resumeAt ?: app.kinostash.android.player.ResumePoint.of(req.videoId, req.downloadId, Core.settings.autoResume)
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
-        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null })
-        DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online }, req.stream?.trackers.orEmpty())
+        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
+        DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online && coming == null }, req.stream?.trackers.orEmpty())
         if (resumeAt == null) {
-            val saved = if (local != null && downloadId != null) OfflineSubtitles.saved(downloadId) else emptyList()
+            val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
             saved.forEach { if (it !in attached) attached += it }
         }
@@ -1019,7 +1026,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     private fun releaseEngine() {
         if (!released.compareAndSet(false, true)) return
         // (Only then does it let go of its file, which may be waiting to be deleted or moved.)
-        Thread { runCatching { engine?.controls()?.stop(); engine?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null) }.start()
+        Thread { runCatching { engine?.controls()?.stop(); engine?.release(); factory?.release() }; OfflineDownloads.setWatching(this, null); Unfinished.watch(this, null) }.start()
     }
 
     /** Settings changed in the style panel: the built-in subtitles' style applies from the next video. */

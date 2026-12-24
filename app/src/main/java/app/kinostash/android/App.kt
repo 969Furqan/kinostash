@@ -24,7 +24,7 @@ class App : Application() {
         Core.player = object : app.kinostash.android.player.PlayerLauncher {
             override fun play(req: app.kinostash.android.player.PlayRequest) {
                 // Peers are found while the player opens, not after.
-                if (req.filePath == null) Core.warmUp(req.stream)
+                if (req.filePath == null && app.kinostash.android.downloads.Unfinished.of(req) == null) Core.warmUp(req.stream)
                 app.kinostash.android.player.notePlayed(req, req.stream)
                 PhoneNotices.clear(this@App, req.metaId)
                 app.kinostash.android.player.PlayerActivity.start(this@App, req)

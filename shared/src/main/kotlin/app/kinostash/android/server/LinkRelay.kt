@@ -7,14 +7,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.InputStream
-import java.net.InetAddress
-import java.net.ServerSocket
+import app.kinostash.android.server.PlayerServer.Companion.answer
 import java.net.Socket
-import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 /**
  * Some links only answer to certain headers ("Referer: …"), which players can't all send. So the player
@@ -26,37 +22,24 @@ object LinkRelay {
     private val secrets = ConcurrentHashMap<Map<String, String>, String>()
     private val headersOf = ConcurrentHashMap<String, Map<String, String>>()
 
-    private val server: ServerSocket by lazy {
-        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { s ->
-            thread(isDaemon = true, name = "link-relay") { while (true) { val c = s.accept(); thread(isDaemon = true, name = "link-relay") { c.use { runCatching { serve(it) } } } } }
-        }
-    }
+    private val server = PlayerServer("link-relay", ::serve)
     private val http: OkHttpClient by lazy {
         AddonClient.http.newBuilder().cache(null).callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
     /** Where a player can read [url]; its own server is told [headers]. */
     fun address(url: String, headers: Map<String, String>): String {
-        val secret = secrets.getOrPut(headers) { ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) } }
+        val secret = secrets.getOrPut(headers) { PlayerServer.secret() }
         headersOf[secret] = headers
         return at(secret, url.toHttpUrlOrNull()?.toString() ?: return url)
     }
 
     // "https://host/a/b.ts?c" is ".../secret/https/host/a/b.ts?c": what's asked for next to it leads here by itself.
-    private fun at(secret: String, url: String) = "http://127.0.0.1:${server.localPort}/$secret/" + url.substringBefore('#').replaceFirst("://", "/")
+    private fun at(secret: String, url: String) = "http://127.0.0.1:${server.port}/$secret/" + url.substringBefore('#').replaceFirst("://", "/")
 
-    private fun InputStream.line(): String? {
-        val b = StringBuilder()
-        while (true) { val c = read(); if (c < 0) return b.toString().ifEmpty { null }; if (c == '\n'.code) return b.toString().trimEnd('\r'); if (b.length > 16_000) return null; b.append(c.toChar()) }
-    }
-
-    private fun serve(s: Socket) {
-        s.soTimeout = 30_000
-        val input = s.getInputStream().buffered(); val out = s.getOutputStream()
-        val (method, path) = input.line()?.split(' ')?.takeIf { it.size >= 2 } ?: return
-        val asked = generateSequence { input.line()?.takeIf { it.isNotEmpty() } }.take(100).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
-        fun answer(code: Int, headers: List<Pair<String, String>>) =
-            out.write(("HTTP/1.1 $code Kinostash\r\n" + headers.joinToString("") { (k, v) -> "$k: $v\r\n" } + "Connection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
+    private fun serve(q: PlayerServer.Question, s: Socket) {
+        val out = s.getOutputStream(); val method = q.method; val path = q.path; val asked = q.headers
+        fun answer(code: Int, headers: List<Pair<String, String>>) = out.answer(code, headers)
         val secret = path.removePrefix("/").substringBefore('/')
         val tell = headersOf[secret]
         val url = path.substringAfter("/$secret/", "").replaceFirst("/", "://").toHttpUrlOrNull()

@@ -37,6 +37,7 @@ import app.kinostash.android.data.SubtitleItem
 import app.kinostash.android.data.WatchEntry
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.downloads.Unfinished
 import app.kinostash.android.downloads.formatBytes
 import app.kinostash.android.server.StremioServer
 import app.kinostash.android.ui.KinostashTheme
@@ -336,10 +337,14 @@ open class PlayerActivity : ComponentActivity() {
         if (skip.value?.videoId != req.videoId) skip.value = app.kinostash.android.player.SkipSession(req.metaId, req.videoId, lifecycleScope)
         val s = req.stream
         val local = req.filePath?.let(::File)?.takeIf { it.exists() } ?: s?.let { OfflineDownloads.completedFileFor(it) }
+        // One that's still being downloaded is played from what's there of it, and the rest comes in where you are.
+        val coming = if (local == null) Unfinished.of(req) else null
+        Unfinished.watch(this, coming)
         online = local == null && s != null
         makeWay()
         val uri: Uri = when {
             local != null -> Uri.fromFile(local)
+            coming != null -> Uri.parse(Unfinished.address(coming))
             s?.infoHash != null -> {
                 status.value = "Starting streaming server…"
                 val ok = runCatching { Core.server.ensureRunning() }
@@ -366,9 +371,9 @@ open class PlayerActivity : ComponentActivity() {
         val downloadId = req.downloadId ?: local?.let { f ->
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
-        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null })
+        OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
         if (opened) {
-            val saved = downloadId?.takeIf { local != null }?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
+            val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
             if (saved.isNotEmpty()) lifecycleScope.launch { addSubtitles(saved); autoPickSubtitle() }
         }
@@ -995,6 +1000,7 @@ open class PlayerActivity : ComponentActivity() {
         player = null
         makeWay.end()
         OfflineDownloads.setWatching(this, null)
+        Unfinished.watch(this, null)
         super.onDestroy()
     }
 
@@ -1043,10 +1049,9 @@ open class PlayerActivity : ComponentActivity() {
                     label = d.episodeTitle, filePath = d.filePath, downloadId = d.id,
                 ),
             )
-            // Still downloading, or its card is out: stream from the very source it's from (the parts already
-            // fetched are in the streaming server's cache, so they start instantly). Needs internet:
-            // half a file can't be played reliably (no seeking past it, some MP4s won't start).
-            if (!isOnline(ctx)) {
+            // Still downloading: what's there of it is played, and the rest comes in meanwhile (see [Unfinished]). Or its card
+            // is out: then it's streamed from the very source it's from. Both need internet, unless there's enough of it.
+            if (!isOnline(ctx) && !Unfinished.hasSome(d, app.kinostash.android.player.ResumePoint.share(d))) {
                 android.widget.Toast.makeText(ctx, "$gone Connect to the internet to watch it now.", android.widget.Toast.LENGTH_LONG).show()
                 return
             }

@@ -96,6 +96,45 @@ abstract class DownloadEngine {
     private val failures = ConcurrentHashMap<String, Int>()
     /** Downloads being restarted on purpose to find fresh peers (not a failure). */
     private val refreshing = ConcurrentHashMap.newKeySet<String>()
+
+    // --- Watched while they come in (see [Unfinished]) -------------------------------------------
+
+    private fun isWatched(id: String) = Unfinished.front(id) != null
+
+    /** Somebody watches [id] from now on, and then it's worked on, wherever it is in the line, and what comes next for them first; or not any more. */
+    fun watched(id: String) {
+        val front = Unfinished.front(id)
+        if (front != null) {
+            front.most = mostAhead(id)
+            tryNow(id)
+            if (jobs[id]?.isActive == true) scope.launch(Dispatchers.IO) {
+                if (store.get(id)?.infoHash != null && SpeedLimit.bytesPerSec > 0) boostServerSpeed(ServerUrls.base)
+                Unfinished.incoming(id)?.turnThere()
+            }
+        }
+        wake.trySend(Unit)
+    }
+
+    /** All of it, except on mobile data: there it's the next minutes, as for any other film. */
+    private fun mostAhead(id: String): Long {
+        val d = store.get(id) ?: return Long.MAX_VALUE
+        if (d.bytesTotal <= 0 || !app.kinostash.android.player.MobileData.saving && networkAllowed()) return Long.MAX_VALUE
+        val minute = (d.bytesTotal / (60 * app.kinostash.android.player.MobileData.hours(d.metaType ?: "movie", d.metaId.orEmpty()))).toLong()
+        return (minute * 5).coerceAtMost(MOST_ON_MOBILE).coerceAtLeast(minute * 3 / 2)
+    }
+
+    /** Now and then: have the connections gone on somewhere else than where it's needed? */
+    private fun look(id: String, front: Front, seg: Segments, coming: Unfinished.Incoming) {
+        front.most = mostAhead(id)
+        val from = front.at; val ahead = seg.there(from)
+        front.hurry = ahead < Front.PLENTY
+        if (from + ahead >= seg.total) return
+        if (ahead < minOf(Front.PLENTY, front.most / 2)) coming.needs(from + ahead)
+        else if (front.enough(ahead)) coming.turnThere()
+    }
+
+    /** Something has changed: [runLoop] looks at once. */
+    private val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var lastFlush = 0L
     private var lastLook = 0L
     private val mover = DownloadMover(scope) { id, move -> stopJob(id); alone(id, move) }
@@ -123,21 +162,21 @@ abstract class DownloadEngine {
     // torrents the server starts after the change.
 
     /** Where they were raised, and which of the server's starts that was: started again, it has its usual ones. */
-    private class Raised(val base: String, val run: Int?)
+    private class Raised(val base: String, val run: Int?, val cap: Long)
     private var raised: Raised? = null
 
     @Synchronized private fun boostServerSpeed(base: String) {
         val run = Core.server.run
-        if (raised?.run == run && raised != null) return
+        // With a speed limit set, the server keeps to it too (rather than racing ahead of what we read). Not while somebody watches one of them.
+        val cap = SpeedLimit.bytesPerSec.takeIf { it > 0 && !Unfinished.any } ?: BOOST_SPEED
+        if (raised?.run == run && raised?.cap == cap) return
         runCatching {
-            // With a speed limit set, the server keeps to it too (rather than racing ahead of what we read).
-            val cap = SpeedLimit.bytesPerSec.takeIf { it > 0 } ?: BOOST_SPEED
             postSettings(base, org.json.JSONObject().apply {
                 put("btDownloadSpeedSoftLimit", cap)
                 put("btDownloadSpeedHardLimit", cap)
                 put("btMaxConnections", BOOST_CONNECTIONS)
             })
-            raised = Raised(base, run)
+            raised = Raised(base, run, cap)
         }.onFailure { System.err.println("DownloadEngine: couldn't raise server speed caps ${it}") }
     }
 
@@ -205,7 +244,7 @@ abstract class DownloadEngine {
             } else {
                 onActive(active)
             }
-            delay(1_000)
+            kotlinx.coroutines.withTimeoutOrNull(1_000) { wake.receive() }
         }
     }
 
@@ -281,11 +320,12 @@ abstract class DownloadEngine {
             val index = slotIndex[item.id] ?: Int.MAX_VALUE
             val isRunning = jobs[item.id]?.isActive == true
             val missing = short[item.id]
+            val seen = isWatched(item.id)
             when {
                 item.moveTo != null -> hold(item, MOVING_NOTE)
                 OfflineDownloads.isAway(item) -> hold(item, AWAY_NOTE)
                 // Not enough room: wait (no failed retries), carry on by itself once space is freed.
-                !streaming && netOk && missing != null -> {
+                (seen || !streaming && netOk) && missing != null -> {
                     stopJob(item.id)
                     // (While another one runs it's a little more or less every second: that's no news.)
                     val said = lacked[item.id]?.takeIf { kotlin.math.abs(it - missing) < 5L * 1024 * 1024 + it / 50 && StorageGuard.isNote(item.error) } ?: missing.also { lacked[item.id] = it }
@@ -298,6 +338,8 @@ abstract class DownloadEngine {
                         store.update(item.id, persist = false) { it.copy(status = DownloadStatus.QUEUED, speed = 0, error = note) }
                     }
                 }
+                // Somebody watches it: whatever the others wait for, it goes on.
+                seen -> if (!Core.platform.isOnline()) hold(item, OFFLINE_NOTE) else if (!isRunning && (retryAt[item.id] ?: 0L) <= now) begin(item)
                 // Give the video being watched all the bandwidth; resume when the player closes.
                 streaming -> hold(item, STREAMING_NOTE)
                 !netOk -> {
@@ -323,11 +365,7 @@ abstract class DownloadEngine {
                 }
                 jobs[item.id]?.isActive == true -> Unit
                 (retryAt[item.id] ?: 0L) > System.currentTimeMillis() -> Unit
-                else -> {
-                    val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { alone(item.id) { download(item.id) } }
-                    jobs[item.id] = job
-                    job.start()
-                }
+                else -> begin(item)
             }
         }
         // The next torrent in line finds its peers now, so it starts at speed when its turn comes.
@@ -337,6 +375,12 @@ abstract class DownloadEngine {
                 runCatching { Core.server.ensureRunning() }.onSuccess { startTorrent(next, hash) }
             }
         }
+    }
+
+    private fun begin(item: DownloadItem) {
+        val job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) { alone(item.id) { download(item.id) } }
+        jobs[item.id] = job
+        job.start()
     }
 
     private suspend fun resolveUrl(item: DownloadItem): String {
@@ -395,6 +439,7 @@ abstract class DownloadEngine {
                 // Can't split (any more): a half-done split file is useless to a single stream.
                 if (segFile.exists()) { segFile.delete(); part.delete() }
             }
+            Unfinished.cannot(id, forGood = true) // (from start to end over one connection: a player needs other places in it, too)
             var done = if (part.exists()) part.length() else 0L
             // (Up to its last byte, for a torrent: asked for "the rest", the streaming server on a computer gets all of the film at once, and keeps it.)
             val last = if (start.infoHash != null) runCatching { probeRanges(url) }.getOrNull()?.let { "${it - 1}" }.orEmpty() else ""
@@ -451,9 +496,13 @@ abstract class DownloadEngine {
             if (t is kotlinx.coroutines.CancellationException) throw t
             if (superseded()) return // the newer transfer owns the item now
             val current = store.get(id) ?: return
-            if (!current.status.isActive) return // cancelled because it was paused/deleted
+            if (!current.status.isActive) { // cancelled because it was paused
+                store.update(id) { it.copy(bytesDone = Segments.progressOf(part, segFile), speed = 0) }
+                return
+            }
             // Stopped on purpose (you're streaming, Wi-Fi went, unplugged, out of hours…): not a failure, no retry backoff.
             if (me?.isCancelled == true || OfflineDownloads.streaming.value || !networkAllowed()) {
+                if (isWatched(id)) retryAt[id] = System.currentTimeMillis() + 1_500 // (somebody waits for it)
                 store.update(id, persist = false) { it.copy(bytesDone = Segments.progressOf(part, segFile), speed = 0) }
                 return
             }
@@ -548,66 +597,81 @@ abstract class DownloadEngine {
         if (!fits(id)) return
         val seg = before ?: run { part.delete(); Segments.plan(total, holes = Segments.createWithHoles(part)).also { it.save(segFile) } }
         var contentType: String? = null
+        val torrent = store.get(id)?.infoHash != null
         val mine = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
         rangeCalls[id] = mine
+        // Calls that were ended to have their connection go where somebody watches.
+        val turned = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
+        fun turn() = mine.forEach { turned += it; runCatching { it.cancel() } }
+        val coming = Unfinished.Incoming(part, seg, ::turn)
         // A part refused even after retrying (busy, rate-limited…): counted once per go, below.
         val refusedThisTime = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             java.io.RandomAccessFile(part, "rw").use { raf ->
                 if (raf.length() != total) raf.setLength(total)
+                Unfinished.begins(id, coming)
                 val channel = raf.channel
-                kotlinx.coroutines.coroutineScope {
-                    val workers = seg.ranges.filter { !it.complete }.map { first ->
-                        launch(Dispatchers.IO) {
-                          try {
-                            // When this part is done, help with the slowest remaining one until none is worth splitting.
-                            var r: Segments.Range? = first
-                            while (r != null) {
-                                val range = r
-                                // A dropped connection retries its own part (from where it got to) a few times
-                                // before giving up, instead of stopping every other connection with it.
-                                var attempt = 0
+
+                /** What's missing in [range]. A dropped connection goes on where it got to a few times, instead of stopping every other one with it. */
+                suspend fun fetch(range: Segments.Range, first: Boolean) {
+                    var attempt = 0
+                    while (!range.complete) {
+                        val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${range.next}-${range.end}").build())
+                        mine += call
+                        try {
+                            call.execute().use { resp ->
+                                // A whole file back (200): the host ignores ranges, so one connection it is. Any
+                                // other error (busy, rate-limited, a hiccup) is retried like a dropped connection.
+                                if (resp.code == 200) throw SplitRefused("The host sent the whole file for a part of it")
+                                if (resp.code != 206) throw PartRefused(resp.code)
+                                contentType = contentType ?: resp.header("Content-Type")
+                                val input = resp.body?.byteStream() ?: throw IOException("Empty response")
+                                val buf = ByteArray(128 * 1024)
                                 while (!range.complete) {
-                                val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=${range.next}-${range.end}").build())
-                                mine += call
-                                try {
-                                call.execute().use { resp ->
-                                    // A whole file back (200): the host ignores ranges, so one connection it is. Any
-                                    // other error (busy, rate-limited, a hiccup) is retried like a dropped connection.
-                                    if (resp.code == 200) throw SplitRefused("The host sent the whole file for a part of it")
-                                    if (resp.code != 206) throw PartRefused(resp.code)
-                                    contentType = contentType ?: resp.header("Content-Type")
-                                    val input = resp.body?.byteStream() ?: throw IOException("Empty response")
-                                    val buf = ByteArray(128 * 1024)
-                                    while (!range.complete) {
-                                        val n = input.read(buf, 0, minOf(buf.size.toLong(), range.size - range.done).coerceAtLeast(1).toInt())
-                                        if (n < 0) throw IOException("Connection ended early")
-                                        SpeedLimit.take(n)
-                                        // The range's end may have moved (another connection took its back half): keep only what's still ours.
-                                        synchronized(range) {
-                                            val keep = minOf(n.toLong(), range.size - range.done).toInt()
-                                            if (keep > 0) {
-                                                val bb = java.nio.ByteBuffer.wrap(buf, 0, keep)
-                                                var pos = range.next
-                                                while (bb.hasRemaining()) pos += channel.write(bb, pos)
-                                                range.done += keep
-                                            }
+                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), range.size - range.done).coerceAtLeast(1).toInt())
+                                    if (n < 0) throw IOException("Connection ended early")
+                                    if (Unfinished.front(id)?.hurry != true) SpeedLimit.take(n)
+                                    // The range's end may have moved (another connection took its back half): keep only what's still ours.
+                                    synchronized(range) {
+                                        val keep = minOf(n.toLong(), range.size - range.done).toInt()
+                                        if (keep > 0) {
+                                            val bb = java.nio.ByteBuffer.wrap(buf, 0, keep)
+                                            var pos = range.next
+                                            while (bb.hasRemaining()) pos += channel.write(bb, pos)
+                                            range.done += keep
                                         }
                                     }
                                 }
-                                } catch (e: IOException) {
-                                    if (e is SplitRefused || call.isCanceled() || store.get(id)?.status?.isActive != true) throw e
-                                    if (++attempt > PART_RETRIES) {
-                                        // Refused again and again, on a second go too: this host won't serve parts
-                                        // at all, so one connection it is. A first time, it may just be busy: the
-                                        // download tries again later, keeping what it has.
-                                        if (e is PartRefused) refusedThisTime.set(true)
-                                        throw e
-                                    }
-                                    delay(1_000L * attempt)
-                                } finally { mine -= call }
-                                }
-                                r = if (store.get(id)?.status?.isActive == true) seg.steal() else null
+                            }
+                        } catch (e: IOException) {
+                            if (turned.remove(call)) return
+                            if (e is SplitRefused || call.isCanceled() || store.get(id)?.status?.isActive != true) throw e
+                            // (Too many connections for this host: the first one will do for somebody who watches.)
+                            val front = Unfinished.front(id)
+                            if (e is PartRefused && front != null) { front.alone = true; if (!first) return }
+                            if (++attempt > PART_RETRIES) {
+                                // Refused again and again, on a second go too: this host won't serve parts
+                                // at all, so one connection it is. A first time, it may just be busy: the
+                                // download tries again later, keeping what it has.
+                                if (e is PartRefused) refusedThisTime.set(true)
+                                throw e
+                            }
+                            delay((if (front != null) 250L else 1_000L) * attempt)
+                        } finally { mine -= call; turned -= call }
+                    }
+                }
+
+                kotlinx.coroutines.coroutineScope {
+                    val workers = List(Segments.CONNECTIONS) { n ->
+                        launch(Dispatchers.IO) {
+                          try {
+                            // Its end first: that's where many files say what's where in them, and without that nothing of them can be played yet.
+                            if (n == 0 && seg.there(total - TAIL) == 0L) seg.nextFrom(total - TAIL, TAIL)?.let { r -> try { fetch(r, true) } finally { seg.leave(r) } }
+                            while (store.get(id)?.status?.isActive == true && !seg.complete) {
+                                val front = Unfinished.front(id)
+                                // When its part is done, a connection helps with the slowest remaining one until none is worth splitting.
+                                val r = if (front != null) front.next(seg, n, torrent) else seg.next() ?: break
+                                if (r == null) delay(if (n == 0) 50 else 150) else try { fetch(r, n == 0) } finally { seg.leave(r) }
                             }
                           } catch (t: Throwable) {
                             // Stop the other connections too (their blocking reads ignore coroutine cancellation).
@@ -626,6 +690,7 @@ abstract class DownloadEngine {
                             store.update(id, persist = false) { it.copy(bytesDone = d, speed = smoothSpeed(it.speed, (d - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = null) }
                             last = d; lastAt = now
                             if (now - saved > 5_000) { seg.save(segFile); saved = now }
+                            Unfinished.front(id)?.let { look(id, it, seg, coming) }
                             if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
                         }
                     }
@@ -712,7 +777,8 @@ abstract class DownloadEngine {
                     val got = (store.get(id)?.bytesDone ?: 0L) - startBytes
                     FasterCopy.mark(id, FasterCopy.isStuck(System.currentTimeMillis() - started, got, peers))
                     store.get(id)?.let { cur ->
-                        if (FasterCopy.isDead(System.currentTimeMillis() - started, cur.bytesDone, peers)) FasterCopy.autoSwitch(cur)
+                        // (Somebody who watches it gets another copy from the player.)
+                        if (!isWatched(id) && FasterCopy.isDead(System.currentTimeMillis() - started, cur.bytesDone, peers)) FasterCopy.autoSwitch(cur)
                     }
                     if (refresh.sample(speed, peers, store.get(id)?.bytesDone ?: 0L)) refreshPeers(id, base, hash)
                     store.update(id, persist = false) {
@@ -870,7 +936,7 @@ abstract class DownloadEngine {
         failures.remove(id)
         // Now that the file is here: subtitles timed for this exact copy (by its hash) replace the ones saved at the start.
         store.get(id)?.let { done -> scope.launch(Dispatchers.IO) { runCatching { OfflineSubtitles.fetch(done, replace = true) } } }
-        onFinished(store.get(id) ?: item)
+        if (!isWatched(id)) onFinished(store.get(id) ?: item) // (somebody who's watching it needn't be told that they can)
         releaseTorrent(item)
     }
 
@@ -901,6 +967,9 @@ abstract class DownloadEngine {
     companion object {
         /** The engine running on this device (set once it starts), so a delete can stop a transfer first. */
         @Volatile var current: DownloadEngine? = null
+        private const val MOST_ON_MOBILE = 150L * 1024 * 1024
+        /** The end of a file that's fetched first. */
+        const val TAIL = 2L * 1024 * 1024
         /** Times one connection of a split download retries its own part before the download as a whole retries. */
         const val PART_RETRIES = 3
 

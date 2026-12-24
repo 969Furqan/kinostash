@@ -16,7 +16,8 @@ class Segments(
     /** The file only takes the room of what's been written to it (see [createWithHoles]). */
     val holes: Boolean = false,
 ) {
-    private val list = java.util.concurrent.CopyOnWriteArrayList(initial)
+    /** (Read by others at any time: it's replaced as a whole, and never looks more complete than it is.) */
+    @Volatile private var list: List<Range> = initial.toList()
     val ranges: List<Range> get() = list
 
     /**
@@ -24,6 +25,8 @@ class Segments(
      * another connection takes over the back half (see [steal]); lock the range to change either.
      */
     class Range(val start: Long, @Volatile var end: Long, @Volatile var done: Long = 0) {
+        /** A connection is at it. */
+        @Volatile var taken = false
         val size get() = end - start + 1
         val complete get() = done >= size
         val next get() = start + done
@@ -31,6 +34,69 @@ class Segments(
 
     val doneBytes: Long get() = ranges.sumOf { minOf(it.done, it.size) }
     val complete: Boolean get() = ranges.all { it.complete }
+
+    /** Something for a connection that's free: the biggest part nobody is at, else half of what the slowest one still has (see [steal]). Null: nothing's worth it. */
+    fun next(): Range? = synchronized(this) {
+        list.filter { !it.taken && !it.complete }.maxByOrNull { it.size - it.done }?.also { it.taken = true } ?: steal()
+    }
+
+    /**
+     * The same while somebody watches it from [at] on: the first of what's missing there that nobody is at, no more than [most] bytes of
+     * it; at the end of the file it goes on with what's missing before. A connection that's on its way there stops where this one begins.
+     */
+    fun nextFrom(at: Long, most: Long): Range? = synchronized(this) {
+        tidy()
+        val all = list.sortedBy { it.start }
+        for (r in all.filter { it.end >= at } + all.filter { it.end < at }) {
+            if (r.complete) continue
+            val from = if (at in r.next..r.end) at else r.next
+            // (Somebody is at it, and gets there in a moment.)
+            if (r.taken && (from - r.next < NEAR || r.end - from < NEAR)) continue
+            return cut(r, from, if (r.end - from < most) r.end else from + most - 1).also { it.taken = true }
+        }
+        null
+    }
+
+    /** What's missing in [r] from [from] to [to], as a part of its own. */
+    private fun cut(r: Range, from: Long, to: Long): Range = synchronized(r) {
+        val end = r.end
+        val rest = if (to < end) listOf(Range(to + 1, end)) else emptyList()
+        // Nothing of it is there: it becomes that part itself.
+        if (r.done == 0L && from == r.start) { list = list + rest; r.end = to; return r }
+        val part = Range(from, to)
+        list = list + part + rest
+        r.end = from - 1
+        part
+    }
+
+    /** A connection doesn't go on with [r]. */
+    fun leave(r: Range) = synchronized(this) { r.taken = false }
+
+    /** Neighbours nobody is at become one again when the first of them is all there: with time there would be hundreds. */
+    private fun tidy() {
+        val all = list.sortedBy { it.start }.toMutableList(); var i = 0
+        while (i < all.size - 1) {
+            val a = all[i]; val b = all[i + 1]
+            if (a.taken || b.taken || !a.complete) { i++; continue }
+            all[i] = Range(a.start, b.end, a.size + b.done); all.removeAt(i + 1)
+        }
+        if (all.size != list.size) list = all
+    }
+
+    /** How much is there from [at] on without a gap. */
+    fun there(at: Long): Long {
+        var to = at
+        for (r in list.sortedBy { it.start }) {
+            if (r.end < to) continue
+            if (r.start > to || r.next <= to) break
+            to = minOf(r.next, r.end + 1)
+            if (to <= r.end) break
+        }
+        return to - at
+    }
+
+    /** What's at [at] is there in a moment, as a connection is on its way to it. */
+    fun comes(at: Long): Boolean = list.any { it.taken && at >= it.next && at <= it.end && at - it.next < NEAR }
 
     /**
      * A connection that has finished its part helps the slowest one: it takes the back half of the
@@ -43,10 +109,10 @@ class Segments(
             val left = victim.size - victim.done
             if (left < minLeft) return null
             val mid = victim.next + left / 2
-            val taken = Range(mid, victim.end)
+            val part = Range(mid, victim.end).also { it.taken = true }
+            list = list + part
             victim.end = mid - 1
-            list.add(taken)
-            taken
+            part
         }
     }
 
@@ -64,6 +130,8 @@ class Segments(
         const val CONNECTIONS = 4
         /** Only split what's left of a range when both halves are still big. */
         const val MIN_STEAL = 8L * 1024 * 1024
+        /** Less than this away from where a connection is at: it's there in a moment. */
+        const val NEAR = 512L * 1024
 
         /** [total] bytes in [n] nearly equal ranges. */
         fun plan(total: Long, n: Int = CONNECTIONS, holes: Boolean = false): Segments {

@@ -11,6 +11,13 @@ object ResumePoint {
     /** The next time [videoId] starts (within a couple of minutes), start at [ms] (Play on TV: where the phone was). */
     fun startNextAt(videoId: String, ms: Long) { next = Triple(videoId, ms, System.currentTimeMillis()) }
 
+    /** How far into the film it would go on, as a share of it (about: for what's there of a download that isn't finished). */
+    fun share(d: app.kinostash.android.downloads.DownloadItem): Float {
+        val e = Core.history.entries.value.firstOrNull { it.videoId == (d.videoId ?: d.id) } ?: return 0f
+        val at = if (Core.settings.autoResume) Core.history.positionFor(e.videoId) else 0L
+        return if (at > 1 && e.durationMs > 1) (at.toFloat() / e.durationMs).coerceIn(0f, 1f) else 0f
+    }
+
     /**
      * Where [videoId] should start: a position handed over for it, else (with resume on) where the
      * person watching left it. A download's own saved position is only used when they have no
