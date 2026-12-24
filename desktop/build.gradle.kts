@@ -49,7 +49,8 @@ compose.desktop {
         jvmArgs += listOf("-Dkinostash.version=$appVersion", "-Xmx1g")
         // The app's classes, prepared for a quick start (see ClassArchive): in the folder with its jars, a file for each version.
         if (gradle.startParameter.taskNames.any { "package" in it.lowercase() || "distributable" in it.lowercase() }) {
-            val archive = "\$APPDIR${File.separator}classes-$appVersion.jsa"
+            // (A backslash would get lost on the way into the launcher's settings.)
+            val archive = "\$APPDIR/classes-$appVersion.jsa"
             jvmArgs += listOf("-XX:SharedArchiveFile=$archive", "-Dkinostash.classes=$archive")
         }
         (project.findProperty("runArgs") as String?)?.let { args(it) }
