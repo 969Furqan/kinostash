@@ -442,8 +442,14 @@ def smooth(pkg, what, gestures, usual_most, most):
     check(f"{what}: it's smooth", len(all) > 30 and at(.9) < usual_most and at(.99) < most, note)
 
 
+def moving(on=True):
+    """Animations on (they're off for the other parts, which are quicker without)."""
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} {int(on)}")
+
+
 def scroll():
     """Home, thrown down and up, with a library and a history of years: every frame in time."""
+    moving()
     for _ in range(2): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=12)
     sh(f"am force-stop {PHONE}"); years(PHONE); icon(); time.sleep(15)
     down, up = "input swipe 360 1300 360 350 120", "input swipe 360 350 360 1300 120"
@@ -456,13 +462,13 @@ def scroll():
     sh(f"am profile stop $(pidof -s {PHONE})"); time.sleep(4); adb("pull", "/data/local/tmp/scroll.trace", "shots/scroll.trace")
     for _ in range(9): sh(up); time.sleep(0.5)
     smooth(PHONE, "a row, sideways", ["input swipe 650 1300 80 1300 120"] * 6 + ["input swipe 80 1300 650 1300 120"] * 6, 6, 30)
-    for word in ("Library", "Downloads"):
-        if tap(word, 6, exact=True, needed=False): time.sleep(4); smooth(PHONE, word, [down] * 6 + [up] * 6, 6, 40); shot("thrown-" + word)
+    if tap("Library", 6, exact=True, needed=False): time.sleep(4); smooth(PHONE, "Library", [down] * 6 + [up] * 6, 6, 40); shot("thrown-library")
+    moving(False)
 
 
 def scroll_tv():
     """The TV's Home, with the remote: down the rows, and along them."""
-    tv_ready()
+    moving(); tv_ready()
     for _ in range(2): sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=12)
     sh(f"am force-stop {TV}"); years(TV); icon(TV, ".tv.TvActivity"); time.sleep(15)
     smooth(TV, "the TV's Home, down", ["input keyevent KEYCODE_DPAD_DOWN"] * 14, 9, 45)

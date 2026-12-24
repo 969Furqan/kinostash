@@ -245,7 +245,7 @@ private fun ContinueRow(list: List<WatchEntry>, nav: TvNav, onFocus: (Spot?) -> 
     Column {
         RowTitle("Continue watching", Modifier.padding(start = 48.dp))
         CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyRow(state = app.kinostash.android.ui.rememberRowState(inSight = 5), contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(list, key = { it.metaId }) { e ->
                     val meta = remember(e.metaId) { MetaCache.get(e.type, e.metaId) }
                     val image = meta?.videos?.find { it.id == e.videoId }?.thumbnail ?: meta?.background ?: e.poster
@@ -297,7 +297,7 @@ private fun CatalogRow(row: HomeRows.Row, nav: TvNav, onFirst: (Spot) -> Unit, o
     Column {
         RowTitle(content.title ?: row.title(""), Modifier.padding(start = 48.dp))
         CompositionLocalProvider(LocalBringIntoViewSpec provides RowScroll(lead)) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyRow(state = app.kinostash.android.ui.rememberRowState(inSight = 8), contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(items, key = { it.type + it.id }) { it ->
                     PosterCard(
                         it.name, it.poster, width = 124.dp, caption = it.subtitle, watched = it.id in watched,

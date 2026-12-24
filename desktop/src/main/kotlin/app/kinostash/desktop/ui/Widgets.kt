@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -226,7 +225,7 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector) {
 /** A titled horizontal row with ‹ › buttons (mouse users can't swipe). */
 @Composable
 fun ScrollRow(title: String, action: (@Composable () -> Unit)? = null, itemWidth: Dp = 150.dp, content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
+    val state = app.kinostash.android.ui.rememberRowState(inSight = 10)
     val scope = rememberCoroutineScope()
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()

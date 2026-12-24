@@ -159,6 +159,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
     }
 
     val listState = if (query.isBlank()) listStates.getValue(tab) else searchList
+    if (query.isBlank()) FetchRowsAhead(shownRows, tab, listState)
     val scope = rememberCoroutineScope()
     // A new search starts at the top of the list. (Coming back to one doesn't: it's the same search.)
     var listFor by rememberSaveable { mutableStateOf("") }
@@ -284,7 +285,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
                 item(key = "cw-title") { SectionTitle("Continue watching") }
                 item(key = "cw") {
                     app.kinostash.android.data.FirstSight()
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(state = rememberRowState(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(continueWatching, key = { it.metaId }) { e ->
                             // Removing one slides the rest over instead of jumping.
                             Box(motionItem()) {
@@ -480,7 +481,7 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
         }
         return
     }
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(state = rememberRowState(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(content.items, key = { it.type + it.id }, contentType = { "poster" }) { m ->
             poster(m.preview())
         }

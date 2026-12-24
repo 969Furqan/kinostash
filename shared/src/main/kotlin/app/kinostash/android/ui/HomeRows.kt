@@ -345,6 +345,14 @@ object HomeRows {
         return fresh
     }
 
+    private val fetching = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Fetches a [row] before it's needed: [initial] has it from then on. Null when there's nothing to fetch, or it's being fetched. */
+    suspend fun ahead(row: Row): Loaded? {
+        if (row.kind == Kind.NEW_EPISODES || row.kind == Kind.LIBRARY || row.kind == Kind.DOWNLOADED || initial(row) != null || !fetching.add(row.key)) return null
+        return try { lastKnown(row); load(row) } finally { fetching -= row.key }
+    }
+
     private suspend fun loadNow(row: Row): Loaded = when (row.kind) {
         Kind.CATALOG -> Loaded(HomeTabs.loadRow(row.addon!!, row.catalog!!).map { it.item() })
         Kind.GENRE, Kind.LATEST -> cachedLoad("${rowKey(row.addon!!, row.catalog!!)}|${row.genre}") {

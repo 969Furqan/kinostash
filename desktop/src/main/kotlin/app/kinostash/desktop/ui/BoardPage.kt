@@ -137,6 +137,7 @@ fun BoardPage(nav: DesktopNav) {
     val nothing = tab != HomeTabs.UPCOMING && addons.none { it.catalogs.isNotEmpty() }
 
     val boardList = listStates.getValue(tab)
+    app.kinostash.android.ui.FetchRowsAhead(shownRows, tab, boardList)
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = boardList, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "offline") { app.kinostash.android.ui.OfflineBanner(onOpenDownloads = { nav.go(Page.Kind.DOWNLOADS) }, modifier = Modifier.padding(horizontal = 16.dp)) }
