@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.30.0
+- **Donghua (Chinese animation) plays.** Most of it, and much anime, is packed in a way many phones can't show (HEVC with ten bits a colour). Kinostash knows now what your device can show and picks a copy that plays. If one turns out not to play, it goes on to another kind by itself, instead of trying the same kind again
+- **Phones play what they couldn't before.** Where your phone has no decoder of its own, Kinostash does it itself: ten-bit pictures, and the sound of films that only have Dolby Digital, Dolby Digital Plus, DTS or TrueHD, which many phones played in silence. On Android TV the sound, too
+- **Many more copies of donghua and anime.** Shows go by two numbers, IMDb's and Kitsu's, and addons often list copies under only one of them. Now both are asked for, also for subtitles: some episodes that had no copy at all have twenty now. And the Chinese original comes first for Chinese shows, not a Japanese or English dub
+- **Play on any TV at home, without an app on it.** Most TVs by Samsung, LG, Sony, Panasonic, Philips and others play films that are handed to them over the home network, and now Kinostash does that, from the phone and from Windows. Choose Play on TV in the player, or next to Play: the film goes on there from the same moment, with subtitles. Your phone or PC becomes the remote (on the phone also on the lock screen, and the volume keys are the TV's), the next episode follows by itself, and where you stopped is remembered. The phone or PC has to stay on and in the same Wi-Fi, as the TV gets the film from it. (This is new, and there are many kinds of TVs: if yours doesn't play along, please report it with its make and model)
+- **See where you're going.** Drag along the seek bar, or swipe across the picture, and a small picture shows what the film has there, before you let go. On Windows it's enough to point at the bar
+- **Anime subtitles look the way they were made, on phone and TV:** their own fonts and colours, signs where they belong in the picture, karaoke, and everything that moves. (Windows already had this.) Rather have them plain? Subtitles, "Anime subtitles as they were made"
+- **More films play on phone and TV.** Files whose subtitles are packed the way older tools did it (many Blu-ray, DVD and anime copies) were refused altogether, or showed gibberish as subtitles
+- **Subtitles too early or too late?** On phone and TV you can now shift all of them, also the ones that are part of the film. And after a jump the first lines aren't missing any more
+- **Android TV: finding a place is easy now.** One press of ◀ or ▶ still jumps ten seconds at once. Hold it, and you look for a place, with a picture of what's there, and the film goes there once when you let go, instead of loading anew with every press. OK goes there right away, Back stays where you were
+- **Android TV: Back works with the first press.** With the player's buttons on screen it seemed to do nothing, and then the arrow keys didn't work either. When a film can't be played, one press leaves it, too
+- **Windows:** anime subtitles from an addon keep their look, too, and the delay you set for all subtitles in Settings counts there now. If your graphics card gives no picture for a film, Kinostash plays it without its help
+- Copies whose file ends in ".ts", and some theatrical cuts, are no longer taken for cinema recordings and hidden
+- Fixed: in rare cases a title's page kept loading although its addon had answered
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.29.0
 - **Watch a download before it's finished.** Press Play on something that's still coming in: it plays from what's already there, and the rest is fetched right where you are. Nothing is loaded twice, and when the film is over it has been downloaded, too. Before, it was streamed from scratch while the download waited. (Not for downloads on a memory card, or when films open in another player app)
 - **Also without internet:** as far as a download has come, you can watch it on the train. For that, downloads now come in from start to end instead of at four places at once (and are as fast as before). The seek bar shows how far it's there

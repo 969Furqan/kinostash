@@ -1017,3 +1017,14 @@ Segments: parts can be cut and joined anywhere, read by others at any time (it n
 Others make way only until all of what's watched is here. A paused download notes how much is there.
 PlayerServer: the small web server for players, shared with LinkRelay.
 Checks: unfinished (Android, Windows); UnfinishedTest also on a real Windows.
+
+Donghua, own decoders, films on any TV at home, pictures on the seek bar (1.30.0). Collected on claude/next-release, one release.
+
+DeviceFormats: what the device can show, from the copies' names and from what failed; Decoders asks Android. The app's own decoders (decoders/: FFmpeg 8.1.4, only what's needed, LGPL): OwnPicture draws through OpenGL, in time with the sound (Pace: whole pictures are left out when it can't keep up, and an easier copy is looked for within seconds), OwnSound. The chip goes first unless it lacks the kind of format. On TV only the sound (0.5 MB).
+OtherNumbers: IMDb's number and Kitsu's for the same episode, for copies and subtitles. ChineseNames: which titles are Chinese, by how they're spelled.
+Anime subtitles: libass on phone and TV (StyledSubtitles, FilmReader for packed and shifted ones, a layer over the film that's frame-exact: checked sign by sign).
+Glances: one key picture at a time, read and decoded by itself (FilmIndex.Video for MKV and MP4), near the finger: this device's files go along at once, links too, torrents only where you stay. Windows has decoders.dll for that, the TV uses Android's software decoders (SystemGlance) if there's memory to spare.
+TV: ◀ ▶ move a cursor and jump once (SeekSteps); Back goes to the activity before Compose can take it as "out of this button" (BackKey); random presses with real key events (MonkeyTest).
+cast/: TVs in the home network (UPnP AV / DLNA): Renderers finds them (SSDP), Renderer talks to them (SOAP), CastServer hands out the film at the home network's address (one secret address for each film), Casting leads one (their habits: PretendTv), HomeTvs/AppWorld connect it with the app. CastService on the phone: media session, volume keys. Tried with gmediarender and rygel.
+Checks: donghua, formats, sound_tv, styled_phone, styled_moving, styled_tv, glances, glances_tv, any_tv (Android), glances, tv (Windows).
+Waiting for the next message with a time limit: within() (select), as receive() in withTimeoutOrNull loses what comes in at the moment the time is up (173 of 4,000 in a test made for it): presses for the TV, answers for a title's page.
