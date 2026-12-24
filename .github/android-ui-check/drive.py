@@ -439,6 +439,26 @@ def used_tv():
     used_methods(TV)
 
 
+def traced(pkg=PHONE, activity=".ui.MainActivity"):
+    """What it does while it opens: a sample every half millisecond (for sampled.py)."""
+    if pkg == TV: tv_ready()
+    for _ in range(2): sh(f"am force-stop {pkg}"); doing("the icon", icon, pkg, activity, rest=12)
+    sh(f"am force-stop {pkg}"); years(pkg)
+    log(sh("dumpsys package dexopt | grep -A6 '\\[" + pkg.replace(".", "\\.") + "\\]'")[:600])
+    log(sh(f"cmd package compile -m speed-profile -f {pkg}", timeout=240).strip())
+    for n in (1, 2, 3):
+        sh(f"am force-stop {pkg}"); sh("sync; echo 3 > /proc/sys/vm/drop_caches"); time.sleep(3)
+        file = f"/data/local/tmp/{pkg}-{n}.trace"
+        log(sh(f"am start -W -S -P {file} --sampling 500 -n {pkg}/app.kinostash.android{activity}").strip().replace("\n", " ")[-200:]); time.sleep(9)
+        adb("pull", file, f"shots/{pkg.split('.')[-1]}-{n}.trace")
+    log(sh("ls -la /data/local/tmp/*.trace"))
+
+
+def traced_tv():
+    """The same for the TV app."""
+    traced(TV, ".tv.TvActivity")
+
+
 def used_methods(pkg):
     """Has Android write down what it has counted so far."""
     log(sh(f"am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE {pkg}/androidx.profileinstaller.ProfileInstallReceiver").strip().replace("\n", " ")[-200:]); time.sleep(3)
@@ -1191,8 +1211,8 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")
