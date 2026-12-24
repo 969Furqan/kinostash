@@ -93,7 +93,8 @@ jobs:
             sed -i 's#^const val DEFAULT_RELAY = .*#const val DEFAULT_RELAY = "http://10.0.2.2:8787"#' shared/src/main/kotlin/app/kinostash/android/data/AppSettings.kt
             grep DEFAULT_RELAY shared/src/main/kotlin/app/kinostash/android/data/AppSettings.kt
           fi
-          ./gradlew :app:assembleRelease :tv:assembleRelease --no-daemon
+          # (One after the other, as a release does it: both at once don't fit into the memory.)
+          for app in :app:assembleRelease :tv:assembleRelease; do ./gradlew $app --no-daemon "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8"; done
           keytool -genkeypair -keystore check.jks -storepass android -alias check -keyalg RSA -validity 30 -dname CN=check
           mkdir -p apps
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)

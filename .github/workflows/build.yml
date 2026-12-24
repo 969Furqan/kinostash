@@ -64,7 +64,9 @@ jobs:
           KINOSTASH_KEYSTORE_PASSWORD: ${{ secrets.KINOSTASH_KEYSTORE_PASSWORD }}
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        # (One after the other, as a release does it: both at once don't fit into the memory.)
+        run: |
+          for app in :app:assembleRelease :tv:assembleRelease; do ./gradlew $app --no-daemon "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8"; done
       - name: ffmpeg, with which some tests make little films
         run: sudo apt-get update -q > /dev/null && sudo apt-get install -yq ffmpeg > /dev/null
       - name: Unit tests (shared code, desktop, phone and TV)

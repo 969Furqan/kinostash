@@ -73,8 +73,15 @@ function Check($what, $playing) {
   Start-Sleep -Milliseconds 1800
   $is = Plays
   Result $what ($is -eq $playing) ("playing: $is, foreground: " + [W]::Title([W]::GetForegroundWindow()))
+  if ($is -ne $playing) { Get-Content "$env:APPDATA\Kinostash\problems.log" -Tail 4 -ErrorAction SilentlyContinue | ForEach-Object { "the app's own log: $_" } | Log }
 }
 function Until($seconds, $what) { foreach ($s in 1..($seconds * 2)) { if (& $what) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+# The web server with the film in pieces. (Python can take its time to start on a machine that has only just been set up.)
+function Start-Pieces {
+  $web = Start-Process python -ArgumentList ".github\windows-ui-check\pieces.py `"$env:RUNNER_TEMP\pieces`" 8766" -WindowStyle Hidden -PassThru
+  if (-not (Until 60 { try { (Invoke-WebRequest "http://127.0.0.1:8766/film.m3u8" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } })) { "!! the film's server doesn't answer" | Log }
+  $web
+}
 function Stop-App { Get-Process Kinostash -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 function Wait-App($seconds = 60) { Until $seconds { [W]::App() -ne $none } }
 # Left alone, it has nothing to do: how much of one of the processor's cores it keeps busy, and its memory.
@@ -348,7 +355,7 @@ $parts = [ordered]@{
 
   # A film that comes in pieces (HLS), and a channel that never ends: played by the VLC that comes with the app.
   pieces = {
-    $web = Start-Process python -ArgumentList ".github\windows-ui-check\pieces.py `"$env:RUNNER_TEMP\pieces`" 8766" -WindowStyle Hidden -PassThru
+    $web = Start-Pieces
     foreach ($what in "film.m3u8", "channel") {
       Stop-App
       Start-Process $exe -ArgumentList "http://127.0.0.1:8766/$what"
@@ -380,7 +387,7 @@ $parts = [ordered]@{
     Centre | Out-Null
 
     Copy-Item "$env:RUNNER_TEMP\part.mkv" "$env:RUNNER_TEMP\pieces\waiting.mkv"
-    $web = Start-Process python -ArgumentList ".github\windows-ui-check\pieces.py `"$env:RUNNER_TEMP\pieces`" 8766" -WindowStyle Hidden -PassThru
+    $web = Start-Pieces
     $list = "$env:APPDATA\Kinostash\offline_downloads.json"
     # (Left from last time: it goes on as Kinostash starts.)
     '[{"id":"n1","title":"Check film","subtitle":"720P","metaType":"movie","metaId":"tt0000001","videoId":"tt0000001","showName":"Check film","sourceUrl":"http://127.0.0.1:8766/waiting.mkv","filename":"waiting.mkv","status":"QUEUED"}]' | Set-Content $list -NoNewline
