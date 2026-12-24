@@ -15,7 +15,7 @@ PORT = 8765
 HOST = f"http://10.0.2.2:{PORT}"  # this machine, as the emulator sees it
 PHONE, TV = "app.kinostash.android", "app.kinostash.tv"
 FILM = os.path.abspath(sys.argv[2])
-STYLED_FILM = os.path.join(os.path.dirname(FILM), "styled.mkv")
+STYLED_FILM, MOVING_FILM = (os.path.join(os.path.dirname(FILM), n) for n in ("styled.mkv", "moving.mkv"))
 os.makedirs("shots", exist_ok=True)
 LOG = open("shots/log.txt", "w", buffering=1)
 T0 = time.time()
@@ -45,6 +45,7 @@ BIG = {**TITLE, "id": "kscheck13", "name": "Check big", "description": "The same
 WATCHING = {**TITLE, "id": "kscheck15", "name": "Check watching", "description": "The same film, watched while it's downloaded."}
 OFFLINE = {**TITLE, "id": "kscheck16", "name": "Check offline", "description": "The same film, half downloaded when the internet goes."}
 STYLED = {**TITLE, "id": "kscheck17", "name": "Check styled", "description": "A film with the kind of subtitles anime comes with."}
+MOVING = {**TITLE, "id": "kscheck18", "name": "Check moving", "description": "A film with a block that moves, and a subtitle that moves with it."}
 TORRENT = {**TITLE, "id": "kscheck14", "name": "Check torrent", "description": "A real one: Big Buck Bunny, by the Blender Foundation, free for everybody."}
 GUARDED = {**TITLE, "id": "kscheck6", "name": "Check guarded", "description": "The same film, from a site that wants to be told where you come from."}
 READY = {**TITLE, "id": "kscheck7", "name": "Check ready", "description": "The same film, to download."}
@@ -55,7 +56,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
 
 
 def bencode(v):
@@ -86,6 +87,7 @@ STREAMS = {
     "kscheck15": {"name": "Check 720p", "title": "Check watching 720p", "url": HOST + "/watching/film.mkv"},
     "kscheck16": {"name": "Check 720p", "title": "Check offline 720p", "url": HOST + "/offline/film.mkv"},
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
+    "kscheck18": {"name": "Check 720p", "title": "Check moving 720p", "url": HOST + "/moving/film.mkv"},
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
@@ -147,7 +149,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         if body: self.wfile.write(out)
 
     def film(self, body):
-        file = STYLED_FILM if self.path.startswith("/styled/") else FILM
+        file = STYLED_FILM if self.path.startswith("/styled/") else MOVING_FILM if self.path.startswith("/moving/") else FILM
         real = os.path.getsize(file)
         size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else 1200 * 1024 ** 2 if self.path.startswith("/big/") else real
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
@@ -519,6 +521,19 @@ def styled_phone():
     import styled; styled.make(STYLED_FILM)
     page("kscheck17", "Check styled"); play_button(); check("the film plays", wait(lambda: playing() and where() > 0.5, 60, 0.2), f"{film()}")
     looks_right(PHONE, "on the phone", 0.8)
+
+
+def styled_moving():
+    """A sign that follows something in the picture, frame by frame: is it on with the frame it belongs to? (By a recording of the screen.)"""
+    import styled; styled.moving(MOVING_FILM)
+    page("kscheck18", "Check moving"); play_button(); check("the film plays", wait(lambda: playing() and where() > 2, 60, 0.2), f"{film()}")
+    time.sleep(3)  # (the player's buttons go away)
+    sh("screenrecord --time-limit 12 --size 800x360 --bit-rate 6000000 /sdcard/moving.mp4", timeout=60)
+    adb("pull", "/sdcard/moving.mp4", "shots/moving.mp4"); shot("moving")
+    behind, gone = styled.late("shots/moving.mp4", 1600, 720, [160, 0, 1280, 720])
+    if not behind: return check("the recording shows both", False, f"{gone} pictures without the subtitle")
+    near = sum(abs(d) < 1.5 for d in behind) / (len(behind) + gone); counts = {d: sum(round(x) == d for x in behind) for d in sorted({round(x) for x in behind})}
+    check("the sign goes along with the picture", near > 0.8, f"{near:.0%} of {len(behind) + gone} recorded pictures within a frame; frames behind: {counts}, {gone} without it")
 
 
 def styled_tv():
@@ -1638,8 +1653,8 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_tv):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv) and step.__name__ not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

@@ -64,7 +64,11 @@ jobs:
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
           UPDATE_REPO: ${{ github.repository }}
-        run: ./gradlew :app:assembleRelease :tv:assembleRelease --no-daemon
+        # One after the other, and each with a second try: 1.29.0's failed the first time, without a reason, while
+        # one was being packed and the other shrunk in the same 3 GB.
+        run: |
+          build() { ./gradlew "$1" --no-daemon --stacktrace "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8"; }
+          for app in :app:assembleRelease :tv:assembleRelease; do build "$app" || build "$app"; done
       - name: Collect APKs
         env:
           V: ${{ needs.check.outputs.version }}
