@@ -24,7 +24,33 @@ permissions:
   contents: read
 
 jobs:
+  # Only "swarm:<variants>:<times>": how the streaming server gets on with real torrents of free things (see .github/swarm-check).
+  swarm:
+    if: startsWith(inputs.only, 'swarm')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - https://releases.ubuntu.com/24.04/ubuntu-24.04.4-desktop-amd64.iso.torrent
+          - https://cdimage.debian.org/debian-cd/current/amd64/bt-cd/debian-13.8.0-amd64-netinst.iso.torrent
+          - dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c
+          - 08ada5a7a6183aae1e09d831df6748d566095a10
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ONLY: ${{ inputs.only }}
+          WHAT: ${{ matrix.what }}
+        run: |
+          # (The one Kinostash begins with.)
+          v=$(sed -n 's/.*BASELINE_VERSION = "\([^"]*\)".*/\1/p' shared/src/main/kotlin/app/kinostash/android/server/ServerUpdater.kt | head -1)
+          curl -sfL -o server.js "https://dl.strem.io/server/v$v/desktop/server.js" && echo "server $v"
+          IFS=: read -r _ variants times <<< "$ONLY"
+          node --version; timeout 2500 python3 .github/swarm-check/swarm.py "$PWD/server.js" "$WHAT" "${variants:-memory,memory+keep}" "${times:-4}"
+
   apps:
+    if: ${{ !startsWith(inputs.only, 'swarm') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
