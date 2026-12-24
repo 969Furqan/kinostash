@@ -7,11 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 class StoreTest {
     @Test fun replaceFileOverwritesAnExistingFile() {
-        val dir = Files.createTempDirectory("rf").toFile()
+        val dir = passing("rf")
         val a = File(dir, "a").apply { writeText("new") }
         val b = File(dir, "b").apply { writeText("old") }
         assertTrue(replaceFile(a, b))

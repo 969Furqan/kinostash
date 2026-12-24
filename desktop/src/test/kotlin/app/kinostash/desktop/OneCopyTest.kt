@@ -7,13 +7,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /** Kinostash started again while it runs. (The second one is another copy in here, or a process of its own.) */
 class OneCopyTest {
-    private val dir = Files.createTempDirectory("ks-one").toFile()
+    private val dir = passing("ks-one")
     private val copies = mutableListOf<OneCopy>()
     private val processes = mutableListOf<Process>()
     private fun copy() = OneCopy(dir).also { copies += it }

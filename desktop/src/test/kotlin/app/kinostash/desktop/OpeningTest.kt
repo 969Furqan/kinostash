@@ -6,12 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /** What Kinostash does with what it's started with, and what it tells Windows it can open. */
 class OpeningTest {
     @Test fun aFilmOnThisComputerPlays() {
-        val f = File(Files.createTempDirectory("ks-open").toFile(), "The.Big.Film.2019.1080p.BluRay.x264-GRP.mkv").apply { writeText("x") }
+        val f = File(passing("ks-open"), "The.Big.Film.2019.1080p.BluRay.x264-GRP.mkv").apply { writeText("x") }
         for (what in listOf(f.path, f.toURI().toString())) {
             val r = Opening.film(what)!!
             assertEquals(f.absolutePath, r.filePath)

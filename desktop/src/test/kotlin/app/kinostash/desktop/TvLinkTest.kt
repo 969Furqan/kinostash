@@ -16,7 +16,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 import java.util.Base64
 
 /** Signing in a TV with a code, Play on TV and the remote, through a real relay (relay/server.mjs). */
@@ -24,7 +23,7 @@ class TvLinkTest {
     companion object {
         private var relay: Process? = null
         private const val PORT = 18801
-        private val dataDir by lazy { Files.createTempDirectory("relay").toString() }
+        private val dataDir by lazy { passing("relay").path }
 
         fun runRelay() {
             relay = ProcessBuilder("node", "server.mjs").directory(File("../relay").canonicalFile)

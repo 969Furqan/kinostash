@@ -20,13 +20,12 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.file.Files
 
 /** How each torrent is kept: on the disk where there's room, in memory where there isn't; and what's left is cleared away. */
 class FilmsOnDiskTest {
     private val gb = 1L shl 30
     private val a = "a".repeat(40); private val b = "b".repeat(40)
-    private val folder: File = Files.createTempDirectory("stremio-cache").toFile()
+    private val folder: File = passing("stremio-cache")
     private var free = 100 * gb
     private var now = 1_000_000L
     private val did = ArrayList<String>()

@@ -25,7 +25,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 import kotlin.math.abs
 
 /** Two app instances talking through a real relay (relay/server.mjs on Node). */
@@ -39,7 +38,7 @@ class GroupsRelayTest {
             val node = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
             assumeTrue("needs Node and relay/node_modules", node && File(dir, "node_modules/ws").exists())
             relay = ProcessBuilder("node", "server.mjs").directory(dir)
-                .apply { environment()["PORT"] = "$PORT"; environment()["DATA_DIR"] = Files.createTempDirectory("relay").toString() }
+                .apply { environment()["PORT"] = "$PORT"; environment()["DATA_DIR"] = passing("relay").path }
                 .redirectErrorStream(true).start()
             Thread.sleep(800)
             Core.init(TestPlatform("a"))
@@ -386,7 +385,7 @@ class GuestSession(private val groups: Groups, ref: PartyRef, player: PartyPlaye
 }
 
 open class TestPlatform(name: String) : Platform {
-    private val root = Files.createTempDirectory("ks-$name").toFile()
+    private val root = passing("ks-$name")
     override val filesDir = File(root, "files").apply { mkdirs() }
     override val cacheDir = File(root, "cache").apply { mkdirs() }
     override val appVersion = "test"

@@ -60,6 +60,6 @@ fun realRelay(port: Int): Process? {
     val node = runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false)
     if (!node || !java.io.File(dir, "node_modules/ws").exists()) return null
     return ProcessBuilder("node", "server.mjs").directory(dir)
-        .apply { environment()["PORT"] = "$port"; environment()["DATA_DIR"] = java.nio.file.Files.createTempDirectory("relay").toString() }
+        .apply { environment()["PORT"] = "$port"; environment()["DATA_DIR"] = passing("relay").path }
         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().also { Thread.sleep(800) }
 }

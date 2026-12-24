@@ -198,7 +198,7 @@ class AddonClientTest {
             }
             server.start()
             base = "http://127.0.0.1:${server.address.port}"
-            AddonClient.installCache(java.nio.file.Files.createTempDirectory("addon-cache").toFile())
+            AddonClient.installCache(passing("addon-cache"))
         }
 
         @AfterClass @JvmStatic fun stop() { server.stop(0) }

@@ -99,7 +99,7 @@ class StressTest {
     }
 
     @Test fun savesAreWholeOrNothing() {
-        val dir = java.nio.file.Files.createTempDirectory("atomic").toFile()
+        val dir = passing("atomic")
         val f = File(dir, "library.json")
         f.writeText("old")
         repeat(50) { i -> f.writeAtomic("[$i]") }

@@ -85,7 +85,7 @@ class UnfinishedTest {
     private var a = ""
     private fun begin(name: String) { a = "a$name"; Core.init(TestPlatform("unfinished-$name")); OfflineDownloads.init(); engine.ensureRunning() }
     private fun host(size: Long, each: Double = 1000.0, all: Double = 1000.0, latency: Long = 0, parts: Boolean = true, most: Int = 99) = Host(size, each, all, latency, parts, most).also { hosts += it }
-    @After fun end() { players.forEach { Unfinished.watch(it, null); OfflineDownloads.setStreaming(it, false) }; runBlocking { engine.standDown() }; hosts.forEach { it.close() }; SpeedLimit.bytesPerSec = 0 }
+    @After fun end() { players.forEach { Unfinished.watch(it, null); OfflineDownloads.setStreaming(it, false) }; runBlocking { engine.standDown() }; hosts.forEach { it.close() }; SpeedLimit.bytesPerSec = 0; Core.platform.downloadsDir.deleteRecursively() }
 
     private fun add(id: String, h: Host, status: DownloadStatus = DownloadStatus.QUEUED) = DownloadItem(id, "Film $id", "", null, "movie", "tt$id", "tt$id", h.url, null, null, "Film.mkv", status = status).also { OfflineDownloads.store.add(it) }
     private fun now(id: String) = OfflineDownloads.store.get(id)!!

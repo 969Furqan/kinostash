@@ -766,7 +766,7 @@ class DesktopPlayerLiveTest {
         /** Of the five-minute film: what doesn't come through while it's troubled (its index at the end does). */
         val MIDDLE = 0.36..0.98
 
-        val videos: File by lazy { java.nio.file.Files.createTempDirectory("ks-videos").toFile() }
+        val videos: File by lazy { passing("ks-videos") }
 
         /** A minute of test picture with English and Japanese audio, and Spanish (on by default) and English subtitles. */
         fun makeVideos() {
