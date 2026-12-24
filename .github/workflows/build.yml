@@ -65,6 +65,8 @@ jobs:
           KINOSTASH_KEY_ALIAS: ${{ secrets.KINOSTASH_KEY_ALIAS }}
           KINOSTASH_KEY_PASSWORD: ${{ secrets.KINOSTASH_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
+      - name: ffmpeg, with which some tests make little films
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -yq ffmpeg > /dev/null
       - name: Unit tests (shared code, desktop, phone and TV)
         run: ./gradlew :desktop:test :app:testReleaseUnitTest :tv:testDebugUnitTest --continue --no-daemon
       - uses: actions/upload-artifact@v4

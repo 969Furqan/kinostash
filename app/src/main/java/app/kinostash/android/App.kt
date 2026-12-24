@@ -46,6 +46,7 @@ class App : Application() {
         runCatching { app.kinostash.android.data.EpisodeNotifier.schedule(this) }
         app.kinostash.android.update.AppUpdater.init(this)
         runCatching { app.kinostash.android.update.UpdateWorker.schedule(this) }
+        app.kinostash.android.data.StartTimes.step("app")
     }
 
     companion object {

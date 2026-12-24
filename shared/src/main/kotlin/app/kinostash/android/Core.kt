@@ -86,6 +86,8 @@ object Core {
 
     fun init(devicePlatform: Platform) {
         device = devicePlatform
+        val step = app.kinostash.android.data.StartTimes::step
+        step("init")
         profiles = app.kinostash.android.data.Profiles(devicePlatform)
         // From here on, [platform] is the profile's view of the device.
         platform = profiles.platformFor()
@@ -93,10 +95,13 @@ object Core {
         app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
         links = app.kinostash.android.data.OwnLinks(platform)
         addons = AddonRepository(platform, links)
+        step("addons")
         app.kinostash.android.data.AnimeIds.init(platform)
         account = StremioAccount(platform)
         history = WatchHistory(platform, writer = { writing.execute(it) })
+        step("history")
         library = Library(platform)
+        step("library")
         ratings = app.kinostash.android.data.Ratings(platform)
         upcoming = Upcoming(platform, addons, library)
         settings = AppSettings(platform)
@@ -120,5 +125,6 @@ object Core {
         // Linked TVs (or, on a TV, linked phones): keep their private rooms open for Play on TV.
         runCatching { app.kinostash.android.data.TvLink.listen() }
         app.kinostash.android.data.Connectivity.start()
+        step("core")
     }
 }

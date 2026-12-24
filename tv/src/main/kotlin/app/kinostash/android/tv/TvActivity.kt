@@ -73,6 +73,7 @@ class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (openedTwice()) return finish()
+        app.kinostash.android.AndroidPlatform.screen = java.lang.ref.WeakReference(this)
         lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { runCatching { app.kinostash.android.update.AppUpdater.checkIfDue(this@TvActivity, Core.settings) } }
         // (Once: not when the app is opened from the recent apps later.)

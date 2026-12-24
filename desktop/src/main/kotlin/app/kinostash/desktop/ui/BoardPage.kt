@@ -161,6 +161,7 @@ fun BoardPage(nav: DesktopNav) {
             }
         }
         if (continueWatching.isNotEmpty()) item(key = "cw") {
+            app.kinostash.android.data.FirstSight("continue")
             ScrollRow("Continue watching") {
                 items(continueWatching, key = { it.metaId }) { e ->
                     // Removing one slides the rest over instead of jumping.

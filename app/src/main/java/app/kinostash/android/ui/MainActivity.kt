@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (openedTwice()) return finish()
+        app.kinostash.android.AndroidPlatform.screen = java.lang.ref.WeakReference(this)
         enableEdgeToEdge()
         lifecycleScope.launch { Core.addons.installFirst() }
         lifecycleScope.launch { app.kinostash.android.update.AppUpdater.checkIfDue(this@MainActivity, Core.settings) }

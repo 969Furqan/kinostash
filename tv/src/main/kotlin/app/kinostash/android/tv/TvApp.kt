@@ -34,6 +34,7 @@ class TvApp : Application() {
         // Play on TV and the remote, from linked phones and computers.
         registerActivityLifecycleCallbacks(Foreground)
         app.kinostash.android.data.TvLink.receiver = TvReceiver
+        app.kinostash.android.data.StartTimes.step("app")
     }
 }
 

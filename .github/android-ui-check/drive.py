@@ -335,6 +335,62 @@ def close_by_android(pkg=PHONE):
     return gone
 
 
+# --- How long it takes to open -----------------------------------------------------------------
+
+def years(pkg):
+    """The app's own files after some years of watching: 6,000 episodes of 120 shows, 40 of them begun, and 400 titles in the library."""
+    now = int(time.time() * 1000)
+    entry = lambda s, n, at, pos, dur: {"videoId": f"tt9{s:05}:{n // 10 + 1}:{n % 10 + 1}", "metaId": f"tt9{s:05}", "type": "series", "name": f"Show number {s}", "poster": f"{HOST}/poster/{s}.jpg",
+                                        "label": f"S{n // 10 + 1}E{n % 10 + 1} · The one with the number {n}", "positionMs": pos, "durationMs": dur, "updatedAt": now - at * 3600_000}
+    history = [entry(s, n, 24 + s * 60 + (50 - n), 1, 1) for s in range(120) for n in range(50)] + [entry(s, 50, 20 + s * 60, 900_000, 2_400_000) for s in range(40)]
+    library = [{"id": f"tt8{n:05}", "type": "movie" if n % 2 else "series", "name": f"A title in the library, {n}", "poster": f"{HOST}/poster/l{n}.jpg", "addedAt": now - n * 86400_000} for n in range(400)]
+    home = f"/data/data/{pkg}/files"; who = sh(f"stat -c %u {home}").strip()
+    for name, data in (("watch_history.json", history), ("library.json", library)):
+        with open(name, "w") as f: json.dump(data, f)
+        adb("push", name, f"/data/local/tmp/{name}")
+        sh(f"cp /data/local/tmp/{name} {home}/{name} && chown {who}:{who} {home}/{name} && chmod 600 {home}/{name} && restorecon {home}/{name}")
+    log(sh(f"ls -la {home}/watch_history.json {home}/library.json").strip().replace("\n", " | "))
+
+
+def middle(l): return sorted(l)[len(l) // 2] if l else -1
+
+
+def time_to_open(pkg, activity, times=9):
+    """Cold starts, nothing of it in memory: the time until its window is there, and what the app says about each step."""
+    window, steps = [], {}
+    for _ in range(times):
+        sh(f"am force-stop {pkg}"); sh("sync; echo 3 > /proc/sys/vm/drop_caches"); sh("logcat -c"); time.sleep(2.5)
+        out = sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {pkg}/app.kinostash.android{activity}")
+        m = re.search(r"TotalTime: (\d+)", out)
+        if m: window.append(int(m[1]))
+        said = wait(lambda: re.search(r"KinostashStart: (.+)", sh("logcat -d -s KinostashStart:D")), 25, 0.4)
+        for name, ms in re.findall(r"(\w+) (\d+)", said[1] if said else ""): steps.setdefault(name, []).append(int(ms))
+    return f"window {middle(window)} ms ({min(window or [0])}-{max(window or [0])}); " + ", ".join(f"{k} {middle(v)}" for k, v in sorted(steps.items(), key=lambda x: middle(x[1])))
+
+
+def opening():
+    """How long it takes until there's something to see: as it is after an update, and once Android has got to know it."""
+    both = [(PHONE, ".ui.MainActivity")] + ([(TV, ".tv.TvActivity")] if len(sys.argv) > 3 else [])
+    if len(sys.argv) > 3:
+        log(adb("install", "-r", "-g", sys.argv[3], timeout=180).strip())
+        icon(TV, ".tv.TvActivity"); time.sleep(25)
+        shot("tv-first-start")
+    log(adb("root").strip()); time.sleep(4); adb("wait-for-device", timeout=60)
+    sh("setprop log.tag.KinostashStart DEBUG")
+    log("processor: " + sh("nproc").strip() + ", " + sh("getprop ro.product.cpu.abilist").strip())
+    for pkg, activity in both:
+        # Open for a while, more than once: its rows are kept on the phone, and Android sees what it uses.
+        for _ in range(2): sh(f"am force-stop {pkg}"); icon(pkg, activity); time.sleep(12)
+        for data in ("little", "years"):
+            if data == "years": sh(f"am force-stop {pkg}"); time.sleep(1); years(pkg)
+            for how in ("verify", "speed-profile"):
+                said = sh(f"cmd package compile -m {how} -f {pkg}", timeout=240).strip()
+                log(f"TIMES {pkg.split('.')[-1]} {data} {how}: {time_to_open(pkg, activity)}  [{said}]")
+        shot("opened-" + pkg.split(".")[-1])
+        log("in memory: " + " ".join(re.findall(r"(?:TOTAL PSS|Java Heap|Native Heap|Code):\s+\d+", sh(f"dumpsys meminfo {pkg}"))))
+        check(f"{pkg} has what was kept", wait(lambda: "Continue watching" in texts(), 20))
+
+
 # --- The day ---------------------------------------------------------------------------------
 
 def first_start():
@@ -1086,8 +1142,8 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
 only = os.environ.get("ONLY", "").split()
-for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home):
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step is tv_home and "tv_home" not in only: continue
+for step in (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening):
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

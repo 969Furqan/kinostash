@@ -79,6 +79,17 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun restartApp() = RestartActivity.restart(ctx)
 
+    companion object {
+        /** The app's own screen (not the player), while there's one. */
+        @Volatile var screen: java.lang.ref.WeakReference<android.app.Activity>? = null
+    }
+
+    override fun sinceStart() = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+    override fun started(steps: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { screen?.get()?.reportFullyDrawn() }
+        if (android.util.Log.isLoggable("KinostashStart", android.util.Log.DEBUG)) android.util.Log.d("KinostashStart", steps)
+    }
+
     override fun tell(n: app.kinostash.android.data.Notice) = PhoneNotices.show(ctx, n)
     override fun mayNotify() = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     override fun askToNotify(why: String) { MainActivity.front?.askToNotify(why) }

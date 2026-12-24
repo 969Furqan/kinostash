@@ -470,6 +470,7 @@ fun rememberShownRows(rows: List<HomeRows.Row>, tab: String): List<HomeRows.Row>
 @Composable
 fun rememberRowContent(row: HomeRows.Row, tab: String): HomeRows.Loaded? {
     val loaded = rawRowContent(row, tab)
+    if (row.addon != null && loaded?.items?.isNotEmpty() == true) app.kinostash.android.data.FirstSight()
     val animeVersion by AnimeIds.version.collectAsState()
     return remember(loaded, tab, animeVersion) {
         if (loaded == null || tab.isEmpty() || row.type == HomeTabs.ANIME) loaded

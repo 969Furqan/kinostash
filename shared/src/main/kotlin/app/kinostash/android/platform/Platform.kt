@@ -47,6 +47,10 @@ interface Platform {
     val goingOnWords: Pair<String, String>? get() = null
     /** What there is to go on with has changed ([app.kinostash.android.data.GoingOn]): the latest first, or nothing. Not on the main thread. */
     suspend fun goingOn(list: List<app.kinostash.android.data.GoOn>) {}
+    /** Milliseconds since the app was started. */
+    fun sinceStart(): Long = 0
+    /** Home has posters for the first time since then; [steps] says how long it took (see [app.kinostash.android.data.StartTimes]). */
+    fun started(steps: String) {}
     /** A short message to the user. */
     fun toast(message: String, long: Boolean = false)
     fun openUrl(url: String)

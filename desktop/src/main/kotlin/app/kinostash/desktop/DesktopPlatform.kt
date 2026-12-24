@@ -213,6 +213,9 @@ class DesktopPlatform(override val appVersion: String) : Platform {
         }
     }
 
+    override fun sinceStart() = ProcessHandle.current().info().startInstant().map { System.currentTimeMillis() - it.toEpochMilli() }.orElse(0)
+    override fun started(steps: String) { System.getenv("KINOSTASH_TIMES")?.let { runCatching { File(it).appendText(steps + "\n") } } }
+
     override fun restartApp() {
         // Start a fresh copy of this same program (the installed Kinostash.exe), then leave. It waits until this one
         // is gone, and opens what this one still had to.
