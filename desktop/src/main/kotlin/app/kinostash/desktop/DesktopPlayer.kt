@@ -202,6 +202,11 @@ object DesktopPlayer : PlayerLauncher {
         )
     }
 
+    /** Films are decoded without the graphics card, until the app is closed: it gave no picture. */
+    @Volatile internal var inSoftware = false
+    /** (For tests: a card like that.) */
+    @Volatile internal var cardIsBlind = false
+
     /** Fullscreen playback happens in its own borderless window (see [FullscreenPlayerWindow]). */
     val fullscreen = app.kinostash.android.ui.appState { mutableStateOf(false) }
     /** The main app window (to put fullscreen on the same monitor). */
@@ -226,6 +231,8 @@ object DesktopPlayer : PlayerLauncher {
     }
 }
 
+/** Playing this many seconds without a single picture: there won't be one. */
+private const val UNSEEN_S = 4
 /** Playing, but the picture hasn't moved for this long: treated as buffering (see watchPlayback). */
 private const val FROZEN_MS = 3_000L
 /** The screen stays on this long while a film loads, or waits for its data or the internet. */
@@ -319,6 +326,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     @Volatile private var over = false
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
+    /** How many pictures VLC has handed over of this copy. */
+    @Volatile private var pictures = 0
     /** Watches this copy each second and rescues it when it stalls. */
     private var recoveryWatch: Job? = null
     /** The addon subtitles loaded for this video, and their lines (we draw those ourselves). */
@@ -377,6 +386,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 },
                 object : RenderCallback {
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
+                        if (DesktopPlayer.cardIsBlind && !DesktopPlayer.inSoftware) return
+                        pictures++
                         val bufs = buffers
                         if (bufs.isEmpty()) return
                         // Nothing new to see: the same picture again (paused, above all), or the window is minimized. (Seen again, the
@@ -512,7 +523,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Open [url] at [resume]: paused, if that's what you want. */
     private fun open(url: String, resume: Long) {
         val at = if (live.value) 0 else resume
-        opened = false; over = false; copy++; startAt = at
+        opened = false; over = false; copy++; startAt = at; pictures = 0
         positionMs.longValue = at
         // (Another copy doesn't know the addon's file yet: its words until it does.)
         scriptTracks.clear(); tracksBefore = null
@@ -521,7 +532,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
         // middle. (The streaming server reads ahead by itself.)
         val ahead = if (url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
-        engine?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }).toTypedArray(), *ahead)
+        engine?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }, ":avcodec-hw=none".takeIf { DesktopPlayer.inSoftware }).toTypedArray(), *ahead)
     }
 
     /** VLC plays a live channel like a film a few seconds long: ask what it is. */
@@ -594,6 +605,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         recoveryWatch = scope.launch {
             var lastPos = -1L
             var frozenSince = 0L
+            var unseen = 0
             while (isActive) {
                 delay(1_000)
                 val p = mp ?: continue
@@ -605,6 +617,14 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 frozenSince = if (wantsPlay && opened && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
                 lastPos = pos
                 val buffering = isBuffering.value || (frozenSince != 0L && now - frozenSince >= FROZEN_MS)
+                // It goes on, and there's no picture: the graphics card can't cope with its format (or says it can). VLC can do it without.
+                unseen = if (!buffering && isPlaying.value && arrived && pictures == 0 && p.video().trackCount() > 0) unseen + 1 else 0
+                if (unseen >= UNSEEN_S && !DesktopPlayer.inSoftware) {
+                    unseen = 0; DesktopPlayer.inSoftware = true
+                    app.kinostash.android.data.ProblemLog.record("Player", "No picture with the graphics card's decoder; decoding without it from now on")
+                    currentUrl?.let { u -> withContext(Dispatchers.Main) { open(u, pos) } }
+                    continue
+                }
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
                 if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
                 else if (hash != null && !buffering && arrived) status.value = null
@@ -656,7 +676,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream, action.own) { how -> if (!closed) act(recovery.besideDone(action.stream, how, arrived)) {} }
             is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { app.kinostash.android.player.TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
-                app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,
+                app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START, app.kinostash.android.player.SourceFallback.Reason.NOT_HERE,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
                 else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { status.value = it }
             }

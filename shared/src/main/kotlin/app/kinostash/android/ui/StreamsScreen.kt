@@ -257,6 +257,7 @@ internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: I
     app.kinostash.android.data.VideoQuality.label(s.quality)?.let { StreamTag(it, strong = true) }
     s.sizeLabel?.let { StreamTag(it) }
     app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)?.let { StreamTag(it, dot = healthColor(s.seeders)) }
+    if (!app.kinostash.android.data.DeviceFormats.shows(s)) StreamTag("Won't play here")
     sound.label(s)?.let { StreamTag(it) }
     s.tags.take(maxDetails).forEach { StreamTag(it, quiet = true) }
 }

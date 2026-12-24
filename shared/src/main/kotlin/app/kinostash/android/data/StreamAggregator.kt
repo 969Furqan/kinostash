@@ -7,7 +7,7 @@ package app.kinostash.android.data
  *   their trackers (more trackers, more peers, faster start);
  * - camera recordings and telesyncs are dropped (optional);
  * - sorted by quality, then most seeders; direct links stay where their quality puts them. Copies
- *   from links you opened yourself come first.
+ *   from links you opened yourself come first, ones this device can't show last.
  */
 object StreamAggregator {
     private val JUNK = Regex("""(?i)(?<![a-z])(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)(?![a-z])""")
@@ -41,7 +41,7 @@ object StreamAggregator {
         val (own, others) = merged.partition { it.own }
         // Yours in the order they came in (the link opened last first).
         return own.sortedBy { o -> streams.indexOfFirst { it.infoHash == o.infoHash && (o.infoHash != null || it.url == o.url) } } +
-            others.filter { !hideJunk || !isJunk(it) }.sortedWith(StreamPicker.LIST_ORDER)
+            others.filter { !hideJunk || !isJunk(it) }.sortedWith(compareBy<StreamItem> { if (DeviceFormats.shows(it)) 0 else 1 }.then(StreamPicker.LIST_ORDER))
     }
 
     private fun mergeCopies(copies: List<StreamItem>, fileIdx: Int?): StreamItem {

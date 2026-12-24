@@ -54,6 +54,8 @@ class SourceFallback(
     enum class Reason(val label: String) {
         /** It failed before showing a picture. */
         FAILED_TO_START("That copy didn't play"),
+        /** This device can't show its format. The next one has another, so that's not a sign of trouble to count. */
+        NOT_HERE("That copy's format doesn't play on this device"),
         /** It failed mid-film. */
         FAILED_MIDWAY("That copy stopped working"),
         /** No picture after a long wait. */
@@ -68,6 +70,8 @@ class SourceFallback(
     var switches = 0
         private set
     private var lastSameRetry = 0L
+    /** Copies whose format doesn't play here. */
+    private var formats = 0
 
     /** Remember [s] so it isn't picked again (also for a copy in trouble you switch away from yourself). */
     fun noteTried(s: StreamItem?) { s?.let { tried += key(it) } }
@@ -104,6 +108,7 @@ class SourceFallback(
      */
     fun choose(streams: List<StreamItem>, current: StreamItem?, pref: QualityPref, reason: Reason = Reason.FAILED_MIDWAY): StreamItem? {
         if (reason == Reason.NOT_STARTING) noteDead(current) else noteTried(current)
+        if (reason == Reason.NOT_HERE) return if (++formats > MAX_FORMATS) null else candidate(streams, current, pref, reason)?.takeIf(app.kinostash.android.data.DeviceFormats::shows)
         if (exhausted) return null
         return candidate(streams, current, pref, reason)?.also { switches++ }
     }
@@ -114,11 +119,11 @@ class SourceFallback(
         good?.takeIf { free(it) && (reason != Reason.TOO_SLOW || lighter(listOf(it), current) != null) }?.let { return it }
         val nothing = dead + listOfNotNull(current?.infoHash?.lowercase()?.takeIf { reason == Reason.NOT_STARTING })
         val others = streams.filter(::free).let { all -> all.filter { it.infoHash?.lowercase() !in nothing }.ifEmpty { all } }
-        val left = ranker.fitting(others, current)
+        val left = app.kinostash.android.data.DeviceFormats.shown(ranker.fitting(others, current))
         if (left.isEmpty()) return null
         val sameQuality = current?.quality?.let { q -> left.filter { it.quality == q } }.orEmpty()
         return when (reason) {
-            Reason.FAILED_TO_START, Reason.FAILED_MIDWAY, Reason.NOT_STARTING ->
+            Reason.FAILED_TO_START, Reason.FAILED_MIDWAY, Reason.NOT_STARTING, Reason.NOT_HERE ->
                 // Same quality as what you were getting first, then whatever the picker likes best.
                 ranker.best(sameQuality, pref) ?: ranker.best(left, pref) ?: left.first()
             Reason.STALLED -> {
@@ -154,6 +159,7 @@ class SourceFallback(
 
     companion object {
         const val MAX_SWITCHES = 3
+        const val MAX_FORMATS = 6
         const val SAME_RETRY_GAP_MS = 120_000L
         /** No picture yet after this long: try another copy (torrents only when hardly any data comes). */
         const val START_TIMEOUT_TORRENT_MS = 45_000L
@@ -173,7 +179,7 @@ class SourceFallback(
 
         /** "Switched to another copy (1080p · 214 seeders)". */
         fun switchedNote(s: StreamItem, reason: Reason? = null): String =
-            (if (reason == Reason.TOO_SLOW) "Switched to a lighter copy" else "Switched to another copy") +
+            (if (reason == Reason.TOO_SLOW) "Switched to a lighter copy" else if (reason == Reason.NOT_HERE) "Switched to a copy this device can show" else "Switched to another copy") +
                 listOfNotNull(VideoQuality.label(s.quality), s.seeders?.let { "$it seeders" }).joinToString(" · ").let { if (it.isEmpty()) "" else " ($it)" }
     }
 }

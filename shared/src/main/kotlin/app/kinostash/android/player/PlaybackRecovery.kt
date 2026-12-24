@@ -184,6 +184,13 @@ class PlaybackRecovery(
         }
     }
 
+    /** This device can't show the format the copy is in. */
+    suspend fun onFormat(): Action = lock.withLock {
+        if (switching || waiting) Action.None
+        else if (!online || current == null || !autoSwitch()) Action.NoneLeft(Reason.NOT_HERE)
+        else switchOrNone(Reason.NOT_HERE)
+    }
+
     /** One second of playback. */
     suspend fun tick(s: Sample): Action = lock.withLock { step(s) }
 
@@ -303,7 +310,7 @@ class PlaybackRecovery(
     }
 
     private suspend fun switchOrNone(reason: Reason): Action {
-        if (fallback.exhausted) { gaveUp += reason; return Action.NoneLeft(reason) }
+        if (fallback.exhausted && reason != Reason.NOT_HERE) { gaveUp += reason; return Action.NoneLeft(reason) }
         switching = true
         val next = fallback.choose(load(reason), current, pref(), reason)
         if (next == null) { switching = false; gaveUp += reason; return Action.NoneLeft(reason) }

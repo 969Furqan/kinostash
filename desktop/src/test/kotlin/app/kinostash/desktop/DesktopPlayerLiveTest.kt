@@ -247,6 +247,20 @@ class DesktopPlayerLiveTest {
         until("off") { s.sign() == null && s.shown().isEmpty() }
     }
 
+    /** The graphics card says it can decode a film, and no picture comes: it's decoded without it, from the same moment. */
+    @Test fun aGraphicsCardThatShowsNothingIsLeftOut() {
+        DesktopPlayer.cardIsBlind = true
+        try {
+            leftOffAt(30)
+            val s = play("video/long.mkv")
+            until("it plays, unseen") { s.at > 31 && s.frame.value == null }
+            until("a picture after all") { s.frame.value != null }
+            assertTrue(DesktopPlayer.inSoftware)
+            assertTrue("from the same moment (${s.at})", s.at in 31.0..60.0)
+            until("and on") { s.at > 40 && s.isPlaying.value }
+        } finally { DesktopPlayer.cardIsBlind = false; DesktopPlayer.inSoftware = false }
+    }
+
     /** The delay you've set for all subtitles, and one you set for this film, hold for each copy. */
     @Test fun theDelayStaysWithAnotherCopy() {
         Core.settings.subtitleDelayMs = 750

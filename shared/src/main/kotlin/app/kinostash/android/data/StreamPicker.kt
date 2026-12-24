@@ -68,7 +68,8 @@ object StreamPicker {
      * files known to fit (or of unknown size); if none fit, the smallest.
      * A copy from a link you opened yourself is the one you want, whatever it's like. After that one
      * from [release], which the show was last watched in, when it's as good as what would be picked.
-     * Copies that don't sound as you want ([sound]) are only for when there's nothing else.
+     * Copies that don't sound as you want ([sound]) are only for when there's nothing else, and so are those this
+     * device can't show ([DeviceFormats]).
      * [room]: how big it may be, on mobile data (see [within]). [hours]: how long the film is, for a download.
      */
     fun pick(
@@ -76,11 +77,12 @@ object StreamPicker {
         room: Room? = null, hours: Double? = null,
     ): StreamItem? {
         val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
-        val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) playable
-            else playable.filter { hours == null || !Room.wrong(it, hours) }.ifEmpty { playable }.let { real ->
+        val can = DeviceFormats.shown(playable)
+        val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) can
+            else can.filter { hours == null || !Room.wrong(it, hours) }.ifEmpty { can }.let { real ->
                 real.filter { (it.sizeBytes ?: 0) <= maxBytes }.ifEmpty { listOfNotNull(real.filter { it.sizeBytes != null }.minByOrNull { it.sizeBytes!! }) }
             }
-        usable.firstOrNull { it.own }?.let { return it }
+        (usable.firstOrNull { it.own } ?: playable.firstOrNull { it.own }?.takeIf { !forDownload })?.let { return it }
         val right = sounding(usable, sound).let { if (room != null) within(it, room) else it }
         val best = best(right, pref, sound) ?: return null
         return release?.let { same(if (it.byHand) usable.filter { s -> room?.has(s) != false } else right, it, pref, best) } ?: best

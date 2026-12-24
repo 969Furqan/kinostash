@@ -32,6 +32,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -112,6 +113,10 @@ open class PlayerActivity : ComponentActivity() {
     }
     /** This copy has started playing (reset for each source). */
     private var sourceStarted = false
+    /** It has had a picture on screen. */
+    private var pictured = false
+    /** It's known that this device can't show it: another one is on its way. */
+    private var notHere = false
     /** Where this copy was asked to start, for a switch before it started. */
     private var startResume = 0L
     /** How often something was started here: tells whether what was going on is still about the same copy. */
@@ -234,6 +239,9 @@ open class PlayerActivity : ComponentActivity() {
                             retryWithoutSubtitles()
                             return
                         }
+                        // Its format doesn't play on this device: on to a copy that has another.
+                        val tried = (e as? ExoPlaybackException)?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat
+                        if (!pictured && e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED && MimeTypes.isVideo(tried?.sampleMimeType)) return noPicture(tried, e)
                         val http = generateSequence<Throwable>(e) { it.cause }
                             .firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode }
                         // A dropped connection mid-film is reconnected once in a while; otherwise try another copy.
@@ -261,10 +269,13 @@ open class PlayerActivity : ComponentActivity() {
                         // The player paused by itself: the headphones are gone.
                         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) pause()
                     }
-                    override fun onRenderedFirstFrame() { firstFrame.value = true }
+                    override fun onRenderedFirstFrame() { firstFrame.value = true; pictured = true }
                     override fun onVideoSizeChanged(size: VideoSize) { styled.video = size }
                     override fun onTracksChanged(tracks: Tracks) {
                         tracksVersion.intValue++
+                        // (Without a decoder for its picture the player just plays the sound.)
+                        val pictures = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                        if (pictures.isNotEmpty() && pictures.none { it.isSupported(true) }) noPicture(pictures[0].getTrackFormat(0))
                         // Now it's known which subtitles the file has itself.
                         if (!tracks.isEmpty) lifecycleScope.launch { autoPickSubtitle(); chooseSubtitle() }
                     }
@@ -394,7 +405,7 @@ open class PlayerActivity : ComponentActivity() {
         }
         // Start right away; addon subtitles are fetched in the background (they used to delay playback,
         // even for downloaded files, while up to 40 subtitle files were fetched one by one).
-        sourceStarted = false
+        sourceStarted = false; pictured = false; notHere = false
         startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(s, online = local == null, yours = s != null && s.key == picked)
@@ -598,10 +609,15 @@ open class PlayerActivity : ComponentActivity() {
         aheadWatch?.cancel()
         aheadWatch = hash?.let { h -> lifecycleScope.launch { AheadOnly(ahead).watch(h, req.stream?.fileIdx) { MobileData.saving } } }
         recoveryWatch = lifecycleScope.launch {
+            var blind = 0
             while (isActive) {
                 delay(1_000)
                 val p = player ?: continue
                 if (error.value != null || recovery.waiting) continue
+                // It plays, you're looking, and nothing's to be seen.
+                val picture = p.videoFormat
+                blind = if (!pictured && picture != null && isPlaying.value && visible) blind + 1 else 0
+                if (blind >= BLIND_S) { blind = 0; noPicture(picture) }
                 val buffering = isBuffering.value
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
                 if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
@@ -655,10 +671,20 @@ open class PlayerActivity : ComponentActivity() {
             is app.kinostash.android.player.PlaybackRecovery.Action.Alongside -> copyChange.alongside(action.stream, action.own) { how -> if (!isFinishing) act(recovery.besideDone(action.stream, how, sourceStarted)) {} }
             is app.kinostash.android.player.PlaybackRecovery.Action.Alone -> { copyChange.endAlongside(); action.stream.infoHash?.let { TorrentSwarm.forget(it, req.stream?.infoHash) } }
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
-                app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START,
+                app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START, app.kinostash.android.player.SourceFallback.Reason.NOT_HERE,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
                 else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { status.value = it }
             }
+        }
+    }
+
+    /** This device can't show what's in this copy ([format]): on to one in another format, and none like it for the next episode. */
+    private fun noPicture(format: Format?, cause: Throwable? = null) {
+        if (notHere) return
+        notHere = true
+        app.kinostash.android.data.DeviceFormats.notHere(req.stream.takeIf { online }, format?.let(Decoders::look))
+        lifecycleScope.launch {
+            act(recovery.onFormat()) { player?.stop(); showProblem("DECODING_FORMAT_UNSUPPORTED", null, cause) }
         }
     }
 
@@ -1037,6 +1063,8 @@ open class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Playing this long without a picture: there won't be one. */
+        private const val BLIND_S = 8
         /** Where addon subtitles' numbers start in the track list (the file's own have theirs below). */
         private const val ADDON_INDEX = 1_000
 

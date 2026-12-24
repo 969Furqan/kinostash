@@ -24,6 +24,10 @@ import java.io.File
 
 /** [Platform] on Android: the same files and SharedPreferences the app has always used. */
 open class AndroidPlatform(private val ctx: Context) : Platform {
+    init {
+        app.kinostash.android.data.DeviceFormats.run { decoders = { app.kinostash.android.player.Decoders.shows(ctx, it) }; prefs = this@AndroidPlatform.prefs("formats") }
+    }
+
     override val filesDir: File get() = ctx.filesDir
     override val cacheDir: File get() = ctx.cacheDir
     override val appVersion: String get() = BuildConfig.VERSION_NAME

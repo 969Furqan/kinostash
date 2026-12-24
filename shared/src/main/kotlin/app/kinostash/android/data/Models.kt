@@ -132,6 +132,11 @@ data class StreamItem(
     val videoQuality: VideoQuality? by lazy(LazyThreadSafetyMode.PUBLICATION) { VideoQuality.parse("$name $description") }
     /** What its names say about the languages of its sound. */
     val sound: SoundLanguages.Said by lazy(LazyThreadSafetyMode.PUBLICATION) { SoundLanguages.read(description, name, filename) }
+    /** What they say about how its picture is packed: its file's name first, then the one line of its description that's about the file, then all of it. */
+    val look: Look by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val lines = description.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        Look.read(videoQuality, filename, *lines.filter { FILE_LINE.containsMatchIn(it) }.toTypedArray(), *lines.toTypedArray(), name)
+    }
     /** [videoQuality]'s key: "2160p", "1440p", "1080p"…, or null. */
     val quality: String? get() = videoQuality?.key
 
@@ -151,6 +156,7 @@ data class StreamItem(
     val key: String get() = infoHash?.let { "$it/${fileIdx ?: -1}" } ?: url.orEmpty()
 
     private companion object {
+        private val FILE_LINE = Regex("""(?i)\.(mkv|mp4|avi|webm|ts|m4v)$""")
         val SEEDERS = Regex("""👤\s*(\d+)""")
         val SIZE = Regex("""💾\s*([\d.,]+\s*[KMGT]B)""")
         private val ANY_SIZE = Regex("""\b(\d+(?:[.,]\d+)?\s?[KMGT]i?B)\b""", RegexOption.IGNORE_CASE)
