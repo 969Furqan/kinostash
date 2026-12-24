@@ -302,7 +302,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             // The movie itself as an entry: progress, watched, downloaded, play/download.
             item {
                 val d = TitleActions.downloaded(m.id, downloads)
-                val busy = TitleActions.downloading(m.id, downloads)
+                val left = DownloadNow.of(TitleActions.unfinished(m.id, downloads))
                 val h = history.find { it.videoId == m.id }
                 // Fetch the streams now (unless it's downloaded), so Play starts without waiting on the addons.
                 LaunchedEffect(m.id, d == null) { if (d == null) Core.addons.prefetchStreams(m.type, m.id) }
@@ -339,12 +339,12 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         progress = h?.let { if (it.over) 1f else it.progress },
                         watched = h?.watched == true,
                         downloaded = d != null,
-                        downloading = busy?.progress,
+                        download = left?.words,
                         onClick = { open(m.id) },
                         onLongClick = { titleMenu = true },
                         trailing = {
-                            if (d == null && busy == null) IconButton(onClick = { scope.launch { toast(TitleActions.autoDownload(m, null)) } }) {
-                                Icon(Icons.Outlined.Download, "Download best quality", tint = Accent)
+                            if (d == null) IconButton(onClick = { tapDownload(left) { scope.launch { toast(TitleActions.autoDownload(m, null)) } } }) {
+                                DownloadIcon(left, start = "Download best quality")
                             }
                         },
                     )
@@ -515,7 +515,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
             items(shown, key = { it.id }) { v ->
                 val h = history.find { it.videoId == v.id }
                 val d = TitleActions.downloaded(v.id, downloads)
-                val busy = TitleActions.downloading(v.id, downloads)
+                val left = DownloadNow.of(TitleActions.unfinished(v.id, downloads))
                 val future = (v.releasedAt ?: 0) > System.currentTimeMillis()
                 // Switching seasons or the episode filter crossfades the rows instead of swapping them in one frame.
                 Box(motionItem().padding(horizontal = 16.dp, vertical = 5.dp)) {
@@ -528,7 +528,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                         progress = h?.let { if (it.over) 1f else it.progress },
                         watched = h?.watched == true,
                         downloaded = d != null,
-                        downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
+                        download = left?.words ?: if (v.id in preparing) FINDING else null,
                         onClick = { if (selecting) toggle(v) else open(v.id) },
                         onLongClick = { if (selecting) toggle(v) else { episodeMenu = v; Core.settings.episodeHintSeen = true } },
                         trailing = {
@@ -639,6 +639,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     episodeMenu?.let { v ->
         val watched = v.id in watchedIds
         val d = TitleActions.downloaded(v.id, downloads)
+        val left = DownloadNow.of(TitleActions.unfinished(v.id, downloads))
         AlertDialog(
             onDismissRequest = { episodeMenu = null },
             title = { Text(TitleActions.label(v)) },
@@ -656,9 +657,10 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     if (Core.groups.hostedFor(m.id).isNotEmpty()) MenuItem("Download for a group…") {
                         episodeMenu = null; forGroup = { gid -> scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v, gid)) } }
                     }
-                    if (d == null) MenuItem("Download (${Core.settings.quality.label.lowercase()})") {
-                        episodeMenu = null; scope.launch { toast(TitleActions.autoDownload(m, v)) }
-                    } else MenuItem("Delete download") { OfflineDownloads.delete(d.id); episodeMenu = null }
+                    if (d == null) MenuItem(downloadAction(left, "Download (${Core.settings.quality.label.lowercase()})")) {
+                        episodeMenu = null; tapDownload(left) { scope.launch { toast(TitleActions.autoDownload(m, v)) } }
+                    }
+                    (d?.id ?: left?.id)?.let { id -> MenuItem("Delete download") { OfflineDownloads.delete(id); episodeMenu = null } }
                 }
             },
             confirmButton = { TextButton(onClick = { episodeMenu = null }) { Text("Close", maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -666,6 +668,9 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
     }
     }
 }
+
+/** While a copy of an episode is looked for, to play or to download it. */
+const val FINDING = "Finding a stream…"
 
 /** One playable entry (episode or movie): thumbnail, progress, watched / downloaded state. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -677,7 +682,8 @@ fun EntryRow(
     progress: Float?,
     watched: Boolean,
     downloaded: Boolean,
-    downloading: Float?,
+    /** How its download is doing, as long as it isn't here. */
+    download: String?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     subtitleAccent: Boolean = false,
@@ -705,7 +711,7 @@ fun EntryRow(
             subtitle?.let { Text(it, fontSize = 12.sp, color = if (subtitleAccent) Accent else Muted) }
             when {
                 downloaded -> Text("Downloaded · plays offline", fontSize = 11.sp, color = Accent)
-                downloading != null -> Text("Downloading ${(downloading * 100).toInt()}% · tap to watch now", fontSize = 11.sp, color = Accent)
+                download != null -> Text(if (download == FINDING) download else "$download · tap to watch now", fontSize = 11.sp, color = Accent)
                 // What it's about, kept to two lines (none for what you've already watched).
                 overview != null && !watched -> Text(overview, fontSize = 12.sp, color = MutedFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

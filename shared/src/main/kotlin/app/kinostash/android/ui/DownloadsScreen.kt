@@ -330,14 +330,10 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
     val unfinished = active + paused
     val doneBytes = unfinished.sumOf { it.bytesDone }
     val totalBytes = unfinished.sumOf { it.bytesTotal }
-    val pct = if (totalBytes > 0) (doneBytes * 100 / totalBytes).toInt() else null
     val summary = buildList {
         add(if (g.isSeries) "${g.items.size} episode${if (g.items.size == 1) "" else "s"}" else "Movie")
         if (ready > 0) add(if (g.isSeries) "$ready ready" else "ready to watch")
-        when {
-            active.isNotEmpty() -> add(pct?.let { "downloading $it%" } ?: "downloading")
-            paused.isNotEmpty() -> add(pct?.let { "paused at $it%" } ?: "paused")
-        }
+        app.kinostash.android.downloads.DownloadStatusText.together(unfinished)?.let { add(it) }
         if (failed.isNotEmpty()) add("${failed.size} failed")
         if (out > 0) add(Core.platform.awayTag.replaceFirstChar { it.lowercase() })
     }.joinToString(" · ")

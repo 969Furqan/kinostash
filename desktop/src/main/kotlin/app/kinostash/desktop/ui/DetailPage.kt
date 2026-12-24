@@ -416,12 +416,12 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
             items(shown, key = { it.id }) { v ->
                 val h = history.find { it.videoId == v.id }
                 val d = TitleActions.downloaded(v.id, downloads)
-                val busy = TitleActions.downloading(v.id, downloads)
+                val left = app.kinostash.android.ui.DownloadNow.of(TitleActions.unfinished(v.id, downloads))
                 // Switching seasons, filters or sort crossfades and slides the rows instead of swapping them in one frame.
                 Box(motionItem()) {
                 EpisodeRow(
                     m, v, watched = watched(v), progress = h?.let { if (it.over) 1f else it.progress },
-                    downloaded = d != null, downloading = busy?.progress ?: if (v.id in preparing) 0f else null,
+                    downloaded = d != null, left = left, finding = v.id in preparing,
                     selecting = selecting, selected = v.id in selected,
                     onClick = { if (selecting) selected = if (v.id in selected) selected - v.id else selected + v.id else onPick(v) },
                     onStreams = { onStreams(v) },
@@ -468,7 +468,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
 
 @Composable
 private fun EpisodeRow(
-    m: MetaDetail, v: Video, watched: Boolean, progress: Float?, downloaded: Boolean, downloading: Float?,
+    m: MetaDetail, v: Video, watched: Boolean, progress: Float?, downloaded: Boolean, left: app.kinostash.android.ui.DownloadNow?, finding: Boolean,
     selecting: Boolean, selected: Boolean, onClick: () -> Unit, onStreams: () -> Unit, onSelect: () -> Unit,
 ) {
     val hover = remember { MutableInteractionSource() }
@@ -487,8 +487,10 @@ private fun EpisodeRow(
                 val ordered = m.videos.filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
                 TitleActions.setWatched(m, ordered.take(ordered.indexOf(v) + 1), true)
             })
-            if (!downloaded) add(ContextMenuItem("Download (best)") { scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v)) } })
-            else add(ContextMenuItem("Delete download") { TitleActions.downloaded(v.id)?.let { OfflineDownloads.delete(it.id) } })
+            if (!downloaded) add(ContextMenuItem(app.kinostash.android.ui.downloadAction(left, "Download (best)")) {
+                app.kinostash.android.ui.tapDownload(left) { scope.launch { Core.platform.toast(TitleActions.autoDownload(m, v)) } }
+            })
+            if (downloaded || left != null) add(ContextMenuItem("Delete download") { (TitleActions.downloaded(v.id)?.id ?: left?.id)?.let(OfflineDownloads::delete) })
             add(ContextMenuItem("Select (download several)") { onSelect() })
             if (Core.groups.groupsFor(m.id).isNotEmpty()) add(ContextMenuItem("Plan a watch night…") { planNight = true })
         }
@@ -516,7 +518,8 @@ private fun EpisodeRow(
                 v.releasedAt?.let { Text(app.kinostash.android.ui.episodeDate(it), fontSize = 12.sp, color = if (future) Accent else Muted) }
                 when {
                     downloaded -> Text("Downloaded · plays offline", fontSize = 11.sp, color = Accent)
-                    downloading != null -> Text("Downloading ${(downloading * 100).toInt()}% · click to watch now", fontSize = 11.sp, color = Accent)
+                    left != null -> Text("${left.words} · click to watch now", fontSize = 11.sp, color = Accent)
+                    finding -> Text(app.kinostash.android.ui.FINDING, fontSize = 11.sp, color = Accent)
                     v.overview != null && !watched -> Text(v.overview!!, fontSize = 12.sp, color = app.kinostash.android.ui.MutedFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -534,17 +537,12 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
     var quality by remember(videoId) { mutableStateOf<String?>(null) }
     var tag by remember(videoId) { mutableStateOf<String?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
-    // Only which sources are downloaded or queued, not progress: no redraw on every download tick.
-    val downloadSources by OfflineDownloads.store.items.collectDerived { all -> all.map { it.sourceUrl } }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
     LaunchedEffect(copies.list, copies.loading) { if (!copies.loading) Core.warmBest(m.type, m.id, copies.list) }
     // Another episode of a show: the one from the release you've been watching is what Play would take.
     val release = remember(m.id, videoId) { app.kinostash.android.player.TrackMemory.release(m.id) }
     fun request(s: StreamItem) = PlayRequest(s, title, m.type, m.id, videoId, m.name, m.poster, label)
-    fun download(s: StreamItem) {
-        OfflineDownloads.enqueue(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
-        Core.platform.toast("Added to Downloads · ${app.kinostash.android.data.VideoQuality.label(s.quality) ?: ""} ${s.sizeLabel ?: ""}".trim())
-    }
+    val about = DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp, 12.dp, 16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Episodes") }
@@ -578,7 +576,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             Button(onClick = { Core.player.play(request(best)) }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205))) {
                 Icon(Icons.Outlined.PlayArrow, null); Text(" Play best · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "auto"}", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            OutlinedButton(onClick = { download(best) }) { Icon(Icons.Outlined.Download, null, tint = Accent); Text(" Download best", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            app.kinostash.android.ui.DownloadButton("Download best", best, about)
         }
         if (best != null) app.kinostash.android.ui.PlayOnTvButton({ request(best) }, Modifier.padding(horizontal = 16.dp))
         if (best != null && Core.groups.hostedFor(m.id).isNotEmpty()) {
@@ -586,7 +584,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
             TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (pick) app.kinostash.android.ui.PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
                 pick = false
-                if (g != null) Core.groups.shareDownload(g.id, best, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
+                if (g != null) Core.groups.shareDownload(g.id, best, about)
             }
         }
         val qualities = QUALITIES.filter { q -> list.any { it.quality == q } }
@@ -608,7 +606,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 val s = shown[i]
                 val hover = remember { MutableInteractionSource() }
                 val hovered by hover.collectIsHoveredAsState()
-                val have = OfflineDownloads.completedFileFor(s) != null || downloadSources.any { it.contains(s.infoHash ?: "\u0000") }
+                val mine by app.kinostash.android.ui.rememberDownload(s, videoId)
                 Column(motionItem()) {
                 app.kinostash.android.ui.SoundHeading(sound, shown, i)
                 // Right-click: copy the magnet or link, or open it in another app.
@@ -632,16 +630,14 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                             if (s.key == lastKey) app.kinostash.android.ui.StreamTag("Last played", strong = true)
                             if (s.key == bestKey) app.kinostash.android.ui.StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                             app.kinostash.android.ui.StreamFacts(s, maxDetails = 6, sound = sound)
-                            if (have) app.kinostash.android.ui.StreamTag("Downloaded", strong = true)
+                            mine?.let { app.kinostash.android.ui.StreamTag(it.words, strong = true) }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(listOf(s.name.lines().firstOrNull().orEmpty().trim(), s.sourceLabel).filter { it.isNotEmpty() }.distinct().joinToString("  ·  "), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(app.kinostash.android.data.ReleaseName.readable(s.description), fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    app.kinostash.android.ui.ShareStreamButton(s, DownloadMeta(title, m.poster, m.type, m.id, videoId, m.name, video?.season, video?.episode, video?.title))
-                    IconButton(onClick = { download(s) }, enabled = !have) {
-                        Icon(if (have) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download", tint = if (have) Accent else Color.White)
-                    }
+                    app.kinostash.android.ui.ShareStreamButton(s, about)
+                    app.kinostash.android.ui.DownloadCopyButton(s, about, filled = false)
                 }
                 }
                 }

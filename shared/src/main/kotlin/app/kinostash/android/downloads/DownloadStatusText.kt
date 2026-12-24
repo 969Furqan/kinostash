@@ -26,6 +26,47 @@ object DownloadStatusText {
         DownloadStatus.FAILED -> "Failed" to Tone.FAILED
     }
 
+    /** The same where nothing around it says that it's about a download, and with how far it is: "Downloading 34%", "Download waiting for Wi‑Fi · 34%", "Download failed". */
+    fun brief(i: DownloadItem): String {
+        val far = far(i)
+        val what = when {
+            i.status == DownloadStatus.COMPLETED -> return "Downloaded" + if (OfflineDownloads.isAway(i)) " · ${low(app.kinostash.android.Core.platform.awayTag)}" else ""
+            i.status == DownloadStatus.DOWNLOADING && far != null -> return "Downloading $far"
+            i.error == DownloadEngine.CHARGING_NOTE && i.status == DownloadStatus.QUEUED -> "waits for charging"
+            i.error == DownloadEngine.AWAY_NOTE && i.status == DownloadStatus.QUEUED -> "on hold: ${low(tag(i).first)}"
+            else -> low(tag(i).first)
+        }
+        return listOfNotNull("Download $what", far.takeIf { i.status != DownloadStatus.FAILED }).joinToString(" · ")
+    }
+
+    /** Where it's about this device among others: "Downloading here · 34%", "Waiting for Wi‑Fi here", "Download failed here". */
+    fun here(i: DownloadItem): String = when (i.status) {
+        DownloadStatus.COMPLETED -> "Downloaded here"
+        DownloadStatus.FAILED -> "Download failed here"
+        else -> listOfNotNull("${tag(i).first} here", far(i)).joinToString(" · ")
+    }
+
+    /** How far it is: "34%", or what's there of it as long as nobody has said how big it'll be. Null before the start. */
+    private fun far(i: DownloadItem): String? = when {
+        i.bytesDone <= 0 -> null
+        i.bytesTotal > 0 -> "${(i.progress * 100).toInt()}%"
+        else -> formatBytes(i.bytesDone)
+    }
+
+    private fun low(s: String) = s.replaceFirstChar { it.lowercase() }
+
+    /** What isn't finished of a title, taken together: "downloading 34%", "waiting for Wi‑Fi at 34%", "paused at 34%". Null when nothing's left to do. */
+    fun together(items: List<DownloadItem>): String? {
+        val active = items.filter { it.status.isActive }
+        val left = active + items.filter { it.status == DownloadStatus.PAUSED }
+        if (left.isEmpty()) return null
+        val total = left.sumOf { it.bytesTotal }
+        val pct = if (total > 0) (left.sumOf { it.bytesDone } * 100 / total).toInt().coerceIn(0, 100) else 0
+        if (active.any { it.status == DownloadStatus.DOWNLOADING }) return if (total > 0) "downloading $pct%" else "downloading"
+        val what = if (active.isEmpty()) "paused" else active.map { low(tag(it).first) }.distinct().singleOrNull() ?: "waiting"
+        return if (pct > 0) "$what at $pct%" else what
+    }
+
     /** "Moving to SD card · 45%", for one that's on its way to another place, or waits for it. */
     fun moving(i: DownloadItem, now: DownloadMover.Now?): String? = when {
         now?.id == i.id -> "Moving to ${now.to.name} · ${now.percent}%"

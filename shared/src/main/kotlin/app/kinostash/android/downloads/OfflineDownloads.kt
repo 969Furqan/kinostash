@@ -169,9 +169,41 @@ object OfflineDownloads {
         else -> null
     }
 
+    /** The most useful one first: here, on its way (or waiting), paused, failed; at last one whose file is gone. */
+    private fun rank(d: DownloadItem) = when {
+        d.status == DownloadStatus.COMPLETED -> if (isGone(d)) 4 else 0
+        d.status.isActive -> 1
+        d.status == DownloadStatus.PAUSED -> 2
+        else -> 3
+    }
+
+    /** What there is of a video (whichever copy of it), if anything. */
+    fun of(videoId: String, items: List<DownloadItem> = store.items.value): DownloadItem? =
+        items.filter { it.videoId == videoId }.minByOrNull(::rank)
+
+    /** What there is of exactly this [copy], if anything. ([videoId]: some addons don't say which file of a pack it is, so the same link may be other episodes, too.) */
+    fun of(copy: StreamItem, videoId: String?, items: List<DownloadItem> = store.items.value): DownloadItem? {
+        val url = sourceUrlOf(copy) ?: return null
+        val open = copy.infoHash != null && copy.fileIdx == null && videoId != null
+        return items.filter { it.sourceUrl == url && (!open || it.videoId == videoId) }.minByOrNull(::rank)
+    }
+
+    /** It was finished, and its file has been deleted since (not: it's on a card or a drive that isn't there right now). */
+    fun isGone(d: DownloadItem): Boolean = d.status == DownloadStatus.COMPLETED && d.filePath?.let(::File).let { f -> f == null || !f.exists() && !isAway(d) && Core.platform.isThere(f) }
+
+    /**
+     * Downloads exactly this copy. When there's some of it already, that carries on instead (also when it was paused or had failed:
+     * it's being asked for again). What failed, or is gone, of other copies of the same video isn't needed any more then.
+     */
     fun enqueue(stream: StreamItem, meta: DownloadMeta): DownloadItem? {
         val url = sourceUrlOf(stream) ?: return null
-        store.items.value.firstOrNull { it.sourceUrl == url && it.status != DownloadStatus.FAILED }?.let { return it }
+        of(stream, meta.videoId)?.let { had ->
+            val gone = isGone(had)
+            if (gone) store.update(had.id) { it.copy(bytesDone = 0, filePath = null, folder = null) }
+            if (gone || had.status == DownloadStatus.PAUSED || had.status == DownloadStatus.FAILED) resume(had.id)
+            return store.get(had.id)
+        }
+        store.items.value.filter { it.videoId == meta.videoId && (it.status == DownloadStatus.FAILED || isGone(it)) }.forEach { delete(it.id) }
         // Intro/credits times, so the downloaded episode can skip them offline.
         runCatching { app.kinostash.android.player.SkipTimes.prefetch(meta.videoId) }
         val item = DownloadItem(
@@ -216,6 +248,7 @@ object OfflineDownloads {
 
     fun resume(id: String) {
         DownloadEngine.current?.tryNow(id)
+        store.get(id)?.videoId?.let(FasterCopy::askedAgain)
         store.update(id) { it.copy(status = DownloadStatus.QUEUED, error = null) }
         kick()
     }

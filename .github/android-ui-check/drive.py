@@ -438,7 +438,7 @@ def smooth(pkg, what, gestures, usual_most, most):
         sh(f"dumpsys gfxinfo {pkg} reset"); sh(g); time.sleep(1.3); all += frames(pkg); there()
     all.sort(); at = lambda q: all[min(len(all) - 1, int(len(all) * q))] if all else -1
     slow = sum(1 for x in all if x > 16)
-    note = f"{len(all)} frames: half under {at(.5):.1f} ms, 90% under {at(.9):.1f}, 99% under {at(.99):.1f}, the longest {at(1):.0f}; {slow} over 16 ms"
+    note = f"{len(all)} frames ({len(all) // len(gestures)} each): half under {at(.5):.1f} ms, 90% under {at(.9):.1f}, 99% under {at(.99):.1f}, the longest {at(1):.0f}; {slow} over 16 ms"
     check(f"{what}: it's smooth", len(all) > 30 and at(.9) < usual_most and at(.99) < most, note)
 
 
@@ -447,12 +447,18 @@ def moving(on=True):
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} {int(on)}")
 
 
+def small(w, h):
+    """The same screen with a quarter of the dots. (All drawing is done by the processor here: with all of them it's a dozen frames a second, with no time between them.)"""
+    d = int(re.findall(r"density: (\d+)", sh("wm density"))[-1])
+    sh(f"wm size {w // 2}x{h // 2}; wm density {d // 2}"); time.sleep(5); log(f"{w // 2} x {h // 2} at {d // 2} dpi")
+
+
 def scroll():
     """Home, thrown down and up, with a library and a history of years: every frame in time."""
     moving()
     for _ in range(2): sh(f"am force-stop {PHONE}"); doing("the icon", icon, rest=12)
-    sh(f"am force-stop {PHONE}"); years(PHONE); icon(); time.sleep(15)
-    down, up = "input swipe 360 1300 360 350 120", "input swipe 360 350 360 1300 120"
+    sh(f"am force-stop {PHONE}"); years(PHONE); small(720, 1600); icon(); time.sleep(15)
+    down, up = "input swipe 180 650 180 175 120", "input swipe 180 175 180 650 120"
     smooth(PHONE, "Home for the first time", [down] * 8, 8, 40)
     smooth(PHONE, "Home again", [up] * 8 + [down] * 8, 6, 30)
     shot("thrown-down")
@@ -461,7 +467,7 @@ def scroll():
     for g in [up] * 4 + [down] * 4: sh(g); time.sleep(0.8)
     sh(f"am profile stop $(pidof -s {PHONE})"); time.sleep(4); adb("pull", "/data/local/tmp/scroll.trace", "shots/scroll.trace")
     for _ in range(9): sh(up); time.sleep(0.5)
-    smooth(PHONE, "a row, sideways", ["input swipe 650 1300 80 1300 120"] * 6 + ["input swipe 80 1300 650 1300 120"] * 6, 6, 30)
+    smooth(PHONE, "a row, sideways", ["input swipe 325 650 40 650 120"] * 6 + ["input swipe 40 650 325 650 120"] * 6, 6, 30)
     if tap("Library", 6, exact=True, needed=False): time.sleep(4); smooth(PHONE, "Library", [down] * 6 + [up] * 6, 6, 40); shot("thrown-library")
     moving(False)
 
@@ -470,7 +476,7 @@ def scroll_tv():
     """The TV's Home, with the remote: down the rows, and along them."""
     moving(); tv_ready()
     for _ in range(2): sh(f"am force-stop {TV}"); doing("the icon", icon, TV, ".tv.TvActivity", rest=12)
-    sh(f"am force-stop {TV}"); years(TV); icon(TV, ".tv.TvActivity"); time.sleep(15)
+    sh(f"am force-stop {TV}"); years(TV); small(1920, 1080); icon(TV, ".tv.TvActivity"); time.sleep(15)
     smooth(TV, "the TV's Home, down", ["input keyevent KEYCODE_DPAD_DOWN"] * 14, 9, 45)
     smooth(TV, "the TV's Home, along a row", ["input keyevent KEYCODE_DPAD_RIGHT"] * 14, 9, 45)
     sh(f"rm -f /data/local/tmp/scroll.trace; am profile start --sampling 500 $(pidof -s {TV}) /data/local/tmp/scroll.trace")

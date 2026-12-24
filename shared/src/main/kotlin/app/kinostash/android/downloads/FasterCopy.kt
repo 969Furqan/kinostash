@@ -90,8 +90,16 @@ object FasterCopy {
 
     /** Copies already tried per episode or movie this run (their source urls), so failures can't loop. */
     private val tried = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
-    /** At most this many replacements for one episode or movie per run. */
+    /** How often each has been replaced since you asked for it. */
+    private val replaced = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** At most this many replacements for one episode or movie, until you ask for it again. */
     const val MAX_REPLACEMENTS = 2
+
+    /** The copies (their source urls) of [videoId] that have been tried and didn't work out, since Kinostash was opened. */
+    fun tried(videoId: String): Set<String> = tried[videoId]?.let { synchronized(it) { it.toSet() } }.orEmpty()
+
+    /** You asked for [videoId] again: should it fail, it may be replaced again, too. */
+    internal fun askedAgain(videoId: String) { replaced.remove(videoId) }
 
     /** Another copy for a download that failed: never one already tried, within your quality and size limit. */
     fun pickReplacement(
@@ -111,10 +119,10 @@ object FasterCopy {
         val videoId = item.videoId ?: return false
         val seen = tried.getOrPut(videoId) { java.util.Collections.synchronizedSet(mutableSetOf()) }
         seen += item.sourceUrl
-        if (seen.size > MAX_REPLACEMENTS) return false
+        if (replaced.merge(videoId, 1, Int::plus)!! > MAX_REPLACEMENTS) return false
         scope.launch {
             val streams = runCatching { Core.addons.streams(item.metaType ?: "movie", videoId) }.getOrDefault(emptyList())
-            val next = pickReplacement(streams, seen.toSet(), Core.settings.quality, Core.settings.downloadMaxBytes, sound(item, streams))
+            val next = pickReplacement(streams, tried(videoId), Core.settings.quality, Core.settings.downloadMaxBytes, sound(item, streams))
             if (next == null) { onNone(); return@launch }
             OfflineDownloads.sourceUrlOf(next)?.let { seen += it }
             val meta = DownloadMeta(

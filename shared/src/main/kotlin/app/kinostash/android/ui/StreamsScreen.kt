@@ -74,11 +74,6 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
     val copies = rememberCopies(type, videoId)
     var quality by remember { mutableStateOf<String?>(null) }
     var tag by remember { mutableStateOf<String?>(null) } // e.g. only HDR or only REMUX
-    // Which torrent files are queued or downloading (not their progress).
-    val queued by OfflineDownloads.store.items.collectDerived { all ->
-        // Pair -> finished? (recomposes when one finishes, so "downloaded" shows up)
-        all.filter { it.infoHash != null && it.status != DownloadStatus.FAILED }.associate { (it.infoHash to it.fileIdx) to (it.status == DownloadStatus.COMPLETED) }
-    }
     var linkMenu by remember { mutableStateOf<StreamItem?>(null) }
     val lastKey by Core.lastStreams.byVideo.collectDerived { it[videoId] }
     // Every addon has answered: get the copy Play would pick ready (finds its peers in the background).
@@ -86,6 +81,10 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
 
     // Another episode of a show: the one from the release you've been watching is what Play would take.
     val release = remember(metaId, videoId) { app.kinostash.android.player.TrackMemory.release(metaId) }
+    val about = DownloadMeta(
+        title = title, poster = meta?.poster, metaType = type, metaId = metaId, videoId = videoId,
+        showName = meta?.name ?: title, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
+    )
     fun request(s: StreamItem) = PlayRequest(
         stream = s, title = title, metaType = type, metaId = metaId, videoId = videoId,
         metaName = meta?.name ?: title, poster = meta?.poster, label = label,
@@ -123,17 +122,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                     onClick = { Core.player.play(request(best)) },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
                                     ) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play · ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: "best"}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                androidx.compose.material3.OutlinedButton(
-                    onClick = {
-                        OfflineDownloads.enqueue(best,
-                            DownloadMeta(
-                                title = title, poster = meta?.poster, metaType = type, metaId = metaId, videoId = videoId,
-                                showName = meta?.name ?: title, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
-                            ),
-                        )
-                        Core.platform.toast("Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} · ${best.seeders ?: 0} seeders")
-                    },
-                                    ) { Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(4.dp)); Text("Download", maxLines = 1) }
+                DownloadButton("Download", best, about)
             }
             // A linked TV: send the same pick there instead.
             PlayOnTvButton({ request(best) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
@@ -142,10 +131,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 TextButton(onClick = { pick = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Download best for a group…", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (pick) PickGroupDialog("Download for which group?", onlyHosted = true) { g ->
                     pick = false
-                    if (g != null) Core.groups.shareDownload(
-                        g.id, best,
-                        DownloadMeta(title, meta?.poster, type, metaId, videoId, meta?.name ?: title, video?.season, video?.episode, video?.title),
-                    )
+                    if (g != null) Core.groups.shareDownload(g.id, best, about)
                 }
             }
         }
@@ -175,8 +161,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
             val keys = app.kinostash.android.data.UniqueKeys.of(shown) { it.key }
             items(shown.size, key = { keys[it] }, contentType = { "stream" }) { i ->
                 val s = shown[i]
-                val downloaded = OfflineDownloads.completedFileFor(s) != null
-                val inQueue = !downloaded && s.infoHash != null && queued[s.infoHash to s.fileIdx] == false
+                val mine by rememberDownload(s, videoId)
                 Column(motionItem()) {
                 SoundHeading(sound, shown, i)
                 Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
@@ -194,7 +179,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                                 if (s.key == lastKey) StreamTag("Last played", strong = true)
                                 if (best != null && s.key == best.key) StreamTag(if (release?.has(s) == true) "★ Same release" else "★ Best pick", strong = true)
                                 StreamFacts(s, sound = sound)
-                                if (downloaded) StreamTag("On this device", strong = true) else if (inQueue) StreamTag("Downloading", strong = true)
+                                mine?.let { StreamTag(it.words, strong = true) }
                             }
                             Spacer(Modifier.height(4.dp))
                             // The stream's name comes first; where sources are merged, which ones goes after it, or under it when short of room.
@@ -206,25 +191,8 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                             Text(app.kinostash.android.data.ReleaseName.readable(s.description), fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
                         }
                         Spacer(Modifier.width(8.dp))
-                        ShareStreamButton(
-                            s,
-                            DownloadMeta(title, meta?.poster, type, metaId, videoId, meta?.name ?: title, video?.season, video?.episode, video?.title),
-                        )
-                        FilledTonalIconButton(
-                            enabled = !downloaded && !inQueue,
-                            onClick = {
-                                OfflineDownloads.enqueue(s,
-                                    DownloadMeta(
-                                        title = title, poster = meta?.poster, metaType = type, metaId = metaId, videoId = videoId,
-                                        showName = meta?.name ?: title, season = video?.season, episode = video?.episode,
-                                        episodeTitle = video?.title,
-                                    ),
-                                )
-                                Core.platform.toast("Added to Downloads")
-                            },
-                        ) {
-                            Icon(if (downloaded || inQueue) Icons.Outlined.DownloadDone else Icons.Outlined.Download, "Download")
-                        }
+                        ShareStreamButton(s, about)
+                        DownloadCopyButton(s, about, filled = true)
                     }
                 }
                 }

@@ -515,12 +515,10 @@ fun DownloadsPage() {
                         Column(Modifier.weight(1f)) {
                             Text(head.groupName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             val failed = g.filter { it.status == DownloadStatus.FAILED }
-                            val unfinished = g.filter { it.status.isActive || it.status == DownloadStatus.PAUSED }
-                            val pct = unfinished.takeIf { it.isNotEmpty() }?.let { u -> (u.sumOf { it.bytesDone }.toDouble() / u.sumOf { it.bytesTotal }.coerceAtLeast(1)).times(100).toInt().coerceIn(0, 100) }
                             Text(
                                 listOfNotNull(
                                     listOfNotNull("${g.size} item${if (g.size == 1) "" else "s"}", g.sumOf { it.onDisk }.takeIf { it > 0 }?.let { "${formatBytes(it)} on disk" }).joinToString(" · "),
-                                    pct?.let { if (unfinished.any { it.status.isActive }) "downloading $it%" else "paused at $it%" },
+                                    app.kinostash.android.downloads.DownloadStatusText.together(g),
                                     failed.size.takeIf { it > 0 }?.let { "$it failed" },
                                 ).joinToString(" · "),
                                 color = if (failed.size == g.size) Color(0xFFFF8A80) else Muted, fontSize = 12.sp,

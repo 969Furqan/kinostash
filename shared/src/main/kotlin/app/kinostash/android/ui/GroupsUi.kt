@@ -188,9 +188,9 @@ fun GroupsScreen(wide: Boolean = false) {
 @Composable
 private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
     val live by Core.groups.live.collectAsState()
-    // Per video: status and whole-percent progress, so the page redraws on a percent, not every byte tick.
+    // Per video, with whole percents, so the page redraws on a percent, not every byte tick.
     val downloads by OfflineDownloads.store.items.collectDerived { items ->
-        items.associate { it.videoId to Triple(it.status, (it.progress * 100).toInt(), it.id) }
+        items.mapNotNullTo(HashSet()) { it.videoId }.associateWith { v -> OfflineDownloads.of(v, items)!!.let { MineDl(it.status, (it.progress * 100).toInt(), it.id, app.kinostash.android.downloads.DownloadStatusText.here(it)) } }
     }
     val l = live[g.id]
     val host = l?.hostId == Core.groups.myId
@@ -222,7 +222,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 }
             }
         }
-        MovieNightsSection(g.id, l?.nights.orEmpty(), host, downloads.mapValues { (_, v) -> v.first to v.second })
+        MovieNightsSection(g.id, l?.nights.orEmpty(), host, downloads)
         WatchlistSection(g.id, l?.watchlist.orEmpty(), host)
         val together = l?.together.orEmpty()
         if (together.isNotEmpty()) Section("Shows you're watching together") {
@@ -301,7 +301,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                 Text("Download all ${missing.size} missing", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             list.reversed().forEach { d ->
-                val mine = downloads[d.meta.videoId]?.let { (st, pct, id) -> MineDl(st, pct, id) }
+                val mine = downloads[d.meta.videoId]
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     coil3.compose.AsyncImage(
                         d.meta.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -314,10 +314,7 @@ private fun GroupPage(g: Group, wide: Boolean, onBack: () -> Unit) {
                             when {
                                 mine == null && Core.groups.fromMyOtherDevice(d) -> "Shared from your other device · not on this one"
                                 mine == null -> "Not on this device"
-                                mine.status == DownloadStatus.COMPLETED -> "Downloaded here"
-                                mine.status == DownloadStatus.FAILED -> "Download failed here"
-                                mine.status == DownloadStatus.PAUSED -> "Paused here · ${mine.pct}%"
-                                else -> "Downloading here · ${mine.pct}%"
+                                else -> mine.words
                             },
                             color = when (mine?.status) { DownloadStatus.COMPLETED -> Accent; DownloadStatus.FAILED -> Color(0xFFFF8A80); else -> Muted }, fontSize = 12.sp,
                         )
@@ -582,7 +579,8 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp = 36.dp, onl
     }
 }
 
-private data class MineDl(val status: DownloadStatus, val pct: Int, val id: String)
+/** This device's download of something the group shares or has planned. */
+internal data class MineDl(val status: DownloadStatus, val pct: Int, val id: String, val words: String)
 
 /** "online", "seen 12m ago", "seen 3h ago", "seen yesterday", "seen 4 days ago", then a date. */
 object SeenLabel {
@@ -602,7 +600,7 @@ object SeenLabel {
 
 /** Upcoming movie nights: what, when, whether it's downloaded here, and Start party when it's time. */
 @Composable
-internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.android.groups.MovieNight>, host: Boolean, mine: Map<String?, Pair<DownloadStatus, Int>>) {
+internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.android.groups.MovieNight>, host: Boolean, mine: Map<String, MineDl>) {
     // Re-read the clock every 30 s so "in 12 min" and the Start button keep up.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = System.currentTimeMillis() } }
@@ -629,11 +627,10 @@ internal fun MovieNightsSection(groupId: String, nights: List<app.kinostash.andr
                         Text(
                             when {
                                 st == null -> if (n.stream == null) "Planned by ${n.byName} · will stream" else "Planned by ${n.byName} · not downloaded here yet"
-                                st.first == DownloadStatus.COMPLETED -> "Ready on this device"
-                                st.first == DownloadStatus.FAILED -> "Download failed here"
-                                else -> "Downloading here · ${st.second}%"
+                                st.status == DownloadStatus.COMPLETED -> "Ready on this device"
+                                else -> st.words
                             },
-                            color = if (st?.first == DownloadStatus.COMPLETED) Accent else Muted, fontSize = 12.sp,
+                            color = if (st?.status == DownloadStatus.COMPLETED) Accent else Muted, fontSize = 12.sp,
                         )
                         // Under the text, so a phone keeps the title and time on one line each.
                         if (n.canStart(now)) Button(

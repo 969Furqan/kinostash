@@ -178,7 +178,7 @@ object SmartDownloads {
         val best = TitleActions.pickToDownload(meta, copies) ?: return false
         // The first copies of a new episode are often poor ones: yours usually follows within hours.
         if (!StreamPicker.isRight(best, s.quality, TitleActions.sound(meta, copies)) && now - (v.releasedAt ?: 0) < SETTLE_MS) return false
-        return TitleActions.autoDownload(meta, v).let { it.startsWith("Downloading") || it.startsWith("Already") }
+        return TitleActions.isComing(TitleActions.autoDownload(meta, v))
     }
 
     /** Turned on: carry on with the shows you've been watching from downloads lately. */

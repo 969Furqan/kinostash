@@ -257,12 +257,13 @@ private fun Sidebar(nav: DesktopNav) {
         }
         Spacer(Modifier.height(18.dp))
         val downloading by app.kinostash.android.ui.NavBadges.activeDownloads()
+        val downloads by app.kinostash.android.ui.NavBadges.downloadsHint()
         val today = app.kinostash.android.ui.NavBadges.episodesToday()
         val party = app.kinostash.android.ui.NavBadges.partyRunning()
         NAV.forEachIndexed { i, item ->
             val count = when (item.kind) { Page.Kind.DOWNLOADS -> downloading; Page.Kind.CALENDAR -> today; else -> 0 }
             val hint = when (item.kind) {
-                Page.Kind.DOWNLOADS -> if (downloading > 0) "$downloading downloading" else null
+                Page.Kind.DOWNLOADS -> downloads
                 Page.Kind.CALENDAR -> if (today > 0) "$today new today" else null
                 Page.Kind.GROUPS -> if (party) "Watch party running" else null
                 else -> null

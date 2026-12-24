@@ -101,8 +101,9 @@ class EpisodeDownload(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         val later = if (runAttemptCount < TRIES) Result.retry() else Result.failure()
         val meta = runCatching { MetaCache.load(type, id) }.getOrNull() ?: return later
         val left = inputData.getStringArray(NoticeReceiver.VIDEOS).orEmpty().mapNotNull { v -> meta.videos.firstOrNull { it.id == v } }.filter { v ->
-            TitleActions.autoDownload(meta, v)
-            TitleActions.downloaded(v.id) == null && TitleActions.downloading(v.id) == null
+            // (Later on, only what still has none: one you've paused since stays paused.)
+            if (runAttemptCount == 0 || OfflineDownloads.of(v.id) == null) TitleActions.autoDownload(meta, v)
+            OfflineDownloads.of(v.id) == null
         }
         if (left.isEmpty()) return Result.success()
         if (runAttemptCount == 0) Core.platform.toast("No copy of ${meta.name} ${TitleActions.label(left.first()).substringBefore(" · ")} yet. Kinostash keeps looking.", long = true)

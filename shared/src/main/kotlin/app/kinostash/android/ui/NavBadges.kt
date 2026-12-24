@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import app.kinostash.android.Core
 import app.kinostash.android.data.EpisodeRelease
+import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import java.time.Instant
 import java.time.ZoneId
@@ -22,6 +23,17 @@ object NavBadges {
     /** Downloads running or waiting (not paused or failed). */
     @Composable
     fun activeDownloads(): State<Int> = OfflineDownloads.store.items.collectDerived { all -> all.count { it.status.isActive } }
+
+    /** The same in words: "2 downloading", or "2 waiting" while none of them is getting anything. */
+    @Composable
+    fun downloadsHint(): State<String?> = OfflineDownloads.store.items.collectDerived { all ->
+        val active = all.filter { it.status.isActive }
+        when {
+            active.isEmpty() -> null
+            active.none { it.status == DownloadStatus.DOWNLOADING } -> "${active.size} waiting"
+            else -> "${active.size} downloading"
+        }
+    }
 
     @Composable
     fun episodesToday(): Int {

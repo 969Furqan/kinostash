@@ -55,6 +55,10 @@ object TitleActions {
     fun downloading(videoId: String, items: List<DownloadItem> = OfflineDownloads.store.items.value): DownloadItem? =
         items.firstOrNull { it.videoId == videoId && it.status.isActive }
 
+    /** One of this video that isn't finished: on its way or waiting, else one you paused, else one that failed. (None when it's here already.) */
+    fun unfinished(videoId: String, items: List<DownloadItem> = OfflineDownloads.store.items.value): DownloadItem? =
+        OfflineDownloads.of(videoId, items)?.takeIf { it.status != DownloadStatus.COMPLETED }
+
     fun hasDownloads(metaId: String, items: List<DownloadItem> = OfflineDownloads.store.items.value) =
         items.any { it.metaId == metaId && it.status == DownloadStatus.COMPLETED }
 
@@ -129,7 +133,7 @@ object TitleActions {
             val failed = mutableListOf<String>()
             for (v in todo) {
                 val msg = runCatching { autoDownload(meta, v, groupId) }.getOrElse { "Failed" }
-                if (msg.startsWith("Downloading") || msg.startsWith("Already")) queued++ else failed += label(v).substringBefore(" · ")
+                if (isComing(msg)) queued++ else failed += label(v).substringBefore(" · ")
                 preparing.value = preparing.value - v.id
             }
             val text = "Queued $queued of ${todo.size}" + if (failed.isNotEmpty()) " · no stream for ${failed.take(4).joinToString(", ")}${if (failed.size > 4) "…" else ""}" else ""
@@ -255,24 +259,54 @@ object TitleActions {
     /** For a whole show: the next episode to watch (first aired one not watched yet), else the first aired one. */
     fun nextToWatch(meta: MetaDetail): Video? = aired(meta).let { a -> a.firstOrNull { !Core.history.isWatched(it.id) } ?: a.firstOrNull() }
 
-    /** Download the best stream for a movie or episode (by your quality setting; most peers by default). */
+    /** Whether those words of [autoDownload] say that it's on its way (or here already). */
+    fun isComing(words: String) = COMING.any(words::startsWith)
+    private val COMING = listOf("Downloading", "Already", "Trying")
+
+    /** Downloads exactly this [copy], picked from the list. What there is of it already carries on, also when it was paused or had failed. Says what happens. */
+    fun download(copy: StreamItem, about: DownloadMeta): String {
+        val had = OfflineDownloads.of(copy, about.videoId)?.takeIf { !OfflineDownloads.isGone(it) }
+        OfflineDownloads.enqueue(copy, about) ?: return "This stream can't be downloaded"
+        return if (had != null) carriesOn(had) else "Added to Downloads · ${facts(copy)}".trimEnd(' ', '·')
+    }
+
+    /** What to say when [had] is asked for again. */
+    private fun carriesOn(had: DownloadItem): String = when {
+        had.status == DownloadStatus.COMPLETED -> "Already downloaded" + if (OfflineDownloads.isAway(had)) ", ${OfflineDownloads.awayWords(had)}" else ""
+        had.status == DownloadStatus.FAILED -> "Trying the download again"
+        had.status == DownloadStatus.PAUSED -> "Downloading again" + if (had.progress > 0) ", from ${(had.progress * 100).toInt()}%" else ""
+        else -> "Already in Downloads: " + app.kinostash.android.downloads.DownloadStatusText.together(listOf(had))
+    }
+
+    private fun facts(s: StreamItem) = listOfNotNull(app.kinostash.android.data.VideoQuality.label(s.quality), s.sizeLabel).joinToString(" ")
+
+    /**
+     * Downloads a movie or an episode: the best copy by your quality setting. One you paused carries on instead; one that failed is
+     * tried again with another copy, if there's one. Says what happens (see [isComing]).
+     */
     suspend fun autoDownload(meta: MetaDetail, video: Video?, groupId: String? = null): String {
         val videoId = video?.id ?: meta.id
         if (groupId != null) {
             // For a group: share what's already here (same file for everyone), or pick the best stream.
             val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
             val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
-            val existing = downloaded(videoId) ?: downloading(videoId)
+            val existing = OfflineDownloads.of(videoId)?.takeIf { it.status != DownloadStatus.FAILED }
             val stream = existing?.source ?: allCopies(meta, videoId).let { all ->
                 StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, all.items)) ?: return nothing(all)
             }
             Core.groups.shareDownload(groupId, stream, dmeta)
             return "Downloading for the group"
         }
-        if (downloaded(videoId) != null) return "Already downloaded"
-        if (downloading(videoId) != null) return "Already downloading"
+        val had = OfflineDownloads.of(videoId)?.takeIf { !OfflineDownloads.isGone(it) }
+        if (had != null && had.status != DownloadStatus.FAILED) {
+            if (had.status == DownloadStatus.PAUSED) OfflineDownloads.resume(had.id)
+            return carriesOn(had)
+        }
         val all = allCopies(meta, videoId)
-        val best = pickToDownload(meta, all.items) ?: return nothing(all)
+        // (Not one again that has just failed, as long as there's another.)
+        val failed = app.kinostash.android.downloads.FasterCopy.tried(videoId) + listOfNotNull(had?.sourceUrl)
+        val best = pickToDownload(meta, all.items.filter { OfflineDownloads.sourceUrlOf(it) !in failed }) ?: pickToDownload(meta, all.items)
+        if (best == null) return if (had != null) { OfflineDownloads.resume(had.id); carriesOn(had) } else nothing(all)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(
@@ -280,7 +314,8 @@ object TitleActions {
                 showName = meta.name, season = video?.season, episode = video?.episode, episodeTitle = video?.title,
             ),
         ) ?: return "This stream can't be downloaded"
-        return "Downloading ${app.kinostash.android.data.VideoQuality.label(best.quality) ?: ""} ${best.sizeLabel ?: ""}".replace(Regex("\\s+"), " ").trim() +
+        if (had != null && had.sourceUrl == OfflineDownloads.sourceUrlOf(best)) return carriesOn(had)
+        return "Downloading ${if (had != null) "another copy: " else ""}${facts(best)}".trim() +
             (sound(meta, all.items).note(best)?.let { ". $it" } ?: "")
     }
 }

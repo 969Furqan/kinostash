@@ -247,7 +247,8 @@ class ScreenshotTest {
                 id, app.kinostash.android.downloads.DownloadMeta(title, "https://images.metahub.space/poster/medium/$imdb/img", "movie", imdb, imdb, title), null, at, "x", "Ann")
             androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
                 app.kinostash.android.ui.MovieNightsSection("g", listOf(night("1", "Inception", "tt1375666", now + 10 * 60_000), night("2", "The Shawshank Redemption", "tt0111161", now + 2 * 86_400_000L)), true,
-                    mapOf("tt1375666" to (app.kinostash.android.downloads.DownloadStatus.COMPLETED to 100), "tt0111161" to (app.kinostash.android.downloads.DownloadStatus.DOWNLOADING to 42)))
+                    mapOf("tt1375666" to app.kinostash.android.ui.MineDl(app.kinostash.android.downloads.DownloadStatus.COMPLETED, 100, "1", "Downloaded here"),
+                        "tt0111161" to app.kinostash.android.ui.MineDl(app.kinostash.android.downloads.DownloadStatus.DOWNLOADING, 42, "2", "Downloading here · 42%")))
             }
         }
         shot("party-lobby", 4, widthDp = 900, heightDp = 420) {
