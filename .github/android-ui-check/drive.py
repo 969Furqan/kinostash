@@ -1286,6 +1286,19 @@ def party():
     check("you leave, and the friend goes on", *seconds(lambda: together().get("mine") and together()["playing"], 10))
 
 
+def on_wifi():
+    """At home, on Wi-Fi. (The emulator's doesn't always come up by itself, and then it's on mobile data, where downloads wait.)"""
+    def now():
+        out = sh("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo\\{'")
+        m = re.search(r"default network: (\d+)", out)
+        return bool(m and re.search(r"network\{" + m[1] + r"\}[^\n]*?ni\{WIFI", out))
+    for n in range(5):
+        if wait(now, 12, 1): return True
+        log("(not on Wi-Fi yet: " + sh("cmd wifi status").strip().replace("\n", " ")[:160] + ")")
+        sh("svc wifi disable"); time.sleep(2); sh("svc wifi enable; sleep 3; cmd wifi connect-network AndroidWifi open")
+    log("!! no Wi-Fi: what waits for it will")
+
+
 def crashes():
     """Nothing crashed."""
     out = adb("logcat", "-b", "crash", "-d")
@@ -1301,6 +1314,7 @@ log(adb("root").strip()); time.sleep(4); adb("wait-for-device")
 for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {scale} 0")
 sh("settings put system screen_off_timeout 1800000; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh("settings put secure immersive_mode_confirmations confirmed")  # else "Viewing full screen… Got it" covers the first film
+on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)

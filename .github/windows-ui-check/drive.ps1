@@ -77,6 +77,12 @@ function Check($what, $playing) {
 function Until($seconds, $what) { foreach ($s in 1..($seconds * 2)) { if (& $what) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
 function Stop-App { Get-Process Kinostash -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 function Wait-App($seconds = 60) { Until $seconds { [W]::App() -ne $none } }
+# Left alone, it has nothing to do: how much of one of the processor's cores it keeps busy, and its memory.
+function Rests($where, $most = 0.35) {
+  function Used { (Get-Process Kinostash -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
+  $before = Used; Start-Sleep 12; $share = ((Used) - $before) / 12
+  Result "$where`: it comes to rest" ($share -lt $most) ("{0:P0} of a core, {1:N0} MB" -f $share, ((Get-Process Kinostash -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB))
+}
 function Hover($c) { [W]::SetCursorPos(($c.L + $c.R) / 2, ($c.T + $c.B) / 2); Start-Sleep -Milliseconds 400; [W]::SetCursorPos(($c.L + $c.R) / 2 + 15, ($c.T + $c.B) / 2 + 10); Start-Sleep 1 }
 # Windows' installer, with a log. One that stands still is shown and ended: it once took all the time there was, and nobody could tell why.
 function Msi($arguments, $as) {
@@ -426,6 +432,8 @@ $parts = [ordered]@{
     $env:_JAVA_OPTIONS = "-XX:DumpLoadedClassList=$((Get-Location).Path)\shots\classes.lst"
     Start-Process $exe; Wait-App | Out-Null; Start-Sleep 15; $env:_JAVA_OPTIONS = $null
     [W]::MoveWindow([W]::App(), 0, 0, 1000, 730, $true) | Out-Null; [W]::SetForegroundWindow([W]::App()) | Out-Null; Start-Sleep 1; Shot "opening-home"
+    Start-Sleep 20; Rests "Home"
+    [W]::ShowWindow([W]::App(), 6) | Out-Null; Start-Sleep 5; Rests "minimized" 0.1; [W]::ShowWindow([W]::App(), 9) | Out-Null; Start-Sleep 3
     foreach ($k in "^2", "^3", "^4", "^5", "^6", "^7", "^8", "^1", "{F1}", "{ESC}") { Key $k }
     Key "^f"; Key "Dune"; Start-Sleep 5; Shot "opening-search"; Key "{ESC}"; Key "^1"
     [W]::Click(450, 420); Start-Sleep 8; Shot "opening-a-title"; Key "{ESC}"

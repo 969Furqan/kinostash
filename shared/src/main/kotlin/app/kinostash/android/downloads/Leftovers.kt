@@ -33,7 +33,9 @@ internal object Leftovers {
     fun strays(): List<File> {
         val items = OfflineDownloads.store.items.value; val ids = items.mapTo(HashSet()) { it.id }; val going = known
         val folders = (Core.platform.downloadPlaces().map { it.dir } + items.mapNotNull { d -> d.folder?.let(::File) }).distinct()
-        return folders.flatMap { at -> at.listFiles { f -> ID.matches(f.name) && f.name !in ids && f.path !in going && f.walkTopDown().any { it.isFile } }.orEmpty().toList() }
+        // (One can be on its way out at this very moment.)
+        fun File.hasFiles() = runCatching { walkTopDown().any { it.isFile } }.getOrDefault(false)
+        return folders.flatMap { at -> at.listFiles { f -> ID.matches(f.name) && f.name !in ids && f.path !in going && f.hasFiles() }.orEmpty().toList() }
     }
     /** What [OfflineDownloads.enqueue] calls them. */
     private val ID = Regex("[0-9a-f]{8}-[0-9a-f]{3}")
