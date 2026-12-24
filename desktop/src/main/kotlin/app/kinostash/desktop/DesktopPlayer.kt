@@ -361,10 +361,14 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 object : RenderCallback {
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat) {
                         val bufs = buffers
-                        // (Seen again, the film's next picture is there in a moment, and a paused one is drawn anew by VLC.)
-                        if (bufs.isEmpty() || DesktopPlayer.minimized && frame.value != null) return
+                        if (bufs.isEmpty()) return
+                        // Nothing new to see: the same picture again (paused, above all), or the window is minimized. (Seen again, the
+                        // film's next picture is there in a moment, and a paused one is drawn anew by VLC.)
                         val shown = bufs[current].takeIf { frame.value === it.image }?.pixels
-                        if (shown != null && StillPicture.same(nativeBuffers[0], shown)) { if (!wantsPlay) still.rest(); return }
+                        if (frame.value != null && DesktopPlayer.minimized || shown != null && StillPicture.same(nativeBuffers[0], shown)) {
+                            if (!wantsPlay) still.rest()
+                            return
+                        }
                         val busy = drawing
                         val next = (1..bufs.size).map { (current + it) % bufs.size }.first { i -> i != current && bufs[i].image !== busy }
                         val fb = bufs[next]
