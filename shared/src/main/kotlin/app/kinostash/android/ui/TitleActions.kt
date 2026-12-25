@@ -162,7 +162,8 @@ object TitleActions {
             val lastKey = Core.lastStreams.byVideo.value[videoId]?.takeIf { Core.history.positionFor(videoId) > 0 }
             // On mobile data: only what fits, if that's what you chose.
             var room = MobileData.room(meta.type, meta.id)
-            fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey && room?.has(it) != false }
+            // (Not when it was another episode that an addon had mixed in, unless you picked it.)
+            fun watched(copies: List<StreamItem>) = copies.firstOrNull { lastKey != null && it.isPlayable && it.key == lastKey && room?.has(it) != false && (it.other == null || (release?.byHand == true && release.has(it))) }
             fun pick(copies: List<StreamItem>, room: Room?) = StreamPicker.pick(copies, quality, release = release, sound = sound(meta, copies), room = room)
             val copies = Core.addons.streamsSoon(meta.type, videoId) { list ->
                 val wait = StreamPicker.patienceMs(pick(list, room), quality, release, sound(meta, list), room)

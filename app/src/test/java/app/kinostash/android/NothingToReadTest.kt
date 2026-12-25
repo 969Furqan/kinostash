@@ -33,11 +33,13 @@ class NothingToReadTest : PlayerRig() {
     private fun named(name: String, file: String) = StreamItem("Read", "Test 1080p", name, null, null, "$base/video/$file", emptyList(), null)
     private fun watch(name: String, file: String) { hand(request(file).copy(stream = named(name, file))); open(null) }
     private fun plays() = until("playing") { player.positionMs.longValue > 1_000 }
+    private fun how() = "at ${player.positionMs.longValue} ms of ${player.durationMs.longValue}, playing ${player.isPlaying.value}, buffering ${player.isBuffering.value}, ${player.error.value}, ${player.status.value}, " +
+        "${player.tracks(androidx.media3.common.C.TRACK_TYPE_TEXT).map { it.label to it.selected }}, state ${player.player?.playbackState}, buffered ${player.player?.bufferedPosition}, reloads $reloads"
 
     @Test fun oneThatDoesntSayComesOn() {
         watch("Show 1080p", "unnamed.mkv")
         until("the film's lines") { shown() == listOf("OWN ENGLISH") }
-        pass(8_000); assertEquals(listOf("OWN ENGLISH"), shown()); assertNull("they may well be right", player.unread.offer.value)
+        pass(8_000); assertEquals(how(), listOf("OWN ENGLISH"), shown()); assertNull("they may well be right", player.unread.offer.value)
     }
 
     @Test fun unlessTheCopyIsForOthers() {
@@ -72,7 +74,7 @@ class NothingToReadTest : PlayerRig() {
         player.switchSource(named("Show 1080p", "no-subtitles.mkv")); until("the offer") { player.unread.offer.value != null }
         // You speak it, or don't want any.
         TrackMemory.rememberOriginal(title, listOf("eng"), 200); player.switchSource(named("Show 1080p ", "no-subtitles.mkv")); assertNull(player.unread.offer.value)
-        pass(9_000); assertTrue(player.isPlaying.value); assertNull(player.unread.offer.value)
+        pass(9_000); assertTrue(how(), player.isPlaying.value); assertNull(player.unread.offer.value)
     }
 
     @Test fun noneIfYouDontWantAny() {
