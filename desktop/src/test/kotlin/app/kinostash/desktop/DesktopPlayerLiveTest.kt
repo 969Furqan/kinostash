@@ -95,6 +95,8 @@ class DesktopPlayerLiveTest {
             createContext("/links/manifest.json") { it.reply("""{"id":"test.links","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
             createContext("/links/stream/") { x -> x.reply("""{"streams":[{"name":"Fonts 1080p","title":"x","url":"$base/fonts/fonts.mkv"},{"name":"Other 1080p","title":"x","url":"$base/video/long.mkv?other"}]}""") }
             createContext("/fonts/") { it.film { _, _ -> Thread.sleep(18); true } } // some 450 KB a second
+            createContext("/read/manifest.json") { it.reply("""{"id":"test.read","name":"Test","version":"1","resources":["stream"],"types":["movie"],"catalogs":[]}""") }
+            createContext("/read/stream/") { x -> x.reply("""{"streams":[{"name":"Test 1080p","title":"Show 1080p","url":"$base/video/spanish.mkv"},{"name":"Test 1080p","title":"Show 1080p EngSubs","url":"$base/video/both.mkv"}]}""") }
             createContext("/broken.srt") { it.reply("<html>Busy</html>") }
             createContext("/en.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON ENGLISH\n") }
             createContext("/fr.srt") { it.reply("1\n00:00:00,000 --> 00:01:00,000\nADDON FRENCH\n") }
@@ -173,6 +175,20 @@ class DesktopPlayerLiveTest {
         until("playing") { s.positionMs.longValue > 1_500 }
         assertEquals(-1, s.ownTrack())
         assertEquals(emptyList<String>(), s.shown())
+    }
+
+    /** In a language you don't speak: the film's subtitles that don't say what they're in come on, and with none at all a copy that says it has yours is offered. */
+    @Test fun whenNothingIsInYourLanguage() {
+        runBlocking { Core.addons.addons.value.toList().forEach(Core.addons::remove); Core.addons.install("$base/read/manifest.json") }
+        TrackMemory.rememberOriginal("ttread", listOf("jpn"), 100)
+        val s = play("video/unnamed.mkv", id = "ttread")
+        until("the only ones there are") { s.subtitleTracks().singleOrNull()?.selected == true }
+        until("a while") { s.positionMs.longValue > 7_500 }; assertEquals(null, s.unread.offer.value)
+        s.switchSource(copy("video/japanese.mkv"))
+        until("the offer") { s.unread.offer.value != null }
+        assertEquals("Show 1080p EngSubs" to "English", s.unread.offer.value!!.description to s.unread.language)
+        s.pickSource(s.unread.offer.value!!)
+        until("its English ones") { s.subtitleTracks().any { it.selected && "English" in it.label } }; assertEquals(null, s.unread.offer.value)
     }
 
     /** The file begins with English: Japanese is taken when the film was made in it, or when that's what you want in general. */
@@ -770,7 +786,7 @@ class DesktopPlayerLiveTest {
 
         /** A minute of test picture with English and Japanese audio, and Spanish (on by default) and English subtitles. */
         fun makeVideos() {
-            if (File(videos, "long.mkv").exists()) return
+            if (File(videos, "long.mkv").exists() && File(videos, "unnamed.mkv").exists()) return
             File(videos, "es.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nPROPIO\n"); File(videos, "en.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nOWN\n")
             fun ffmpeg(args: String) = check(ProcessBuilder(listOf("ffmpeg", "-v", "error", "-y") + args.split(' ')).directory(videos).inheritIO().start().waitFor() == 0)
             ffmpeg("-f lavfi -i testsrc=s=320x180:r=10:d=60 -f lavfi -i sine=440:d=60 -f lavfi -i sine=880:d=60 -i es.srt -i en.srt -map 0:v -map 1:a -map 2:a -map 3 -map 4 " +
@@ -778,6 +794,7 @@ class DesktopPlayerLiveTest {
                 "-metadata:s:s:0 language=spa -metadata:s:s:1 language=eng -disposition:s:0 default -disposition:s:1 0 both.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -map 0:s:0 -c copy -disposition:s:0 default spanish.mkv")
             ffmpeg("-i both.mkv -map 0:v -map 0:a -c copy nosubs.mkv")
+            ffmpeg("-i both.mkv -map 0:v -map 0:a:1 -map 0:s:1 -c copy -metadata:s:s:0 language=und -disposition:s:0 0 unnamed.mkv"); ffmpeg("-i both.mkv -map 0:v -map 0:a:1 -c copy japanese.mkv")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=10:d=200 -f lavfi -i sine=440:d=200 -c:v libx264 -preset ultrafast -g 20 -keyint_min 20 -sc_threshold 0 -c:a aac -b:a 48k " +
                 "-f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename part%d.ts pieces.m3u8")
             // About a megabyte for every 8 seconds, like a small film.

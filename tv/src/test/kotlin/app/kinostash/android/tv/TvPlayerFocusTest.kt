@@ -152,6 +152,28 @@ class TvPlayerFocusTest {
         scenario.close()
     }
 
+    /** In a language you don't speak, with no subtitles you can read: it says so, and the remote finds the copy that has some. OK still only pauses. */
+    @Test fun aCopyYouCanRead() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        broken = false; serve("no-subtitles.mkv")
+        addons.streams("Quick").has("movie", "tt84", "Show 2026 1080p" to 300, "Show 2026 1080p EngSubs" to 40); addons.install(); app.kinostash.android.Core.settings.subtitleLanguage = "en"
+        TrackMemory.rememberOriginal("tt84", listOf("zho"), 100)
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val copy = StreamItem("Test", "film", "Show 2026 1080p", null, null, server.url("/film.mkv").toString(), emptyList(), "film.mkv")
+        runCatching { PlayerActivity.start(ctx, PlayRequest(copy, "Show", "movie", "tt84", "tt84", "Show", null, null)) }
+        val scenario = ActivityScenario.launch<TvPlayerActivity>(Intent(ctx, TvPlayerActivity::class.java))
+        lateinit var a: TvPlayerActivity
+        scenario.onActivity { a = it }
+        until("playing") { a.isPlaying.value && a.positionMs.longValue > 200 }
+        a.firstFrame.value = true
+        until("the hint") { there("No English subtitles? Another copy has them") }
+        press(Key.DirectionCenter); assertFalse("OK pauses", a.wantsPlay.value); until("the buttons") { there("Copy with English subtitles") && rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }; assertFalse(there("Another copy has them"))
+        repeat(8) { if (!focused("Copy with English subtitles")) press(Key.DirectionRight) }
+        press(Key.DirectionCenter); until("it's the first one") { focused("With English subtitles: 1080p · 40 seeders") }
+        press(Key.DirectionCenter); until("it's changed to") { (a.copyChange.next.value ?: a.source.value)?.description?.startsWith("Show 2026 1080p EngSubs") == true }
+        scenario.close()
+    }
+
     /** Paused before there's anything to see: with the first picture come the buttons, so it's seen that it's paused, and Back takes only them away. */
     @Test fun pausedBeforeThePicture() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)

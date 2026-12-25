@@ -295,6 +295,14 @@ fun TvPlayerUi(a: PlayerActivity) {
                     .background(Color.White, RoundedCornerShape(50)).padding(horizontal = 22.dp, vertical = 12.dp),
             )
         }
+        // Nothing to read here: where to find a copy that has something. (OK stays what it is.)
+        val readable = a.unread.offer.value
+        var hinted by remember(readable?.key) { mutableStateOf(false) }
+        LaunchedEffect(readable?.key) { if (readable != null) { delay(15_000); hinted = true } }
+        if (readable != null && !hinted && !controls && panel == null && err == null) Text(
+            "No ${a.unread.language} subtitles? Another copy has them: press ▼", color = Color.White, fontSize = 17.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(48.dp).background(Color(0xB3000000), RoundedCornerShape(8.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+        )
         // Up next: OK plays it now, Back stays.
         if (upNextShowing && err == null) UpNextTv(a, Modifier.align(Alignment.BottomEnd).padding(48.dp))
 
@@ -332,7 +340,7 @@ private fun Controls(a: PlayerActivity, playFocus: FocusRequester, aim: Long?, a
                 CircleButton(Icons.Outlined.Forward10, "Forward 10 seconds") { a.skip.value?.appSeek(); a.seekBy(10_000) }
                 Spacer(Modifier.width(10.dp))
                 TvButton("Audio & subtitles", icon = Icons.Outlined.ClosedCaption) { onPanel(TvPanel.TRACKS) }
-                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else a.copyChange.next.value?.let { (VideoQuality.label(it.quality) ?: "The other copy") + " is getting ready" } ?: VideoQuality.label(a.source.value?.quality)?.let { "Quality · $it" } ?: "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
+                if (a.req.stream != null) TvButton(if (a.stallSuggestion.value != null) "Better copy available" else if (a.unread.offer.value != null && a.copyChange.next.value == null) "Copy with ${a.unread.language} subtitles" else a.copyChange.next.value?.let { (VideoQuality.label(it.quality) ?: "The other copy") + " is getting ready" } ?: VideoQuality.label(a.source.value?.quality)?.let { "Quality · $it" } ?: "Other copies", icon = Icons.Outlined.SwapHoriz, primary = a.stallSuggestion.value != null) { onPanel(TvPanel.SOURCES) }
                 a.upNext.next.value?.let { TvButton("Next episode", icon = Icons.Outlined.SkipNext) { a.upNext.playNow() } }
             }
         }
@@ -533,16 +541,19 @@ private fun PlayerSourcesPanel(a: PlayerActivity, onClose: () -> Unit) {
     val current = a.source.value
     val next = a.copyChange.next.value?.key
     val broken = a.error.value != null
-    val better = a.stallSuggestion.value
+    val better = a.stallSuggestion.value; val readable = a.unread.offer.value
     val sound = remember(copies.list) { app.kinostash.android.player.Sound.wish(a.req.metaType, a.req.metaId, copies.list) }
     val qualities = remember(copies.list, current, broken) { StreamPicker.perQuality(copies.list, current, broken, sound).takeIf { it.size > 1 }.orEmpty() }
     val here = remember { FocusRequester() }
     SidePanel(
-        "Quality and copies", onClose = onClose, first = better?.key ?: qualities.firstOrNull()?.quality ?: sound.order(copies.list).firstOrNull()?.key,
-        start = here.takeIf { better == null && !broken && qualities.any { it.key == current?.key } },
+        "Quality and copies", onClose = onClose, first = better?.key ?: readable?.key ?: qualities.firstOrNull()?.quality ?: sound.order(copies.list).firstOrNull()?.key,
+        start = here.takeIf { better == null && readable == null && !broken && qualities.any { it.key == current?.key } },
     ) {
         if (better != null) item {
             PanelRow("Better shared: " + listOfNotNull(VideoQuality.label(better.quality), better.seeders?.let { "$it seeders" }).joinToString(" · "), "This copy is stuck; this one should play smoothly") { onClose(); a.switchSource(better) }
+        }
+        if (readable != null) item {
+            PanelRow("With ${a.unread.language} subtitles: " + listOfNotNull(VideoQuality.label(readable.quality), readable.seeders?.let { "$it seeders" }).joinToString(" · ").ifEmpty { "another copy" }, "The one that plays has none that say so") { onClose(); a.pickSource(readable) }
         }
         if (qualities.isNotEmpty()) {
             item(key = "qualities") { PanelHeading("Quality") }

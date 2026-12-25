@@ -502,6 +502,7 @@ fun PlayerUi(a: PlayerActivity) {
         }
         // Above the gesture layer so its buttons take taps.
         app.kinostash.android.player.UpNextCard(a.upNext, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp))
+        if (!locked) NothingToReadLine(a.unread, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = if (controls) 96.dp else 28.dp)) { a.pickSource(it); touch() }
         // Skip intro / credits: above the seek bar when the controls show, lower when they're hidden.
         a.skip.value?.let { sk ->
             val lift by androidx.compose.animation.core.animateDpAsState(if (controls && !locked) 96.dp else 28.dp, label = "skipLift")

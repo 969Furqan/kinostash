@@ -34,6 +34,7 @@ import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.SubtitleParser
 import app.kinostash.android.player.SubtitleFile
 import app.kinostash.android.player.SubtitleFiles
+import app.kinostash.android.player.knownLanguage
 import app.kinostash.android.player.languageDisplayName
 import app.kinostash.android.server.ServerUrls
 import app.kinostash.android.server.address
@@ -290,6 +291,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val tracksVersion = mutableIntStateOf(0)
     val subStyleVersion = mutableIntStateOf(0)
     private val subtitles = app.kinostash.android.player.SubtitleChoices()
+    /** There are no subtitles you can read: another copy that has some. */
+    val unread = app.kinostash.android.player.NothingToRead()
     val availableSubs get() = subtitles.all
     /** The addon's subtitle that came on by itself. */
     @Volatile private var pickedForYou: SubtitleItem? = null
@@ -527,7 +530,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // One saved with the download (or already loaded) comes on right away; an addon subtitle that's
         // on carries on with another copy.
         if (activeAddon == null) attachedIn(preferredSubtitleLanguage())?.let { pickedForYou = it; selectAddon(it) }
-        subtitleJob?.cancel()
+        subtitleJob?.cancel(); unread.clear()
         subtitleJob = scope.launch { lookForSubtitles() }
     }
 
@@ -704,7 +707,17 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         subtitles.ask(req, url) { chooseSubtitle() }
         // Older downloads without saved subtitles: save them now that we're online.
         req.downloadId?.let { id -> OfflineDownloads.store.get(id)?.let { item -> Core.appScope.launch { runCatching { OfflineSubtitles.fetch(item) } } } }
-        if (online && tracksKnown()) { delay(5_000); subtitles.askAgain(req, url) { chooseSubtitle() } }
+        if (online && tracksKnown()) {
+            delay(5_000)
+            subtitles.askAgain(req, url) { chooseSubtitle() }
+            val lang = preferredSubtitleLanguage()
+            if (lang.isNotBlank() && activeAddon == null && !ownSubtitleChosen && ownIn(lang) == null) unread.look(req, embeddedSubtitleTracks().map { knownLanguage(languageOf(it.label)) }, audioTracks().firstOrNull { it.selected }?.let { languageOf(it.label) })
+        }
+    }
+
+    /** The film's own subtitles in [lang]. */
+    private fun ownIn(lang: String) = embeddedSubtitleTracks().firstOrNull { t ->
+        OfflineSubtitles.sameLanguage(languageOf(t.label), lang) || t.label.contains(languageDisplayName(lang), true) || t.label.contains(lang, true)
     }
 
     private suspend fun chooseSubtitle() = choosing.withLock { pickSubtitles(); betterSubtitle() }
@@ -715,11 +728,15 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         if (lang.isBlank() || activeAddon != null || ownSubtitleChosen) return
         attachedIn(lang)?.let { pickedForYou = it; selectAddon(it); return }
         if (!tracksKnown() || activeAddon != null || ownSubtitleChosen) return // (or you've picked one meanwhile)
-        val own = embeddedSubtitleTracks().firstOrNull { t ->
-            OfflineSubtitles.sameLanguage(languageOf(t.label), lang) || t.label.contains(languageDisplayName(lang), true) || t.label.contains(lang, true)
-        }
+        val own = ownIn(lang)
         if (own != null) { engine?.subpictures()?.setTrack(own.id); tracksVersion.intValue++; return }
-        val read = subtitles.inLanguage(lang).take(2).firstOrNull { loadSub(it) } ?: subtitles.best(lang)?.takeIf { loadSub(it) } ?: return
+        val read = subtitles.inLanguage(lang).take(2).firstOrNull { loadSub(it) } ?: subtitles.best(lang)?.takeIf { loadSub(it) }
+        if (read == null) {
+            // Those of the film that don't say what they're in may well be yours.
+            val unnamed = embeddedSubtitleTracks().takeIf { l -> l.none { it.selected } }?.firstOrNull { knownLanguage(languageOf(it.label)) == null }
+            if (unnamed != null && activeAddon == null && !ownSubtitleChosen && app.kinostash.android.player.NothingToRead.mayBeYours(req)) { engine?.subpictures()?.setTrack(unnamed.id); tracksVersion.intValue++ }
+            return
+        }
         if (activeAddon == null && !ownSubtitleChosen && preferredSubtitleLanguage() == lang) { pickedForYou = read; selectAddon(read) }
     }
 

@@ -93,6 +93,8 @@ open class PlayerActivity : ComponentActivity() {
     private var ownSubtitlesFailed = false
     /** Every subtitle the addons offer for this video; loaded on demand from the CC menu. */
     private val subtitles = SubtitleChoices()
+    /** There are no subtitles you can read: another copy that has some. */
+    val unread = NothingToRead()
     val availableSubs get() = subtitles.all
     /** The addon's subtitle that came on by itself. */
     private var pickedForYou: SubtitleItem? = null
@@ -225,7 +227,7 @@ open class PlayerActivity : ComponentActivity() {
                     val remembered = TrackMemory.subtitles(req.metaId)
                     val lang = remembered ?: settings.subtitleLanguage
                     if (lang.isBlank() || lang == TrackMemory.OFF) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    else setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(false)
+                    else setPreferredTextLanguage(lang).setSelectUndeterminedTextLanguage(NothingToRead.mayBeYours(req))
                     // The sound you want for it, not a dub that happens to come first in the file.
                     Sound.tracks(req.metaId).let { if (it.isNotEmpty()) setPreferredAudioLanguages(*it.toTypedArray()) }
                 }.build()
@@ -416,7 +418,7 @@ open class PlayerActivity : ComponentActivity() {
         if (resume > 0 && resumeAt == null && req.party == null) resumedFrom.longValue = resume // ("Start over" would take everyone along)
         if (s?.infoHash == null || local != null) status.value = null
         watchPlayback(s?.infoHash?.takeIf { local == null })
-        subtitleJob?.cancel()
+        subtitleJob?.cancel(); unread.clear()
         subtitleJob = lifecycleScope.launch { lookForSubtitles() }
     }
 
@@ -439,8 +441,13 @@ open class PlayerActivity : ComponentActivity() {
             while (!sourceStarted || !isPlaying.value) delay(500)
             delay(5_000)
             subtitles.askAgain(req, uri) { chooseSubtitle() }
+            val lang = wantedSubtitleLanguage()
+            if (lang.isNotBlank() && shownAddon == null && !ownSubtitleChosen && !hasOwnSubtitles(lang)) unread.look(req, tracks { f -> f.takeIf { it.selectionFlags and C.SELECTION_FLAG_FORCED == 0 } }.map { f -> f.language?.takeIf { it != C.LANGUAGE_UNDETERMINED } }, heard())
         }
     }
+
+    /** What the sound that's on is in, if it says. */
+    private fun heard(): String? = player?.currentTracks?.groups.orEmpty().filter { it.type == C.TRACK_TYPE_AUDIO }.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let { g.getTrackFormat(it).language } }
 
     private suspend fun chooseSubtitle() = choosing.withLock { addPreferredSubtitles(); betterSubtitle() }
 
@@ -956,6 +963,7 @@ open class PlayerActivity : ComponentActivity() {
         notePlayed(req, stream, byHand || stream.key == picked)
         // (One you picked in another language is to be heard in that.)
         Sound.tracks(req.metaId).let { l -> if (l.isNotEmpty()) player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*l.toTypedArray()).build() } }
+        player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setSelectUndeterminedTextLanguage(NothingToRead.mayBeYours(req)).build() }
         isBuffering.value = true
         status.value = "Switching source…"
         lifecycleScope.launch { start(resumeAt = pos) }

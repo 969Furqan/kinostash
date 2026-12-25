@@ -430,6 +430,8 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
             }
         }
 
+        app.kinostash.android.player.NothingToReadLine(s.unread, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = if (controls) 110.dp else 28.dp)) { s.pickSource(it) }
+
         // Bottom bar: seek + volume
         AnimatedVisibility(controls && sheet != Sheet.STYLE && hasFrame, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             // (The bars take their own clicks, so clicking them never pauses the video underneath.)
