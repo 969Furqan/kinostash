@@ -654,11 +654,10 @@ def nowhere():
     tap("Look on YouTube"); away = wait(lambda: PHONE not in front(), 20); time.sleep(6); shot("on-youtube"); check("YouTube is looked at", bool(away), front()); key("KEYCODE_BACK"); time.sleep(2)
     if PHONE not in front(): icon(); time.sleep(3)
     tap("Tell me when it's there"); check("it's waited for", bool(wait(lambda: find("You'll be told"), 10)), texts()[:300]); shot("waited-for")
-    tap("Add a link"); wait(lambda: find("A magnet link"), 10); field = next(n for n in nodes() if "magnet:?xt" in n[0]); sh(f"input tap {field[1]} {field[2]}"); time.sleep(1.5)
-    sh(f"input text '{HOST}/film.mkv'"); time.sleep(1); shot("a-link-of-ones-own"); tap("Add", exact=True)
+    tap("Add a link"); wait(lambda: find("A magnet link"), 10); type_in(next(n[0] for n in nodes() if "magnet:?xt" in n[0]), f"{HOST}/film.mkv"); shot("a-link-of-ones-own"); tap("Add", exact=True)
     there = wait(lambda: find("Your link"), 20); shot("its-in-the-list"); check("the link is in the list", bool(there), texts()[:300])
     if there: tap("Your link"); check("and plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"); key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK")
-    copies("movie", "kscheck40", "kscheck40"); there = wait(lambda: find("Watch it elsewhere"), 40); shot("elsewhere"); check("where else it is", bool(there and find("Netflix")), texts()[:300])
+    page("kscheck40", "Check elsewhere"); tap("Choose stream"); there = wait(lambda: find("Watch it elsewhere"), 40); shot("elsewhere"); check("where else it is", bool(there and find("Netflix")), texts()[:300])
     if there: tap("Netflix"); check("a tap goes there", bool(wait(lambda: PHONE not in front(), 20)), front()); time.sleep(4); shot("on-netflix"); key("KEYCODE_BACK")
 
 
