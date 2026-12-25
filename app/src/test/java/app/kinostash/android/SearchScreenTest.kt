@@ -151,6 +151,7 @@ class SearchScreenTest {
         until("the results") { there("late1 · Movies") }
         until("the last of them") { runCatching { list().performScrollToNode(hasText("late9 · Movies", substring = true)) }.isSuccess }
         list().performScrollToNode(hasText("late6 · Movies", substring = true)) // (not at the very end: the bar at the bottom isn't there at first)
+        until("the one after it") { there("late7 · Movies") } // (on a slow computer it's drawn a moment later)
         fun at() = first("late7 · Movies").fetchSemanticsNode().positionInRoot.y
         val before = at()
         first("Moon number 7").performClick()
