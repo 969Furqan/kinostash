@@ -6,11 +6,14 @@ import app.kinostash.android.data.TitleFinder
 object StreamsNotice {
     /**
      * Heading and text for a list with no streams, given the addons that [failed] to answer. [asking]: they're asked again by themselves.
-     * [unlisted]: they can't even be asked for this show ([app.kinostash.android.data.AddonRepository.isUnlisted]).
+     * [unlisted]: they can't even be asked for this show ([app.kinostash.android.data.AddonRepository.isUnlisted]). [elsewhere]: one of them knows
+     * where it can be watched instead, which is listed below.
      */
-    fun empty(failed: List<String>, asking: Boolean = false, unlisted: Boolean = false): Pair<String, String> =
+    fun empty(failed: List<String>, asking: Boolean = false, unlisted: Boolean = false, elsewhere: Boolean = false): Pair<String, String> =
         if (failed.isNotEmpty() && asking) "Waiting for ${names(failed)}" to
             "${if (failed.size == 1) "It hasn't" else "They haven't"} answered yet. Kinostash keeps asking, and shows the streams here as soon as they come in."
+        else if (failed.isEmpty() && elsewhere) "Nothing to play in Kinostash" to
+            "Your addons have no streams for this, but they know where else you can watch it: see below."
         else if (failed.isEmpty() && unlisted) "Your addons don't know this show" to
             "It has no entry on IMDb or Kitsu yet, and stream addons look shows up by those. Once it has one, its streams turn up here by themselves."
         else if (failed.isEmpty()) "No streams found" to

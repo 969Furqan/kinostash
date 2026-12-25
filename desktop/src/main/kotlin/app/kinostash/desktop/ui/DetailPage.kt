@@ -562,7 +562,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         if (list.isEmpty() && copies.loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
+            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted, copies.elsewhere.isNotEmpty())
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

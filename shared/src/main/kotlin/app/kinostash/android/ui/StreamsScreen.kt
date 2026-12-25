@@ -102,7 +102,7 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         if (list.isEmpty() && copies.loading) { Loading(); return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted, copies.elsewhere.isNotEmpty())
             LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { EmptyState(Icons.Outlined.CloudOff, head, body, action = { NoCopiesActions(copies, meta, video, videoId, middle = true) }) }
                 elsewhere(copies)

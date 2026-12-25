@@ -348,7 +348,7 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kin
     }
     if (list.isEmpty()) {
         item(key = "none") {
-            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted, copies.elsewhere.isNotEmpty())
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(head, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 15.sp)

@@ -658,7 +658,16 @@ def nowhere():
     there = wait(lambda: find("Your link"), 20); shot("its-in-the-list"); check("the link is in the list", bool(there), texts()[:300])
     if there: tap("Your link"); check("and plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"); key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK")
     page("kscheck40", "Check elsewhere"); tap("Choose stream"); there = wait(lambda: find("Watch it elsewhere"), 40); shot("elsewhere"); check("where else it is", bool(there and find("Netflix")), texts()[:300])
-    if there: tap("Netflix"); check("a tap goes there", bool(wait(lambda: PHONE not in front(), 20)), front()); time.sleep(4); shot("on-netflix"); key("KEYCODE_BACK")
+    if not there: return
+    tap("Tell me when it's there"); wait(lambda: find("You'll be told"), 10)
+    tap("Netflix"); check("a tap goes there", bool(wait(lambda: PHONE not in front(), 20)), front()); time.sleep(4); shot("on-netflix"); key("KEYCODE_BACK"); time.sleep(2)
+    # All that's waited for, with what's coming; and no longer.
+    if PHONE not in front(): icon(); time.sleep(3)
+    for _ in range(4):
+        if find("Library", exact=True): break
+        key("KEYCODE_BACK"); time.sleep(1.5)
+    tap("Library", exact=True); time.sleep(1.5); tap("Upcoming", exact=True); there = wait(lambda: find("You'll be told when it's there") and find("Check elsewhere"), 10); shot("all-thats-waited-for"); check("it's listed with what's coming", bool(there), texts()[:300])
+    if there: tap("No longer wait for Check elsewhere"); check("and can be let go", bool(wait(lambda: not find("You'll be told"), 8)), texts()[:200])
 
 
 def any_tv():

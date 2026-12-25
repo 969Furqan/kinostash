@@ -120,6 +120,8 @@ class ElsewhereTest {
         rule.setContent { KinostashTheme { Box(Modifier.fillMaxSize().background(Bg)) { StreamsScreen("movie", "tt5", "tt5", {}, {}) } } }
         until("both") { there("Watch it elsewhere") && there("Netflix") && there("1080p") }; picture("elsewhere")
         rule.onAllNodesWithText("Netflix").onFirst().performClick(); assertEquals(listOf("https://www.netflix.com/title/5"), opened)
+        // With nothing else there, it points to that, and doesn't tell you to get another addon.
+        assertEquals("Nothing to play in Kinostash", app.kinostash.android.ui.StreamsNotice.empty(emptyList(), elsewhere = true).first); assertTrue("Torrentio" !in app.kinostash.android.ui.StreamsNotice.empty(emptyList(), elsewhere = true).second)
     }
 
     @Test fun whichEpisodesALinkIsFor() = runBlocking {
