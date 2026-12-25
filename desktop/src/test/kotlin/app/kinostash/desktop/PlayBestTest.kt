@@ -99,7 +99,7 @@ class PlayBestTest {
     @Test fun notTheWrongEpisodeAgain() {
         addons.streams("Quick").has("series", "tt41:1:5", "Star.Show.S07E05.1080p" to 300, "Star.Show.S01E05.1080p" to 40); addons.install()
         val video = Video("tt41:1:5", "Five", 1, 5, null, null)
-        fun go(): String { runBlocking { assertNull(TitleActions.playBest(MetaDetail("tt41", "series", "Star Show", null, null, null, null, null, null, emptyList(), null, listOf(video)), video)) }; return played!!.stream!!.description.lineSequence().first() }
+        fun go(): String { runBlocking { assertNull(TitleActions.playBest(MetaDetail("tt41", "series", "Star Show", null, null, null, null, null, null, emptyList(), null, listOf(video)), video)) }; return played!!.stream!!.name }
         assertEquals("Star.Show.S01E05.1080p", go())
         val wrong = runBlocking { Core.addons.streams("series", "tt41:1:5") }.first { it.other != null }; assertEquals("S7E5", wrong.other)
         Core.lastStreams.record("tt41:1:5", wrong); Core.history.update(WatchEntry("tt41:1:5", "tt41", "series", "Star Show", null, null, 30_000, 1_200_000, System.currentTimeMillis()))
