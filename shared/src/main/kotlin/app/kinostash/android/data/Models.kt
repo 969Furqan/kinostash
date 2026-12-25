@@ -117,6 +117,8 @@ data class StreamItem(
     val page: String? = null,
     /** The same on a TV, whose apps go by other addresses. */
     val tvPage: String? = null,
+    /** By its name it's another episode than the one it was offered for: "S7E5" (see [OtherEpisodes]). */
+    val other: String? = null,
 ) {
     val isTorrent get() = infoHash != null
     /** There's nothing to play here: it leads somewhere else. */

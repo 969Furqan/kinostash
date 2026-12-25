@@ -11,15 +11,22 @@ import app.kinostash.android.ui.MetaCache
 object Sound {
     /** For [metaId], of which there are these [copies]: they tell what it was made in (see [SoundWish.original]), which is remembered. [of]: its page, when that's at hand. */
     fun wish(type: String?, metaId: String?, copies: List<StreamItem>, of: MetaDetail? = null): SoundWish {
-        if (metaId.isNullOrBlank()) return SoundWish(language(null), SoundWish.original(emptyList(), copies))
+        if (metaId.isNullOrBlank()) return wish(null, SoundWish.original(emptyList(), copies))
         val known = TrackMemory.original(metaId)
         // The more copies, the surer.
-        if (known != null && known.second >= copies.size) return SoundWish(language(metaId), known.first)
+        if (known != null && known.second >= copies.size) return wish(metaId, known.first)
         val page = of ?: type?.let { MetaCache.get(it, metaId) }
         val found = SoundWish.original(page?.countries.orEmpty(), copies, drawn = AnimeIds.isAnime(metaId) || page?.genres.orEmpty().any { it == "Animation" || it == "Anime" })
         // (From where it is may still turn out: then that counts, however many copies there were.)
         if (found.isNotEmpty()) TrackMemory.rememberOriginal(metaId, found, if (page?.countriesGuessed == true) 0 else copies.size)
-        return SoundWish(language(metaId), found.ifEmpty { known?.first.orEmpty() })
+        return wish(metaId, found.ifEmpty { known?.first.orEmpty() }, foreign = AnimeIds.isAnime(metaId))
+    }
+
+    /** With the subtitles you'd need for it, unless it was made in the language you read them in. [foreign]: it surely wasn't. */
+    private fun wish(metaId: String?, original: List<String>, foreign: Boolean = false): SoundWish {
+        // ("Off" for a title may just mean they're in the picture already.)
+        val reads = knownLanguage(metaId?.let(TrackMemory::subtitles)?.takeIf { it != TrackMemory.OFF }) ?: knownLanguage(Core.settings.subtitleLanguage.ifBlank { null })
+        return SoundWish(language(metaId), original, reads = reads?.takeIf { if (original.isEmpty()) foreign else it !in original })
     }
 
     /** The languages of the sound track to play, the best first; empty: the one its file begins with. */

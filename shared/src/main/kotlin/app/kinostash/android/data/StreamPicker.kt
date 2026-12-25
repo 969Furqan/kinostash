@@ -76,7 +76,7 @@ object StreamPicker {
         streams: List<StreamItem>, pref: QualityPref, forDownload: Boolean = false, maxBytes: Long? = null, release: Release? = null, sound: SoundWish = SoundWish.ANY,
         room: Room? = null, hours: Double? = null,
     ): StreamItem? {
-        val playable = streams.filter { it.isPlayable }.let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
+        val playable = right(streams.filter { it.isPlayable }).let { all -> if (forDownload) all.filter { !StreamKind.inPieces(it.url) }.ifEmpty { all } else all }
         val can = DeviceFormats.shown(playable)
         val usable = if (!forDownload || maxBytes == null || maxBytes <= 0) can
             else can.filter { hours == null || !Room.wrong(it, hours) }.ifEmpty { can }.let { real ->
@@ -88,6 +88,9 @@ object StreamPicker {
         return release?.let { same(if (it.byHand) usable.filter { s -> room?.has(s) != false } else right, it, pref, best) } ?: best
     }
 
+    /** [copies] without those of another episode. */
+    private fun right(copies: List<StreamItem>) = copies.filter { it.other == null }.ifEmpty { copies }
+
     /** Those of [copies] that fit in [room]. When none does that's well shared, the smallest one that is. */
     fun within(copies: List<StreamItem>, room: Room): List<StreamItem> {
         val real = copies.filterNot(room::wrong).ifEmpty { return copies }
@@ -97,11 +100,11 @@ object StreamPicker {
         return listOf((real.filter(::shared).ifEmpty { real }).minBy(room::takes))
     }
 
-    /** Those of [copies] that sound as wished; with none (that anybody shares), in the original; else whatever there is. */
+    /** Those of [copies] that sound as wished (with subtitles you can read, or that don't say); with none (that anybody shares), in the original; else whatever there is. */
     fun sounding(copies: List<StreamItem>, sound: SoundWish): List<StreamItem> {
-        val by = copies.groupBy { minOf(sound.fit(it), SoundWish.AMONG) }
-        if (by.size < 2) return copies
-        return by.toSortedMap(reverseOrder()).values.firstOrNull { l -> l.any { !it.isTorrent || it.seeders == null || it.seeders!! >= FEWEST_SEEDS } } ?: copies
+        val right = right(copies); val by = right.groupBy(sound::group)
+        if (by.size < 2) return right
+        return by.toSortedMap(reverseOrder()).values.firstOrNull { l -> l.any { !it.isTorrent || it.seeders == null || it.seeders!! >= FEWEST_SEEDS } } ?: right
     }
 
     /** The copy from [release] to take instead of [best]: in the quality wanted, and not much harder to get. */
@@ -116,12 +119,13 @@ object StreamPicker {
         return s.takeIf { shared }
     }
 
-    /** The one shared best. (One with other languages in it, too, gives way to one without that's nearly as good: that can't go wrong.) */
+    /** The one shared best. (One with other languages in it, too, or that doesn't say what its subtitles are in, gives way to one nearly as good that can't go wrong.) */
     private fun top(copies: List<StreamItem>, sound: SoundWish): StreamItem? {
         val best = copies.maxWithOrNull(BY_PEERS) ?: return null
-        if (sound.fit(best) == SoundWish.CLEAN) return best
-        val clean = copies.filter { it.isTorrent == best.isTorrent && VideoQuality.rank(it.quality) <= VideoQuality.rank(best.quality) && sound.fit(it) == SoundWish.CLEAN }.maxWithOrNull(BY_PEERS)
-        return clean?.takeIf { !it.isTorrent || (it.seeders ?: 0).let { n -> n >= GOOD_SEEDS && n * 3 >= (best.seeders ?: 0) } } ?: best
+        val sure = sound.sureness(best)
+        fun nearly(s: StreamItem) = !s.isTorrent || (s.seeders ?: 0).let { n -> n * 3 >= (best.seeders ?: 0) && n >= if (sound.reading(s) > sound.reading(best)) THIN_SEEDS else GOOD_SEEDS }
+        return copies.filter { it.isTorrent == best.isTorrent && VideoQuality.rank(it.quality) <= VideoQuality.rank(best.quality) && sound.sureness(it) > sure && nearly(it) }
+            .maxWithOrNull(compareBy<StreamItem> { sound.sureness(it) }.then(BY_PEERS)) ?: best
     }
 
     private fun best(usable: List<StreamItem>, pref: QualityPref, sound: SoundWish): StreamItem? {
@@ -148,7 +152,7 @@ object StreamPicker {
      * so it isn't among them. Copies that don't say their quality aren't either. In the [sound] you want, where there is one.
      */
     fun perQuality(copies: List<StreamItem>, playing: StreamItem? = null, broken: Boolean = false, sound: SoundWish = SoundWish.ANY): List<StreamItem> {
-        val usable = copies.filter { it.isPlayable && !(broken && it.key == playing?.key) }
+        val usable = right(copies.filter { it.isPlayable && !(broken && it.key == playing?.key) })
         return VideoQuality.entries.mapNotNull { q ->
             val same = usable.filter { it.videoQuality == q }
             playing?.takeIf { !broken && it.videoQuality == q }?.let { on -> same.firstOrNull { it.key == on.key } ?: on }
@@ -170,7 +174,7 @@ object StreamPicker {
     }
 
     /** [s] is just what was asked for: that quality and sound (or what there's [room] for), and well shared (or a direct link). */
-    fun isRight(s: StreamItem, pref: QualityPref, sound: SoundWish = SoundWish.ANY, room: Room? = null): Boolean = s.own || sound.fit(s) >= SoundWish.AMONG &&
+    fun isRight(s: StreamItem, pref: QualityPref, sound: SoundWish = SoundWish.ANY, room: Room? = null): Boolean = s.own || sound.group(s) >= SoundWish.AMONG &&
         (if (room != null) room.has(s) else pref == QualityPref.BEST || s.videoQuality == ladder(pref).first()) && (!s.isTorrent || (s.seeders ?: GOOD_SEEDS) >= GOOD_SEEDS)
 
     const val SHORT_WAIT_MS = 3_000L

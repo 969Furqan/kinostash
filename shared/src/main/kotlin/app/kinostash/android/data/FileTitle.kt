@@ -35,6 +35,17 @@ object FileTitle {
     /** Spanish sites: "Temporada 2 [Cap.203]". */
     private val CAP = Regex("""(?<![\p{L}\p{N}])Cap[.\s]{0,2}(\d{1,2})(\d{2})(?!\d)""", I)
     private val SEASON = Regex("""(?<![\p{L}\p{N}'’])(?:(?:S|Seasons?|Series|Staffel|Saison|Stagione|Temporada|Сезон:?)\s?(\d{1,2})(?:\s?(?:-|to|&)\s?S?\d{1,2})?|(\d{1,2})(?:st|nd|rd|th)\sSeason)(?![\p{L}\p{N}])""", I)
+    /** Every way to say it that a release has: "S01-S04", "S01-S05E21", "Season 1 2 3", "7th Season", "第7季". */
+    private val SEASONS = Regex("""(?<![\p{L}\p{N}'’])(?:S|Seasons?|Staffel|Saison|Stagione|Temporada|Сезон:?)\s?(\d{1,2})((?:[\s,&+]+\d{1,2}(?![\p{L}\p{N}]))*)(?:\s?(?:-|~|to)\s?(?:S|Season\s)?(\d{1,2})(?:\s?E\d{1,3})?)?(?![\p{L}\p{N}])|(?<!\d)(\d{1,2})(?:st|nd|rd|th)\sSeason|第\s?(\d{1,2})\s?季""", I)
+    private val NUMBERS = Regex("""\d+""")
+
+    /** The seasons a release says it's of. (Of a "Complete Series" the ones that are named aren't all.) */
+    fun seasons(raw: String): Set<Int> = if (COMPLETE.containsMatchIn(spaced(raw))) emptySet() else SEASONS.findAll(spaced(raw)).flatMap { m ->
+        val (from, more, to, nth, han) = m.destructured
+        val first = (from + nth + han).toInt()
+        (first..(to.toIntOrNull()?.takeIf { it > first } ?: first)) + NUMBERS.findAll(more).map { it.value.toInt() }
+    }.toSet()
+
     private val COMPLETE = Regex(
         """(?<![\p{L}\p{N}])(?:(?:The\s)?Complete\s(?:TV\s)?(?:Series|Collection|Seasons?|Saga)|(?:Complete\s)?(?:Duology|Trilogy|Quadrilogy|Tetralogy|Pentalogy|Hexalogy|Anthology|Filmography)|""" +
             """(?:Movie|Film|Ultimate|\d+[\s-](?:Movie|Film))\s(?:Collection|Pack))(?![\p{L}\p{N}])""",

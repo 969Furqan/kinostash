@@ -268,15 +268,17 @@ internal fun StreamFacts(s: app.kinostash.android.data.StreamItem, maxDetails: I
     s.sizeLabel?.let { StreamTag(it) }
     app.kinostash.android.data.StreamLabels.healthLabel(s.seeders)?.let { StreamTag(it, dot = healthColor(s.seeders)) }
     if (!app.kinostash.android.data.DeviceFormats.plays(s)) StreamTag("Won't play here")
+    s.other?.let { StreamTag(it) }
     sound.label(s)?.let { StreamTag(it) }
+    sound.subtitles(s)?.let { StreamTag(it) }
     s.tags.take(maxDetails).forEach { StreamTag(it, quiet = true) }
 }
 
 /** Above the first of [shown] that doesn't sound as you want: what these are ("In other languages"). */
 @Composable
 internal fun SoundHeading(sound: app.kinostash.android.data.SoundWish, shown: List<app.kinostash.android.data.StreamItem>, i: Int) {
-    if (sound.any || i == 0) return
     val group = sound.group(shown[i])
+    if (i == 0 || (sound.any && group != app.kinostash.android.data.SoundWish.OTHER)) return
     if (group == app.kinostash.android.data.SoundWish.AMONG || group == sound.group(shown[i - 1])) return
     Text(sound.heading(group), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 8.dp))
 }

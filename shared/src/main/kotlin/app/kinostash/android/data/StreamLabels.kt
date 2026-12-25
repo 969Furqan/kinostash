@@ -32,5 +32,5 @@ object StreamLabels {
 
     /** What to know before changing to [s], in a few words: "3.00 GB · fast", "Russian · 24.6 GB · few sources"; else where it's from. */
     fun brief(s: StreamItem, sound: SoundWish = SoundWish.ANY): String =
-        listOfNotNull(if (sound.fit(s) < SoundWish.AMONG) sound.label(s) else null, s.sizeLabel, health(s.seeders)?.let { word(it).lowercase() }).joinToString(" · ").ifBlank { s.sourceLabel }
+        listOfNotNull(if (sound.fit(s) < SoundWish.AMONG) sound.label(s) else if (sound.group(s) == SoundWish.UNREAD) sound.subtitles(s) ?: sound.label(s) else null, s.sizeLabel, health(s.seeders)?.let { word(it).lowercase() }).joinToString(" · ").ifBlank { s.sourceLabel }
 }

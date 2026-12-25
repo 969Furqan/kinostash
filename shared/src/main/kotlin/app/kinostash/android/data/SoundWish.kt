@@ -4,9 +4,10 @@ import app.kinostash.android.player.iso3
 
 /**
  * What a film or show should sound like: in the [language] you asked for, or (null) the way it was made, in
- * one of [original] (empty when nobody says). [any]: it doesn't matter.
+ * one of [original] (empty when nobody says). [any]: it doesn't matter. [reads]: the language you need subtitles in when you
+ * hear the original; null when you don't need any.
  */
-data class SoundWish(val language: String? = null, val original: List<String> = emptyList(), val any: Boolean = false) {
+data class SoundWish(val language: String? = null, val original: List<String> = emptyList(), val any: Boolean = false, val reads: String? = null) {
     /** The languages of the sound track to play, the best first. (An Indian film can be in any of a dozen: what its file begins with is right.) */
     val tracks: List<String> get() = listOfNotNull(language, original.singleOrNull()).distinct()
 
@@ -35,14 +36,57 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
         return if (said.original || said.several || named.any { it in original }) ORIGINAL else FOREIGN
     }
 
-    /** [copies] as they come, but those that don't sound as wished after the others. */
-    fun order(copies: List<StreamItem>): List<StreamItem> = if (any) copies else copies.sortedBy { -group(it) }
+    /** Can you read [s]'s subtitles: [YES], [NO], or [MAYBE] when it doesn't say. (Always [YES] when you don't need any.) */
+    fun reading(s: StreamItem): Int = if (any || reads == null) YES else reading(s.sound)
 
-    /** Where [s] stands in such a list: [AMONG] with those that sound as wished, else [ORIGINAL] or [FOREIGN]. */
-    fun group(s: StreamItem): Int = minOf(fit(s), AMONG)
+    internal fun reading(said: SoundLanguages.Said): Int {
+        val wanted = reads ?: return YES
+        val sub = said.reading
+        return when {
+            // (A copy that's dubbed into it, too, has them for the original.)
+            wanted in sub.languages || wanted in said.languages -> YES
+            // "MultiSub" with a list: those are all.
+            sub.languages.isNotEmpty() -> if (sub.several && sub.languages.size < 2) YES else NO
+            sub.several -> YES
+            sub.none -> NO
+            // Made for people who speak something else. (Not "Dual Audio Hindi": that's for everybody.)
+            said.languages.any { it !in original } -> if (said.several && !said.original && "por" !in said.languages) MAYBE else NO
+            // ("MULTi" alone is a French one.)
+            sub.service && !(said.several && said.original) -> YES
+            wanted == "eng" && (sub.fans || (said.several && !said.original)) -> YES
+            else -> MAYBE
+        }
+    }
+
+    /** The more, the less can go wrong with [s]: subtitles you can read, and no other languages in it. */
+    fun sureness(s: StreamItem): Int = (if (reading(s) == YES) 2 else 0) + (if (fit(s) == CLEAN) 1 else 0)
+
+    /** What to say of [s]'s subtitles next to it, when you need some: "English subtitles", "Russian subtitles", "No subtitles"; null when it doesn't say. */
+    fun subtitles(s: StreamItem): String? {
+        val wanted = reads?.takeIf { !any && (language == null || fit(s) < AMONG) } ?: return null
+        val sub = s.sound.reading
+        return when {
+            wanted in sub.languages -> "${name(wanted)} subtitles"
+            sub.languages.isNotEmpty() && reading(s) == NO -> "${name(sub.languages.min())} subtitles"
+            sub.several || (sub.service && reading(s) == YES) -> "Several subtitles"
+            sub.none && reading(s) == NO -> "No subtitles"
+            else -> null
+        }
+    }
+
+    /** [copies] as they come, but those that don't sound as wished after the others. */
+    fun order(copies: List<StreamItem>): List<StreamItem> = if (any && copies.none { it.other != null }) copies else copies.sortedBy { -group(it) }
+
+    /** Where [s] stands in such a list: [OTHER] when it seems to be another episode, [AMONG] with those that sound as wished, else [ORIGINAL], [UNREAD] (you'd hear the original, and couldn't read its subtitles) or [FOREIGN]. */
+    fun group(s: StreamItem): Int {
+        if (s.other != null) return OTHER
+        val fit = fit(s)
+        val hearsOriginal = fit == ORIGINAL || (language == null && fit > ORIGINAL)
+        return if (hearsOriginal && reading(s) == NO) UNREAD else minOf(fit, AMONG)
+    }
 
     /** What to write above those of a [group] that come after the others. */
-    fun heading(group: Int): String = if (group == ORIGINAL && language != null) "With the original sound" else "In other languages"
+    fun heading(group: Int): String = if (group == OTHER) "By their names, these are other episodes" else if (group == ORIGINAL && language != null) "With the original sound" else if (group == UNREAD) "With subtitles in other languages, or none" else "In other languages"
 
     /** What to say of [s]'s sound next to it: "Russian + original", "English + Italian"; null when it's simply the original, or doesn't say. */
     fun label(s: StreamItem): String? {
@@ -56,7 +100,8 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
 
     /** When [s], the best there is, isn't what was wished for: what to say about that. */
     fun note(s: StreamItem): String? = when {
-        any || fit(s) >= AMONG -> null
+        any || s.other != null || group(s) >= AMONG -> null
+        group(s) == UNREAD -> "Only found it with " + (subtitles(s)?.takeIf { it != "No subtitles" } ?: if (s.sound.reading.none) "no subtitles" else "subtitles in another language")
         language != null && fit(s) == ORIGINAL -> "No copy in ${name(language)}: this one has the original sound"
         else -> "Only found it in ${label(s) ?: "another language"}"
     }
@@ -65,10 +110,15 @@ data class SoundWish(val language: String? = null, val original: List<String> = 
         private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
         private fun name(code: String) = names.getOrPut(code) { app.kinostash.android.player.languageDisplayName(code) }
 
-        const val FOREIGN = 0
-        const val ORIGINAL = 1
-        const val AMONG = 2
-        const val CLEAN = 3
+        const val OTHER = 0
+        const val FOREIGN = 1
+        const val UNREAD = 2
+        const val ORIGINAL = 3
+        const val AMONG = 4
+        const val CLEAN = 5
+        const val NO = 0
+        const val MAYBE = 1
+        const val YES = 2
         /** Any copy will do. */
         val ANY = SoundWish(any = true)
 

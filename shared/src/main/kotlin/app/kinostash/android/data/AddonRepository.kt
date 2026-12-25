@@ -370,13 +370,13 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
                     }
                 } finally { q.now.complete(had) }
             },
-            merge = ::together,
+            merge = { OtherEpisodes.mark(id, together(it), app.kinostash.android.ui.MetaCache.get(type, id.substringBeforeLast(':').substringBeforeLast(':'))?.name) },
         )
     }
 
     private fun together(lists: List<List<StreamItem>>) =
         StreamAggregator.aggregate(lists.flatten(), hideJunk = runCatching { app.kinostash.android.Core.settings.hideJunkStreams }.getOrDefault(true))
-            .onEach { it.sound } // (read here, not when the list is drawn)
+            .onEach { it.sound } // (read here, not when the list is drawn; what's marked later keeps none of it, but that's few)
 
     init { links?.onChange = { streamRuns.clear() } }
 

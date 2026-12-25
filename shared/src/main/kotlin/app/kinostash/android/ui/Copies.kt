@@ -213,7 +213,7 @@ fun CopyList(copies: Copies, playing: StreamItem?, broken: Boolean = false, next
                 SoundHeading(sound, list, i)
                 Column(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 8.dp)) {
                     Text(
-                        listOfNotNull(VideoQuality.label(s.quality), sound.label(s), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (s.key == next?.key) "  (getting ready)" else if (!on) "" else if (broken) "  (doesn't play)" else "  (playing)",
+                        listOfNotNull(VideoQuality.label(s.quality), s.other, sound.label(s), sound.subtitles(s), s.sizeLabel, s.seeders?.let { "👤 $it" }, s.sourceLabel).joinToString(" · ") + if (s.key == next?.key) "  (getting ready)" else if (!on) "" else if (broken) "  (doesn't play)" else "  (playing)",
                         color = if (on) Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                     Text(ReleaseName.readable(s.description), color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

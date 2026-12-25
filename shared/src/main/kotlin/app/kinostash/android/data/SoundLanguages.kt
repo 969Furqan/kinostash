@@ -16,6 +16,9 @@ object SoundLanguages {
         internal var vague = false
         /** What it has subtitles in ("?": it says so in one word). */
         internal var subtitles: Set<String> = emptySet()
+        /** What its subtitles are in. */
+        var reading = CopySubtitles.Said()
+            internal set
     }
 
     /** Words and codes that can't be mistaken for anything else once the title is over. */
@@ -74,11 +77,14 @@ object SoundLanguages {
         "EE" to "est", "GE" to "kat", "IS" to "isl", "PH" to "fil", "PK" to "urd", "BD" to "ben",
     )
     /** A run of letters and digits in a name, and the [language] it stands for. */
-    private class Word(val text: String, val from: Int, val to: Int) {
+    internal class Word(val text: String, val from: Int, val to: Int) {
         val low = text.lowercase()
         var language: String? = null
         val capitals get() = text.all { it in 'A'..'Z' }
     }
+
+    /** The language a word or code of a name stands for, once it's clear that it's one. */
+    internal fun code(w: Word): String? = w.language ?: WORDS[w.low] ?: SHORT[w.text]
 
     private fun words(s: String): List<Word> {
         val out = ArrayList<Word>(24)
@@ -94,6 +100,11 @@ object SoundLanguages {
 
     /** [description]: the copy's name, its file's, and what the addon adds, a line each. */
     fun read(description: String, name: String = "", filename: String? = null): Said {
+        val inside = ArrayList<CopySubtitles.Said>(4)
+        return read(description, name, filename, inside).also { it.reading = inside.fold(CopySubtitles.Said()) { a, b -> a + b } }
+    }
+
+    private fun read(description: String, name: String, filename: String?, inside: MutableList<CopySubtitles.Said>): Said {
         // What's a name, what's said after a sign, which flags there are, and the site it's from.
         val names = ArrayList<String>(4); val flags = LinkedHashSet<String>(); val spoken = LinkedHashSet<String>(); var site: String? = null
         for (line in description.lineSequence() + name.lineSequence().map { "\u2699$it" }) {
@@ -117,12 +128,12 @@ object SoundLanguages {
             if (said.any(Char::isLetterOrDigit)) names.add(0, said)
         }
         filename?.let { names.add(0, it) }
+        val each = names.map { n -> inName(n).also { inside += it.reading } }
         if (spoken.isNotEmpty()) return Said(spoken, spoken.size > 1)
 
         var several = false; var original = false; val subtitles = HashSet<String>(); var vague = emptySet<String>(); var named = emptySet<String>()
         // The file itself says it best (a pack has many), unless its torrent's name knows of more; then the flags, then the site.
-        for (n in names) {
-            val said = inName(n)
+        for (said in each) {
             several = several || said.several; original = original || said.original; subtitles += said.subtitles
             if (said.vague) { if (vague.isEmpty()) vague = said.languages } else if (said.languages.containsAll(named)) named = said.languages
         }
@@ -216,7 +227,7 @@ object SoundLanguages {
         // "Dubbed" and no word of the language: into English.
         if (said.isEmpty() && ("dubbed" in low || ("dub" in low && !several))) said += "eng"
         // French scene releases: "MULTi" is the French sound and the original.
-        val original = germanToo || low.any { it in ORIGINAL } || ("multi" in low && !multiSubs)
-        return Said(said, several, original).also { it.vague = russian && !named; it.subtitles = if (subbed) asideCodes + "?" else asideCodes }
+        val original = germanToo || low.any { it in ORIGINAL } || ("multi" in low && !multiSubs && words.zipWithNext().none { (a, b) -> a.low == "multi" && b.low == "audio" })
+        return Said(said, several, original).also { it.vague = russian && !named; it.subtitles = if (subbed) asideCodes + "?" else asideCodes; it.reading = CopySubtitles.inName(name, words, it) }
     }
 }
