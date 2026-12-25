@@ -704,7 +704,8 @@ def readable():
     if not check("another copy is offered", bool(offer), texts()[:300]): return
     since = time.time(); tap("Take that one"); changed = wait(lambda: took(since, "/readable/") and playing(), 60); time.sleep(6); shot("changed-to-it")
     check("a tap changes to it", bool(changed), f"{film()} {[p for t, p, _ in asked if t > since][:6]}"); check("from the same moment", was - 3 < where() < was + 90, f"{was:.0f} -> {where():.0f}")
-    line = wait(lambda: find("You can read this"), 30, 0.2); check("and now there's something to read", bool(line), f"{texts()[:200]} at {where():.0f} s"); shot("something-to-read")
+    # (From the next line on. What's on the screen can only be read while nothing moves; between two lines there's half a second.)
+    time.sleep(6); headset("pause"); wait(paused, 10); line = wait(lambda: find("You can read this"), 15); shot("something-to-read"); check("and now there's something to read", bool(line), f"{texts()[:200]} at {where():.0f} s")
     key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
 
 
