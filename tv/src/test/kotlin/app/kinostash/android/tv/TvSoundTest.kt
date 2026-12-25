@@ -58,6 +58,22 @@ class TvSoundTest {
         assertTrue("and the other one is a press away", focused("4K"))
     }
 
+    /** Nothing to play: why, a look on YouTube, and where else it is. The remote gets to all of it. */
+    @Test fun nothingButElsewhere() {
+        addons.addon("Hub", """{"resources":["stream"],"catalogs":[]}""").answer("/stream/movie/tt89.json", """{"streams":[{"name":"Netflix","title":"Subscription","externalUrl":"https://www.netflix.com/title/89","androidTvUrl":"intent://www.netflix.com/watch/89#Intent;package=com.netflix.ninja;scheme=https;end"}]}""")
+        addons.install()
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>(); val apps = org.robolectric.Shadows.shadowOf(app)
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val film = MetaDetail("tt89", "movie", "Film", null, null, null, null, "2001", null, emptyList(), null, emptyList(), countries = listOf("United States"))
+        rule.setContent { KinostashTheme { SourcesPanel(film, null) {} } }
+        until("what can be done") { focused("Try again") && rule.onAllNodesWithText("Netflix").fetchSemanticsNodes().isNotEmpty() }
+        press(Key.DirectionDown); assertTrue(focused("Look on YouTube")); press(Key.DirectionCenter); var i: android.content.Intent? = null
+        until("YouTube") { org.robolectric.shadows.ShadowLooper.idleMainLooper(); i = apps.nextStartedActivity ?: i; i?.dataString == "https://www.youtube.com/results?search_query=Film+2001" }
+        press(Key.DirectionDown); assertTrue(focused("Netflix")); press(Key.DirectionCenter)
+        until("its app") { org.robolectric.shadows.ShadowLooper.idleMainLooper(); i = apps.nextStartedActivity ?: i; i?.`package` == "com.netflix.ninja" }
+        assertEquals("https://www.netflix.com/watch/89", i!!.dataString); assertTrue(i!!.categories.contains(android.content.Intent.CATEGORY_BROWSABLE))
+    }
+
     @Test fun howMuchAHotspotMayTake() {
         Core.settings.mobileData = null
         rule.setContent { KinostashTheme { TvSettings() } }

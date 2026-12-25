@@ -102,9 +102,11 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
         if (list.isEmpty() && copies.loading) { Loading(); return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = androidx.compose.ui.graphics.Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking)
-            EmptyState(Icons.Outlined.CloudOff, head, body,
-                action = { androidx.compose.material3.OutlinedButton(onClick = copies.again) { Text("Try again", color = Accent) } })
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
+            LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { EmptyState(Icons.Outlined.CloudOff, head, body, action = { NoCopiesActions(copies, meta, video, videoId, middle = true) }) }
+                elsewhere(copies)
+            }
             return@Column
         }
         StreamsNotice.missing(copies.failed, copies.asking)?.let { note ->
@@ -197,8 +199,16 @@ fun StreamsScreen(type: String, metaId: String, videoId: String, onBack: () -> U
                 }
                 }
             }
+            if (quality == null && tag == null) elsewhere(copies)
         }
     }
+}
+
+/** The other places where it can be watched, at the end of the list. */
+private fun androidx.compose.foundation.lazy.LazyListScope.elsewhere(copies: Copies) {
+    if (copies.elsewhere.isEmpty()) return
+    item(key = "elsewhere") { ElsewhereHeading() }
+    items(copies.elsewhere, key = { "at ${it.page}" }) { ElsewhereRow(it) }
 }
 
 /** Long-press menu for a stream: copy, open elsewhere, share. */

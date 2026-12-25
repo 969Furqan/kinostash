@@ -312,7 +312,7 @@ fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
     val sound = remember(copies.list) { app.kinostash.android.ui.TitleActions.sound(m, copies.list) }
     val label = video?.let { app.kinostash.android.ui.TitleActions.label(it) }
     SidePanel(title = listOfNotNull("Copies", label?.substringBefore(" · ")).joinToString(" · "), onClose = onClose, first = sound.order(copies.list).firstOrNull()?.key) {
-        copies(copies, sound = sound) { s ->
+        copies(copies, sound = sound, youTube = { app.kinostash.android.ui.Elsewhere.lookOnYouTube(m, video) }.takeIf { copies.list.isEmpty() }) { s ->
             onClose()
             Core.player.play(
                 PlayRequest(
@@ -324,8 +324,19 @@ fun SourcesPanel(m: MetaDetail, video: Video?, onClose: () -> Unit) {
     }
 }
 
-/** The rows of a panel to pick a copy from: each addon's as it answers, and which addons didn't. [playing]: the [StreamItem.key] of the one on now. Those that don't sound as wished ([sound]) come last. */
-fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kinostash.android.data.SoundWish = app.kinostash.android.data.SoundWish.ANY, onPick: (StreamItem) -> Unit) {
+/**
+ * The rows of a panel to pick a copy from: each addon's as it answers, and which addons didn't. [playing]: the [StreamItem.key] of the one on now. Those that
+ * don't sound as wished ([sound]) come last, and after them where else it can be watched. [youTube]: looks there, for when there's nothing.
+ */
+fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kinostash.android.data.SoundWish = app.kinostash.android.data.SoundWish.ANY, youTube: (() -> Unit)? = null, onPick: (StreamItem) -> Unit) {
+    fun elsewhere() {
+        if (copies.elsewhere.isEmpty()) return
+        item(key = "elsewhere") { Text("Watch it elsewhere", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+        items(copies.elsewhere.size, key = { "at ${copies.elsewhere[it].page}" }) { i ->
+            val s = copies.elsewhere[i]
+            PanelRow(title = s.name.ifBlank { s.addonName }, subtitle = "Opens in another app  ·  " + app.kinostash.android.ui.Elsewhere.about(s), selected = false) { app.kinostash.android.ui.Elsewhere.open(s) }
+        }
+    }
     val list = sound.order(copies.list)
     if (list.isEmpty() && copies.loading) {
         item(key = "wait") {
@@ -337,14 +348,16 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kin
     }
     if (list.isEmpty()) {
         item(key = "none") {
-            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking)
+            val (head, body) = StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(head, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = Muted, fontSize = 15.sp)
                 Spacer(Modifier.height(8.dp))
                 TvButton("Try again", primary = true) { copies.again() }
+                if (youTube != null) TvButton("Look on YouTube") { youTube() }
             }
         }
+        elsewhere()
         return
     }
     if (copies.loading) item(key = "more") { Text("More are still coming in…", color = Muted, fontSize = 13.sp) }
@@ -366,6 +379,7 @@ fun LazyListScope.copies(copies: Copies, playing: String? = null, sound: app.kin
             }
         }
     }
+    elsewhere()
 }
 
 /**

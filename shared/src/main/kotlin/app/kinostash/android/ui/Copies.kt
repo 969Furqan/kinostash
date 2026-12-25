@@ -61,13 +61,18 @@ import kotlinx.coroutines.flow.first
  * The playable copies of a film or an episode as they stand, best first: [list] grows while addons
  * are still answering ([loading]); [failed] are the ones that didn't. [again] asks them all afresh.
  */
-class Copies(val list: List<StreamItem>, val loading: Boolean, val failed: List<String>, /** It goes on asking the [failed] ones by itself. */ val asking: Boolean = false, val again: () -> Unit)
+class Copies(
+    val list: List<StreamItem>, val loading: Boolean, val failed: List<String>, /** It goes on asking the [failed] ones by itself. */ val asking: Boolean = false,
+    /** Where else it can be watched. */ val elsewhere: List<StreamItem> = emptyList(), /** No addon can be asked for this show. */ val unlisted: Boolean = false, val again: () -> Unit,
+)
 
 private class CopiesRun {
     var list by mutableStateOf<List<StreamItem>>(emptyList())
     var loading by mutableStateOf(true)
     var failed by mutableStateOf<List<String>>(emptyList())
     var asking by mutableStateOf(false)
+    var elsewhere by mutableStateOf<List<StreamItem>>(emptyList())
+    var unlisted by mutableStateOf(false)
     var attempt by mutableIntStateOf(0)
 }
 
@@ -84,6 +89,7 @@ fun rememberCopies(type: String, videoId: String): Copies {
         fun take(p: Partial<StreamItem>) {
             val playable = p.items.filter { it.isPlayable }
             if (if (p.complete) playable.isNotEmpty() || p.failed.isEmpty() else playable.size >= run.list.size) run.list = playable
+            p.items.filter { it.opensElsewhere }.let { if (p.complete || it.size >= run.elsewhere.size) run.elsewhere = it }
             run.failed = if (p.complete) p.failed else emptyList()
             run.loading = !p.complete
         }
@@ -94,6 +100,7 @@ fun rememberCopies(type: String, videoId: String): Copies {
         // "Try again" asks the addons that didn't answer; when all did, every one of them afresh instead of reusing the last answers.
         val more = if (run.attempt > 0 && missing) Core.addons.askMissing(type, videoId, now = true) else null
         if (more != null) take(more) else Core.addons.streamsFlow(type, videoId, fresh = run.attempt > 0).collect(::take)
+        run.unlisted = run.list.isEmpty() && Core.addons.isUnlisted(type, videoId)
         // An addon that stumbled, or needs longer than anyone waits, often has it a little later: while the list is open, it's asked again by itself.
         for (pause in ASK_AGAIN_MS) {
             if (run.failed.isEmpty()) break
@@ -105,7 +112,7 @@ fun rememberCopies(type: String, videoId: String): Copies {
         run.asking = false
     }
     OnReconnect { if (run.failed.isNotEmpty() || (!run.loading && run.list.isEmpty())) run.attempt++ }
-    return Copies(run.list, run.loading, run.failed, run.asking) { run.attempt++ }
+    return Copies(run.list, run.loading, run.failed, run.asking, run.elsewhere, run.unlisted) { run.attempt++ }
 }
 
 /** How long after an addon didn't answer it's asked again, and again. */

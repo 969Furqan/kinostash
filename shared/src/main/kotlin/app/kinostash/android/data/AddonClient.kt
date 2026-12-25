@@ -328,6 +328,8 @@ object AddonClient {
             val s = arr.optJSONObject(i) ?: return@mapNotNull null
             val hints = s.optJSONObject("behaviorHints")
             val address = s.optStr("url")
+            // Where else it can be watched, for a stream that's nothing but that.
+            val page = if (address != null || s.optStr("infoHash") != null) null else (s.optStr("externalUrl") ?: s.optStr("ytId")?.let { "https://www.youtube.com/watch?v=$it" })?.takeIf { p -> PAGES.any { p.startsWith(it, ignoreCase = true) } }
             // Some addons have a magnet where a video's address goes.
             val magnet = address?.takeIf { it.startsWith("magnet:", ignoreCase = true) }?.let { TitleLinks.read(it)?.copy }
             StreamItem(
@@ -344,9 +346,12 @@ object AddonClient {
                 videoSize = hints?.optLong("videoSize")?.takeIf { it > 0 },
                 headers = headers(hints?.optJSONObject("proxyHeaders")?.optJSONObject("request")),
                 subtitles = subtitles(s.optJSONArray("subtitles")),
+                page = page, tvPage = if (page != null) s.optStr("androidTvUrl")?.takeIf { it != page } else null,
             )
         }
     }
+
+    private val PAGES = listOf("https://", "http://", "stremio://")
 
     /** (What can't be sent as a header is left out.) */
     private fun headers(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence().orEmpty().mapNotNull { name ->

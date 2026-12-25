@@ -34,7 +34,7 @@ asked = []  # (time, path, first byte)
 speed = 0  # bytes a second for the film (0: as fast as it goes)
 
 MANIFEST = {"id": "check.addon", "name": "Check addon", "version": "1.0.0", "description": "One film, for testing.",
-            "resources": ["catalog", "meta", "stream"], "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow"],
+            "resources": ["catalog", {"name": "meta", "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow", "tmdb:9"]}, "stream"], "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow"],
             "catalogs": [{"type": "movie", "id": "check", "name": "New check films"}]}  # ("new" ones come near the top of Home)
 TITLE = {"id": "kscheck1", "type": "movie", "name": "Check film", "description": "Ten minutes of colours and a clock.", "releaseInfo": "2026"}
 SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "The same film, as a torrent."}
@@ -59,7 +59,7 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)))}
+TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
 
 
 def bencode(v):
@@ -94,6 +94,7 @@ STREAMS = {
     "kscheck18": {"name": "Check 720p", "title": "Check moving 720p", "url": HOST + "/moving/film.mkv"},
     "kscheck30": [{"name": f"Check {q}", "title": f"[Check] Donghua - 01 [{q} {how}].mkv", "url": f"{HOST}/formats/{n}.mkv?donghua"} for q, how, n in (("1080p", "HEVC 10bit", "hevc10"), ("1080p", "x264", "avc"))],
     "kscheck31": [{"name": f"Check {q}", "title": f"[Check] Unnamed - 01 [{q}].mkv", "url": f"{HOST}/formats/{n}.mkv?unnamed"} for q, n in (("1080p", "hevc10"), ("720p", "avc"))],
+    "kscheck40": [{"name": "Netflix", "title": "Subscription", "externalUrl": "https://www.netflix.com/title/70143836"}],
     "kscheck12": {"name": "Check 720p", "title": "Check card 720p", "url": HOST + "/card/film.mkv"},
     "kscheck11": {"name": "Check 720p", "title": "Check huge 720p", "url": HOST + "/huge/film.mkv"},
     "kscheck13": {"name": "Check 720p", "title": "Check big 720p", "url": HOST + "/big/film.mkv"},
@@ -117,6 +118,11 @@ def channel():
     show = [x for i in range(on - 4, on) for x in (["#EXT-X-DISCONTINUITY"] if i and i % len(pieces) == 0 else []) + list(pieces[i % len(pieces)])]
     return "\n".join(["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{int(length + 1)}", f"#EXT-X-MEDIA-SEQUENCE:{on - 4}",
                       f"#EXT-X-DISCONTINUITY-SEQUENCE:{max(0, (on - 5) // len(pieces))}"] + show) + "\n"
+
+
+# A new Chinese show that only TMDB knows: no addon can be asked for its copies.
+NOWHERE = {"id": "tmdb:90000001", "type": "series", "name": "Check nowhere", "country": "China", "genres": ["Animation"], "description": "Nobody has it.",
+           "videos": [{"id": f"tmdb:90000001:1:{n}", "season": 1, "episode": n, "name": f"Episode {n}", "released": "2026-07-16T00:00:00.000Z"} for n in (1, 2, 3)]}
 
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -143,6 +149,8 @@ class Server(http.server.BaseHTTPRequestHandler):
         else:
             data = (MANIFEST if path == "/manifest.json" else {"metas": list(TITLES.values())} if path == "/catalog/movie/check.json"
                     else {"meta": SHOW} if path == "/meta/series/ksshow1.json"
+                    else {"meta": NOWHERE} if path == "/meta/series/tmdb%3A90000001.json"
+                    else {"streams": []} if path.startswith("/stream/series/tmdb%3A90000001")
                     else {"streams": [{"name": "Check addon", "title": f"Check show {id[-3:]} 720p", "url": f"{HOST}/show/{id[-1]}/film.mkv"}]} if path.startswith("/stream/series/ksshow1")
                     else {"meta": TITLES[id]} if path.startswith("/meta/movie/") and id in STREAMS
                     else {"streams": STREAMS[id] if isinstance(STREAMS[id], list) else [STREAMS[id]]} if path.startswith("/stream/movie/") and id in STREAMS else None)
@@ -636,6 +644,21 @@ def glances():
     time.sleep(2); there = picture("across-dragging"); new = changed(before, there, size[0] / 2 - 100 * d, size[1] / 2 - 85 * d, 200 * d, 80 * d)
     check("dragging across the picture shows what's there", new > 0.5, f"{new:.0%} of the middle is new")
     finger("UP", size[0] * 0.3, size[1] * 0.35); check("and goes there, too", wait(lambda: 15 < began - where() < 120, 10), f"{began:.0f} -> {where():.0f}"); time.sleep(2); shot("across-after")
+
+
+def nowhere():
+    """A show no addon can be asked for: why, YouTube, and a link of one's own that plays. And a film that's only to be had elsewhere."""
+    copies = lambda type, id, video: log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/{type}/{id}/{video}' -p {PHONE}").strip().replace("\n", " ")[:300])
+    copies("series", "tmdb:90000001", "tmdb:90000001:1:1"); told = wait(lambda: find("Your addons don't know this show"), 60); shot("nowhere"); check("it says why there's nothing", bool(told), texts()[:400])
+    if not told: return
+    tap("Look on YouTube"); away = wait(lambda: PHONE not in front(), 20); time.sleep(6); shot("on-youtube"); check("YouTube is looked at", bool(away), front()); key("KEYCODE_BACK"); time.sleep(2)
+    if PHONE not in front(): icon(); time.sleep(3)
+    tap("Add a link"); wait(lambda: find("A magnet link"), 10); field = next(n for n in nodes() if "magnet:?xt" in n[0]); sh(f"input tap {field[1]} {field[2]}"); time.sleep(1.5)
+    sh(f"input text '{HOST}/film.mkv'"); time.sleep(1); shot("a-link-of-ones-own"); tap("Add", exact=True)
+    there = wait(lambda: find("Your link"), 20); shot("its-in-the-list"); check("the link is in the list", bool(there), texts()[:300])
+    if there: tap("Your link"); check("and plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"); key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK")
+    copies("movie", "kscheck40", "kscheck40"); there = wait(lambda: find("Watch it elsewhere"), 40); shot("elsewhere"); check("where else it is", bool(there and find("Netflix")), texts()[:300])
+    if there: tap("Netflix"); check("a tap goes there", bool(wait(lambda: PHONE not in front(), 20)), front()); time.sleep(4); shot("on-netflix"); key("KEYCODE_BACK")
 
 
 def any_tv():

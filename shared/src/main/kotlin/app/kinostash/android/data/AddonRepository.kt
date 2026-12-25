@@ -320,6 +320,12 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      */
     suspend fun isUnlisted(type: String, id: String): Boolean = OtherNumbers.isForeign(id) && type == "series" && numbers.all(type, id).isEmpty()
 
+    /** What a video is called elsewhere, worked out once for everyone who's asked about it. (A long show's page takes a while to read.) */
+    private inner class Names(private val type: String, private val id: String) {
+        private val lock = Mutex(); private var known: List<OtherNumbers.Name>? = null
+        suspend fun all(): List<OtherNumbers.Name> = lock.withLock { known ?: numbers.all(type, id).also { known = it } }
+    }
+
     /**
      * What an addon is asked: for the copies of a video by its own id, or by the [nth] of those it has elsewhere. [before]: how many
      * it had by the ones before (null: it didn't answer), and [now] with this one.
@@ -332,6 +338,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      */
     private fun askForStreams(who: List<Addon>, type: String, id: String, fresh: Boolean): Flow<Partial<StreamItem>> {
         val kinds = OtherNumbers.kinds(id)
+        val names = Names(type, id)
         val asks = who.flatMap { a ->
             val own = Ask(a, null, null).takeIf { a === OwnLinks.ADDON || a.supports("stream", type, id) }
             val more = if (a === OwnLinks.ADDON || kinds.none { a.supports("stream", type, it) }) 0 else NAMES
@@ -351,7 +358,7 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
                     else {
                         had = if (q.before == null) 0 else q.before.await()
                         val soFar = had?.takeIf { it < HARDLY_ANY } ?: return@fanOut null
-                        suspend fun name() = numbers.all(type, id).filter { q.addon.supports("stream", type, it.id) }.getOrNull(q.nth)
+                        suspend fun name() = names.all().filter { q.addon.supports("stream", type, it.id) }.getOrNull(q.nth)
                         if (q.before == null) {
                             had = null // (until it has answered)
                             val n = name()
@@ -388,13 +395,13 @@ class AddonRepository(platform: Platform, private val links: OwnLinks? = null) {
      */
     suspend fun subtitles(type: String, id: String, extra: String = "", withinMs: Long = 10_000, some: (List<SubtitleItem>) -> Unit = {}): List<SubtitleItem> = coroutineScope {
         val asked = if (OwnLinks.isOwn(id)) emptyList() else understand("subtitles", type, id)
-        val answers = arrayOfNulls<List<SubtitleItem>>(asked.size)
+        val answers = arrayOfNulls<List<SubtitleItem>>(asked.size); val names = Names(type, id)
         fun there() = answers.filterNotNull().flatten()
         asked.mapIndexed { i, a ->
             async {
                 val got = withTimeoutOrNull(withinMs) {
                     // (Most only go by IMDb's numbers.)
-                    val by = if (a.supports("subtitles", type, id)) id else numbers.all(type, id).firstOrNull { a.supports("subtitles", type, it.id) }?.id ?: return@withTimeoutOrNull null
+                    val by = if (a.supports("subtitles", type, id)) id else names.all().firstOrNull { a.supports("subtitles", type, it.id) }?.id ?: return@withTimeoutOrNull null
                     (if (extra.isNotBlank()) runCatching { AddonClient.subtitles(a, type, by, extra) }.getOrNull()?.takeIf { it.isNotEmpty() } else null)
                         ?: runCatching { AddonClient.subtitles(a, type, by) }.getOrDefault(emptyList())
                 }

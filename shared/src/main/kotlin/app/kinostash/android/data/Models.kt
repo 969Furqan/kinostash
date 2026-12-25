@@ -113,8 +113,14 @@ data class StreamItem(
     val headers: Map<String, String> = emptyMap(),
     /** Subtitles that come with this very copy. */
     val subtitles: List<SubtitleItem> = emptyList(),
+    /** Not a copy but where it can be watched: a page, or an app's ("Netflix", a video on YouTube). */
+    val page: String? = null,
+    /** The same on a TV, whose apps go by other addresses. */
+    val tvPage: String? = null,
 ) {
     val isTorrent get() = infoHash != null
+    /** There's nothing to play here: it leads somewhere else. */
+    val opensElsewhere get() = page != null && infoHash == null && url == null
     val isPlayable get() = infoHash != null || (url?.startsWith("http") == true)
     // Parsed once per stream (lists sort and redraw by these), with patterns compiled once.
     val seeders: Int? by lazy(LazyThreadSafetyMode.PUBLICATION) { SEEDERS.find(description)?.groupValues?.get(1)?.toIntOrNull() }
@@ -155,7 +161,7 @@ data class StreamItem(
     val sourceLabel: String get() = addonName.split(" + ").let { if (it.size > 1) "${it[0]} +${it.size - 1}" else addonName }
 
     /** Stable key for "is this exact stream already downloaded". */
-    val key: String get() = infoHash?.let { "$it/${fileIdx ?: -1}" } ?: url.orEmpty()
+    val key: String get() = infoHash?.let { "$it/${fileIdx ?: -1}" } ?: url ?: page.orEmpty()
 
     private companion object {
         private val FILE_LINE = Regex("""(?i)\.(mkv|mp4|avi|webm|ts|m4v)$""")

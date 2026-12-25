@@ -59,6 +59,13 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
         }
     }
 
+    override fun openElsewhere(page: String, tv: String?) {
+        val onTv = tv?.takeIf { ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) } ?: return openUrl(page)
+        // (An addon says which app: only what any web page could open, too.)
+        val open = runCatching { Intent.parseUri(tv, Intent.URI_INTENT_SCHEME).apply { addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null; addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }.getOrNull() ?: return openUrl(page)
+        Handler(Looper.getMainLooper()).post { runCatching { ctx.startActivity(open) }.onFailure { openUrl(page) } }
+    }
+
     /** This list of apps, without Kinostash. */
     private fun Intent.notHere() = putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, app.kinostash.android.ui.LinkActivity::class.java)))
 

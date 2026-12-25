@@ -56,6 +56,8 @@ interface Platform {
     /** Something plays on a TV at home, led from here: it needs this app until it's over (null). */
     fun onTv(casting: app.kinostash.android.cast.Casting?) {}
     fun openUrl(url: String)
+    /** A page or another app where something can be watched. [tv]: its address on a TV, if that's another. */
+    fun openElsewhere(page: String, tv: String?) = openUrl(page)
     /** Share or save some text (e.g. a log). */
     fun shareText(title: String, text: String)
     /** Let the person save [text] as a file (a save dialog / the system file picker). [onDone] gets true once saved. */

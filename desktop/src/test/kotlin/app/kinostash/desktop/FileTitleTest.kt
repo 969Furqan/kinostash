@@ -123,6 +123,25 @@ class FileTitleTest {
         assertEquals("The Matrix", FileTitle.read("The Matrix Collection (1999-2021) 2160p")!!.name)
     }
 
+    /** The way Chinese groups name things: "[who][kind][name][English name][year][episode][…]". */
+    @Test fun allOfItInBrackets() {
+        fun of(s: String) = FileTitle.read(s)!!.let { r -> listOf(r.name, r.also, r.year, r.season, r.episode, r.pack, r.isSeries) }
+        assertEquals(listOf("Oriental Martial Academy", listOf("东大高武学院"), 2026, null, 23, false, true), of("[GM-Team][国漫][东大高武学院][Oriental Martial Academy][2026][23][GB][4K HEVC 10Bit]"))
+        assertEquals(listOf("Throne of Seal", listOf("神印王座"), 2022, null, 105, false, true), of("[GM-Team][国漫][神印王座][Throne of Seal][2022][105][AVC][GB][1080P].mp4"))
+        assertEquals(listOf("Oriental Martial Academy", listOf("东大高武学院"), 2026, null, null, true, true), of("[GM-Team][国漫][东大高武学院][Oriental Martial Academy][2026][01-09][GB][4K HEVC 10Bit][V2]"))
+        assertEquals(listOf("Tales of Demons and Gods", listOf("妖神记 第8季 黑狱篇"), 2024, 8, 12, false, true), of("[GM-Team][国漫][妖神记 第8季 黑狱篇][Tales of Demons and Gods 8th Season][2024][12][AVC][GB][1080P]"))
+        assertEquals(listOf("Soul Land II: The Peerless Tang Clan", listOf("斗罗大陆II 绝世唐门"), 2023, null, 7, false, true), of("[GM-Team][国漫][斗罗大陆Ⅱ 绝世唐门][Soul Land Ⅱ：The Peerless Tang Clan][2023][07][AVC][GB][1080P]"))
+        assertEquals("a film", listOf("Shrouding the Heavens-The Imperial Path", listOf("遮天剧场版 背棺战王腾"), 2026, null, null, false, false), of("[GM-Team][国漫][遮天剧场版 背棺战王腾][Shrouding the Heavens-The Imperial Path][2026][HEVC][GB][4K]"))
+        assertEquals(listOf("Sousou no Frieren", emptyList<String>(), null, null, 5, false, true), of("[Nekomoe kissaten][Sousou no Frieren][05][1080p][JPSC].mp4"))
+        assertEquals(listOf("Oshi no Ko", listOf("我推的孩子"), null, null, 12, false, true), of("【喵萌奶茶】★07月新番★[我推的孩子/Oshi no Ko][12][1080p][简日双语]"))
+        assertEquals("not by whom", "Severance", FileTitle.read("[Severance][05][1080p].mkv")!!.name)
+        // The usual kind stays what it was.
+        assertEquals("Sousou no Frieren", FileTitle.read("[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv")!!.name)
+        // Among others in a pack, and on a page of its own.
+        assertEquals(null to 105, FileTitle.episode("Throne of Seal/[GM-Team][国漫][神印王座][Throne of Seal][2022][105][AVC][GB][1080P].mp4"))
+        assertEquals("Episode 105", FileTitle.label("[GM-Team][国漫][神印王座][Throne of Seal][2022][105][AVC][GB][1080P].mp4"))
+    }
+
     @Test fun surelyAReleaseOrJustAName() {
         assertTrue(FileTitle.read("Heat.1080p.BluRay.mkv")!!.release)
         assertTrue(FileTitle.read("Heat (1995) x265.mkv")!!.release)

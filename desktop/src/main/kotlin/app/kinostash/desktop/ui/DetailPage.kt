@@ -527,6 +527,13 @@ private fun EpisodeRow(
     }
 }
 
+/** The other places where it can be watched, at the end of the list. */
+private fun androidx.compose.foundation.lazy.LazyListScope.elsewhere(copies: app.kinostash.android.ui.Copies) {
+    if (copies.elsewhere.isEmpty()) return
+    item(key = "elsewhere") { app.kinostash.android.ui.ElsewhereHeading() }
+    items(copies.elsewhere, key = { "at ${it.page}" }) { app.kinostash.android.ui.ElsewhereRow(it) }
+}
+
 /** Streams for a movie or an episode: Play best / Download best, quality filter, the list. */
 @Composable
 private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
@@ -555,11 +562,16 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
         if (list.isEmpty() && copies.loading) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }; return@Column }
         if (copies.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Accent, trackColor = Color.Transparent)
         if (list.isEmpty()) {
-            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed, copies.asking)
-            Column(Modifier.padding(16.dp)) {
-                Text(head, fontWeight = FontWeight.SemiBold)
-                Text(body, color = Muted, fontSize = 13.sp)
-                OutlinedButton(onClick = copies.again, modifier = Modifier.padding(top = 8.dp)) { Text("Try again", color = Accent, maxLines = 1) }
+            val (head, body) = app.kinostash.android.ui.StreamsNotice.empty(copies.failed, copies.asking, copies.unlisted)
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(head, fontWeight = FontWeight.SemiBold)
+                        Text(body, color = Muted, fontSize = 13.sp)
+                        app.kinostash.android.ui.NoCopiesActions(copies, m, video, videoId)
+                    }
+                }
+                elsewhere(copies)
             }
             return@Column
         }
@@ -642,6 +654,7 @@ private fun StreamsPanel(m: MetaDetail, video: Video?, onBack: (() -> Unit)?) {
                 }
                 }
             }
+            if (quality == null && tag == null) elsewhere(copies)
         }
     }
 }

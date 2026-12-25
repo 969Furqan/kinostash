@@ -47,6 +47,8 @@ object TitleFinder {
         ADDON,
         /** A torrent that doesn't say what it is, and nobody who has it answered. */
         NO_PEERS,
+        /** No magnet in it, and no video's address. */
+        NO_COPY,
     }
 
     /** What links led to, for coming back to one: only what's certain. */
@@ -69,6 +71,12 @@ object TitleFinder {
         if (f !is None && (lookup.sure || (f is Title && f.link == null))) synchronized(found) { found[clue] = f }
         return f
     }
+
+    /**
+     * Puts the copy a link leads to (a magnet, a video's address) with [item]: with the episode its files say they are, or else with
+     * [videoId], for which it was added. [Title.videoId]: which one to go on with.
+     */
+    suspend fun add(text: String, item: MetaPreview, videoId: String): Found = TitleLinks.read(text)?.copy?.let { Lookup(Clue(copy = it)).into(item, videoId, it) } ?: None(Why.NO_COPY)
 
     /** A link's copy is put with its title: what you just opened is what Play takes, also where you had begun with another copy. */
     fun keep(link: OwnLinks.Link) {
@@ -162,6 +170,27 @@ object TitleFinder {
             app.kinostash.android.ui.MetaCache.put(m)
             if (torrent == null && c.infoHash != null) sure = false // there may be more to it, once somebody answers
             return Title(MetaPreview(page, m.type, m.name, null, m.releaseInfo), link = link)
+        }
+
+        /** Puts [c] with [item], as [TitleFinder.add] says. Null: it's no copy of anything. */
+        suspend fun into(item: MetaPreview, videoId: String, c: OwnLinks.Copy): Title? {
+            if (c.url != null && isPage(c.url)) return null
+            var torrent: TorrentInfo? = null
+            var read = c.name?.let(FileTitle::read)
+            if (c.infoHash != null && (read == null || read.pack || item.type != "movie" && read.episode == null)) {
+                _asking.value = true
+                try { torrent = Core.server.look(c.infoHash, c.trackers, TORRENT_MS) } catch (e: IOException) {} catch (e: IllegalStateException) {} finally { _asking.value = false }
+                read = torrent?.let(::said) ?: read
+            }
+            val files = torrent?.videos.orEmpty().ifEmpty { listOf(TorrentFile(-1, c.name ?: item.name)) }
+            var of = read?.let { copiesOf(item, it, files) }.orEmpty()
+            if (of.isEmpty()) of = if (files.size == 1 || item.type == "movie") mapOf(videoId to files.maxBy { it.size }) else {
+                // (They don't say which they are: in their order, then.)
+                val aired = app.kinostash.android.ui.MetaCache.load(item.type, item.id)?.videos.orEmpty().filter { (it.season ?: 1) > 0 }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: 0 }))
+                aired.map { it.id }.zip(files).toMap().ifEmpty { mapOf(videoId to files[0]) }
+            }
+            val link = OwnLinks.Link(c, torrent?.name ?: c.name ?: item.name, item.id, item.type, of).also(::keep)
+            return Title(item, videoId.takeIf { it in of } ?: of.keys.first(), link)
         }
 
         /** What a torrent is, going by its name and what's in it. */

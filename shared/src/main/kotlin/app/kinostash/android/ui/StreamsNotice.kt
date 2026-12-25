@@ -4,18 +4,25 @@ import app.kinostash.android.data.TitleFinder
 
 /** What a stream list says when some addons didn't answer (shared by phone and desktop). */
 object StreamsNotice {
-    /** Heading and text for a list with no streams, given the addons that [failed] to answer. [asking]: they're asked again by themselves. */
-    fun empty(failed: List<String>, asking: Boolean = false): Pair<String, String> =
+    /**
+     * Heading and text for a list with no streams, given the addons that [failed] to answer. [asking]: they're asked again by themselves.
+     * [unlisted]: they can't even be asked for this show ([app.kinostash.android.data.AddonRepository.isUnlisted]).
+     */
+    fun empty(failed: List<String>, asking: Boolean = false, unlisted: Boolean = false): Pair<String, String> =
         if (failed.isNotEmpty() && asking) "Waiting for ${names(failed)}" to
             "${if (failed.size == 1) "It hasn't" else "They haven't"} answered yet. Kinostash keeps asking, and shows the streams here as soon as they come in."
+        else if (failed.isEmpty() && unlisted) "Your addons don't know this show" to
+            "It has no entry on IMDb or Kitsu yet, and stream addons look shows up by those. Once it has one, its streams turn up here by themselves."
         else if (failed.isEmpty()) "No streams found" to
             "Your stream addons had nothing for this. Try again, or add a stream addon (e.g. Torrentio) in Settings → Addons."
         else "Couldn't reach ${names(failed)}" to
             "${if (failed.size == 1) "It" else "They"} didn't answer, so there may be streams for this after all. Check your connection and try again."
 
-    /** Why Play or Download found nothing, in a line, given the addons that [failed] to answer. */
-    fun nothingToPlay(failed: List<String>, online: Boolean = true): String = when {
+    /** Why Play or Download found nothing, in a line, given the addons that [failed] to answer. [elsewhere]: where it can be watched instead. */
+    fun nothingToPlay(failed: List<String>, online: Boolean = true, elsewhere: List<String> = emptyList(), unlisted: Boolean = false): String = when {
         !online -> "You're offline, and this isn't downloaded"
+        elsewhere.isNotEmpty() -> "Nothing to play here, but it's on ${names(elsewhere)}: see its streams"
+        unlisted -> "Your addons don't know this show yet. Its list of streams has other ways to watch it."
         failed.isEmpty() -> "No streams found"
         else -> "No streams found: ${names(failed)} didn't answer. Try again in a moment."
     }
@@ -49,6 +56,7 @@ object StreamsNotice {
         TitleFinder.Why.ADDON -> "That's an addon" to "Add it to Kinostash to use its catalogs, streams or subtitles."
         TitleFinder.Why.NO_PEERS -> "Nobody who has it answered" to
             "This torrent doesn't say what it is, and nobody who has it is online right now. Try again later, or search for the name."
+        TitleFinder.Why.NO_COPY -> "That's no link to a video" to "It takes a magnet link, or the address of a video itself. A web page doesn't do."
         TitleFinder.Why.NO_TITLE -> "No title found in that" to "It doesn't say which movie or series it's about. Search for the name instead."
     }
 

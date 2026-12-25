@@ -86,9 +86,44 @@ object FileTitle {
     private val SLASH = Regex("""\s/\s?|\s?/\s""")
     private val COUNTED = Regex("""^(?:Серии|Серия|Эпизод|Выпуск|Episodes?)(?![\p{L}\p{N}]).*""", I)
 
+    // --- "[GM-Team][国漫][神印王座][Throne of Seal][2022][105][AVC][GB][1080P]": all of it in brackets, as Chinese groups do it ---
+
+    private val BOXES = Regex("""\[([^\[\]]*)]|【([^【】]*)】""")
+    /** What kind of thing it is, or in which season it came out, between the group and the name. */
+    private val KIND = Regex("""(?:国漫|國漫|动漫|動漫|动画|動畫|日漫|番剧|番劇|剧集|完结|完結|连载|連載|TV|WEB|OVA|Donghua|Movie|剧场版|劇場版|[\d年月]*新番)""", I)
+    private val BOX_EPISODE = Regex("""(?:EP?|第)?\s?(\d{1,4})(?:v\d)?\s?(?:话|話|集)?\s?(?:END|Fin|完)?""", I)
+    private val BOX_EPISODES = Regex("""(?:EP?|第)?\s?(\d{1,4})\s?[-~]\s?(\d{1,4})\s?(?:话|話|集)?\s?(?:v\d|END|Fin|完|合集|全集)*""", I)
+    private val BOX_YEAR = Regex("""(?:19|20)\d\d""")
+    /** Which subtitles are in it, or how often it was made anew. */
+    private val BOX_WORDS = Regex("""(?:GB|BIG5|CH[ST]|JP|JPN|ENG?|SC|TC|JP(?:SC|TC)|MP4|MKV|V\d|简|繁|简体|繁体|繁體|内嵌|內嵌|[简繁中日英]{1,3}(?:双语|雙語|字幕|内嵌|內嵌)?)(?:[ _&+].*)?""", I)
+
+    private fun boxed(raw: String): Read? {
+        val s = VIDEO.replace(raw.trim(), "")
+        if (!s.startsWith('[') && !s.startsWith('【')) return null
+        // (Something like "★07月新番★" may stand between them, but no words.)
+        if (BOXES.replace(s, " ").replace(Regex("""★[^★]*★"""), " ").any { it.isLetterOrDigit() }) return null
+        val boxes = BOXES.findAll(s).map { m -> java.text.Normalizer.normalize(m.groupValues[1] + m.groupValues[2], java.text.Normalizer.Form.NFKC).replace('_', ' ').trim() }.filter { it.isNotEmpty() }.toList()
+        fun isYear(b: String) = BOX_YEAR.matches(b) && b.toInt() <= THIS_YEAR + 1
+        fun isNumber(b: String) = isYear(b) || BOX_EPISODE.matches(b) || BOX_EPISODES.matches(b)
+        val end = boxes.indexOfFirst { isNumber(it) || RELEASE.find(it)?.range?.first == 0 || BOX_WORDS.matches(it) }
+        if (boxes.size < 3 || end < 1) return null
+        // The first is who made it, unless there's nothing else.
+        val named = boxes.subList(if (end > 1) 1 else 0, end).filterNot { KIND.matches(it) }.flatMap { it.split('/') }.mapNotNull { one(it.replace(Regex(""":(?=\S)"""), ": ")).takeIf { p -> p.name != null } }
+            .sortedBy { p -> p.name!!.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } }
+        val rest = boxes.drop(end)
+        val year = rest.firstOrNull(::isYear)?.toInt()
+        val numbers = rest.filterNot(::isYear)
+        val several = numbers.firstNotNullOfOrNull(BOX_EPISODES::matchEntire)
+        val episode = if (several != null) null else numbers.firstNotNullOfOrNull(BOX_EPISODE::matchEntire)?.groupValues?.get(1)?.toInt()
+        val season = named.firstNotNullOfOrNull { it.season }
+        val names = named.map { it.name!! }.distinct()
+        return Read(names.firstOrNull() ?: return null, year, season, episode, episode, names.drop(1), pack = several != null || season != null && episode == null, release = true, isSeries = several != null || season != null || episode != null)
+    }
+
     /** Null when there's no name in it. */
     fun read(raw: String): Read? {
         val text = raw.trim().replace('\\', '/')
+        (boxed(text) ?: boxed(text.substringAfterLast('/')))?.let { return it }
         val slashed = SLASH.containsMatchIn(text)
         val parts = text.split(if (slashed) SLASH else FOLDER).filter { it.isNotBlank() }
         // A file called just "S02E03.mkv": its folders know the rest ("Severance/Season 2/S02E03.mkv").
@@ -149,6 +184,7 @@ object FileTitle {
     /** What to call one file among others: an episode's own name if it has one ("Who Is Alive"), else all of the file's, without what a release says of itself. */
     fun label(raw: String): String {
         val file = raw.replace('\\', '/').substringAfterLast('/')
+        boxed(file)?.let { r -> return r.episode?.let { "Episode $it" } ?: r.name }
         val s = without(FRONT, spaced(without(FRONT, VIDEO.replace(file, ""))))
         val end = RELEASE.find(s)?.range?.first?.takeIf { it > 0 } ?: s.length
         val number = listOfNotNull(S_E.find(s), SEASON_EPISODE.find(s), X_E.find(s), ALONE.find(s)).minByOrNull { it.range.first }?.range?.last?.plus(1)
@@ -164,6 +200,7 @@ object FileTitle {
     /** The season and episode a file in a pack is: "Show.S02E03.mkv", "03 - Name.mkv". [season]: the pack's own, or its folder's. */
     fun episode(raw: String, season: Int? = null): Pair<Int?, Int>? {
         val path = raw.replace('\\', '/').split('/').filter { it.isNotBlank() }
+        path.lastOrNull()?.let(::boxed)?.let { r -> r.episode?.let { return (r.season ?: season) to it } }
         val s = spaced(VIDEO.replace(path.lastOrNull() ?: return null, ""))
         listOfNotNull(S_E.find(s), SEASON_EPISODE.find(s), X_E.find(s)).minByOrNull { it.range.first }?.let { return it.groupValues[1].toInt() to it.groupValues[2].toInt() }
         CAP.find(s)?.let { return it.groupValues[1].toInt() to it.groupValues[2].toInt() }

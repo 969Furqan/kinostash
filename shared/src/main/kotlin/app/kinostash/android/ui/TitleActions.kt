@@ -169,7 +169,7 @@ object TitleActions {
             }
             fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: pick(copies.items, room)
             var late = copies
-            var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(late)
+            var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(meta, videoId, late)
             if (ask && !best.own && MobileData.mustAsk(best, meta.type, meta.id)) {
                 val hours = MobileData.hours(meta.type, meta.id)
                 val offers = app.kinostash.android.data.DataUse.entries.map { use -> MobileData.Offer(use, if (use.mbPerHour == null) best else pick(late.items, use.room(hours))) }
@@ -227,7 +227,10 @@ object TitleActions {
     }
 
     /** What to say when there's no copy to play or download among [copies]. */
-    private fun nothing(copies: Partial<StreamItem>) = StreamsNotice.nothingToPlay(copies.failed, app.kinostash.android.data.Connectivity.online.value)
+    private suspend fun nothing(meta: MetaDetail, videoId: String, copies: Partial<StreamItem>): String {
+        val online = app.kinostash.android.data.Connectivity.online.value; val elsewhere = copies.items.filter { it.opensElsewhere }.map { it.name }.distinct()
+        return StreamsNotice.nothingToPlay(copies.failed, online, elsewhere, unlisted = online && copies.failed.isEmpty() && elsewhere.isEmpty() && Core.addons.isUnlisted(meta.type, videoId))
+    }
 
     /** Plan a movie night in [groupId] at [at]: the best stream is shared, so it downloads to everyone beforehand. */
     suspend fun planNight(meta: MetaDetail, groupId: String, at: Long, video: Video? = null): String {
@@ -249,7 +252,7 @@ object TitleActions {
             fun pick(list: List<StreamItem>) = StreamPicker.pick(list, quality, sound = sound(meta, list))
             val copies = Core.addons.streamsSoon(meta.type, video.id) { StreamPicker.patienceMs(pick(it), quality, sound = sound(meta, it)) }
             var late = copies
-            pick(copies.items) ?: secondChance(meta, video.id, copies)?.let { late = it; pick(it.items) } ?: return nothing(late)
+            pick(copies.items) ?: secondChance(meta, video.id, copies)?.let { late = it; pick(it.items) } ?: return nothing(meta, video.id, late)
         }
         val dmeta = DownloadMeta(listOf(meta.name, label(video)).joinToString(" · "), meta.poster, meta.type, meta.id, video.id, meta.name, video.season, video.episode, video.title)
         app.kinostash.android.groups.WatchParties.startNight(groupId, app.kinostash.android.groups.MovieNight("now", dmeta, stream, System.currentTimeMillis(), Core.groups.myId, Core.groups.myName))
@@ -292,7 +295,7 @@ object TitleActions {
             val dmeta = DownloadMeta(title, meta.poster, meta.type, meta.id, videoId, meta.name, video?.season, video?.episode, video?.title)
             val existing = OfflineDownloads.of(videoId)?.takeIf { it.status != DownloadStatus.FAILED }
             val stream = existing?.source ?: allCopies(meta, videoId).let { all ->
-                StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, all.items)) ?: return nothing(all)
+                StreamPicker.pick(all.items, Core.settings.quality, forDownload = true, maxBytes = Core.settings.downloadMaxBytes, sound = sound(meta, all.items)) ?: return nothing(meta, videoId, all)
             }
             Core.groups.shareDownload(groupId, stream, dmeta)
             return "Downloading for the group"
@@ -306,7 +309,7 @@ object TitleActions {
         // (Not one again that has just failed, as long as there's another.)
         val failed = app.kinostash.android.downloads.FasterCopy.tried(videoId) + listOfNotNull(had?.sourceUrl)
         val best = pickToDownload(meta, all.items.filter { OfflineDownloads.sourceUrlOf(it) !in failed }) ?: pickToDownload(meta, all.items)
-        if (best == null) return if (had != null) { OfflineDownloads.resume(had.id); carriesOn(had) } else nothing(all)
+        if (best == null) return if (had != null) { OfflineDownloads.resume(had.id); carriesOn(had) } else nothing(meta, videoId, all)
         val title = listOfNotNull(meta.name, video?.let { label(it) }).joinToString(" · ")
         OfflineDownloads.enqueue(best,
             DownloadMeta(
