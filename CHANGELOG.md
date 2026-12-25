@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.32.0
+- **Subtitles you can read.** When you watch something in a language you don't speak, a donghua or an anime for example, Play and Download now go by what a copy's name says about its subtitles, and take one with yours. "Throne of Seal" and "Battle Through the Heavens" used to start as Russian releases, although there are English ones. The list of streams says "English subtitles", "Russian subtitles" or "No subtitles" next to a copy, and those you can't read come last. (It goes by the subtitle language in Settings)
+- **Nothing to read after all?** If a copy turns out to have no subtitles in your language, and no addon has any, the player offers another copy that does. The film plays on until that one is ready. And subtitles in a file that don't say their language now come on when there's nothing better
+- **The right episode.** Some addons mix up the seasons: for season 1, episode 5 of "Stellar Transformation", 15 of 20 streams were episode 5 of other seasons, and Play took one of them. Kinostash now recognises those by their names, puts them at the end of the list and never plays them by itself
+- **Tell me when it's there.** No streams yet, because a film isn't out or your addons don't know a show? Play now offers to tell you, and so does the empty list of streams. Kinostash keeps looking and notifies you once it can be watched, with "Watch" and "Download" right there: on the phone twice a day, also while the app is closed, on Windows while it's open. What you're waiting for is listed under Library → Upcoming, on Windows in the calendar
+- When a film can only be watched elsewhere (Netflix, for example), the page says so instead of telling you to get another addon
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.31.0
 - **More shows have streams.** A show from a TMDB, TVDB or MyAnimeList catalog that has no IMDb number there used to have none at all, because hardly any stream addon goes by other sites' numbers. Kinostash now finds out by itself what it's called at Kitsu or IMDb: "Tales of Demons and Gods", "Spirit Sword Sovereign", "Supreme God Emperor" and others
 - **Many more copies of long Chinese shows.** Their later episodes are mostly released with the episodes counted through all the seasons, and now they're looked for like that, too: "Throne of Seal" episode 70 has 11 copies instead of 2

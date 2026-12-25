@@ -34,7 +34,7 @@ asked = []  # (time, path, first byte)
 speed = 0  # bytes a second for the film (0: as fast as it goes)
 
 MANIFEST = {"id": "check.addon", "name": "Check addon", "version": "1.0.0", "description": "One film, for testing.",
-            "resources": ["catalog", {"name": "meta", "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow", "tmdb:9"]}, "stream"], "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow"],
+            "resources": ["catalog", {"name": "meta", "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow", "tmdb:9", "tt9000000"]}, "stream"], "types": ["movie", "series"], "idPrefixes": ["kscheck", "ksshow", "tt9000000"],
             "catalogs": [{"type": "movie", "id": "check", "name": "New check films"}]}  # ("new" ones come near the top of Home)
 TITLE = {"id": "kscheck1", "type": "movie", "name": "Check film", "description": "Ten minutes of colours and a clock.", "releaseInfo": "2026"}
 SHARED = {**TITLE, "id": "kscheck2", "name": "Check torrent", "description": "The same film, as a torrent."}
@@ -124,6 +124,13 @@ def channel():
 NOWHERE = {"id": "tmdb:90000001", "type": "series", "name": "Check nowhere", "country": "China", "genres": ["Animation"], "description": "Nobody has it.",
            "videos": [{"id": f"tmdb:90000001:1:{n}", "season": 1, "episode": n, "name": f"Episode {n}", "released": "2026-07-16T00:00:00.000Z"} for n in (1, 2, 3)]}
 
+# Another one, with everything addons have for such a show: a Russian release, one that doesn't say what its subtitles are in (it has none), one with English ones, and one of another season.
+READABLE = {"id": "tt90000005", "type": "series", "name": "Check readable", "country": "China", "genres": ["Animation"], "description": "In a language you don't speak.",
+            "videos": [{"id": "tt90000005:1:5", "season": 1, "episode": 5, "name": "Episode 5", "released": "2026-07-16T00:00:00.000Z"}]}
+READABLE_STREAMS = [{"name": "Check 1080p", "title": title, "url": HOST + at} for title, at in (
+    ("Звезда / Check Readable S01E05 1080p [RUS(int) CHI+Sub].mkv", "/film.mkv?russian"), ("Check.Readable.S07E05.1080p.EngSubs.mkv", "/film.mkv?seventh"),
+    ("Check.Readable.S01E05.1080p.WEB.mkv", "/film.mkv?quiet"), ("Check.Readable.S01E05.1080p.EngSubs.mkv", "/readable/film.mkv"))]
+
 
 class Server(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -149,6 +156,8 @@ class Server(http.server.BaseHTTPRequestHandler):
         else:
             data = (MANIFEST if path == "/manifest.json" else {"metas": list(TITLES.values())} if path == "/catalog/movie/check.json"
                     else {"meta": SHOW} if path == "/meta/series/ksshow1.json"
+                    else {"meta": READABLE} if path == "/meta/series/tt90000005.json"
+                    else {"streams": READABLE_STREAMS} if path.startswith("/stream/series/tt90000005")
                     else {"meta": NOWHERE} if path == "/meta/series/tmdb%3A90000001.json"
                     else {"streams": []} if path.startswith("/stream/series/tmdb%3A90000001")
                     else {"streams": [{"name": "Check addon", "title": f"Check show {id[-3:]} 720p", "url": f"{HOST}/show/{id[-1]}/film.mkv"}]} if path.startswith("/stream/series/ksshow1")
@@ -163,7 +172,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         if body: self.wfile.write(out)
 
     def film(self, body):
-        file = STYLED_FILM if self.path.startswith("/styled/") else MOVING_FILM if self.path.startswith("/moving/") else os.path.join(os.path.dirname(FILM), "formats", os.path.basename(self.path.split("?")[0])) if self.path.startswith("/formats/") else FILM
+        file = os.path.join(os.path.dirname(FILM), "readable.mkv") if self.path.startswith("/readable/") else STYLED_FILM if self.path.startswith("/styled/") else MOVING_FILM if self.path.startswith("/moving/") else os.path.join(os.path.dirname(FILM), "formats", os.path.basename(self.path.split("?")[0])) if self.path.startswith("/formats/") else FILM
         real = os.path.getsize(file)
         size = 5 * 1024 ** 3 if self.path.startswith("/huge/") else 1200 * 1024 ** 2 if self.path.startswith("/big/") else real
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
@@ -646,9 +655,13 @@ def glances():
     finger("UP", size[0] * 0.3, size[1] * 0.35); check("and goes there, too", wait(lambda: 15 < began - where() < 120, 10), f"{began:.0f} -> {where():.0f}"); time.sleep(2); shot("across-after")
 
 
+def copies(type, id, video):
+    """The list of what there is for it, from a link."""
+    log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/{type}/{id}/{video}' -p {PHONE}").strip().replace("\n", " ")[:300])
+
+
 def nowhere():
     """A show no addon can be asked for: why, YouTube, and a link of one's own that plays. And a film that's only to be had elsewhere."""
-    copies = lambda type, id, video: log(sh(f"am start -a android.intent.action.VIEW -d 'stremio:///detail/{type}/{id}/{video}' -p {PHONE}").strip().replace("\n", " ")[:300])
     copies("series", "tmdb:90000001", "tmdb:90000001:1:1"); told = wait(lambda: find("Your addons don't know this show"), 60); shot("nowhere"); check("it says why there's nothing", bool(told), texts()[:400])
     if not told: return
     tap("Look on YouTube"); away = wait(lambda: PHONE not in front(), 20); time.sleep(6); shot("on-youtube"); check("YouTube is looked at", bool(away), front()); key("KEYCODE_BACK"); time.sleep(2)
@@ -668,6 +681,28 @@ def nowhere():
         key("KEYCODE_BACK"); time.sleep(1.5)
     tap("Library", exact=True); time.sleep(1.5); tap("Upcoming", exact=True); there = wait(lambda: find("You'll be told when it's there") and find("Check elsewhere"), 10); shot("all-thats-waited-for"); check("it's listed with what's coming", bool(there), texts()[:300])
     if there: tap("No longer wait for Check elsewhere"); check("and can be let go", bool(wait(lambda: not find("You'll be told"), 8)), texts()[:200])
+
+
+def readable():
+    """A show in a language you don't speak: the copy with English subtitles comes first and Play takes it, not the Russian one, nor another season's. And from one with none the player leads to it."""
+    srt = os.path.join(os.path.dirname(FILM), "readable.srt")
+    with open(srt, "w") as f: f.write("1\n00:00:00,000 --> 00:09:50,000\nYou can read this\n")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", FILM, "-i", srt, "-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt", "-metadata:s:s:0", "language=eng", os.path.join(os.path.dirname(FILM), "readable.mkv")], check=True)
+    took = lambda since, what: any(t > since and what in p for t, p, _ in asked)
+    copies("series", "tt90000005", "tt90000005:1:5"); there = wait(lambda: find("S07E05"), 60); time.sleep(2); shot("what-you-can-read"); said = texts()
+    if not check("all four copies are there", bool(there), said[:400]): return
+    order = [said.find(x) for x in ("English subtitles", "S01E05.1080p.WEB", "With subtitles in other languages, or none", "Russian subtitles", "By their names, these are other episodes", "S7E5")]
+    check("what you can read is first, another season's last", -1 not in order and order == sorted(order), f"{order} {said[:700]}")
+    since = time.time(); tap("Play · best"); on = wait(lambda: playing() and where() > 4, 60); time.sleep(1); shot("play-took-it"); check("Play takes the one you can read", bool(on) and took(since, "/readable/") and not took(since, "/film.mkv?"), f"{film()} {[p for t, p, _ in asked if t > since][:6]}")
+    key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
+    # Another one, by hand. That it has none only turns out once it plays.
+    copies("series", "tt90000005", "tt90000005:1:5"); wait(lambda: find("S07E05"), 60); since = time.time(); tap("S01E05.1080p.WEB"); on = wait(lambda: playing() and took(since, "?quiet"), 60)
+    if not check("the one without plays", bool(on), f"{film()}"): return shot("the-one-without")
+    offer = wait(lambda: find("Another copy has them"), 45, 0.2); shot("another-copy-has-them"); was = where()
+    if not check("another copy is offered", bool(offer), texts()[:300]): return
+    since = time.time(); tap("Take that one"); changed = wait(lambda: took(since, "/readable/") and playing(), 60); time.sleep(6); shot("changed-to-it")
+    check("a tap changes to it", bool(changed), f"{film()} {[p for t, p, _ in asked if t > since][:6]}"); check("from the same moment", was - 3 < where() < was + 90, f"{was:.0f} -> {where():.0f}")
+    key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
 
 
 def any_tv():
@@ -1869,11 +1904,11 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere)
+STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable)
 for name in only:
     if name not in [s.__name__ for s in STEPS]: failed.append(f"there's no part called {name}")
 for step in STEPS:
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere) and step.__name__ not in only: continue
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

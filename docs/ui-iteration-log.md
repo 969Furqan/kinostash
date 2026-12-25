@@ -1036,3 +1036,11 @@ StreamItem.page: entries that open elsewhere (externalUrl, ytId), last in the li
 An empty list: why (AddonRepository.isUnlisted), a look on YouTube, a link of your own for this episode (TitleFinder.add).
 FileTitle: names all in brackets (220 of 534 real names of nine shows weren't understood, now one).
 Checks: nowhere (Android). Tests: ElsewhereTest; their folders are gone when the run is over.
+
+Subtitles you can read, and the right episode (1.32.0). What Play takes for 23 shows, looked at with the lists of real addons: two donghua as Russian releases, one of another season; for 10 of 18 donghua the usual subtitle addon has nothing at all.
+
+CopySubtitles: what a copy's subtitles are in, by its names; measured with 4,400 release titles whose site says whom they're for (of those in English 2% are taken for others', of the others' 90% are recognised). SoundWish.reads: the language you need when you hear the original. group UNREAD, sureness (StreamPicker.top), labels, headings and notes on all three.
+OtherEpisodes: copies of another season with the same number are marked (StreamItem.other) when others are just what was asked for. Not where seasons are only counted differently ("Demon Slayer": IMDb's third is the second for many), or counted through. Last in the list, and nothing takes them by itself, also not to go on with.
+NothingToRead: neither the film nor an addon has subtitles in your language: another copy is offered (a line on phone and Windows, a hint and an entry in the copies on TV). The film's own that don't say what they're in come on when there's nothing else, unless the copy was made for others.
+WaitingList, News, TellMe: looked for in the background, told once there are copies, said in the app when the system doesn't let it.
+Checks: readable, nowhere (Android). Tests: CopySubtitlesTest, NothingToReadTest, WaitingListTest. In a test the player has no picture: after eight seconds it looks for another decoder.
