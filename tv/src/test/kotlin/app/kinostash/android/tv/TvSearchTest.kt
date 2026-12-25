@@ -21,6 +21,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import app.kinostash.android.Core
 import app.kinostash.android.FakeAddons
+import app.kinostash.android.shown
 import app.kinostash.android.data.Connectivity
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.player.PlayRequest
@@ -73,7 +74,9 @@ class TvSearchTest {
     @After fun tearDown() { addons.close() }
 
     private fun until(what: String, ms: Long = 15_000, ok: () -> Boolean) {
-        try { rule.waitUntil(ms) { runCatching(ok).getOrDefault(false) } } catch (e: Throwable) { throw AssertionError("Never: $what", e) }
+        try { rule.waitUntil(ms) { runCatching(ok).getOrDefault(false) } } catch (e: Throwable) {
+            throw AssertionError("Never: $what. It said last: ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()}; being prepared: ${app.kinostash.android.ui.TitleActions.preparing.value}; on the screen: ${rule.shown()}", e)
+        }
     }
     private fun there(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     /** The card, row or button with this text (or a poster of this name) has focus. */
