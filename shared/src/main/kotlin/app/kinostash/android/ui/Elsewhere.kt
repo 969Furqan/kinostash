@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,11 +89,15 @@ fun ElsewhereHeading(modifier: Modifier = Modifier) = Text("Watch it elsewhere",
 @Composable
 fun NoCopiesActions(copies: Copies, meta: MetaDetail?, video: Video?, videoId: String, middle: Boolean = false) {
     var adding by remember(videoId) { mutableStateOf(false) }
+    val waiting by Core.waiting.entries.collectAsState()
     Column(horizontalAlignment = if (middle) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, if (middle) Alignment.CenterHorizontally else Alignment.Start), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             @Composable fun button(name: String, does: () -> Unit) = OutlinedButton(onClick = does) { Text(name, color = Accent, maxLines = 1) }
             button("Try again", copies.again)
             if (meta != null) { button("Look on YouTube") { Elsewhere.lookOnYouTube(meta, video) }; button("Add a link") { adding = true } }
+            if (meta != null) { if (waiting.any { it.videoId == videoId }) button("You'll be told · Stop") { Core.waiting.remove(videoId) } else button("Tell me when it's there") {
+                Core.waiting.add(meta, video); Core.platform.askToNotify("waiting"); Core.platform.toast("You'll get a notification once it can be watched")
+            } }
         }
         if (meta != null && Elsewhere.isChinese(meta)) Text(
             "Publishers of Chinese shows put many episodes on YouTube themselves, free and with subtitles.", color = Muted, fontSize = 12.sp, textAlign = if (middle) TextAlign.Center else TextAlign.Start,

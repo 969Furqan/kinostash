@@ -22,7 +22,7 @@ data class Notice(
     /** What it's about: the downloads (the next one of the show joins them), or the new episodes (told again when they're here). */
     val items: List<String> = emptyList(),
 ) {
-    enum class Kind { DOWNLOADED, NEW_EPISODES }
+    enum class Kind { DOWNLOADED, NEW_EPISODES, /** What you've been waiting for ([WaitingList]). */ AVAILABLE }
 
     /** [code]: which one of several ("S1E3"). */
     data class Watch(val videoId: String, val code: String?)
@@ -33,6 +33,16 @@ data class Notice(
 
         fun readyKey(id: String) = "ready:$id"
         fun newKey(id: String) = "new:$id"
+        fun hereKey(id: String) = "here:$id"
+
+        /** A film, or episodes of one show, that can be watched now. */
+        fun available(of: List<WaitingList.Entry>): Notice {
+            val first = of.first(); fun code(e: WaitingList.Entry) = e.label?.substringBefore(" · ")
+            return Notice(
+                hereKey(first.metaId), Kind.AVAILABLE, "Now available: ${first.name}", if (of.size == 1) first.label ?: "You can watch it now" else list(of.map { code(it) ?: it.name }),
+                first.type, first.metaId, Watch(first.videoId, code(first).takeIf { of.size > 1 }), download = of.map { it.videoId }, items = of.map { it.videoId },
+            )
+        }
 
         /** [items], a film or episodes of one show, are downloaded. */
         fun downloaded(items: List<DownloadItem>): Notice {
@@ -58,6 +68,12 @@ data class Notice(
             )
         }
     }
+}
+
+/** All there is to tell, a few times a day: new episodes, and what you've been waiting for. */
+object News {
+    suspend fun look(): List<Notice> = part { EpisodeNews.look() } + part { Core.waiting.look() }
+    private suspend fun part(look: suspend () -> List<Notice>) = try { look() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
 }
 
 /** Looks for new episodes of the shows in your library, and tells about each of them once. */

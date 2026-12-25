@@ -100,6 +100,7 @@ fun rememberCopies(type: String, videoId: String): Copies {
         // "Try again" asks the addons that didn't answer; when all did, every one of them afresh instead of reusing the last answers.
         val more = if (run.attempt > 0 && missing) Core.addons.askMissing(type, videoId, now = true) else null
         if (more != null) take(more) else Core.addons.streamsFlow(type, videoId, fresh = run.attempt > 0).collect(::take)
+        if (run.list.isNotEmpty()) Core.waiting.remove(videoId) // (there it is)
         run.unlisted = run.list.isEmpty() && Core.addons.isUnlisted(type, videoId)
         // An addon that stumbled, or needs longer than anyone waits, often has it a little later: while the list is open, it's asked again by itself.
         for (pause in ASK_AGAIN_MS) {

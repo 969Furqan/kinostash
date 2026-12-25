@@ -49,6 +49,7 @@ object Core {
     lateinit var lastStreams: app.kinostash.android.data.LastStreams
         private set
     lateinit var links: app.kinostash.android.data.OwnLinks
+    lateinit var waiting: app.kinostash.android.data.WaitingList
         private set
     lateinit var groups: app.kinostash.android.groups.Groups
         private set
@@ -94,6 +95,7 @@ object Core {
         app.kinostash.android.ui.Images.install(platform.cacheDir)
         app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
         links = app.kinostash.android.data.OwnLinks(platform)
+        waiting = app.kinostash.android.data.WaitingList(platform)
         addons = AddonRepository(platform, links)
         step("addons")
         app.kinostash.android.data.AnimeIds.init(platform)

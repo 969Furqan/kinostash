@@ -9,10 +9,10 @@ import androidx.work.WorkerParameters
 import app.kinostash.android.Core
 import java.util.concurrent.TimeUnit
 
-/** Twice a day: refresh the release schedules of library series and notify about episodes that came out. */
+/** Twice a day: refresh the release schedules of library series and notify about episodes that came out, and about what you've been waiting for. */
 class EpisodeNotifier(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        EpisodeNews.look().forEach(Core.platform::tell)
+        News.look().forEach(Core.platform::tell)
         return Result.success()
     }
 

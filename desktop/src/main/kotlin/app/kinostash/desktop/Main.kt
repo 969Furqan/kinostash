@@ -91,11 +91,11 @@ fun main(args: Array<String>) {
             kotlinx.coroutines.delay(6 * 3600_000L)
         }
     }
-    // New episodes of your shows, while it's open behind other windows.
+    // New episodes of your shows, and what you've been waiting for, while it's open behind other windows.
     Core.appScope.launch {
         kotlinx.coroutines.delay(2 * 60_000L)
         while (true) {
-            runCatching { app.kinostash.android.data.EpisodeNews.look().forEach(platform::tell) }
+            runCatching { app.kinostash.android.data.News.look().forEach(platform::tell) }
             kotlinx.coroutines.delay(6 * 3600_000L)
         }
     }

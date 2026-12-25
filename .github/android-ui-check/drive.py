@@ -653,6 +653,7 @@ def nowhere():
     if not told: return
     tap("Look on YouTube"); away = wait(lambda: PHONE not in front(), 20); time.sleep(6); shot("on-youtube"); check("YouTube is looked at", bool(away), front()); key("KEYCODE_BACK"); time.sleep(2)
     if PHONE not in front(): icon(); time.sleep(3)
+    tap("Tell me when it's there"); check("it's waited for", bool(wait(lambda: find("You'll be told"), 10)), texts()[:300]); shot("waited-for")
     tap("Add a link"); wait(lambda: find("A magnet link"), 10); field = next(n for n in nodes() if "magnet:?xt" in n[0]); sh(f"input tap {field[1]} {field[2]}"); time.sleep(1.5)
     sh(f"input text '{HOST}/film.mkv'"); time.sleep(1); shot("a-link-of-ones-own"); tap("Add", exact=True)
     there = wait(lambda: find("Your link"), 20); shot("its-in-the-list"); check("the link is in the list", bool(there), texts()[:300])

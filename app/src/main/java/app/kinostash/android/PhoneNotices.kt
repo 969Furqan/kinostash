@@ -52,8 +52,12 @@ object PhoneNotices {
     fun show(ctx: Context, n: Notice) {
         val done = n.kind == Notice.Kind.DOWNLOADED
         val nm = manager(ctx)
-        val channel = if (done) "offline_downloads" else "new_episodes"
-        nm.createNotificationChannel(if (done) NotificationChannel(channel, "Downloads", NotificationManager.IMPORTANCE_LOW) else NotificationChannel(channel, "New episodes", NotificationManager.IMPORTANCE_DEFAULT))
+        val channel = when (n.kind) { Notice.Kind.DOWNLOADED -> "offline_downloads"; Notice.Kind.NEW_EPISODES -> "new_episodes"; Notice.Kind.AVAILABLE -> "available" }
+        nm.createNotificationChannel(when (n.kind) {
+            Notice.Kind.DOWNLOADED -> NotificationChannel(channel, "Downloads", NotificationManager.IMPORTANCE_LOW)
+            Notice.Kind.NEW_EPISODES -> NotificationChannel(channel, "New episodes", NotificationManager.IMPORTANCE_DEFAULT)
+            Notice.Kind.AVAILABLE -> NotificationChannel(channel, "What you're waiting for", NotificationManager.IMPORTANCE_DEFAULT)
+        })
         val title = if (n.metaType != null && n.metaId != null) "${n.metaType}|${n.metaId}" else null
         val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(if (done) android.R.drawable.stat_sys_download_done else android.R.drawable.ic_media_play)
@@ -70,7 +74,7 @@ object PhoneNotices {
     }
 
     /** You've seen to what they said about this title. */
-    fun clear(ctx: Context, metaId: String) = runCatching { for (key in listOf(Notice.readyKey(metaId), Notice.newKey(metaId))) manager(ctx).cancel(key, ID) }
+    fun clear(ctx: Context, metaId: String) = runCatching { for (key in listOf(Notice.readyKey(metaId), Notice.newKey(metaId), Notice.hereKey(metaId))) manager(ctx).cancel(key, ID) }
 }
 
 /** "Download" on a "New episode" notification. */

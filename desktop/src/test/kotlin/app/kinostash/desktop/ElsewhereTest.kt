@@ -92,12 +92,16 @@ class ElsewhereTest {
         rule.setContent { KinostashTheme { Box(Modifier.fillMaxSize().background(Bg)) { StreamsScreen("series", show, "$show:1:1", {}, {}) } } }
         until("why") { there("Your addons don't know this show") && there("no entry on IMDb or Kitsu") && there("Publishers of Chinese shows") }; picture("unlisted")
         rule.onAllNodesWithText("Look on YouTube").onFirst().performClick(); assertEquals(listOf("https://www.youtube.com/results?search_query=Oriental+Martial+Academy+EP01"), opened)
+        // To be told once it's there; and not any more.
+        rule.onAllNodesWithText("Tell me when it's there").onFirst().performClick(); until("it's waited for") { there("You'll be told") }; assertEquals(listOf("$show:1:1" to "S1E1 · Episode 1"), Core.waiting.entries.value.map { it.videoId to it.label }); picture("waiting")
+        rule.onAllNodesWithText("You'll be told · Stop").onFirst().performClick(); until("no longer") { there("Tell me when it's there") }; assertTrue(Core.waiting.entries.value.isEmpty())
+        runBlocking { Core.addons.meta("series", show)!! }.let { Core.waiting.add(it, it.videos[0]) }
         // A link of your own. First something that isn't one.
         rule.onAllNodesWithText("Add a link").onFirst().performClick(); until("the dialog") { there("A magnet link, or the address of a video") }
         rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("hello"); rule.onAllNodesWithText("Add").onLast().performClick(); until("what's wrong") { there("That's no link to a video") }; picture("no-link")
         rule.onAllNodes(hasSetTextAction()).onLast().performTextInput(" magnet:?xt=urn:btih:${"b".repeat(40)}&dn=Oriental.Martial.Academy.S01E01.1080p.mkv")
         rule.onAllNodesWithText("Add").onLast().performClick(); until("it's in the list") { there("Your link") && !there("Your addons don't know") }; picture("added")
-        assertEquals(listOf("$show:1:1"), Core.links.streams("$show:1:1").map { "$show:1:1" })
+        assertEquals(1, Core.links.streams("$show:1:1").size); until("nothing to wait for") { Core.waiting.entries.value.isEmpty() }
     }
 
     @Test fun elsewhereUnderTheList() {
