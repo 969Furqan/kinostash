@@ -45,7 +45,7 @@ object PhoneNotices {
         fun about(key: String) = shown.firstOrNull { it.tag == key }?.notification?.extras?.getStringArrayList(ITEMS).orEmpty()
         val before = about(Notice.readyKey(item.groupKey))
         // (It was new, and now it's here: one of them will do.)
-        if (about(Notice.newKey(item.groupKey)) == listOf(item.videoId)) manager(ctx).cancel(Notice.newKey(item.groupKey), ID)
+        for (key in listOf(Notice.newKey(item.groupKey), Notice.hereKey(item.groupKey))) if (about(key) == listOf(item.videoId)) manager(ctx).cancel(key, ID)
         show(ctx, Notice.downloaded((before + item.id).distinct().mapNotNull { OfflineDownloads.store.get(it) }.ifEmpty { listOf(item) }))
     }
 

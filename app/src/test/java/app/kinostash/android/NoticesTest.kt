@@ -22,6 +22,7 @@ import app.kinostash.android.data.AddonClient
 import app.kinostash.android.data.EpisodeRelease
 import app.kinostash.android.data.LibraryItem
 import app.kinostash.android.data.Notice
+import app.kinostash.android.data.WaitingList
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadService
 import app.kinostash.android.downloads.DownloadStatus
@@ -145,6 +146,18 @@ class NoticesTest {
         Core.player.playDownload(OfflineDownloads.store.items.value.first { it.metaId == "tt5305" })
         assertEquals(emptyList<String>(), notes().map { it.says() })
         until("its page") { rule.onAllNodesWithText("Part 1", substring = true).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText("Episode 1", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** A kind of its own, that can be turned off apart from the others, with the same buttons. */
+    @Test fun whatYouHaveBeenWaitingFor() {
+        addons.install()
+        fun entry(n: Int) = WaitingList.Entry("series", "tt5307", "tt5307:1:$n", "Show", "S1E$n · Part $n", 0)
+        Core.platform.tell(Notice.available(listOf(entry(1))))
+        val note = notes().single(); assertEquals("Now available: Show: S1E1 · Part 1", note.says()); assertEquals("available", note.channelId); assertEquals(listOf("Watch", "Download"), note.actions.map { it.title.toString() })
+        NoticeReceiver().onReceive(app, note.button("Download").savedIntent); assertEquals("it's seen to", emptyList<String>(), notes().map { it.says() })
+        // Two of them; and one that has been downloaded since is only told about as ready.
+        Core.platform.tell(Notice.available(listOf(entry(1), entry(2)))); assertEquals(listOf("Watch S1E1", "Download"), notes().single().actions.map { it.title.toString() })
+        Core.platform.tell(Notice.available(listOf(entry(3)))); PhoneNotices.downloaded(app, episode("tt5307", 3)); assertEquals(listOf("Ready to watch: Show: S1E3 Part 3"), notes().map { it.says() })
     }
 
     @Test fun downloadANewEpisodeFromItsNotification() {
