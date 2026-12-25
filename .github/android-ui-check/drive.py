@@ -686,7 +686,9 @@ def nowhere():
 def readable():
     """A show in a language you don't speak: the copy with English subtitles comes first and Play takes it, not the Russian one, nor another season's. And from one with none the player leads to it."""
     srt = os.path.join(os.path.dirname(FILM), "readable.srt")
-    with open(srt, "w") as f: f.write("1\n00:00:00,000 --> 00:09:50,000\nYou can read this\n")
+    # (Lines as a film has them. One that began long before the place it's started at, nobody comes across.)
+    at = lambda secs: f"00:{secs // 60:02d}:{secs % 60:02d}"
+    with open(srt, "w") as f: f.write("\n".join(f"{n + 1}\n{at(n * 8)},000 --> {at(n * 8 + 7)},500\nYou can read this, line {n + 1}\n" for n in range(70)))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", FILM, "-i", srt, "-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt", "-metadata:s:s:0", "language=eng", os.path.join(os.path.dirname(FILM), "readable.mkv")], check=True)
     took = lambda since, what: any(t > since and what in p for t, p, _ in asked)
     copies("series", "tt90000005", "tt90000005:1:5"); there = wait(lambda: find("S07E05"), 60); time.sleep(2); shot("what-you-can-read"); said = texts()
@@ -702,6 +704,7 @@ def readable():
     if not check("another copy is offered", bool(offer), texts()[:300]): return
     since = time.time(); tap("Take that one"); changed = wait(lambda: took(since, "/readable/") and playing(), 60); time.sleep(6); shot("changed-to-it")
     check("a tap changes to it", bool(changed), f"{film()} {[p for t, p, _ in asked if t > since][:6]}"); check("from the same moment", was - 3 < where() < was + 90, f"{was:.0f} -> {where():.0f}")
+    line = wait(lambda: find("You can read this"), 30, 0.2); check("and now there's something to read", bool(line), f"{texts()[:200]} at {where():.0f} s"); shot("something-to-read")
     key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
 
 
