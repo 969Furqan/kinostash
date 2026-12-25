@@ -113,6 +113,8 @@ interface Platform {
     fun inFront(): Boolean = true
     /** Tells about [n] by a notification of the system. */
     fun tell(n: app.kinostash.android.data.Notice) { toast("${n.title}: ${n.text}") }
+    /** News is looked for while the app is closed, too. */
+    val looksWhileClosed: Boolean get() = true
     /** The system lets the app show notifications. */
     fun mayNotify(): Boolean = true
     /** You've just asked for something it will tell you about: a good moment for the system to ask whether it may ([why]: once for each reason). */

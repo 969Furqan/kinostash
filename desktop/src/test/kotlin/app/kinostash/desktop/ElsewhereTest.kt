@@ -104,6 +104,17 @@ class ElsewhereTest {
         assertEquals(1, Core.links.streams("$show:1:1").size); until("nothing to wait for") { Core.waiting.entries.value.isEmpty() }
     }
 
+    /** All that's waited for, in one place: a press opens it, the X lets it go. */
+    @Test fun whatYoureWaitingFor() {
+        val at = ArrayList<String>(); fun film(id: String, name: String) = MetaDetail(id, "movie", name, null, null, null, null, null, null, emptyList(), null, emptyList())
+        rule.setContent { KinostashTheme { Box(Modifier.fillMaxSize().background(Bg)) { app.kinostash.android.ui.WaitingFor { type, id -> at += "$type $id" } } } }
+        assertTrue(!there("You'll be told"))
+        Core.waiting.add(film("tt91", "First Film"), null); Core.waiting.add(film("tt92", "Second Film"), null); until("both") { there("First Film") && there("Second Film") && there("You'll be told when it's there") }; picture("waiting-for")
+        rule.onAllNodesWithText("First Film").onFirst().performClick(); assertEquals(listOf("movie tt91"), at)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("No longer wait for First Film")).onFirst().performClick(); until("only one") { !there("First Film") && there("Second Film") }
+        assertEquals(listOf("tt92"), Core.waiting.entries.value.map { it.videoId })
+    }
+
     @Test fun elsewhereUnderTheList() {
         hub.answer("/stream/movie/tt5.json", """{"streams":[{"name":"Film 1080p","title":"Film.1080p.mkv\n👤 20 💾 2 GB","infoHash":"${"c".repeat(40)}"},{"name":"Netflix","title":"Subscription","externalUrl":"https://www.netflix.com/title/5"}]}""")
         rule.setContent { KinostashTheme { Box(Modifier.fillMaxSize().background(Bg)) { StreamsScreen("movie", "tt5", "tt5", {}, {}) } } }

@@ -384,6 +384,7 @@ fun CalendarPage(nav: DesktopNav) {
             }
             Text("New episodes of the series in your library, from the past week onwards.", color = Muted, modifier = Modifier.padding(horizontal = 32.dp))
         }
+        item { app.kinostash.android.ui.WaitingFor(Modifier.padding(start = 32.dp, end = 32.dp, top = 18.dp).widthIn(max = 640.dp)) { type, id -> nav.openTitle(type, id) } }
         if (shown.isEmpty() && window.isNotEmpty()) item { Text("You're all caught up: every episode from the past week is watched.", color = Muted, modifier = Modifier.padding(32.dp)) }
         else if (shown.isEmpty() && !refreshing) item { Text("Nothing scheduled. Add ongoing series to your library to see their episodes here.", color = Muted, modifier = Modifier.padding(32.dp)) }
         byDay.forEach { (_, day) ->

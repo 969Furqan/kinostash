@@ -7,6 +7,9 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -253,6 +256,7 @@ fun LibraryScreen(onOpen: (type: String, id: String) -> Unit, onSearch: (String)
             LibTab.UPCOMING -> {
                 val now = System.currentTimeMillis()
                 val list = releases.filter { it.releasedAt > now }
+                WaitingFor(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState()), onOpen)
                 if (list.isEmpty()) {
                     Message(
                         if (refreshing) "Checking release dates…"

@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -95,15 +97,32 @@ fun NoCopiesActions(copies: Copies, meta: MetaDetail?, video: Video?, videoId: S
             @Composable fun button(name: String, does: () -> Unit) = OutlinedButton(onClick = does) { Text(name, color = Accent, maxLines = 1) }
             button("Try again", copies.again)
             if (meta != null) { button("Look on YouTube") { Elsewhere.lookOnYouTube(meta, video) }; button("Add a link") { adding = true } }
-            if (meta != null) { if (waiting.any { it.videoId == videoId }) button("You'll be told · Stop") { Core.waiting.remove(videoId) } else button("Tell me when it's there") {
-                Core.waiting.add(meta, video); Core.platform.askToNotify("waiting"); Core.platform.toast("You'll get a notification once it can be watched")
-            } }
+            if (meta != null) { if (waiting.any { it.videoId == videoId }) button("You'll be told · Stop") { Core.waiting.remove(videoId) } else button("Tell me when it's there") { TellMe.wait(meta, video) } }
         }
         if (meta != null && Elsewhere.isChinese(meta)) Text(
             "Publishers of Chinese shows put many episodes on YouTube themselves, free and with subtitles.", color = Muted, fontSize = 12.sp, textAlign = if (middle) TextAlign.Center else TextAlign.Start,
         )
     }
     if (adding && meta != null) AddLinkDialog(meta, videoId, onAdded = copies.again) { adding = false }
+}
+
+/** What you want to be told about once it can be watched ([app.kinostash.android.data.WaitingList]): a press opens its page. Nothing when there's none. */
+@Composable
+fun WaitingFor(modifier: Modifier = Modifier, onOpen: (type: String, id: String) -> Unit) {
+    val all by Core.waiting.entries.collectAsState()
+    if (all.isEmpty()) return
+    Column(modifier) {
+        Text("You'll be told when it's there", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+        for (e in all.asReversed()) Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Surface1).clickable { onOpen(e.type, e.metaId) }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(e.name, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                e.label?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            IconButton(onClick = { Core.waiting.remove(e.videoId) }) { Icon(Icons.Outlined.Close, "No longer wait for ${e.name}", Modifier.size(18.dp), tint = Muted) }
+        }
+    }
 }
 
 /** A copy of your own for this very film or episode. */

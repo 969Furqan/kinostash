@@ -322,7 +322,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     val starting = m.id in preparing
                     ButtonPair(gap = 10.dp) {
                         Button(
-                            onClick = { scope.launch { TitleActions.playBest(m, null)?.let(::toast) } },
+                            onClick = { scope.launch { TitleActions.playOrTell(m, null) } },
                             enabled = !starting,
                             colors = ButtonDefaults.buttonColors(containerColor = accent),
                         ) {
@@ -376,7 +376,7 @@ fun DetailScreen(type: String, id: String, onBack: () -> Unit, onPickVideo: (vid
                     val starting = target.id in preparing
                     ButtonPair(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), gap = 10.dp) {
                         Button(
-                            onClick = { scope.launch { TitleActions.playBest(m, target)?.let(::toast) } },
+                            onClick = { scope.launch { TitleActions.playOrTell(m, target) } },
                             enabled = !starting,
                             colors = ButtonDefaults.buttonColors(containerColor = accent),
                         ) {

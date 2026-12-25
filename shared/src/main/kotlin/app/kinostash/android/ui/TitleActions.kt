@@ -144,9 +144,10 @@ object TitleActions {
     /**
      * One tap to watch: your downloaded copy if there is one, otherwise the best stream by your
      * quality setting (the same pick as Download). Returns a message when nothing could play.
-     * [party]: the watch party it's for. [open]: what plays it, when that isn't this device's player.
+     * [party]: the watch party it's for. [open]: what plays it, when that isn't this device's player. [none]: gets the message
+     * instead when every addon has answered and there's no copy yet.
      */
-    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true, party: app.kinostash.android.groups.PartyRef? = null, open: ((app.kinostash.android.player.PlayRequest) -> Unit)? = null): String? {
+    suspend fun playBest(meta: MetaDetail, video: Video?, ask: Boolean = true, party: app.kinostash.android.groups.PartyRef? = null, none: ((String) -> Unit)? = null, open: ((app.kinostash.android.player.PlayRequest) -> Unit)? = null): String? {
         val videoId = video?.id ?: meta.id
         if (party == null && open == null && playIfDownloaded(videoId)) return null
         if (videoId in preparing.value) return null
@@ -169,7 +170,9 @@ object TitleActions {
             }
             fun best(copies: Partial<StreamItem>) = watched(copies.items) ?: pick(copies.items, room)
             var late = copies
-            var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(meta, videoId, late)
+            var best = best(copies) ?: secondChance(meta, videoId, copies)?.let { late = it; best(it) } ?: return nothing(meta, videoId, late).let { words ->
+                if (none == null || late.failed.isNotEmpty() || !app.kinostash.android.data.Connectivity.online.value || late.items.any { it.opensElsewhere }) words else { none(words); null }
+            }
             if (ask && !best.own && MobileData.mustAsk(best, meta.type, meta.id)) {
                 val hours = MobileData.hours(meta.type, meta.id)
                 val offers = app.kinostash.android.data.DataUse.entries.map { use -> MobileData.Offer(use, if (use.mbPerHour == null) best else pick(late.items, use.room(hours))) }
@@ -225,6 +228,9 @@ object TitleActions {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Core.platform.toast(StreamsNotice.askingAgain(worthIt)) }
         return Core.addons.askMissing(meta.type, videoId)
     }
+
+    /** Play on a title's own page: it says why there's nothing, and when nobody has it yet you can be told once somebody does. */
+    suspend fun playOrTell(meta: MetaDetail, video: Video?) { playBest(meta, video, none = { TellMe.offer(it, meta, video) })?.let { Core.platform.toast(it) } }
 
     /** What to say when there's no copy to play or download among [copies]. */
     private suspend fun nothing(meta: MetaDetail, videoId: String, copies: Partial<StreamItem>): String {

@@ -49,8 +49,8 @@ object DesktopNotices {
         show(Notice.downloaded(all))
     }
 
-    /** (When you're looking, the new episodes are marked in the sidebar.) */
-    fun tell(n: Notice) = onScreen { if (!looking()) show(n) }
+    /** (When you're looking, the new episodes are marked in the sidebar, and what you've been waiting for is said right there.) */
+    fun tell(n: Notice) = onScreen { if (!looking()) show(n) else if (n.kind == Notice.Kind.AVAILABLE) app.kinostash.android.ui.TellMe.here(n) }
 
     private fun show(n: Notice) {
         runCatching {

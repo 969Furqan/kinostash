@@ -216,7 +216,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                         if (TitleActions.playIfDownloaded(target.id)) return@Button
                         onShowStreams(target)
                         starting = true
-                        scope.launch { TitleActions.playBest(m, target)?.let { Core.platform.toast(it) }; starting = false }
+                        scope.launch { TitleActions.playOrTell(m, target); starting = false }
                     },
                     enabled = !starting,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
@@ -242,7 +242,7 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
                 var starting by remember { mutableStateOf(false) }
                 val movieEntry = history.firstOrNull { it.videoId == m.id }?.takeIf { it.begun }
                 Button(
-                    onClick = { starting = true; scope.launch { TitleActions.playBest(m, null)?.let { Core.platform.toast(it) }; starting = false } },
+                    onClick = { starting = true; scope.launch { TitleActions.playOrTell(m, null); starting = false } },
                     enabled = !starting,
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF1A1205)),
                 ) {
