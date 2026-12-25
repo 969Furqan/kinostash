@@ -691,12 +691,12 @@ def readable():
     took = lambda since, what: any(t > since and what in p for t, p, _ in asked)
     copies("series", "tt90000005", "tt90000005:1:5"); there = wait(lambda: find("S07E05"), 60); time.sleep(2); shot("what-you-can-read"); said = texts()
     if not check("all four copies are there", bool(there), said[:400]): return
-    order = [said.find(x) for x in ("English subtitles", "S01E05.1080p.WEB", "With subtitles in other languages, or none", "Russian subtitles", "By their names, these are other episodes", "S7E5")]
+    order = [said.find(x) for x in ("English subtitles", "S01E05 1080p WEB", "With subtitles in other languages, or none", "Russian subtitles", "By their names, these are other episodes", "S7E5")]
     check("what you can read is first, another season's last", -1 not in order and order == sorted(order), f"{order} {said[:700]}")
-    since = time.time(); tap("Play · best"); on = wait(lambda: playing() and where() > 4, 60); time.sleep(1); shot("play-took-it"); check("Play takes the one you can read", bool(on) and took(since, "/readable/") and not took(since, "/film.mkv?"), f"{film()} {[p for t, p, _ in asked if t > since][:6]}")
+    since = time.time(); tap("Play · "); on = wait(lambda: playing() and where() > 4, 60); time.sleep(1); shot("play-took-it"); check("Play takes the one you can read", bool(on) and took(since, "/readable/") and not took(since, "/film.mkv?"), f"{film()} {[p for t, p, _ in asked if t > since][:6]}")
     key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
     # Another one, by hand. That it has none only turns out once it plays.
-    copies("series", "tt90000005", "tt90000005:1:5"); wait(lambda: find("S07E05"), 60); since = time.time(); tap("S01E05.1080p.WEB"); on = wait(lambda: playing() and took(since, "?quiet"), 60)
+    copies("series", "tt90000005", "tt90000005:1:5"); wait(lambda: find("S07E05"), 60); since = time.time(); tap("S01E05 1080p WEB"); on = wait(lambda: playing() and took(since, "?quiet"), 60)
     if not check("the one without plays", bool(on), f"{film()}"): return shot("the-one-without")
     offer = wait(lambda: find("Another copy has them"), 45, 0.2); shot("another-copy-has-them"); was = where()
     if not check("another copy is offered", bool(offer), texts()[:300]): return
