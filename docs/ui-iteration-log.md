@@ -1028,3 +1028,11 @@ TV: ◀ ▶ move a cursor and jump once (SeekSteps); Back goes to the activity b
 cast/: TVs in the home network (UPnP AV / DLNA): Renderers finds them (SSDP), Renderer talks to them (SOAP), CastServer hands out the film at the home network's address (one secret address for each film), Casting leads one (their habits: PretendTv), HomeTvs/AppWorld connect it with the app. CastService on the phone: media session, volume keys. Tried with gmediarender and rygel.
 Checks: donghua, formats, sound_tv, styled_phone, styled_moving, styled_tv, glances, glances_tv, any_tv (Android), glances, tv (Windows).
 Waiting for the next message with a time limit: within() (select), as receive() in withTimeoutOrNull loses what comes in at the moment the time is up (173 of 4,000 in a test made for it): presses for the TV, answers for a title's page.
+
+Shows without an IMDb number (1.31.0). A user's "No streams found" for a new Chinese show from a TMDB catalog.
+
+OtherNumbers.all: every name a video has elsewhere. Other sites' numbers (tmdb:, tvdb:, tvmaze:) by name and first day at Kitsu, MyAnimeList's, AniList's and AniDB's exactly. A pause of three weeks begins a new season, too (sites that count a show through). Where the site itself counts through, later seasons are also asked for under the first one's number ("kitsu:43523:100"); files that say another season are left out (Name.fits). Of 42 episodes of 12 such shows 14 have copies now, before none; the 25 shows known before have the same parts.
+StreamItem.page: entries that open elsewhere (externalUrl, ytId), last in the list, played by nothing. On TV the app's own address (androidTvUrl), with only what any web page may open.
+An empty list: why (AddonRepository.isUnlisted), a look on YouTube, a link of your own for this episode (TitleFinder.add).
+FileTitle: names all in brackets (220 of 534 real names of nine shows weren't understood, now one).
+Checks: nowhere (Android). Tests: ElsewhereTest; their folders are gone when the run is over.

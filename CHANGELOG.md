@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.31.0
+- **More shows have streams.** A show from a TMDB, TVDB or MyAnimeList catalog that has no IMDb number there used to have none at all, because hardly any stream addon goes by other sites' numbers. Kinostash now finds out by itself what it's called at Kitsu or IMDb: "Tales of Demons and Gods", "Spirit Sword Sovereign", "Supreme God Emperor" and others
+- **Many more copies of long Chinese shows.** Their later episodes are mostly released with the episodes counted through all the seasons, and now they're looked for like that, too: "Throne of Seal" episode 70 has 11 copies instead of 2
+- **Nothing found? It says why, and what you can do.** Some new shows are on neither IMDb nor Kitsu yet, so no addon can be asked for them. One tap looks on YouTube, where Chinese publishers put many episodes themselves, free and with subtitles. On the phone and on Windows you can also add a magnet or video link of your own for exactly this episode
+- **Where else you can watch it.** Addons that know what's on Netflix, Prime Video, YouTube and others (WatchHub, for example) are listed at the end of the streams, and a tap opens the app or page. Until now they were left out without a word
+- Links to the releases of Chinese groups, which put everything in [brackets], find their show and episode
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.30.0
 - **Donghua (Chinese animation) plays.** Most of it, and much anime, is packed in a way many phones can't show (HEVC with ten bits a colour). Kinostash knows now what your device can show and picks a copy that plays. If one turns out not to play, it goes on to another kind by itself, instead of trying the same kind again
 - **Phones play what they couldn't before.** Where your phone has no decoder of its own, Kinostash does it itself: ten-bit pictures, and the sound of films that only have Dolby Digital, Dolby Digital Plus, DTS or TrueHD, which many phones played in silence. On Android TV the sound, too
