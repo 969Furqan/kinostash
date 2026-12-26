@@ -102,7 +102,9 @@ class PlayerDamageTest : PlayerRig() {
             val d = download(made("mkv")); OfflineDownloads.store.update(d.id) { it.copy(damaged = damaged) }
             play(d); until("it's on") { player.positionMs.longValue > 1_500 }; assertEquals("the film comes first", 0, started)
             pass(7_000); assertEquals(times, started); assertNull(player.error.value); assertFalse(OfflineDownloads.store.get(d.id)!!.repair)
-        } finally { PhoneDownloader.startForeground = asAndroidDoes }
+            // (The downloader starts a moment later: it has to find that there.)
+            assertEquals(times > 0, d.id in DownloadRepairs.quietly)
+        } finally { PhoneDownloader.startForeground = asAndroidDoes; DownloadRepairs.quietly.clear() }
     }
 
     /** It was put right before the film got there: it just goes on. */
