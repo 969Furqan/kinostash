@@ -102,6 +102,7 @@ open class AndroidPlatform(private val ctx: Context) : Platform {
     }
 
     override fun tell(n: app.kinostash.android.data.Notice) = PhoneNotices.show(ctx, n)
+    override fun report(text: String, n: app.kinostash.android.data.Notice) = if (inFront()) toast(text, long = true) else tell(n)
     override fun mayNotify() = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     override fun askToNotify(why: String) { MainActivity.front?.askToNotify(why) }
     override fun allowNotifications() { MainActivity.front?.allowNotifications() }

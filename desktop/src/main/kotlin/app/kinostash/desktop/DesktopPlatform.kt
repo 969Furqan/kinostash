@@ -50,6 +50,7 @@ class DesktopPlatform(override val appVersion: String) : Platform {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override fun toast(message: String, long: Boolean) { messages.tryEmit(message) }
     override fun tell(n: app.kinostash.android.data.Notice) = DesktopNotices.tell(n)
+    override fun report(text: String, n: app.kinostash.android.data.Notice) { toast(text, long = true); tell(n) } // (that only shows if you're somewhere else)
     override val looksWhileClosed get() = false
 
     /** Last link opened and when, so a double click opens it only once. */

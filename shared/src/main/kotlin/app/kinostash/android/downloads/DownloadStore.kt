@@ -61,8 +61,13 @@ data class DownloadItem(
     val moveTo: String? = null,
     /** So many parts of it are known to be damaged; 0: none that anybody knows of. (See also [DownloadRepairs.AS_SHARED].) */
     val damaged: Int = 0,
-    /** Finished, and to be put right (see [DownloadRepairs]). */
+    /** Finished, and to be compared and put right (see [DownloadRepairs]). */
     val repair: Boolean = false,
+    /** How that's going, while it is; at the end of a torrent's download, too (not persisted). */
+    val mending: Mend? = null,
+    /** When it was last compared because somebody asked for it, and how many damaged parts were put right then ([DownloadRepairs.NOBODY]: nobody could say what's right). */
+    val checkedAt: Long = 0,
+    val mended: Int = 0,
 ) {
     /** There's something to be done about it. */
     val hasWork: Boolean get() = status.isActive || moveTo != null || repair
@@ -95,6 +100,7 @@ data class DownloadItem(
         put("folder", folder); put("moveTo", moveTo)
         if (damaged != 0) put("damaged", damaged)
         if (repair) put("repair", true)
+        if (checkedAt > 0) { put("checkedAt", checkedAt); put("mended", mended) }
     }
 
     companion object {
@@ -137,6 +143,8 @@ data class DownloadItem(
                 moveTo = str("moveTo"),
                 damaged = o.optInt("damaged"),
                 repair = o.optBoolean("repair"),
+                checkedAt = o.optLong("checkedAt"),
+                mended = o.optInt("mended"),
             )
         }
     }

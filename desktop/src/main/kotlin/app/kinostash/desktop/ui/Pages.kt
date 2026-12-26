@@ -463,6 +463,7 @@ fun DownloadsPage() {
             Text(
                 app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeUnless { it.waiting && moving != null }?.line
                     ?: moving?.let { app.kinostash.android.downloads.DownloadStatusText.moving(it) }
+                    ?: app.kinostash.android.downloads.DownloadStatusText.repairs(items)
                     ?: if (done.isNotEmpty()) "${done.size} ready to watch offline" else "",
                 color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp, bottom = 6.dp),
@@ -519,6 +520,7 @@ fun DownloadsPage() {
                                 listOfNotNull(
                                     listOfNotNull("${g.size} item${if (g.size == 1) "" else "s"}", g.sumOf { it.onDisk }.takeIf { it > 0 }?.let { "${formatBytes(it)} on disk" }).joinToString(" · "),
                                     app.kinostash.android.downloads.DownloadStatusText.together(g),
+                                    app.kinostash.android.downloads.DownloadStatusText.checking(g),
                                     failed.size.takeIf { it > 0 }?.let { "$it failed" },
                                 ).joinToString(" · "),
                                 color = if (failed.size == g.size) Color(0xFFFF8A80) else Muted, fontSize = 12.sp,
@@ -570,6 +572,8 @@ private fun DownloadLine(d: DownloadItem) {
     val hovered by hover.collectIsHoveredAsState()
     val done = d.status == DownloadStatus.COMPLETED
     val moving by OfflineDownloads.moving.collectAsState()
+    var more by remember { mutableStateOf(false) }
+    androidx.compose.foundation.ContextMenuArea(items = { OfflineDownloads.choices(d).filter { it.not == null }.map { c -> androidx.compose.foundation.ContextMenuItem(c.label) { c.choose() } } }) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (hovered) Surface2 else Color.Transparent).hoverable(hover)
             .clickable(enabled = d.status != DownloadStatus.FAILED) { Core.player.playDownload(d) }.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -581,10 +585,11 @@ private fun DownloadLine(d: DownloadItem) {
                 Spacer(Modifier.width(8.dp))
                 app.kinostash.android.ui.DownloadStatusTag(d)
             }
-            if (!done) {
+            val checked = d.mending?.takeIf { done && d.repair || d.status == DownloadStatus.DOWNLOADING }
+            if (!done || checked != null) {
                 Spacer(Modifier.height(4.dp))
                 app.kinostash.android.ui.GlidingBar(
-                    d.progress,
+                    if (checked != null) (checked.percent ?: 0) / 100f else d.progress,
                     when (d.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
                     Surface2, Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
                 )
@@ -606,7 +611,9 @@ private fun DownloadLine(d: DownloadItem) {
             if (d.status.isActive) IconButton(onClick = { OfflineDownloads.pause(d.id) }) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
             else IconButton(onClick = { OfflineDownloads.resume(d.id) }) { Icon(if (d.status == DownloadStatus.FAILED) Icons.Outlined.Refresh else Icons.Outlined.Download, if (d.status == DownloadStatus.FAILED) "Retry" else "Resume download", tint = Color.White) }
         } else IconButton(onClick = { d.filePath?.let { (Core.device as? DesktopPlatform)?.openFolder(File(it).parentFile) } }) { Icon(Icons.Outlined.Folder, "Show in folder", tint = Muted) }
+        if (done) app.kinostash.android.ui.DownloadMore(d, more, size = 24.dp) { more = it }
         IconButton(onClick = { OfflineDownloads.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted) }
+    }
     }
 }
 

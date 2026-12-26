@@ -66,7 +66,7 @@ object ProblemLog {
  * A playback failure said plainly: what happened, what to do, and which buttons help. Built from
  * the player's error code (Media3 names on Android, a short tag on desktop) and what was playing.
  */
-data class PlaybackProblem(val title: String, val detail: String, val fixes: List<Fix>, val code: String) {
+data class PlaybackProblem(val title: String, val detail: String, val fixes: List<Fix>, val code: String, /** The download that's being repaired for it. */ val repairs: String? = null) {
     enum class Fix(val label: String) { RETRY("Retry"), OTHER_SOURCE("Try another source"), EXTERNAL("Open in another player") }
 
     companion object {

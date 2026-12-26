@@ -113,6 +113,8 @@ interface Platform {
     fun inFront(): Boolean = true
     /** Tells about [n] by a notification of the system. */
     fun tell(n: app.kinostash.android.data.Notice) { toast("${n.title}: ${n.text}") }
+    /** Says how something turned out that you've asked for: [text] in the app, or [n] if you aren't there any more. */
+    fun report(text: String, n: app.kinostash.android.data.Notice) = toast(text, long = true)
     /** News is looked for while the app is closed, too. */
     val looksWhileClosed: Boolean get() = true
     /** The system lets the app show notifications. */

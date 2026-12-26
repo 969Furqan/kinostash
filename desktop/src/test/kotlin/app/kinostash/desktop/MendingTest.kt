@@ -151,6 +151,61 @@ class MendingTest {
         assertEquals(0, s.asked.get())
     }
 
+    /** How long it still takes, by a clock that goes on with what comes in ([perSecond] bytes, whoever fetches them): what it says from the third second on, and what it was. */
+    private fun going(name: String, broken: ByteArray, film: ByteArray, perSecond: Long, share: Double): Triple<List<app.kinostash.android.downloads.Mend>, List<Pair<Long, Long>>, Mending> = runBlocking {
+        val f = File(dir, name).apply { writeBytes(broken) }; val s = Swarm(listOf(film), share); val clock = AtomicLong(1_000_000)
+        val said = ArrayList<app.kinostash.android.downloads.Mend>(); val left = ArrayList<Pair<Long, Long>>(); var next = 0L; lateinit var m: Mending
+        m = Mending(Checksums.read(torrent(mb, film, single = true))!!, 0, f, File(dir, "again-$name")) { i, from, to, each ->
+            s.fetch(i, from, to) { b, n ->
+                each(b, n); val ms = clock.addAndGet(n * 1000L / perSecond)
+                synchronized(said) { if (ms >= next) { next = ms + 500; val now = m.now(ms); said += now; now.left?.takeIf { said.size > 6 }?.let { left += ms to it } } }
+            }
+        }
+        m.everything(); assertArrayEquals(film, f.readBytes())
+        Triple(said, left.map { (at, secs) -> secs to (clock.get() - at) / 1000 }, m)
+    }
+
+    @Test fun howLongItStillTakes() {
+        val film = bytes(60 * mb, 4); val broken = film.copyOf().also { b -> for (n in 0 until 60 step 2) bytes(16_384, n).copyInto(b, n * mb + 300_000) }
+        for (share in listOf(0.0, 0.01)) {
+            val (said, left, m) = going("long$share", broken, film, 2_000_000, share)
+            println("RESULT ${share * 100}% of what comes in is wrong: said and was (seconds) " + left.filterIndexed { i, _ -> i % 5 == 0 })
+            assertEquals(30, m.mended); assertTrue("${left.size}", left.size > 8)
+            for ((secs, was) in left) assertTrue("said $secs s, and it was $was s ($left)", secs in (was * 0.6 - 2).toLong()..(was * 1.5 + 3).toLong())
+            assertEquals("it never goes back", said.map { it.percent!! }, said.map { it.percent!! }.sorted()); assertTrue(said.none { it.comparing }); assertEquals(30, said.first().parts); assertTrue(said.last().parts <= 4)
+            assertTrue("${said.last()}", said.last().speed in 1_900_000..2_100_000); assertTrue(said.none { it.waits }); assertTrue(said.last().percent!! in 80..99)
+        }
+    }
+
+    /** What's shared with the file next to it isn't known to be damaged until that one's part of it is here. */
+    @Test fun notDamagedOnlyUnknown() = runBlocking {
+        val before = bytes(3 * mb + 4321, 1); val film = bytes(12 * mb + 77, 2); val after = bytes(5 * mb, 3); val f = File(dir, "unknown").apply { writeBytes(film) }
+        val s = Swarm(listOf(before, film, after)); val said = java.util.concurrent.CopyOnWriteArrayList<app.kinostash.android.downloads.Mend>(); lateinit var m: Mending
+        m = Mending(Checksums.read(torrent(mb, before, film, after))!!, 1, f, File(dir, "again")) { i, from, to, each -> said += m.now(); s.fetch(i, from, to, each) }
+        assertEquals(0, m.now().percent); m.compare(); assertTrue(m.open); assertEquals(0, m.left); assertEquals("nobody was asked", 0, s.asked.get()); assertEquals(84, m.now().percent)
+        m.putRight(); assertTrue(!m.open); assertEquals(0, m.mended); assertTrue("$said", said.isNotEmpty() && said.all { it.comparing && it.parts == 0 }); assertEquals(100, m.now().percent)
+        // One of them is damaged: from then on it counts.
+        f.writeBytes(film.copyOf().also { bytes(9_000, 8).copyInto(it, 100) })
+        m = Mending(Checksums.read(torrent(mb, before, film, after))!!, 1, f, File(dir, "again")) { i, from, to, each -> said += m.now(); s.fetch(i, from, to, each) }
+        said.clear(); m.everything(); assertArrayEquals(film, f.readBytes()); assertEquals(1, m.mended); assertTrue("$said", said.any { !it.comparing && it.parts == 1 })
+    }
+
+    /** Nobody sends the part that would tell: it's still only unknown, not damaged. */
+    @Test fun nobodyToTell() = runBlocking {
+        val before = bytes(3 * mb + 4321, 1); val film = bytes(6 * mb, 2); val f = File(dir, "tell").apply { writeBytes(film) }; val s = Swarm(listOf(before, film)).apply { trouble = 99 }
+        val m = mending(torrent(mb, before, film), 1, f, s); m.compare()
+        assertTrue(runCatching { m.putRight() }.exceptionOrNull() is IOException); assertEquals(0, m.left); assertTrue(m.open); assertTrue(m.now().comparing); assertArrayEquals(film, f.readBytes())
+        s.trouble = 0; m.putRight(); assertTrue(!m.open); assertEquals(0, m.mended)
+    }
+
+    /** Comparing says how long it takes, too; and nobody sending anything is said as well. */
+    @Test fun whileNothingComes() {
+        val pace = app.kinostash.android.downloads.Mending(Checksums.read(torrent(mb, bytes(4 * mb, 1), single = true))!!, 0, File(dir, "pace").apply { writeBytes(bytes(4 * mb, 2)) }, File(dir, "again")) { _, _, _, _ -> throw IOException("Nobody") }
+        assertNull(pace.now(1_000).left); pace.look { _, _ -> true }; assertNull("too early", pace.now(2_000).left); pace.look { _, _ -> true }
+        assertEquals(app.kinostash.android.downloads.Mend(true, 50, 2, left = 2, done = 2L * mb), pace.now(3_000))
+        runBlocking { pace.compare() }; assertEquals(4, pace.now(10_000).parts); assertTrue(!pace.now(15_900).waits); val quiet = pace.now(16_100); assertTrue("$quiet", quiet.waits && quiet.left == null && quiet.percent == 0 && !quiet.comparing)
+    }
+
     @Test fun whenNobodyAnswers() = runBlocking {
         val film = bytes(3 * mb, 4); val f = File(dir, "nobody").apply { writeBytes(damaged(film, 2)) }; val s = Swarm(listOf(film)).apply { trouble = 99 }
         val m = mending(torrent(mb, film, single = true), 0, f, s)

@@ -36,6 +36,8 @@ class TorrentRightTest {
     @Volatile private var wrong = 0.0
     @Volatile private var always = emptySet<Int>()
     @Volatile private var pause = 0L
+    /** They're there, but nothing comes. */
+    @Volatile private var silent = false
     private val sent = AtomicLong()
     private var film = ByteArray(0)
     private val toasts = CopyOnWriteArrayList<String>()
@@ -64,6 +66,7 @@ class TorrentRightTest {
             val b = if (file == 0) before else film
             val (a, z) = head["range"]!!.removePrefix("bytes=").split('-').let { it[0].toInt() to (it[1].toIntOrNull() ?: (b.size - 1)) }
             out.write("HTTP/1.1 206 OK\r\nContent-Range: bytes $a-$z/${b.size}\r\nContent-Length: ${z - a + 1}\r\nContent-Type: video/x-matroska\r\n\r\n".toByteArray())
+            while (silent) Thread.sleep(20)
             var at = a; val r = Random(System.nanoTime())
             while (at <= z) {
                 val n = minOf(16384 - at % 16384, z + 1 - at)
@@ -84,7 +87,7 @@ class TorrentRightTest {
         val torrent = File(p.filesDir, "torrent").apply { writeBytes(MendingTest.torrent(piece, before, film)) }
         Core.server = object : StreamingServer by FakeServer() { override fun torrentFile(infoHash: String) = torrent.takeIf { checksums && infoHash == hash } }
     }
-    @After fun end() { runBlocking { engine.standDown() }; runCatching { server.close() }; ServerUrls.base = ServerUrls.BASE_URL }
+    @After fun end() { DownloadEngine.checksumsMs = 60_000; DownloadRepairs.pauseMs = 60_000; DownloadRepairs.aloneMs = 20_000; runBlocking { engine.standDown() }; runCatching { server.close() }; ServerUrls.base = ServerUrls.BASE_URL }
 
     private fun add(status: DownloadStatus = DownloadStatus.QUEUED) = DownloadItem("d", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/1", hash, 1, "Film.mkv", status = status).also { OfflineDownloads.store.add(it); engine.ensureRunning() }
     private fun now() = OfflineDownloads.store.get("d")!!
@@ -146,11 +149,90 @@ class TorrentRightTest {
         OfflineDownloads.compareOnce("d"); until("it's put right") { now().damaged == DownloadRepairs.AS_SHARED }; isRight(); assertEquals(1, toasts.size)
     }
 
+    // --- Checked by hand ------------------------------------------------------------------------
+
+    /** A finished download, with something else in [places] (in MB). */
+    private fun finished(name: String, size: Int, vararg places: Int, checksums: Boolean = true): File {
+        begin(name, size, checksums = checksums); val file = File(OfflineDownloads.itemDir("d"), "Film.mkv").apply { parentFile.mkdirs(); writeBytes(film) }
+        damage(file, *places); add(DownloadStatus.COMPLETED); OfflineDownloads.store.update("d") { it.copy(filePath = file.path, bytesDone = file.length(), bytesTotal = file.length()) }
+        return file
+    }
+    private fun damage(file: File, vararg places: Int) = java.io.RandomAccessFile(file, "rw").use { f -> for (at in places) { f.seek(at * mb + 200_000L); f.write(Random(at).nextBytes(20_000)) } }
+    private fun said() = DownloadStatusText.tag(now()).first + ": " + DownloadStatusText.detail(now())
+    /** What it said until it was done. */
+    private fun watch(seconds: Int = 30): List<String> { val all = ArrayList<String>(); until("it's done", seconds) { said().let { if (all.lastOrNull() != it) all += it }; !now().repair }; return all }
+    private fun choose(label: String) = OfflineDownloads.choices(now()).first { it.label == label }.choose()
+
+    @Test fun checkedByHand() {
+        val file = finished("by-hand", 40 * mb + 9); assertEquals(listOf("Check for damage"), OfflineDownloads.choices(now()).map { it.label })
+        choose("Check for damage"); val fine = watch()
+        assertEquals("No damage found", DownloadStatusText.damage(now())); assertEquals(DownloadRepairs.AS_SHARED, now().damaged); assertTrue("$fine", fine.any { it.startsWith("Checking: ") }); assertTrue("$fine", fine.none { "damaged" in it || "Repair" in it })
+        until("it says so") { toasts.isNotEmpty() }; assertTrue("$toasts", toasts.single().startsWith("No damage found in \"Film\". "))
+        assertEquals("also when the app was closed since", "No damage found", DownloadStatusText.damage(DownloadItem.fromJson(now().toJson())))
+        // Damaged in many places since: how much there's to do, and how long it takes.
+        toasts.clear(); damage(file, *(2..32 step 2).toList().toIntArray()); pause = 12
+        choose("Check for damage"); val repaired = watch(); isRight(); println("RESULT " + repaired.filterIndexed { i, _ -> i % (repaired.size / 8 + 1) == 0 })
+        assertTrue("$repaired", repaired.any { Regex("Repairing: Under a minute left · \\d+% · \\d+ damaged parts? to go · [\\d.]+ .B/s").matches(it) })
+        assertEquals("16 damaged parts repaired", DownloadStatusText.damage(now())); until("it says so") { toasts.isNotEmpty() }; assertEquals("\"Film\" is repaired: 16 damaged parts fetched again.", toasts.single())
+        assertNull(now().mending); assertEquals("Ready", DownloadStatusText.tag(now()).first)
+    }
+
+    /** Its checksums are here: comparing needs no internet. What's damaged waits for it, and isn't looked for twice. */
+    @Test fun withoutInternet() {
+        val file = finished("offline", 30 * mb); File(file.parentFile, "checksums").writeBytes(MendingTest.torrent(mb, before, film)); engine.allowed = false
+        choose("Check for damage"); watch(); assertEquals("No damage found", DownloadStatusText.damage(now())); assertEquals(0, sent.get())
+        assertEquals("(of what it shares with the file before it, nobody could tell)", 0, now().damaged)
+        damage(file, 5, 9, 20); choose("Check for damage"); until("it waits") { now().error != null && !now().error!!.startsWith("Queued") }
+        assertEquals("Ready: Will be repaired once you're on Wi‑Fi", said()); assertEquals(3, now().damaged); assertEquals(0, sent.get()); assertEquals("Stop repairing", OfflineDownloads.choices(now()).first().label)
+        Thread.sleep(2_500); assertEquals("Ready: Will be repaired once you're on Wi‑Fi", said())
+        engine.allowed = true; watch(); isRight(); assertEquals("3 damaged parts repaired", DownloadStatusText.damage(now())); assertEquals(DownloadRepairs.AS_SHARED, now().damaged)
+    }
+
+    /** You've changed your mind, and nobody was sending: it's over at once, and doesn't hold up the next. */
+    @Test fun stoppedByHand() {
+        finished("stopped", 30 * mb, 3, 7, 12, 25); silent = true
+        choose("Check for damage"); until("it's at it") { said() == "Repairing: Nobody is sending right now · 0% · 4 damaged parts to go" }; assertEquals(4, now().damaged)
+        choose("Stop repairing"); assertEquals("Ready: 4 parts of it are damaged · 30.0 MB", said()); Thread.sleep(1_500); assertEquals("Ready", DownloadStatusText.tag(now()).first); assertNull(now().mending); assertTrue("$toasts", toasts.isEmpty())
+        silent = false; val t = System.nanoTime(); choose("Check for damage"); watch(); isRight(); assertTrue("after ${(System.nanoTime() - t) / 1_000_000} ms", System.nanoTime() - t < 8_000_000_000L)
+        assertFalse("that's no trouble", "couldn't" in app.kinostash.android.data.ProblemLog.report("").lowercase())
+    }
+
+    @Test fun nobodyToSayWhatsRight() {
+        finished("nobody-says", 5 * mb, checksums = false); DownloadEngine.checksumsMs = 1_200; DownloadRepairs.pauseMs = 700
+        choose("Check for damage"); val all = watch(); assertTrue("$all", "Checking: Looking for someone who shares it, to compare it with" in all); assertTrue("$all", "Ready: Nobody who shares it can be reached. Next try in a minute" in all)
+        assertEquals("Couldn't be checked: nobody who shares it can be reached", DownloadStatusText.damage(now())); assertEquals("nobody knows of any damage", 0, now().damaged); until("it says so") { toasts.isNotEmpty() }; assertTrue("$toasts", "couldn't be checked" in toasts.single())
+    }
+
+    /** All of it is right but for what only others could tell, and nobody is there any more: that will do. */
+    @Test fun nobodySendsAnything() {
+        val file = finished("silent", 12 * mb); File(file.parentFile, "checksums").writeBytes(MendingTest.torrent(mb, before, film)); silent = true; DownloadRepairs.aloneMs = 1_000
+        val t = System.nanoTime(); choose("Check for damage"); val all = watch(); val ms = (System.nanoTime() - t) / 1_000_000
+        assertEquals("No damage found", DownloadStatusText.damage(now())); assertEquals(0, now().damaged); assertTrue("$ms ms, $all", ms < 15_000 && all.any { it == "Checking: Waiting for someone who shares it · 92%" })
+    }
+
+    /** All episodes of a show, one after the other; one from a link has nothing to be compared with. */
+    @Test fun severalInARow() {
+        finished("several-checked", 8 * mb, 3)
+        for (n in 1..4) {
+            val f = File(OfflineDownloads.itemDir("e$n"), "E$n.mkv").apply { parentFile.mkdirs(); writeBytes(film) }
+            OfflineDownloads.store.add(DownloadItem("e$n", "Show · S1E$n", "", null, "series", "tt2", "tt2:1:$n", if (n < 4) "http://127.0.0.1:11470/$hash/1" else "https://a.host/4.mkv", hash.takeIf { n < 4 }, 1, f.name, status = DownloadStatus.COMPLETED, filePath = f.path, bytesTotal = f.length(), showName = "Show", season = 1, episode = n))
+        }
+        fun e(n: Int) = OfflineDownloads.store.get("e$n")!!
+        assertEquals(listOf("Check for damage" to true, "Check all 3 episodes" to true), OfflineDownloads.choices(e(1)).map { it.label to (it.not == null) }); assertEquals(listOf("Check for damage" to false, "Check all 3 episodes" to true), OfflineDownloads.choices(e(4)).map { it.label to (it.not == null) })
+        engine.allowed = false; OfflineDownloads.choices(e(2)).last().choose(); assertEquals(listOf(true, true, true, false), (1..4).map { e(it).repair })
+        until("they wait") { (1..3).all { e(it).error == "Will be checked once you're on Wi‑Fi" } }; assertEquals(listOf("Stop checking", "Stop all 3 checks"), OfflineDownloads.choices(e(2)).map { it.label })
+        pause = 1; engine.allowed = true; val lines = HashSet<String>(); until("they're all checked") { DownloadStatusText.repairs(OfflineDownloads.store.items.value)?.let(lines::add); (1..3).none { e(it).repair } }
+        assertEquals(listOf("No damage found", "No damage found", "No damage found", null), (1..4).map { DownloadStatusText.damage(e(it)) }); assertTrue("$lines", lines.any { it.startsWith("Checking Show S1E1") && it.endsWith(" · 2 more after it") }); assertEquals(0, now().damaged)
+        // All of them stopped.
+        engine.allowed = false; OfflineDownloads.choices(e(1)).last().choose(); OfflineDownloads.choices(e(3)).last().choose(); assertTrue((1..3).none { e(it).repair })
+    }
+
     /** One part of it is wrong whoever sends it: it's here all the same, and says so; and later it can be repaired. */
     @Test fun nobodyHasItRight() {
         begin("nobody", 36 * mb); always = setOf(500); add()
         until("it's here") { now().status == DownloadStatus.COMPLETED }
         assertEquals(1, now().damaged); assertEquals("Part of it is damaged", DownloadStatusText.damage(now())); assertTrue("damaged" in DownloadStatusText.detail(now()))
-        always = emptySet(); OfflineDownloads.repair("d"); until("repaired") { !now().repair }; isRight(); assertNull(DownloadStatusText.damage(now()))
+        always = emptySet(); OfflineDownloads.repair("d"); until("repaired") { !now().repair }; isRight(); assertEquals("1 damaged part repaired", DownloadStatusText.damage(now()))
+        assertNull("not for good", DownloadStatusText.damage(now(), System.currentTimeMillis() + 8 * 24 * 3600_000L))
     }
 }

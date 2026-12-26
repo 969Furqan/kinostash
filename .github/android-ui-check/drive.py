@@ -856,6 +856,23 @@ def damaged():
         as_before(); sh(f"printf x | dd of='{at}' bs=1 seek={size * 6 // 10} conv=notrunc"); check("(one byte of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right]); adb("logcat", "-c")
         icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button(); check("it plays", wait(lambda: playing() and where() > 2, 60, 0.5), f"{film()}")
         check("what nobody notices is found and put right, too", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); check("and it plays on", playing(), f"{film()}")
+        # And by hand, from the list of downloads: it says how far that is and how long it still takes, and in the end what came of it.
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
+        as_before(); sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 3 // 65536} count={size // 3 // 65536} conv=notrunc", 120); check("(a third of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right])
+        def by_hand(): tap("More", 25, exact=True); time.sleep(1.5); shot("the-menu"); tap("Check for damage", exact=True)
+        def long_press(): n = [x for x in nodes() if WRONG["name"] in x[0]][-1]; sh(f"input swipe {n[1]} {n[2]} {n[1]} {n[2]} 900"); time.sleep(1.5); tap("Check for damage", exact=True)
+        icon(); time.sleep(4); tap("Downloads", 25, exact=True); tap(WRONG["name"], 25); time.sleep(2); by_hand(); began = time.time(); said = []; pictured = False
+        while time.time() - began < 240 and (time.time() - began < 3 or item().get("repair")):
+            for t in re.findall(r"android\.text=\S+ \(([^)]*)\)", sh("dumpsys notification --noredact")):
+                if WRONG["name"] in t and t not in [x[1] for x in said]: said.append((round(time.time() - began), t))
+            if not pictured and any("epairing" in t for _, t in said) and "left" in said[-1][1]: pictured = True; shot("repaired-by-hand")
+            time.sleep(1)
+        took = time.time() - began; check("checked by hand, it's put right", sh(f"sha1sum '{at}'").split()[:1] == [right], f"after {took:.0f} s; {item().get('damaged')} {item().get('repair')} {item().get('error')}")
+        check("the notification says how long it takes", any(re.search(r"Repairing .* (under a minute|\d+ min) left", t) for _, t in said), f"{said}")
+        check("and the list what came of it", wait(lambda: re.search(r"\d+ damaged parts repaired", texts()), 20, 1), texts()[:300]); shot("what-came-of-it")
+        long_press(); time.sleep(2); check("a long press opens it as well, and nothing is played by that", "PlayerActivity" not in front(), front())
+        check("a second time there's nothing to find", wait(lambda: "No damage found" in texts(), 120, 2), texts()[:300]); shot("no-damage")
     finally: honest.kill(); key("KEYCODE_BACK"); time.sleep(1)
 
 

@@ -35,9 +35,11 @@ class Mending(
     private val begins = sums.begins(index); private val size = sums.files[index]
     private val first = (begins / sums.piece).toInt(); private val last = ((begins + size - 1) / sums.piece).toInt()
     private val wrong = LinkedHashSet<Int>(); private val given = HashSet<Int>()
+    /** Shared with the file next to it: whether they're right can only be told with that one's part of them. */
+    private val unsure = LinkedHashSet<Int>()
 
     /** Somebody watches it meanwhile, and doesn't need to know: the disk isn't kept busy. */
-    var gently = false
+    @Volatile var gently = false
 
     /** So many pieces were wrong, and are right now. */
     @Volatile var mended = 0
@@ -46,6 +48,8 @@ class Mending(
     val left: Int get() = synchronized(this) { wrong.size }
     /** So many couldn't be put right: whatever came was wrong again. */
     val hopeless: Int get() = synchronized(this) { given.size }
+    /** Nobody can tell yet whether all of it is right: somebody who shares it has to send something for that. */
+    val open: Boolean get() = synchronized(this) { wrong.isNotEmpty() || unsure.isNotEmpty() }
 
     private fun at(n: Int) = n * sums.piece
     private fun length(n: Int) = minOf(sums.piece, sums.total - at(n))
@@ -85,31 +89,39 @@ class Mending(
     }
 
     /** All of it is there: what hasn't been compared yet is now, and what's wrong is put right. */
-    suspend fun everything() {
+    suspend fun everything() { compare(); putRight() }
+
+    /** Compares what hasn't been yet. Nobody else is needed for that. */
+    suspend fun compare() {
         while (look { _, _ -> true }) { kotlin.coroutines.coroutineContext.ensureActive(); if (gently) delay(sums.piece * 1_000 / GENTLE) }
-        // Those that are shared with the file next to it: that one's part is needed as well.
-        for (n in setOf(first, last)) if (!isRight(n) && !isWhole(n)) synchronized(this) { if (n !in given) wrong += n }
+        for (n in setOf(first, last)) if (!isRight(n) && !isWhole(n)) synchronized(this) { if (n !in given && n !in wrong) unsure += n }
+        synchronized(this) { looking = false }
+    }
+
+    /** Fetches what's wrong until it's right. */
+    suspend fun putRight() {
         val together = (TOGETHER / sums.piece).toInt().coerceIn(1, 4)
         coroutineScope { repeat(together) { launch(Dispatchers.IO) { while (mendOne()) Unit } } }
     }
 
     /** Puts one piece right that's wrong. False: there's none (that nobody's at). */
     private suspend fun mendOne(): Boolean {
-        val n = synchronized(this) { wrong.firstOrNull { it !in busy }?.also { busy += it } } ?: return false
+        val n = synchronized(this) { (unsure + wrong).firstOrNull { it !in busy }?.also { busy += it; cost[it] = 0 } } ?: return false
         try {
             val ok = mend(n)
-            synchronized(this) { wrong -= n; if (!ok) given += n }
+            synchronized(this) { if (n in wrong) { fixed += length(n); spent += cost[n] ?: 0 }; wrong -= n; unsure -= n; if (!ok) given += n }
             if (ok) synchronized(right) { right.set(n) }
-        } finally { synchronized(this) { busy -= n } }
+        } finally { synchronized(this) { busy -= n; coming -= n } }
         return true
     }
     private val busy = HashSet<Int>()
 
     private suspend fun mend(n: Int): Boolean = Versions(n).use { v ->
-        // What's there counts as well: mostly only a little of it is wrong. (Unless it can't be read.)
-        val read = try { v.add { gather(n, there = true, it) }; true } catch (_: IOException) { false }
+        // What's there counts as well: mostly only a little of it is wrong. (Unless it can't be read. That nobody sends the rest of it is another matter.)
+        val read = try { v.add { gather(n, there = true, it) }; true } catch (_: Unreadable) { false }
         // (Of a piece that's shared with the next file it wasn't known yet whether anything is wrong.)
         if (read && !isWhole(n) && v.right() != null) return true
+        synchronized(this) { if (unsure.remove(n)) wrong += n }
         repeat(TRIES) {
             v.add { gather(n, there = false, it) }
             v.right()?.let { v.write(it, all = !read); synchronized(this) { mended++ }; return true }
@@ -120,17 +132,25 @@ class Mending(
     /** All of a piece: from the file as far as it's [there], else fetched. */
     private suspend fun gather(n: Int, there: Boolean, each: (ByteArray, Int) -> Unit) {
         val from = at(n); val to = from + length(n); var at = 0L
+        synchronized(this) { coming[n] = 0 }
         for ((i, long) in sums.files.withIndex()) {
             val a = maxOf(from, at) - at; val b = minOf(to, at + long) - at
-            if (b > a) { if (there && i == index) read(a, b - a, each) else fetch(i, a, b - 1, each) }
+            if (b > a) { if (there && i == index) read(a, b - a, each) else fetch(i, a, b - 1) { bytes, k -> cameIn(n, k); each(bytes, k) } }
             at += long
             if (at >= to) return
         }
     }
 
-    private fun read(from: Long, n: Long, each: (ByteArray, Int) -> Unit) = RandomAccessFile(file, "r").use { f ->
-        f.seek(from); val b = ByteArray(256 * 1024); var left = n
-        while (left > 0) { val k = f.read(b, 0, minOf(b.size.toLong(), left).toInt()); if (k < 0) throw IOException("It ends early"); each(b, k); left -= k }
+    /** The file itself can't be read there. */
+    private class Unreadable(e: IOException) : IOException(e)
+
+    private fun read(from: Long, n: Long, each: (ByteArray, Int) -> Unit) = try { RandomAccessFile(file, "r") } catch (e: IOException) { throw Unreadable(e) }.use { f ->
+        val b = ByteArray(256 * 1024); var left = n
+        while (left > 0) {
+            val k = try { if (left == n) f.seek(from); f.read(b, 0, minOf(b.size.toLong(), left).toInt()) } catch (e: IOException) { throw Unreadable(e) }
+            if (k < 0) throw Unreadable(IOException("It ends early"))
+            each(b, k); left -= k
+        }
     }
 
     /** A piece as it came in one time and another, one after the other in a file of their own. */
@@ -205,7 +225,42 @@ class Mending(
         override fun close() { runCatching { f.close() }; at.delete() }
     }
 
+    // --- How it's going -------------------------------------------------------------------------
+
+    /** All of it is still being compared. */
+    private var looking = true
+    /** What has come in for this, in bytes. */
+    private var came = 0L
+    /** For the pieces it's at: what has come in of them this time, and in all. */
+    private val coming = HashMap<Int, Long>(); private val cost = HashMap<Int, Long>()
+    /** Of those that are done: how long they are, and what had to come in for that. (With somebody who sends wrong data it's more.) */
+    private var fixed = 0L; private var spent = 0L
+    private val comparing = Pace(); private val loading = Pace()
+    private var furthest = 0; private var heard = -1L; private var heardAt = 0L
+
+    private fun cameIn(n: Int, k: Int) = synchronized(this) { came += k; coming.merge(n, k.toLong(), Long::plus); cost.merge(n, k.toLong(), Long::plus) }
+
+    /** How it's going, for whoever shows it. Asked for about once a second, it can also say how long it still takes. */
+    fun now(ms: Long = System.nanoTime() / 1_000_000): Mend = synchronized(this) {
+        val all = last - first + 1; val seen = synchronized(right) { right.get(first, last + 1).cardinality() } + wrong.size + given.size
+        val done = seen * sums.piece + came
+        if (looking) return Mend(true, seen * 100 / all, wrong.size, comparing.at(ms, seen.toLong())?.takeIf { it > 0 }?.let { ((all - seen) / it).toLong() }, done = done)
+        val rest = wrong.sumOf { length(it) }; val here = coming.entries.sumOf { (n, k) -> if (n in wrong) minOf(k, length(n)) else 0 }
+        // (Some of it will be wrong again, and has to come once more: how much is known better with each piece that's done.)
+        val few = 4 * sums.piece; val often = maxOf(1.0, (spent + few * 1.3) / (fixed + few))
+        val speed = loading.at(ms, came)
+        if (came != heard) { heard = came; heardAt = ms }
+        // (A piece that has to be fetched once more doesn't take it back.)
+        if (rest > 0) furthest = maxOf(furthest, ((fixed + here) * 100 / (fixed + rest)).toInt().coerceAtMost(99))
+        Mend(
+            wrong.isEmpty(), if (wrong.isEmpty()) seen * 100 / all else furthest, wrong.size,
+            speed?.takeIf { it > 0 && rest > 0 }?.let { ((rest * often - here).coerceAtLeast(0.0) / it).toLong() }, speed?.toLong() ?: 0, waits = ms - heardAt > QUIET_MS, done = done,
+        )
+    }
+
     companion object {
+        /** Nothing for so long, and nobody is sending. */
+        private const val QUIET_MS = 6_000L
         /** What the people who share it send at a time: so much is right or wrong together. */
         const val BLOCK = 16 * 1024
         /** So often a piece is fetched until it's left as it is. */
@@ -217,4 +272,39 @@ class Mending(
         private const val MOST_COMPARED = 400.0 * 1024 * 1024
         private const val LONG_ENOUGH = 3_000_000_000L
     }
+}
+
+/** How putting a download right is going (see [Mending.now]): first all of it is compared, then what's damaged is fetched again. */
+data class Mend(
+    /** It's still being found out what's damaged. If not, that's being fetched. */
+    val comparing: Boolean,
+    /** How far that is. Null: it hasn't begun, as somebody who shares it has to say what's right first. */
+    val percent: Int?,
+    /** So many parts are known to be damaged, and aren't right yet. */
+    val parts: Int = 0,
+    /** The seconds until that's done, the way it's going. Null: nobody can say (yet). */
+    val left: Long? = null,
+    /** What comes in, in bytes a second. */
+    val speed: Long = 0,
+    /** Nobody has sent anything for a while. */
+    val waits: Boolean = false,
+    /** What was compared and what came in, in bytes: as long as that grows, it gets somewhere. */
+    val done: Long = 0,
+) {
+    companion object { val ASKING = Mend(comparing = true, percent = null) }
+}
+
+/** How much gets done a second, by the last [over] ms: steady enough to say how long the rest takes. */
+internal class Pace(private val over: Long = 12_000) {
+    private val marks = ArrayDeque<LongArray>()
+
+    /** So much is [done] by now ([ms]). Null: it's too early to say. */
+    fun at(ms: Long, done: Long): Double? {
+        marks.addLast(longArrayOf(ms, done))
+        while (marks.size > 2 && ms - marks[1][0] >= over) marks.removeFirst()
+        val (since, had) = marks.first()
+        return if (ms - since < ENOUGH_MS) null else (done - had) * 1000.0 / (ms - since)
+    }
+
+    private companion object { const val ENOUGH_MS = 1_500L }
 }
