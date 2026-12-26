@@ -275,7 +275,7 @@ class DesktopPlayerLiveTest {
             until("it plays, unseen") { s.at > 31 && s.frame.value == null }
             until("a picture after all") { s.frame.value != null }
             assertTrue(DesktopPlayer.inSoftware)
-            assertTrue("from the same moment (${s.at})", s.at in 31.0..60.0)
+            assertTrue("from the same moment, as nothing of it has been seen (${s.at})", s.at in 30.0..33.0)
             until("and on") { s.at > 40 && s.isPlaying.value }
         } finally { DesktopPlayer.cardIsBlind = false; DesktopPlayer.inSoftware = false }
     }
@@ -563,15 +563,27 @@ class DesktopPlayerLiveTest {
     /** From a certain place on a download is nothing but rubbish: that isn't the end of the film, and no next episode is due. It's put right, and goes on by itself. */
     @Test fun aDownloadThatBreaksOff() {
         val whole = File(videos, "long.mkv").readBytes(); val at = whole.size / 5 // (a minute into it)
-        val f = File(Core.platform.filesDir, "breaks.mkv").apply { writeBytes(whole.copyOf(at) + ByteArray(whole.size - at).also(java.util.Random(1)::nextBytes)) }; val hash = "ab".repeat(20)
-        OfflineDownloads.store.add(DownloadItem("breaks", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/0", hash, 0, "breaks.mkv", status = DownloadStatus.COMPLETED, filePath = f.path, bytesDone = f.length(), bytesTotal = f.length()))
+        val f = File(Core.platform.filesDir, "breaks.mkv").apply { writeBytes(whole.copyOf(at) + ByteArray(whole.size - at).also(java.util.Random(1)::nextBytes)) }
+        putRightFirst(f, whole, leftOff = 50, says = 50.0..66.0)
+    }
+
+    /** As good as all of it is gone. VLC doesn't say so: its clock runs, and there's never a picture. (And it isn't the graphics card's fault.) */
+    @Test fun aDownloadThatsAsGoodAsGone() {
+        val whole = File(videos, "big.mp4").readBytes(); val f = File(Core.platform.filesDir, "gone.mp4").apply { writeBytes(whole.copyOf(whole.size / 10) + ByteArray(whole.size - whole.size / 10)) }
+        val was = SILENT_S; SILENT_S = 4
+        try { putRightFirst(f, whole, leftOff = 100, says = 99.0..101.0); assertFalse(DesktopPlayer.inSoftware) } finally { SILENT_S = was; DesktopPlayer.inSoftware = false }
+    }
+
+    private fun putRightFirst(f: File, whole: ByteArray, leftOff: Int, says: ClosedFloatingPointRange<Double>) {
+        val hash = "ab".repeat(20)
+        OfflineDownloads.store.add(DownloadItem("breaks", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/0", hash, 0, f.name, status = DownloadStatus.COMPLETED, filePath = f.path, bytesDone = whole.size.toLong(), bytesTotal = whole.size.toLong()))
         try {
-            leftOffAt(50); val s = PlayerSession(PlayRequest(null, "Film", "movie", "tt1", "tt1", "Film", null, null, filePath = f.path, downloadId = "breaks")); session = s; DesktopPlayer.session.value = s
+            leftOffAt(leftOff); val s = PlayerSession(PlayRequest(null, "Film", "movie", "tt1", "tt1", "Film", null, null, filePath = f.path, downloadId = "breaks")); session = s; DesktopPlayer.session.value = s
             until("it says so", 40) { s.error.value != null }
-            assertEquals("This download is damaged", s.error.value); assertSame("it isn't over", s, DesktopPlayer.session.value); assertTrue("${s.at}", s.at in 50.0..66.0)
+            assertEquals("This download is damaged", s.error.value); assertSame("it isn't over", s, DesktopPlayer.session.value); assertTrue("${s.at}", s.at in says)
             assertTrue("it's to be repaired", OfflineDownloads.store.get("breaks")!!.repair)
-            f.writeBytes(whole); OfflineDownloads.store.update("breaks") { it.copy(repair = false, damaged = app.kinostash.android.downloads.DownloadRepairs.AS_SHARED) }
-            until("it goes on by itself", 20) { s.error.value == null && s.isPlaying.value && s.at > 68 }
+            f.delete(); f.writeBytes(whole); OfflineDownloads.store.update("breaks") { it.copy(repair = false, damaged = app.kinostash.android.downloads.DownloadRepairs.AS_SHARED) }
+            until("it goes on by itself", 20) { s.error.value == null && s.isPlaying.value && s.frame.value != null && s.at > says.endInclusive + 2 }
         } finally { session?.close(); OfflineDownloads.store.remove("breaks") }
     }
 
@@ -803,7 +815,7 @@ class DesktopPlayerLiveTest {
 
         /** A minute of test picture with English and Japanese audio, and Spanish (on by default) and English subtitles. */
         fun makeVideos() {
-            if (File(videos, "long.mkv").exists() && File(videos, "unnamed.mkv").exists()) return
+            if (File(videos, "big.mp4").exists() && File(videos, "unnamed.mkv").exists()) return
             File(videos, "es.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nPROPIO\n"); File(videos, "en.srt").writeText("1\n00:00:00,000 --> 00:01:00,000\nOWN\n")
             fun ffmpeg(args: String) = check(ProcessBuilder(listOf("ffmpeg", "-v", "error", "-y") + args.split(' ')).directory(videos).inheritIO().start().waitFor() == 0)
             ffmpeg("-f lavfi -i testsrc=s=320x180:r=10:d=60 -f lavfi -i sine=440:d=60 -f lavfi -i sine=880:d=60 -i es.srt -i en.srt -map 0:v -map 1:a -map 2:a -map 3 -map 4 " +
@@ -816,6 +828,7 @@ class DesktopPlayerLiveTest {
                 "-f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename part%d.ts pieces.m3u8")
             // About a megabyte for every 8 seconds, like a small film.
             ffmpeg("-f lavfi -i testsrc2=s=640x360:r=24:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -b:v 1M -minrate 1M -maxrate 1M -bufsize 1M -x264-params nal-hrd=cbr -g 96 -c:a aac -b:a 48k big.mkv")
+            ffmpeg("-i big.mkv -c copy -movflags +faststart big.mp4")
             ffmpeg("-f lavfi -i testsrc=s=160x90:r=5:d=300 -f lavfi -i sine=440:d=300 -c:v libx264 -preset ultrafast -g 5 -c:a aac -b:a 48k long.mkv")
             for (n in listOf("dark", "dark2")) ffmpeg("-f lavfi -i color=c=0x101010:s=320x180:r=10:d=60 -f lavfi -i sine=440:d=60 -c:v libx264 -preset ultrafast -g 10 -c:a aac -b:a 48k $n.mkv")
             File(videos, "font.ttf").writeBytes(ByteArray(5_000_000).also { java.util.Random(1).nextBytes(it) })

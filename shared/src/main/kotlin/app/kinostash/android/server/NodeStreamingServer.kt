@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -78,6 +79,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
                         // Before any torrent starts: the server reads these when it creates one.
                         warmed.clear()
                         withContext(Dispatchers.IO) { runCatching { applyTorrentProfile() }; runCatching { keeping.started() } }
+                        ServerUrls.own = peer::source
                         updater.markGood(version)
                         starts++
                         _state.value = ServerState.Ready(version)
@@ -130,14 +132,14 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     protected open val keeping: Keeping by lazy { Keeping(torrents) }
     /** Starts a torrent. (Its answer, what's in it, comes once somebody has told it: that can take any time.) */
     protected fun start(hash: String, body: String) {
-        folderFor(hash)
         scope.launch { runCatching { withTimeoutOrNull(3 * 60_000L) { patient.newCall(okhttp3.Request.Builder().url(ServerUrls.createUrl(hash)).post(body.toRequestBody("application/json".toMediaType())).build()).await { } } } }
     }
-    override suspend fun windowFor(infoHash: String, size: Long?, download: Boolean): Window? = keeping.windowFor(infoHash.lowercase(), size, download).also { folderFor(infoHash) }
+    override suspend fun windowFor(infoHash: String, size: Long?, download: Boolean): Window? = keeping.windowFor(infoHash.lowercase(), size, download)
 
-    /** Where the server keeps what it knows about a torrent. It writes that down only if the folder is there already, and makes it itself only when all of the film goes there, too. */
-    private fun folderFor(hash: String): File? = File(dir, "stremio-cache/${hash.lowercase()}").takeIf { HASH.matches(it.name) }?.apply { mkdirs() }
-    override fun torrentFile(infoHash: String): File? = File(dir, "stremio-cache/${infoHash.lowercase()}/cache").takeIf { HASH.matches(it.parentFile.name) && it.isFile }
+    /** Has the server tell what's in its torrents. (A film it keeps on the disk it may know from the last time, and then it only has that in a file of its own.) */
+    private val peer by lazy { LocalPeer(File(dir, "torrents")) { hash -> runBlocking { ask("/$hash/stats.json") }?.let { said -> runCatching { !org.json.JSONObject(said).isNull("files") }.getOrDefault(false) } == true } }
+    override fun torrentFile(infoHash: String): File? =
+        peer.file(infoHash) ?: File(dir, "stremio-cache/${infoHash.lowercase()}/cache").takeIf { HASH.matches(it.parentFile.name) && it.isFile }
 
     /** Torrents already started by [prewarm] (the server keeps them while they're in use). */
     private val warmed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
@@ -248,6 +250,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
         val p = process; process = null
         p?.let { stopNow(it) }
         _state.value = ServerState.Stopped
+        ServerUrls.own = null
     }
 
     /** URL the player / downloader should read for a torrent file. */
