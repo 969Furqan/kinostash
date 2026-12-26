@@ -1660,7 +1660,7 @@ def notices():
 def download():
     """A download goes on with the app closed, and finishes."""
     global speed
-    speed = 1_500_000
+    speed = 700_000  # (on each of four connections: it mustn't be finished before the app is closed)
     size = os.path.getsize(FILM)
     log(f"the film has {size} bytes: about {size / speed:.0f} s on one connection")
     page()
