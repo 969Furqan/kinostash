@@ -20,7 +20,12 @@ object DesktopDownloader : DownloadEngine() {
         KeepAwake.setDownloading(downloading.isNotEmpty() || OfflineDownloads.moving.value != null) // no sleeping halfway through a download
         val pct = downloading.takeIf { it.isNotEmpty() }?.let { l -> (l.sumOf { it.progress.toDouble() } / l.size * 100).toInt() }
         val moving = OfflineDownloads.moving.value
-        summary.value = if (downloading.isEmpty() && moving != null) app.kinostash.android.downloads.DownloadStatusText.moving(moving) else if (downloading.isEmpty()) "${active.size} queued" else "${downloading.size} downloading · $pct%"
+        summary.value = when {
+            downloading.isNotEmpty() -> "${downloading.size} downloading · $pct%"
+            moving != null -> app.kinostash.android.downloads.DownloadStatusText.moving(moving)
+            active.isNotEmpty() -> "${active.size} queued"
+            else -> app.kinostash.android.downloads.DownloadRepairs.now()?.let { "Repairing a download" }
+        }
     }
 
     override fun onFinished(item: DownloadItem) = DesktopNotices.downloaded(item)

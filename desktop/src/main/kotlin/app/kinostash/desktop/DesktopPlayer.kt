@@ -238,6 +238,8 @@ object DesktopPlayer : PlayerLauncher {
 
 /** Playing this many seconds without a single picture: there won't be one. */
 private const val UNSEEN_S = 4
+/** A film from the disk that has given nothing at all for this many seconds can't be read. (A drive that was asleep takes a few.) */
+@Volatile internal var SILENT_S = 15
 /** Playing, but the picture hasn't moved for this long: treated as buffering (see watchPlayback). */
 private const val FROZEN_MS = 3_000L
 /** The screen stays on this long while a film loads, or waits for its data or the internet. */
@@ -638,6 +640,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             var lastPos = -1L
             var frozenSince = 0L
             var unseen = 0
+            var silent = 0; var blamed = false
             while (isActive) {
                 delay(1_000)
                 val p = mp ?: continue
@@ -651,13 +654,25 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 stuck.value = frozenSince != 0L && now - frozenSince >= FROZEN_MS
                 val buffering = isBuffering.value || stuck.value
                 if (buffering) waitedAt = now
+                // What's on the disk is there at once. When there's nothing in it that VLC can make anything of, it doesn't say so: it sits there for
+                // good, or its clock runs and there's never a picture, whoever decodes it.
+                val blind = !online && arrived && pictures == 0 && DesktopPlayer.inSoftware && p.video().trackCount() > 0
+                silent = if (!online && wantsPlay && opened && !over && (stuck.value || !arrived || blind)) silent + 1 else 0
+                if (silent >= SILENT_S) {
+                    silent = 0
+                    if (blamed) DesktopPlayer.inSoftware = false // (it wasn't the graphics card, then)
+                    val got = arrived; if (pictures == 0) { arrivedIn = -1; positionMs.longValue = startAt } // (nothing of it has been seen: it goes on where it was opened)
+                    engine?.controls()?.stop()
+                    act(recovery.onError(started = got, network = false)) { showProblem("VLC_NOTHING_COMES") }
+                    continue
+                }
                 // It goes on, and there's no picture: the graphics card can't cope with its format (or says it can). VLC can do it without.
                 unseen = if (!buffering && isPlaying.value && arrived && pictures == 0 && p.video().trackCount() > 0) unseen + 1 else 0
                 if (unseen >= UNSEEN_S && !DesktopPlayer.inSoftware) {
-                    unseen = 0; DesktopPlayer.inSoftware = true
+                    unseen = 0; DesktopPlayer.inSoftware = true; blamed = true
                     app.kinostash.android.data.ProblemLog.record("Player", "No picture with the graphics card's decoder; decoding without it from now on")
-                    currentUrl?.let { u -> withContext(Dispatchers.Main) { open(u, pos) } }
-                    continue
+                    currentUrl?.let { u -> withContext(Dispatchers.Main) { open(u, startAt) } }
+                    continue // (nothing of it has been seen yet)
                 }
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
                 // (While the server was asked, the film may have gone on: then there's nothing more to say.)

@@ -240,7 +240,12 @@ internal class KeptFilm(@Volatile var url: String, val dir: File, private val ht
     /** Nobody reads it for now. */
     fun rest() { rests = true; call?.cancel(); lock.withLock { changed.signalAll() } }
 
-    fun close() { closed = true; call?.cancel(); lock.withLock { changed.signalAll() }; runCatching { loader?.join(2_000) }; dir.deleteRecursively() }
+    fun close() {
+        closed = true; call?.cancel(); lock.withLock { changed.signalAll() }
+        runCatching { loader?.join(2_000) }
+        // (Windows doesn't let go of a file as long as somebody has it open, and who reads from it notices only in a moment.)
+        repeat(30) { if (dir.deleteRecursively()) return; Thread.sleep(100) }
+    }
 
     /** The player waits for what's at [at]. When that isn't what's coming in, the connection is needed there (it may be waiting for something itself). */
     private fun needs(at: Long) {

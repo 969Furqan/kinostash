@@ -35,6 +35,9 @@ object ServerUrls {
         return (given + PUBLIC_TRACKERS.map { "tracker:$it" } + "dht:${infoHash.lowercase()}").distinct()
     }
 
+    /** One more of those: where the server tells this app what's in a torrent (see [LocalPeer]). */
+    @Volatile internal var own: ((infoHash: String) -> String)? = null
+
     fun torrentUrl(infoHash: String, fileIdx: Int?, trackers: List<String>, download: Boolean = false): String {
         val params = buildList {
             if (download) add("download=1")
@@ -51,7 +54,7 @@ object ServerUrls {
 
     /** [minPeers]/[maxPeers]: how many peers to look for; downloads ask for more than streaming. [share]: others get from you what you have. [window]: how it's kept. */
     fun createBody(infoHash: String, trackers: List<String>, minPeers: Int = 40, maxPeers: Int = 200, share: Boolean = true, window: Window? = null): String {
-        val sources = org.json.JSONArray(peerSources(infoHash, trackers))
+        val sources = org.json.JSONArray(listOfNotNull(own?.invoke(infoHash)) + peerSources(infoHash, trackers))
         return org.json.JSONObject()
             .put("torrent", org.json.JSONObject().put("infoHash", infoHash.lowercase()))
             .put("peerSearch", org.json.JSONObject().put("sources", sources).put("min", minPeers).put("max", maxPeers))

@@ -1,6 +1,7 @@
 package app.kinostash.android.downloads
 
 import app.kinostash.android.Core
+import app.kinostash.android.data.ProblemLog
 import app.kinostash.android.downloads.Segments.Companion.onTheDisk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,7 @@ class DownloadRepairs internal constructor(
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 System.err.println("DownloadRepairs: ${next.id}: $e")
+                ProblemLog.record("Downloads", "Couldn't compare \"${next.title}\" with its checksums${if (store.get(next.id)?.repair == true) " to repair it" else ""}: ${e.message ?: e}", e)
                 if (store.get(next.id)?.repair != true) return@launch
                 val n = tries.merge(next.id, 1, Int::plus)!!
                 if (n >= TRIES) { tries.remove(next.id); done(next.id, maxOf(1, next.damaged)); Core.platform.toast("\"${next.title}\" couldn't be repaired: nobody who shares it can be reached. Another copy may be the better choice.", long = true) }

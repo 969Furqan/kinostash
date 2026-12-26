@@ -129,7 +129,7 @@ class TorrentRightTest {
         OfflineDownloads.foundDamage("d"); assertTrue(now().repair)
         until("it's repaired") { !now().repair }
         isRight(); assertEquals(DownloadRepairs.AS_SHARED, now().damaged); assertEquals(DownloadStatus.COMPLETED, now().status)
-        assertEquals(listOf("\"Film\" is repaired: 2 damaged parts fetched again."), toasts.toList())
+        until("it says so") { toasts.isNotEmpty() }; assertEquals(listOf("\"Film\" is repaired: 2 damaged parts fetched again."), toasts.toList())
         assertTrue("only what was damaged: ${sent.get() / mb} MB", sent.get() < 12L * mb)
         // Found again: then it's the release.
         OfflineDownloads.foundDamage("d"); assertFalse(now().repair)
