@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.Call
@@ -1014,8 +1015,9 @@ abstract class DownloadEngine {
         val mending = check ?: mending(id, part, size, java.util.BitSet()) { it < 1_000 }
         if (mending != null) try {
             kotlinx.coroutines.coroutineScope {
-                val tell = launch { while (true) { going(id) { it.copy(bytesDone = size, speed = 0, error = null, mending = mending.now()) }; delay(1_000) } }
-                try { mending.everything() } finally { tell.cancel() }
+                val tell = launch { while (true) { going(id) { it.copy(bytesDone = size, speed = 0, error = null, mending = mending.now()) }; delay(1_000); if (mending.isAlone()) hangUp(id) } }
+                // (Of what it shares with the files next to it nobody could tell: all the rest is right, and that will do.)
+                try { mending.everything() } catch (e: IOException) { ensureActive(); if (mending.left > 0 || StorageGuard.isDiskFull(e)) throw e } finally { tell.cancel() }
             }
         } catch (e: Exception) {
             // It's all here but for a damaged part that nobody sends any more: better to have it like that than not at all. (It can be repaired later.)

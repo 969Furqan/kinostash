@@ -258,7 +258,15 @@ class Mending(
         )
     }
 
+    /**
+     * Nobody has sent anything for quite a while, and all that's known of it is right: what it shares with the files next to it, only others
+     * could tell, isn't worth waiting for. (Goes by [now].)
+     */
+    fun isAlone(ms: Long = System.nanoTime() / 1_000_000): Boolean = synchronized(this) { !looking && heard >= 0 && wrong.isEmpty() && unsure.isNotEmpty() && ms - heardAt > aloneMs }
+
     companion object {
+        /** See [isAlone]. (Shorter in tests.) */
+        internal var aloneMs = 25_000L
         /** Nothing for so long, and nobody is sending. */
         private const val QUIET_MS = 6_000L
         /** What the people who share it send at a time: so much is right or wrong together. */

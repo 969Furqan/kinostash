@@ -113,13 +113,7 @@ class DownloadRepairs internal constructor(
             // the rest is right, that will do.
             fun fine() = m.left == 0 && d.damaged <= 0
             coroutineScope {
-                val tell = launch {
-                    var alone = 0
-                    while (true) {
-                        val now = m.now(); say(now); delay(1_000); m.gently = gently()
-                        if (!loads || !fine() || !now.waits) alone = 0 else if (++alone * 1_000L >= aloneMs) hangUp(d.id)
-                    }
-                }
+                val tell = launch { while (true) { say(m.now()); delay(1_000); m.gently = gently(); if (fine() && m.isAlone()) hangUp(d.id) } }
                 try {
                     m.compare(); compared = true
                     if (m.open && !(fine() && !may())) {
@@ -179,10 +173,8 @@ class DownloadRepairs internal constructor(
         /** [DownloadItem.mended]: there was nobody to say what's right. */
         const val NOBODY = -1
         private const val TRIES = 4
-        /** From one try to the next, and longer each time. (Shorter in tests, like the next one.) */
+        /** From one try to the next, and longer each time. (Shorter in tests.) */
         internal var pauseMs = 60_000L
-        /** So long without a word from anybody. */
-        internal var aloneMs = 20_000L
         /** To be compared without a word, unless something's wrong with them. (Here, as the downloader may only just be starting.) */
         internal val quietly: MutableSet<String> = ConcurrentHashMap.newKeySet()
         /** The one that's being worked on. */

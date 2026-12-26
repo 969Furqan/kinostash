@@ -36,8 +36,9 @@ class TorrentRightTest {
     @Volatile private var wrong = 0.0
     @Volatile private var always = emptySet<Int>()
     @Volatile private var pause = 0L
-    /** They're there, but nothing comes. */
+    /** They're there, but nothing comes; or nothing of the file before it. */
     @Volatile private var silent = false
+    @Volatile private var onlyThisOne = false
     private val sent = AtomicLong()
     private var film = ByteArray(0)
     private val toasts = CopyOnWriteArrayList<String>()
@@ -69,7 +70,7 @@ class TorrentRightTest {
             val b = if (file == 0) before else film
             val (a, z) = head["range"]!!.removePrefix("bytes=").split('-').let { it[0].toInt() to (it[1].toIntOrNull() ?: (b.size - 1)) }
             out.write("HTTP/1.1 206 OK\r\nContent-Range: bytes $a-$z/${b.size}\r\nContent-Length: ${z - a + 1}\r\nContent-Type: video/x-matroska\r\n\r\n".toByteArray())
-            while (silent) Thread.sleep(20)
+            while (silent || onlyThisOne && file == 0) Thread.sleep(20)
             var at = a; val r = Random(System.nanoTime())
             while (at <= z) {
                 val n = minOf(16384 - at % 16384, z + 1 - at)
@@ -90,7 +91,7 @@ class TorrentRightTest {
         val torrent = File(p.filesDir, "torrent").apply { writeBytes(MendingTest.torrent(piece, before, film)) }
         Core.server = object : StreamingServer by FakeServer() { override fun torrentFile(infoHash: String) = torrent.takeIf { checksums && infoHash == hash } }
     }
-    @After fun end() { silent = false; DownloadEngine.checksumsMs = 60_000; DownloadRepairs.pauseMs = 60_000; DownloadRepairs.aloneMs = 20_000; runBlocking { engine.standDown() }; runCatching { server.close() }; calls.forEach { runCatching { it.close() } }; ServerUrls.base = ServerUrls.BASE_URL }
+    @After fun end() { silent = false; onlyThisOne = false; DownloadEngine.checksumsMs = 60_000; DownloadRepairs.pauseMs = 60_000; app.kinostash.android.downloads.Mending.aloneMs = 25_000; runBlocking { engine.standDown() }; runCatching { server.close() }; calls.forEach { runCatching { it.close() } }; ServerUrls.base = ServerUrls.BASE_URL }
 
     private fun add(status: DownloadStatus = DownloadStatus.QUEUED) = DownloadItem("d", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/1", hash, 1, "Film.mkv", status = status).also { OfflineDownloads.store.add(it); engine.ensureRunning() }
     private fun now() = OfflineDownloads.store.get("d")!!
@@ -110,6 +111,13 @@ class TorrentRightTest {
     }
 
     @Test fun overOne() { begin("one", 20 * mb + 5, piece = 4 * mb); wrong = 0.02; add(); until("it's here") { now().status == DownloadStatus.COMPLETED }; isRight() }
+
+    /** All of it is here and right, but for a piece it shares with the file before it, and nobody sends that one's part of it: that's not waited for long. */
+    @Test fun nobodyForTheOneBeforeIt() {
+        begin("before-it", 36 * mb); onlyThisOne = true; wrong = 0.01; app.kinostash.android.downloads.Mending.aloneMs = 7_000; add(); val said = HashSet<String>()
+        until("it's here") { if (now().bytesDone >= film.size) said += said().substringBefore(" ·"); now().status == DownloadStatus.COMPLETED }; isRight(); assertEquals(0, now().damaged); assertNull(now().mending)
+        assertTrue("$said", "Checking: Waiting for someone who shares it" in said); assertTrue("$said", said.none { "Repairing" in it && "Nobody" in it })
+    }
 
     @Test fun pausedAndGoneOnWith() {
         begin("paused", 42 * mb); wrong = 0.02; pause = 2; add()
@@ -208,7 +216,7 @@ class TorrentRightTest {
 
     /** All of it is right but for what only others could tell, and nobody is there any more: that will do. */
     @Test fun nobodySendsAnything() {
-        val file = finished("silent", 12 * mb); File(file.parentFile, "checksums").writeBytes(MendingTest.torrent(mb, before, film)); silent = true; DownloadRepairs.aloneMs = 1_000
+        val file = finished("silent", 12 * mb); File(file.parentFile, "checksums").writeBytes(MendingTest.torrent(mb, before, film)); silent = true; app.kinostash.android.downloads.Mending.aloneMs = 7_000
         val t = System.nanoTime(); choose("Check for damage"); val all = watch(); val ms = (System.nanoTime() - t) / 1_000_000
         assertEquals("No damage found", DownloadStatusText.damage(now())); assertEquals(0, now().damaged); assertTrue("$ms ms, $all", ms < 15_000 && all.any { it == "Checking: Waiting for someone who shares it · 92%" })
     }
