@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kinostash.android.data.PlaybackProblem
@@ -67,4 +68,11 @@ private fun RepairProgress(id: String) {
         if (m != null) "${DownloadStatusText.verb(m)}: ${DownloadStatusText.mending(m.copy(speed = 0)).replaceFirstChar { it.lowercase() }}" else DownloadStatusText.damage(d).orEmpty(),
         color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
     )
+}
+
+/** Under the title in the player, while the download that's on ([id]) is being repaired: how long that still takes. */
+@Composable
+fun RepairLine(id: String?) {
+    val words by OfflineDownloads.store.items.collectDerived(id) { all -> all.firstOrNull { it.id == id }?.let(DownloadStatusText::whileItPlays) }
+    words?.let { Text(it, color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

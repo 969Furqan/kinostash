@@ -338,7 +338,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
     /** The download that's played from its file, what was known about damage in it when it was opened, and whether it has been waited for once that it's put right. */
-    @Volatile private var fromDownload: String? = null
+    var fromDownload by mutableStateOf<String?>(null)
+        private set
     @Volatile private var openedAs = 0
     @Volatile private var awaited = false
     /** When the film last had to wait for the network. */

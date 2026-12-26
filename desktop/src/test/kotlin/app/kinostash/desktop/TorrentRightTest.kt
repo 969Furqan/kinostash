@@ -188,6 +188,28 @@ class TorrentRightTest {
         assertNull(now().mending); assertEquals("Ready", DownloadStatusText.tag(now()).first)
     }
 
+    /** Nobody has noticed, and somebody watches it: it's compared by itself, and once something is found, they're told how long that takes; in the end that it's done. */
+    @Test fun whileItsWatched() {
+        val places = (2..32 step 2).toList().toIntArray(); val file = finished("watched", 40 * mb, *places); pause = 80; OfflineDownloads.setWatching(this, "d")
+        try {
+            OfflineDownloads.compareOnce("d"); until("it's found") { now().repair }; assertEquals(16, now().damaged); assertTrue("$toasts", toasts.isEmpty())
+            until("they're told") { toasts.isNotEmpty() }; assertTrue("$toasts", Regex("This download is damaged in places\\. It's being repaired while you watch: (under a minute|\\d+ min) left\\.").matches(toasts.single()))
+            Thread.sleep(1_500); assertEquals("once", 1, toasts.size); pause = 0; watch(); isRight(); until("it says so") { toasts.size == 2 }; assertEquals("\"Film\" is repaired: 16 damaged parts fetched again.", toasts[1])
+            // The player waits for it instead: it shows that by itself.
+            toasts.clear(); damage(file, *places); pause = 80; OfflineDownloads.store.update("d") { it.copy(damaged = 0) }; OfflineDownloads.foundDamage("d"); thread(isDaemon = true) { runBlocking { OfflineDownloads.untilRepaired("d") } }
+            until("it says how long") { "left" in said() }; Thread.sleep(1_500); assertTrue("$toasts", toasts.isEmpty()); pause = 0; watch(); isRight()
+        } finally { OfflineDownloads.setWatching(this, null) }
+    }
+
+    /** Without Wi-Fi: what was found by itself isn't forgotten, it waits like any other. */
+    @Test fun foundButNotNow() {
+        val file = finished("not-now", 20 * mb, 4, 9); engine.allowed = true; pause = 0
+        // (Its checksums come, and then the connection is gone.)
+        val server = Core.server; Core.server = object : StreamingServer by server { override fun torrentFile(infoHash: String) = server.torrentFile(infoHash).also { engine.allowed = false } }
+        OfflineDownloads.compareOnce("d"); until("it waits") { now().repair && now().error == "Will be repaired once you're on Wi‑Fi" }; assertEquals(2, now().damaged); assertTrue("$toasts", toasts.isEmpty())
+        engine.allowed = true; Core.server = server; watch(); isRight(); assertEquals("2 damaged parts repaired", DownloadStatusText.damage(now())); assertTrue(File(file.parentFile, "checksums").exists())
+    }
+
     /** Its checksums are here: comparing needs no internet. What's damaged waits for it, and isn't looked for twice. */
     @Test fun withoutInternet() {
         val file = finished("offline", 30 * mb); File(file.parentFile, "checksums").writeBytes(MendingTest.torrent(mb, before, film)); engine.allowed = false

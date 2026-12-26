@@ -325,7 +325,9 @@ object OfflineDownloads {
     }
 
     /** Until that's done, or there's no more to be done. */
-    suspend fun untilRepaired(id: String) { while (store.get(id)?.repair == true) delay(500) }
+    suspend fun untilRepaired(id: String) { awaited += id; try { while (store.get(id)?.repair == true) delay(500) } finally { awaited -= id } }
+    /** The ones a player waits for: it shows how that's going by itself. */
+    internal val awaited: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** What a player says when it leaves out a damaged place in [d] (null: in something that's streamed). */
     fun damageNote(d: DownloadItem?): String = when {

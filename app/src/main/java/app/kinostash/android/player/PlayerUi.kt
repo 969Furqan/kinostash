@@ -418,6 +418,7 @@ fun PlayerUi(a: PlayerActivity) {
                 Column(Modifier.weight(1f)) {
                     Text(a.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     a.party.value?.let { Text(app.kinostash.android.ui.partyLabel(it), color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    app.kinostash.android.ui.RepairLine(a.fromDownload)
                 }
                 IconButton(onClick = { sheet = Sheet.SUBTITLES; touch() }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO; touch() }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }

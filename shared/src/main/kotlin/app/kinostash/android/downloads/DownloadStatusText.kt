@@ -135,7 +135,7 @@ object DownloadStatusText {
         }
     }
 
-    private fun eta(secs: Long): String? {
+    internal fun eta(secs: Long): String? {
         return when {
             secs < 60 -> "under a minute left"
             secs < 3600 -> "${secs / 60} min left"
@@ -236,6 +236,11 @@ object DownloadStatusText {
             m.speed.takeIf { it > 0 && !m.waits }?.let { "${formatBytes(it)}/s" },
         ).joinToString(" · ")
     }
+
+    /** The same for whoever is watching it: "Repairing this download · 3 min left". Null: nothing is being done about it. */
+    fun whileItPlays(i: DownloadItem): String? = if (!i.repair || i.status != DownloadStatus.COMPLETED) null else i.mending?.let { m ->
+        "${verb(m)} this download · " + (if (m.waits && !m.comparing) "nobody is sending right now" else m.left?.let(::eta) ?: "${m.percent ?: 0}%")
+    } ?: i.error
 
     /** The same in short, next to what else there is of a title: "checking 34%". Null: none of [items] is being checked. */
     fun checking(items: List<DownloadItem>): String? =

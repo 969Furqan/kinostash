@@ -113,11 +113,18 @@ class DownloadRepairs internal constructor(
             // the rest is right, that will do.
             fun fine() = m.left == 0 && d.damaged <= 0
             coroutineScope {
-                val tell = launch { while (true) { say(m.now()); delay(1_000); m.gently = gently(); if (fine() && m.isAlone()) hangUp(d.id) } }
+                val tell = launch {
+                    var told = false
+                    while (true) {
+                        val now = m.now(); say(now); if (!told) told = tellWatcher(d, now)
+                        delay(1_000); m.gently = gently(); if (fine() && m.isAlone()) hangUp(d.id)
+                    }
+                }
                 try {
                     m.compare(); compared = true
                     if (m.open && !(fine() && !may())) {
-                        if (m.left > 0) store.update(d.id) { if (it.repair) it.copy(damaged = m.left) else it }
+                        // (Nobody has asked, but now there's something to be done about it. Unless somebody did, and has changed their mind.)
+                        if (m.left > 0) store.update(d.id) { if (it.repair || !d.repair) it.copy(damaged = m.left, repair = true) else it }
                         if (!may()) throw Waits()
                         loads = true; joined = true; join(d)
                         try { m.putRight() } catch (e: IOException) { if (!fine()) throw e }
@@ -131,6 +138,14 @@ class DownloadRepairs internal constructor(
             // (Not when something begins to stream just now: that may be from the same torrent.)
             if (joined && !OfflineDownloads.streaming.value) over(d)
         }
+    }
+
+    /** Somebody watches [d], and it plays on over what's damaged: how long that will be so. True: that's said (or not worth a word). */
+    private fun tellWatcher(d: DownloadItem, now: Mend): Boolean {
+        if (now.comparing || now.left == null || !OfflineDownloads.isWatched(d.id) || d.id in OfflineDownloads.awaited) return false
+        // (When a player came across it, it has said that much.)
+        if (now.left >= WORTH_A_WORD) Core.platform.toast((if (d.repair) "" else "This download is damaged in places. ") + "It's being repaired while you watch: ${DownloadStatusText.eta(now.left) ?: "that takes a while"}.", long = true)
+        return true
     }
 
     private fun done(d: DownloadItem, m: Mending) {
@@ -173,6 +188,8 @@ class DownloadRepairs internal constructor(
         /** [DownloadItem.mended]: there was nobody to say what's right. */
         const val NOBODY = -1
         private const val TRIES = 4
+        /** (Seconds. Before that's read, it's done.) */
+        private const val WORTH_A_WORD = 15
         /** From one try to the next, and longer each time. (Shorter in tests.) */
         internal var pauseMs = 60_000L
         /** To be compared without a word, unless something's wrong with them. (Here, as the downloader may only just be starting.) */

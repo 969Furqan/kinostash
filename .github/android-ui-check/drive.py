@@ -859,7 +859,8 @@ def damaged():
         # And by hand, from the list of downloads: it says how far that is and how long it still takes, and in the end what came of it.
         key("KEYCODE_BACK"); time.sleep(2)
         if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
-        as_before(); sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 3 // 65536} count={size // 3 // 65536} conv=notrunc", 120); check("(a third of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right])
+        def a_third_wrong(): sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 3 // 65536} count={size // 3 // 65536} conv=notrunc", 120); check("(a third of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right])
+        as_before(); a_third_wrong()
         def by_hand(): tap("More", 25, exact=True); time.sleep(1.5); shot("the-menu"); tap("Check for damage", exact=True)
         def long_press(): n = [x for x in nodes() if WRONG["name"] in x[0]][-1]; sh(f"input swipe {n[1]} {n[2]} {n[1]} {n[2]} 900"); time.sleep(1.5); tap("Check for damage", exact=True)
         icon(); time.sleep(4); tap("Downloads", 25, exact=True); tap(WRONG["name"], 25); time.sleep(2); by_hand(); began = time.time(); said = []; pictured = False
@@ -871,6 +872,12 @@ def damaged():
         took = time.time() - began; check("checked by hand, it's put right", sh(f"sha1sum '{at}'").split()[:1] == [right], f"after {took:.0f} s; {item().get('damaged')} {item().get('repair')} {item().get('error')}")
         check("the notification says how long it takes", any(re.search(r"Repairing .* (under a minute|\d+ min) left", t) for _, t in said), f"{said}")
         check("and the list what came of it", wait(lambda: re.search(r"\d+ damaged parts repaired", texts()), 20, 1), texts()[:300]); shot("what-came-of-it")
+        # Watched meanwhile: it plays, and under its title it says how long that takes. (For the eye: the controls aren't there for long enough to be read otherwise.)
+        a_third_wrong(); by_hand(); wait(lambda: any("epairing" in t for t in re.findall(r"android\.text=\S+ \(([^)]*)\)", sh("dumpsys notification --noredact"))), 30, 1); tap("Play", 15, exact=True)
+        check("it plays while it's repaired", wait(lambda: playing() and where() > 1, 40, 0.5), f"{film()} {front()}"); time.sleep(3); w, h = max(size_ := [int(v) for v in re.findall(r"\d+", sh("wm size").split(":")[-1])]), min(size_)
+        sh(f"input tap {w * 45 // 100} {h * 30 // 100}"); time.sleep(0.4); shot("watched-while-its-repaired"); check("and it's right in the end", wait(lambda: not item().get("repair") and sh(f"sha1sum '{at}'").split()[:1] == [right], 120, 3), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}")
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
         long_press(); time.sleep(2); check("a long press opens it as well, and nothing is played by that", "PlayerActivity" not in front(), front())
         check("a second time there's nothing to find", wait(lambda: "No damage found" in texts(), 120, 2), texts()[:300]); shot("no-damage")
     finally: honest.kill(); key("KEYCODE_BACK"); time.sleep(1)

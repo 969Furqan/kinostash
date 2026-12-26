@@ -404,6 +404,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 Column(Modifier.weight(1f)) {
                     Text(s.title.value, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     s.party.value?.let { Text(app.kinostash.android.ui.partyLabel(it), color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    app.kinostash.android.ui.RepairLine(s.fromDownload)
                 }
                 IconButton(onClick = { sheet = Sheet.SUBTITLES }) { Icon(Icons.Outlined.ClosedCaption, "Subtitles (C)", tint = Color.White) }
                 IconButton(onClick = { sheet = Sheet.AUDIO }) { Icon(Icons.Outlined.Audiotrack, "Audio", tint = Color.White) }

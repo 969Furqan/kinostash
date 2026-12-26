@@ -91,6 +91,16 @@ class CheckByHandTest {
         set(1) { it.copy(mending = Mend(true, 34, 0, 130)) }; assertTrue(sees("Checking Show S1E1 · 2 min left")); assertTrue(sees("checking 34%"))
     }
 
+    /** It plays on while it's repaired: a line under its title says how long that takes. */
+    @Test fun whileItPlays() {
+        val on = androidx.compose.runtime.mutableStateOf<String?>("e1"); show(800) { app.kinostash.android.ui.RepairLine(on.value) }; assertTrue(!sees("this download"))
+        set(1) { it.copy(repair = true, mending = Mend(true, 34, 0, null)) }; assertTrue(sees("Checking this download · 34%"))
+        set(1) { it.copy(mending = Mend(false, 45, 12, 200, 1L shl 20)) }; assertTrue(sees("Repairing this download · 3 min left"))
+        set(1) { it.copy(mending = Mend(false, 45, 12, null, 0, waits = true)) }; assertTrue(sees("Repairing this download · nobody is sending right now"))
+        set(1) { it.copy(mending = null, error = "Will be repaired once you're on Wi‑Fi") }; assertTrue(sees("Will be repaired once you're on Wi‑Fi"))
+        on.value = "e2"; rule.waitForIdle(); assertTrue(!sees("Will be")); on.value = "e1"; set(1) { it.copy(repair = false, error = null) }; assertTrue(!sees("this download"))
+    }
+
     /** The player waits for it: how far it is, and how long it still takes. */
     @Test fun inThePlayer() {
         val p = OfflineDownloads.repairFirst("e1", 0, "PARSING")!!; assertEquals("e1", p.repairs); show(800) { ProblemView(p, onFix = {}) }
