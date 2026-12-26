@@ -54,8 +54,8 @@ class Glances(private val scope: CoroutineScope, private val mayFetch: () -> Boo
             fun file(f: File) = Source(f.path, true, { f.length() }) { from, count ->
                 RandomAccessFile(f, "r").use { r -> r.seek(from); ByteArray(minOf(count.toLong(), f.length() - from).coerceAtLeast(0).toInt()).also(r::readFully) }
             }
-            /** From wherever a link leads, or [shared], from the streaming server. */
-            fun link(url: String, shared: Boolean) = RangeFile(url).let { r -> Source(url, false, r::size, shared, r) }
+            /** From wherever a link leads, or [shared], from the streaming server. (What the player has loaded of it is here already.) */
+            fun link(url: String, shared: Boolean) = RangeFile(url).let { r -> Source(url, false, r::size, shared) { from, count -> Reserve.look(url, from, count) ?: r.read(from, count) } }
         }
     }
 

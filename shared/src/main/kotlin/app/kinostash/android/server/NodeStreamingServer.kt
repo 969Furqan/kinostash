@@ -130,9 +130,14 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     protected open val keeping: Keeping by lazy { Keeping(torrents) }
     /** Starts a torrent. (Its answer, what's in it, comes once somebody has told it: that can take any time.) */
     protected fun start(hash: String, body: String) {
+        folderFor(hash)
         scope.launch { runCatching { withTimeoutOrNull(3 * 60_000L) { patient.newCall(okhttp3.Request.Builder().url(ServerUrls.createUrl(hash)).post(body.toRequestBody("application/json".toMediaType())).build()).await { } } } }
     }
-    override suspend fun windowFor(infoHash: String, size: Long?, download: Boolean): Window? = keeping.windowFor(infoHash.lowercase(), size, download)
+    override suspend fun windowFor(infoHash: String, size: Long?, download: Boolean): Window? = keeping.windowFor(infoHash.lowercase(), size, download).also { folderFor(infoHash) }
+
+    /** Where the server keeps what it knows about a torrent. It writes that down only if the folder is there already, and makes it itself only when all of the film goes there, too. */
+    private fun folderFor(hash: String): File? = File(dir, "stremio-cache/${hash.lowercase()}").takeIf { HASH.matches(it.name) }?.apply { mkdirs() }
+    override fun torrentFile(infoHash: String): File? = File(dir, "stremio-cache/${infoHash.lowercase()}/cache").takeIf { HASH.matches(it.parentFile.name) && it.isFile }
 
     /** Torrents already started by [prewarm] (the server keeps them while they're in use). */
     private val warmed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
@@ -350,6 +355,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
     companion object {
         /** What it prints when it's there: "EngineFS server started at http://127.0.0.1:11470". */
         private val ADDRESS = Regex("""started at (http://127\.0\.0\.1:\d+)""")
+        private val HASH = Regex("[0-9a-f]{40}")
         /** The ones it tries, in this order. */
         private val PORTS = 11470..11474
     }

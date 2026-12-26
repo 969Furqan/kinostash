@@ -590,11 +590,12 @@ private fun DownloadLine(d: DownloadItem) {
                 )
             }
             val line = app.kinostash.android.downloads.DownloadStatusText.run {
-                moving(d, moving) ?: if (done && !OfflineDownloads.isAway(d)) listOf(formatBytes(d.bytesTotal), subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else detail(d)
+                moving(d, moving) ?: if (done && !OfflineDownloads.isAway(d)) listOf(damage(d).orEmpty(), formatBytes(d.bytesTotal), subtitle(d, dropSize = true)).filter { it.isNotBlank() }.joinToString(" · ") else detail(d)
             }
             Text(line, fontSize = 12.sp, color = if (d.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             app.kinostash.android.ui.FasterCopyButton(d)
             app.kinostash.android.ui.StartNowButton(d)
+            app.kinostash.android.ui.RepairButton(d)
         }
         Spacer(Modifier.width(8.dp))
         if (d.status != DownloadStatus.FAILED) IconButton(onClick = { Core.player.playDownload(d) }) { Icon(Icons.Outlined.PlayArrow, "Play", tint = if (done) Accent else Color.White) }

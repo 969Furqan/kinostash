@@ -31,6 +31,7 @@ import app.kinostash.android.player.Cue
 import app.kinostash.android.player.MobileData
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.player.Reserve
 import app.kinostash.android.player.SubtitleParser
 import app.kinostash.android.player.SubtitleFile
 import app.kinostash.android.player.SubtitleFiles
@@ -510,6 +511,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
+        if (local != null) downloadId?.let(OfflineDownloads::compareOnce)
         DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online && coming == null }, req.stream?.trackers.orEmpty())
         if (resumeAt == null) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(OfflineSubtitles::saved).orEmpty()
@@ -547,8 +549,16 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // VLC reads up to 16 MB ahead, and before it goes anywhere else in the file it waits for what it's
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
         // middle. (The streaming server reads ahead by itself.)
-        val ahead = if (url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
-        engine?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }, ":avcodec-hw=none".takeIf { DesktopPlayer.inSoftware }).toTypedArray(), *ahead)
+        // A link is loaded ahead here, and what was played stays while it's watched. (Of a torrent, the streaming server does that on a computer.)
+        val from = if (online && coming == null && !live.value && !url.startsWith(ServerUrls.base)) Reserve.address(this, url, req.stream?.filename, watched) else url.also { Reserve.leave(this) }
+        val ahead = if (from != url || url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
+        engine?.media()?.play(from, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }, ":avcodec-hw=none".takeIf { DesktopPlayer.inSoftware }).toTypedArray(), *ahead)
+    }
+
+    @Volatile private var pausedAt = 0L
+    private val watched = object : Reserve.Watched {
+        override val lengthMs get() = durationMs.longValue
+        override val loads get() = wantsPlay || System.currentTimeMillis() - pausedAt < 5 * 60_000L
     }
 
     /** VLC plays a live channel like a film a few seconds long: ask what it is. */
@@ -921,7 +931,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         handedOver = false
         engine?.controls()?.setPause(false)
     }
-    fun pause() { wantsPlay = false; keyPausedAt = 0; engine?.controls()?.setPause(true) }
+    fun pause() { if (wantsPlay) pausedAt = System.currentTimeMillis(); wantsPlay = false; keyPausedAt = 0; engine?.controls()?.setPause(true) }
     fun togglePlay() { if (wantsPlay && error.value == null) pause() else play() }
 
     /** The player's window is the one in front. */
@@ -1121,6 +1131,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         recoveryWatch?.cancel()
         scope.cancel()
         DesktopPlayer.films?.playing(this, null)
+        Reserve.leave(this)
         // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
         if (engineReady) releaseEngine()
         app.kinostash.android.downloads.AutoClean.run()
@@ -1175,7 +1186,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 if (mp != null) {
                     val t = where()
                     positionMs.longValue = t
-                    durationMs.longValue.let { d -> hereMs.longValue = if (d > 0) Unfinished.upTo(this@PlayerSession, t.toFloat() / d)?.let { (it * d).toLong() } ?: 0 else 0 }
+                    durationMs.longValue.let { d -> hereMs.longValue = if (d > 0) (Unfinished.upTo(this@PlayerSession, t.toFloat() / d) ?: Reserve.upTo(this@PlayerSession, t.toFloat() / d))?.let { (it * d).toLong() } ?: 0 else 0 }
                     upNext.onProgress(t, durationMs.longValue, wantsPlay)
                     skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {

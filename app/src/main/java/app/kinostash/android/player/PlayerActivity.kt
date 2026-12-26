@@ -205,14 +205,8 @@ open class PlayerActivity : ComponentActivity() {
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(120_000) // torrent pieces can take a while
             .setAllowCrossProtocolRedirects(true)
-        // Start as soon as 1.5 s is buffered (the default waits for 2.5 s), and keep up to 50 s ahead.
-        // Torrent pieces arrive in bursts, so time matters more than a byte budget.
-        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
         player = ExoPlayer.Builder(this, KinostashRenderers(this, styled, { runOnUiThread(::tooSlow) }) { subtitleDelayMs.intValue })
-            .setLoadControl(load)
+            .setLoadControl(buffer)
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), styled.reader))
             // (Subtitles that are to keep their look, or not any more, change over while the film plays.)
             .setTrackSelector(DefaultTrackSelector(this).apply { setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)) })
@@ -242,6 +236,7 @@ open class PlayerActivity : ComponentActivity() {
                             retryWithoutSubtitles()
                             return
                         }
+                        if (overDamage(e)) return
                         // Its format doesn't play on this device: on to a copy that has another.
                         val tried = (e as? ExoPlaybackException)?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat
                         if (!pictured && e.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED && MimeTypes.isVideo(tried?.sampleMimeType)) return noPicture(tried, e)
@@ -276,6 +271,7 @@ open class PlayerActivity : ComponentActivity() {
                     override fun onVideoSizeChanged(size: VideoSize) { styled.video = size }
                     override fun onTracksChanged(tracks: Tracks) {
                         tracksVersion.intValue++
+                        if (!tracks.isEmpty) known = true
                         // (Without a decoder for its picture the player just plays the sound.)
                         val pictures = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                         if (pictures.isNotEmpty() && pictures.none { it.isSupported(true) } && Decoders.told) noPicture(pictures[0].getTrackFormat(0))
@@ -285,6 +281,7 @@ open class PlayerActivity : ComponentActivity() {
                     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { if (shownAddon == null) cues.value = cueGroup.cues }
                 })
             }
+        styled.damaged = { runOnUiThread { if (!isDestroyed) foundDamage() } }
         buttons = MediaButtons(this)
         req.party?.let { attachParty(it) }
         setContent { content() }
@@ -308,8 +305,9 @@ open class PlayerActivity : ComponentActivity() {
                     }
                     // (Not known while another copy loads: then it's still as long as the one before.)
                     if (p.length > 0 || live.value) durationMs.longValue = p.length
-                    // (Of one that's being downloaded: as far as it's here.)
-                    val here = if (p.length > 0) Unfinished.upTo(this@PlayerActivity, p.currentPosition.toFloat() / p.length)?.let { (it * p.length).toLong() } else null
+                    buffer.fits(currentUri?.takeIf { it.scheme == "file" }?.path?.let { File(it).length() } ?: Reserve.size(this@PlayerActivity), p.length)
+                    // (Of one that's being downloaded, or loaded ahead: as far as it's here.)
+                    val here = if (p.length > 0) (p.currentPosition.toFloat() / p.length).let { Unfinished.upTo(this@PlayerActivity, it) ?: Reserve.upTo(this@PlayerActivity, it) }?.let { (it * p.length).toLong() } else null
                     bufferedMs.longValue = maxOf(p.bufferedPosition, here ?: 0)
                     tellButtons()
                 }
@@ -369,6 +367,7 @@ open class PlayerActivity : ComponentActivity() {
         val coming = if (local == null) Unfinished.of(req) else null
         Unfinished.watch(this, coming)
         online = local == null && s != null
+        streams = online && coming == null
         makeWay()
         val uri: Uri = when {
             local != null -> Uri.fromFile(local)
@@ -383,7 +382,8 @@ open class PlayerActivity : ComponentActivity() {
             s?.url != null -> Uri.parse(s.address() ?: s.url)
             else -> { error.value = "Nothing to play"; return }
         }
-        if (uri != currentUri) { kind = null; live.value = false }
+        val sameCopy = uri == currentUri
+        if (!sameCopy) { kind = null; live.value = false }
         currentUri = uri
         glances.of(when { local != null -> Glances.Source.file(local); coming != null -> Unfinished.look(coming); uri.scheme?.startsWith("http") == true -> Glances.Source.link(uri.toString(), shared = req.stream?.infoHash != null); else -> null })
         styled.film("${req.videoId} ${s?.key ?: local?.name}")
@@ -402,6 +402,7 @@ open class PlayerActivity : ComponentActivity() {
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
+        fromDownload = downloadId.takeIf { local != null }
         if (opened) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
@@ -409,7 +410,8 @@ open class PlayerActivity : ComponentActivity() {
         }
         // Start right away; addon subtitles are fetched in the background (they used to delay playback,
         // even for downloaded files, while up to 40 subtitle files were fetched one by one).
-        sourceStarted = false; pictured = false; notHere = false
+        sourceStarted = false; pictured = false; notHere = false; known = false
+        if (!sameCopy) damage.reset()
         startResume = resume
         // Downloaded files are never switched; streams are watched for stalls from here on.
         recovery.beginSource(s, online = local == null, yours = s != null && s.key == picked)
@@ -583,7 +585,9 @@ open class PlayerActivity : ComponentActivity() {
     /** (Re)load [uri] at [positionMs]. Plays only if that's what you want: a paused film stays paused. */
     private fun load(uri: Uri, positionMs: Long) {
         val p = player ?: return
-        val item = MediaItem.Builder().setUri(uri).setMimeType(kind).build()
+        // What streams is loaded ahead, and what was played stays while it's watched: it's read from an address on this device.
+        val at = if (streams && kind == null && !live.value) Uri.parse(Reserve.address(this, uri.toString(), req.stream?.filename, watched)) else uri.also { Reserve.leave(this) }
+        val item = MediaItem.Builder().setUri(at).setMimeType(kind).build()
         try {
             // (A live channel starts at what's on now; that's not its beginning.)
             p.setMediaItem(item, if (positionMs <= 0 || live.value) C.TIME_UNSET else positionMs)
@@ -595,6 +599,14 @@ open class PlayerActivity : ComponentActivity() {
         if (wantsPlay.value && visible) sound.take(asked = false)
         applyPlay()
     }
+
+    /** It comes from the network, and isn't being downloaded at the same time. */
+    private var streams = false
+    private val watched = object : Reserve.Watched {
+        override val lengthMs get() = this@PlayerActivity.durationMs.longValue
+        override val loads get() = visible
+    }
+    private val buffer by lazy { FilmBuffer(this) }
 
     /** On mobile data a torrent comes in only as far ahead as it's needed (see [AheadOnly]). */
     private var aheadWatch: Job? = null
@@ -725,6 +737,60 @@ open class PlayerActivity : ComponentActivity() {
         notHere = true
         app.kinostash.android.data.DeviceFormats.tooSlow(player?.videoFormat?.let(Decoders::look))
         lifecycleScope.launch { act(recovery.onFormat()) { } }
+    }
+
+    // --- Damaged places -----------------------------------------------------------------------------
+
+    /** What's in this copy is known: it's a film, whatever is wrong with it further on. */
+    private var known = false
+    /** The download that's played from its file. */
+    private var fromDownload: String? = null
+    private val damage = OverDamage()
+    private var damageSaid = -1
+    /** That it's repaired has been waited for already: once is enough. */
+    private var awaited = false
+
+    /** The film stops at a place that can't be read: it goes on behind that. False: it's something else, or there's no way past it. */
+    private fun overDamage(e: PlaybackException): Boolean {
+        val uri = currentUri ?: return false
+        val cannotBeRead = when (e.errorCode) {
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> known
+            // (What's found there made no sense at all, or it breaks off.)
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> known && generateSequence<Throwable>(e) { it.cause }.any { it is androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException || it is java.io.EOFException && !online }
+            // (The device's decoder can't be brought to go on after something like that.)
+            PlaybackException.ERROR_CODE_DECODING_FAILED -> pictured
+            else -> false
+        }
+        if (!cannotBeRead || live.value) return false
+        val to = damage.next(where(), again = online && req.stream?.infoHash != null, most = if (online) 4 else 60) ?: return false
+        foundDamage()
+        startResume = to
+        status.value = OverDamage.NOTE
+        load(uri, to)
+        return true
+    }
+
+    /** Something in this film can't be read, and is left out. A download is put right in the background, if there's something to go by. */
+    private fun foundDamage() {
+        if (damageSaid == starts) return
+        damageSaid = starts
+        val d = fromDownload?.let(OfflineDownloads.store::get)
+        d?.let { OfflineDownloads.foundDamage(it.id) }
+        Core.platform.toast(OfflineDownloads.damageNote(d), long = true)
+    }
+
+    /** A download that can't even begin, as it's damaged at its beginning: it's put right first, and goes on by itself then. Null: it's something else, or there's nothing to be done about it. */
+    private fun beingRepaired(code: String): app.kinostash.android.data.PlaybackProblem? {
+        val d = fromDownload?.takeIf { !awaited && ("PARSING" in code || "OUT_OF_RANGE" in code) }?.let(OfflineDownloads.store::get)?.takeIf { it.isTorrent && it.damaged != app.kinostash.android.downloads.DownloadRepairs.AS_SHARED } ?: return null
+        awaited = true
+        OfflineDownloads.foundDamage(d.id)
+        val here = starts
+        lifecycleScope.launch {
+            while (OfflineDownloads.store.get(d.id)?.repair == true) delay(500)
+            if (starts == here && error.value != null) retry(byHand = false)
+        }
+        return app.kinostash.android.data.PlaybackProblem("This download is damaged", "Only the damaged parts are fetched again" + (if (Core.platform.isOnline()) "" else ", as soon as you're online") + ". It goes on by itself when that's done.",
+            listOf(app.kinostash.android.data.PlaybackProblem.Fix.OTHER_SOURCE), code)
     }
 
     /** The file's own subtitles stop the player: play on without them, with an addon's instead if there are any. */
@@ -979,7 +1045,7 @@ open class PlayerActivity : ComponentActivity() {
     /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
     private fun showProblem(code: String, httpStatus: Int?, cause: Throwable?) {
         val local = currentUri?.scheme == "file"
-        val p = app.kinostash.android.data.PlaybackProblem.explain(code, httpStatus, torrent = req.stream?.infoHash != null && !local, local = local)
+        val p = beingRepaired(code) ?: app.kinostash.android.data.PlaybackProblem.explain(code, httpStatus, torrent = req.stream?.infoHash != null && !local, local = local)
         problem.value = p
         error.value = p.title
         val root = cause?.let { generateSequence(it) { c -> c.cause }.last() }
@@ -1101,6 +1167,7 @@ open class PlayerActivity : ComponentActivity() {
         makeWay.end()
         OfflineDownloads.setWatching(this, null)
         Unfinished.watch(this, null)
+        Reserve.leave(this)
         super.onDestroy()
     }
 

@@ -52,7 +52,7 @@ object PhoneDownloader {
         }
 
         override fun onActive(active: List<DownloadItem>) {
-            holdLocks(active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.moving.value != null)
+            holdLocks(active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.moving.value != null || DownloadRepairs.now() != null)
             host?.onActive(active)
         }
 
@@ -132,7 +132,8 @@ object PhoneDownloader {
     /** "2 downloading · 4.2 MB/s · about 18 min left", or what they're waiting for. */
     fun describe(active: List<DownloadItem>): String = when {
         active.none { it.status == DownloadStatus.DOWNLOADING } && OfflineDownloads.moving.value != null -> DownloadStatusText.moving(OfflineDownloads.moving.value!!)
-        active.isEmpty() -> "Moving downloads…"
+        active.none { it.status == DownloadStatus.DOWNLOADING } && DownloadRepairs.now() != null -> "Repairing a download…"
+        active.isEmpty() -> if (OfflineDownloads.store.items.value.any { it.moveTo != null }) "Moving downloads…" else "Repairing downloads…"
         active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
         active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
         active.all { it.error == DownloadEngine.STREAMING_NOTE } -> "Paused while you're streaming (${active.size})"

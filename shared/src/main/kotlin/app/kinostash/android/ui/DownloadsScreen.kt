@@ -458,6 +458,7 @@ private fun DownloadRow(
                 )
                 FasterCopyButton(item)
                 StartNowButton(item)
+                RepairButton(item)
                 if (OfflineDownloads.canMoveToFront(item, OfflineDownloads.store.items.value)) {
                     TextButton(onClick = { OfflineDownloads.moveToFront(item.id) }, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Outlined.VerticalAlignTop, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
@@ -540,6 +541,19 @@ fun StartNowButton(item: DownloadItem) {
     ) {
         Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp))
         Text(" Start now", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** "Repair" under a finished download that's known to be damaged: only the damaged parts are fetched again. (A link has nothing to compare it with.) */
+@Composable
+fun RepairButton(item: DownloadItem) {
+    if (item.status != DownloadStatus.COMPLETED || item.repair || item.damaged <= 0 || !item.isTorrent) return
+    androidx.compose.material3.TextButton(
+        onClick = { OfflineDownloads.repair(item.id) },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Icon(Icons.Outlined.Refresh, null, tint = Accent, modifier = Modifier.size(16.dp))
+        Text(" Repair", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

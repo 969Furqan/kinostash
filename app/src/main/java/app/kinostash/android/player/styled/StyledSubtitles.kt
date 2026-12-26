@@ -246,7 +246,9 @@ class StyledSubtitles(context: Context) : VideoFrameMetadataListener {
     init { Thread { folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY }?.forEach { it.deleteRecursively() } }.start() }
 
     /** What the player reads films with. */
-    val reader: ExtractorsFactory = FilmReader(::newFonts)
+    val reader: ExtractorsFactory = FilmReader(::newFonts) { damaged() }
+    /** Something in the film can't be read, and was left out. (Said by the thread that reads it.) */
+    @Volatile var damaged: () -> Unit = {}
 
     /** A place for the fonts of a film that's being opened. */
     internal fun newFonts(): FilmFonts = synchronized(places) {

@@ -51,6 +51,22 @@ internal object Mkv {
         val at = clusters.map { c -> pos.also { pos += c.size } }
         return HEAD + el(0x18538067, INFO, described, files, index(at), *clusters.toTypedArray())
     }
+    /** A film with H.264 pictures and AAC sound, as those from streaming services are: [seconds] long, each second its own cluster of about [size] bytes. */
+    fun series(seconds: Int, size: Int, seed: Int = 1): Pair<ByteArray, List<ByteArray>> {
+        val r = java.util.Random(seed.toLong())
+        // (A picture is made of parts, each with its length before it.)
+        fun shot(key: Boolean, n: Int): ByteArray { val o = ByteArrayOutputStream(); var left = n; while (left > 0) { val k = minOf(left, 1 + r.nextInt(n)); val b = ByteArray(k).also(r::nextBytes); b[0] = if (key) 0x65 else 0x41; o.write(java.nio.ByteBuffer.allocate(4).putInt(k).array()); o.write(b); left -= k }; return o.toByteArray() }
+        val clusters = (0 until seconds).map { s ->
+            val parts = ArrayList<Pair<Int, ByteArray>>()
+            for (i in 0 until 24) parts += i * 1000 / 24 to el(0xA3, block(1, i * 1000 / 24, if (i == 0) 0x80 else 0, shot(i == 0, if (i == 0) size / 4 else size * 3 / 4 / 30)))
+            for (i in 0 until 46) parts += i * 1000 / 46 to el(0xA3, block(2, i * 1000 / 46, 0x80, ByteArray(size / 5 / 46).also(r::nextBytes)))
+            cluster(s * 1_000L, *parts.sortedBy { it.first }.map { it.second }.toTypedArray())
+        }
+        val avc = "0164000affe1001a6764000aac761111fe7c04400000030040000003008 3c48961180100076 8e8438392c8b0fdf8f800".replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val tracks = listOf(track(1, VIDEO, "V_MPEG4/ISO/AVC", avc, "und", el(0xE0, num(0xB0, 64), num(0xBA, 36))), track(2, 2, "A_AAC", byteArrayOf(0x12, 0x10), "eng", el(0xE1, el(0xB5, java.nio.ByteBuffer.allocate(8).putDouble(44_100.0).array()), num(0x9F, 2))))
+        return mkvWithIndex(tracks, ByteArray(0), clusters) to clusters
+    }
+
     fun attachments(vararg files: ByteArray) = el(0x1941A469, *files)
 
     val ASS_HEADER = """

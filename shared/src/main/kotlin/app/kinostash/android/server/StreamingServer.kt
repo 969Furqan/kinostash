@@ -34,6 +34,9 @@ interface StreamingServer {
      */
     suspend fun windowFor(infoHash: String, size: Long? = null, download: Boolean = false): Window? = null
 
+    /** The torrent file of one that has been started, once others have told what's in it. */
+    fun torrentFile(infoHash: String): File? = null
+
     /** [who] reads this torrent now, and it isn't one of the app's own players; null: no longer. */
     fun reading(who: Any, stream: app.kinostash.android.data.StreamItem?) {}
 

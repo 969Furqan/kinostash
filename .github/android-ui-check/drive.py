@@ -59,7 +59,8 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
+SKIPS = {**TITLE, "id": "kscheck32", "name": "Check skips", "description": "The same film, from a host that takes a second to answer anything."}
+TITLES = {t["id"]: t for t in (SKIPS, TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
 
 
 def bencode(v):
@@ -88,6 +89,7 @@ STREAMS = {
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck15": {"name": "Check 720p", "title": "Check watching 720p", "url": HOST + "/watching/film.mkv"},
+    "kscheck32": {"name": "Check 720p", "title": "Check skips 720p", "url": HOST + "/slow/film.mkv"},
     "kscheck16": {"name": "Check 720p", "title": "Check offline 720p", "url": HOST + "/offline/film.mkv"},
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
     **{t["id"]: {"name": "Check", "title": f"Check {n}", "url": f"{HOST}/formats/{n}{'.mp4' if n.endswith('mp4') else '.mkv'}"} for n, t in FORMATS.items()},
@@ -179,6 +181,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         start = int(m[1]) if m else 0
         end = int(m[2]) if m and m[2] else size - 1
         asked.append((time.time(), self.path, start))
+        if self.path.startswith("/slow/"): time.sleep(1)
         if start >= size:
             self.send_response(416); self.send_header("Content-Length", "0"); self.end_headers(); return
         self.send_response(206 if m else 200)
@@ -742,6 +745,23 @@ def any_tv():
     tap("Stop", exact=True); check("stop stops it", wait(lambda: tv.state == "STOPPED", 8, 0.2), f"{tv.state}"); time.sleep(3); check("and the phone is done with it", not find("On Check TV"), texts()[:200]); shot("tv-over")
     # Back on the phone, from there.
     page(); time.sleep(3); shot("tv-resume"); check("it can be gone on with on the phone", "Resume" in texts(), texts()[:300]); play_button(); check("from where the TV was", wait(lambda: playing() and abs(where() - end) < 25, 40), f"{end:.0f} -> {where():.0f}")
+
+
+def skips():
+    """Ten seconds back and forward, again and again, with a host that takes a second to answer anything: it's loaded ahead, and what was shown stays."""
+    page(SKIPS["id"], SKIPS["name"]); play_button()
+    if not check("the film plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"): return shot("no-film")
+    time.sleep(12); since = time.time(); times = []
+    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"):
+        to = where() + (10 if how == "fast-forward" else -10); t = time.time(); headset(how)
+        times.append(round(time.time() - t, 1) if wait(lambda: playing() and abs(where() - to) < 4, 15, 0.05) else None); time.sleep(1.5)
+    again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]
+    check("skipping back and forward is there at once", None not in times and sorted(times)[len(times) // 2] < 1, f"{times} s"); check("without asking its host again", not again, f"{again}")
+    headset("pause"); time.sleep(1); controls(); shot("loaded-ahead"); log(f"in all it was asked {[(round(t - since, 1), b >> 10) for t, p, b in asked if p.startswith('/slow/')]}, and sent {sent.get('/slow/film.mkv', 0) >> 20} MB")
+    # Somewhere it hasn't been yet: that takes as long as it takes, and it's loaded from there on.
+    key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    kept = sh(f"run-as {PHONE} du -k cache/watching 2>/dev/null || du -k /data/data/{PHONE}/cache/watching").strip().replace("\n", " ")[-200:]; log(f"kept after leaving: {kept}")
 
 
 def glances_tv():
@@ -1908,11 +1928,11 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable)
+STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable, skips)
 for name in only:
     if name not in [s.__name__ for s in STEPS]: failed.append(f"there's no part called {name}")
 for step in STEPS:
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable) and step.__name__ not in only: continue
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable, skips) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

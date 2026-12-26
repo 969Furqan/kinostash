@@ -59,7 +59,14 @@ data class DownloadItem(
     val folder: String? = null,
     /** It's to be moved there (see [DownloadMover]). */
     val moveTo: String? = null,
+    /** So many parts of it are known to be damaged; 0: none that anybody knows of. (See also [DownloadRepairs.AS_SHARED].) */
+    val damaged: Int = 0,
+    /** Finished, and to be put right (see [DownloadRepairs]). */
+    val repair: Boolean = false,
 ) {
+    /** There's something to be done about it. */
+    val hasWork: Boolean get() = status.isActive || moveTo != null || repair
+
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
 
     /** Where it's from, as a copy to stream: while it isn't here (yet), and for friends who don't have it. */
@@ -86,6 +93,8 @@ data class DownloadItem(
         put("status", status.name); put("bytesDone", bytesDone); put("bytesTotal", bytesTotal)
         put("filePath", filePath); put("error", error); put("positionMs", positionMs); put("addedAt", addedAt)
         put("folder", folder); put("moveTo", moveTo)
+        if (damaged != 0) put("damaged", damaged)
+        if (repair) put("repair", true)
     }
 
     companion object {
@@ -126,6 +135,8 @@ data class DownloadItem(
                 addedAt = o.optLong("addedAt", System.currentTimeMillis()),
                 folder = str("folder"),
                 moveTo = str("moveTo"),
+                damaged = o.optInt("damaged"),
+                repair = o.optBoolean("repair"),
             )
         }
     }

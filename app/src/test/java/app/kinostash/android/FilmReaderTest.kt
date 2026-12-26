@@ -54,7 +54,7 @@ class FilmReaderTest {
         private val data = ByteArrayOutputStream()
         override fun format(format: Format) { this.format = format }
         override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
-            val b = ByteArray(length); val n = input.read(b, 0, length)
+            val b = ByteArray(minOf(length, 64 * 1024)); val n = input.read(b, 0, b.size) // (as Media3 does)
             if (n < 0) { if (allowEndOfInput) return n; throw java.io.EOFException() }
             data.write(b, 0, n); return n
         }
@@ -74,8 +74,8 @@ class FilmReaderTest {
     }
 
     /** Reads [bytes] as the player does; the connection breaks at each of [breaks] and is picked up there again. */
-    private fun read(bytes: ByteArray, vararg breaks: Int): Out {
-        val out = Out(); val reader = MkvReader(fonts); reader.init(out)
+    private fun read(bytes: ByteArray, vararg breaks: Int, damaged: () -> Unit = {}): Out {
+        val out = Out(); val reader = MkvReader(fonts, damaged); reader.init(out)
         val left = breaks.sorted().toMutableList()
         var at = 0L
         assertTrue(reader.sniff(DefaultExtractorInput(source(bytes, 0, mutableListOf()), 0, bytes.size.toLong())))
@@ -192,8 +192,56 @@ class FilmReaderTest {
         few.delete(); assertTrue(!File(folder, "few").exists())
     }
 
+    /** A download can have places in it where something else is, nothing, or nothing at all. The film goes on after them, and only what's in the way of one is lost. */
+    @Test fun damagedPlaces() {
+        val seconds = 40; val size = 60_000; val (film, clusters) = Mkv.series(seconds, size)
+        val whole = read(film); fun Out.of(track: Int) = tracks[track]!!.samples
+        assertEquals(seconds * 24, whole.of(1).size); assertEquals(seconds * 46, whole.of(2).size)
+        val begins = ArrayList<Int>().apply { var at = film.size - clusters.sumOf { it.size }; clusters.forEach { add(at); at += it.size } }
+        val r = java.util.Random(11); var lost = 0; var least = Int.MAX_VALUE; val said = java.util.concurrent.atomic.AtomicInteger()
+        repeat(240) { n ->
+            val at = begins[1] + r.nextInt(film.size - begins[1] - 1); val long = minOf(listOf(1, 40, 900, 16_384, 50_000, 200_000)[r.nextInt(6)], film.size - at)
+            val b = film.copyOf(); val how = n % 4
+            when (how) {
+                0 -> ByteArray(long).also(r::nextBytes).copyInto(b, at) // somebody sent something else
+                1 -> b.fill(0, at, at + long) // it was never written
+                2 -> film.copyInto(b, at, 0, long) // another part of the film
+                else -> Unit
+            }
+            // (Or a piece of it is missing altogether, and the rest comes too early.)
+            val broken = if (how == 3) film.copyOf(at) + film.copyOfRange(at + long, film.size) else b
+            val what = "${listOf("other data", "nothing", "another part", "missing")[how]}, $long bytes at $at"
+            val out = runCatching { read(broken, damaged = { said.incrementAndGet() }) }.getOrElse { throw AssertionError(what, it) }
+            // Every second that isn't touched is there as it was. (Except for the one after: it can be what says how it goes on.)
+            val first = begins.indexOfLast { it <= at }; val last = begins.indexOfLast { it < at + long }
+            for (t in 1..2) {
+                // (Another part of the film brings its own times along.)
+                val now = out.of(t).groupBy({ it.first }) { it.third }
+                for ((time, _, data) in whole.of(t)) { val s = (time / 1000).toInt(); if (s < first || s > last + 1) assertTrue("$what: $time ms of track $t", now[time]?.any { it.contentEquals(data) } == true) }
+            }
+            val there = out.of(1).groupBy({ it.first }) { it.third }.let { now -> whole.of(1).count { (time, _, data) -> now[time]?.any { it.contentEquals(data) } == true } }
+            lost += seconds * 24 - there; least = minOf(least, there)
+        }
+        println("RESULT 240 damaged films of $seconds s: ${"%.1f".format(lost / 240.0)} of ${seconds * 24} pictures lost each on average, ${seconds * 24 - least} at most; said ${said.get()} times")
+        assertTrue(said.get() > 150)
+    }
+
+    /** What isn't damage: a cluster of unknown length, things nobody knows, the index at the end. */
+    @Test fun unusualButRight() {
+        val (_, clusters) = Mkv.series(3, 20_000); fun inside(c: ByteArray) = c.copyOfRange(12, c.size)
+        val own = Mkv.el(0x7F21, ByteArray(300) { 9 }); val tags = Mkv.el(0x1254C367, ByteArray(90_000)); val nothing = Mkv.el(0xEC, ByteArray(5_000))
+        val tracks = listOf(film(1), track(2, 2, "A_AAC", byteArrayOf(0x12, 0x10), "eng", Mkv.el(0xE1, Mkv.num(0x9F, 2))))
+        for (length in listOf(byteArrayOf(1, -1, -1, -1, -1, -1, -1, -1), byteArrayOf(-1), byteArrayOf(0x7F, -1))) {
+            val parts = clusters.map { Mkv.id(0x1F43B675) + length + inside(it) + own }
+            val out = read(mkv(tracks, *parts.toTypedArray(), tags, nothing), damaged = { throw AssertionError("not damaged") })
+            assertEquals(3 * 24, out.tracks[1]!!.samples.size); assertEquals(3 * 46, out.tracks[2]!!.samples.size)
+        }
+        val out = read(mkv(tracks, own, *clusters.flatMap { listOf(it, nothing, own) }.toTypedArray(), tags), damaged = { throw AssertionError("not damaged") })
+        assertEquals(3 * 24, out.tracks[1]!!.samples.size)
+    }
+
     @Test fun onlyMkvFilesAreReadInOurWay() {
-        val all = FilmReader { fonts }.createExtractors(android.net.Uri.parse("http://x/film.mkv"), emptyMap())
+        val all = FilmReader({ fonts }).createExtractors(android.net.Uri.parse("http://x/film.mkv"), emptyMap())
         assertEquals(1, all.count { it is MkvReader })
         assertTrue(all.size > 10)
         assertNotNull(MkvReader.unpack(zlib(ByteArray(10)), 0)); assertNull(MkvReader.unpack(zlib(ByteArray(1000)).copyOf(6), 0))

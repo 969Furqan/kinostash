@@ -16,6 +16,9 @@ class Segments(
     /** The file only takes the room of what's been written to it (see [createWithHoles]). */
     val holes: Boolean = false,
 ) {
+    /** Of a torrent: the pieces that have been compared with their checksums (see [Mending]). Lock it to use it. */
+    val right = java.util.BitSet()
+
     /** (Read by others at any time: it's replaced as a whole, and never looks more complete than it is.) */
     @Volatile private var list: List<Range> = initial.toList()
     val ranges: List<Range> get() = list
@@ -116,12 +119,18 @@ class Segments(
         }
     }
 
-    fun save(file: File) = runCatching {
+    /**
+     * Notes what's there of [part]. Not before that's really on the disk: what was only on its way there is lost when the phone goes off,
+     * and with a note that said otherwise, the finished film would have holes.
+     */
+    fun save(file: File, part: File? = null) = runCatching {
         // A consistent picture: not halfway through a steal (which moves one range's end and adds another).
+        val compared = synchronized(right) { right.toByteArray() }
         val snap = synchronized(this) { list.sortedBy { it.start }.map { r -> synchronized(r) { Triple(r.start, r.end, r.done) } } }
         val arr = JSONArray()
         snap.forEach { (a, b, d) -> arr.put(JSONArray().put(a).put(b).put(d)) }
-        file.writeAtomic(JSONObject().put("total", total).put("ranges", arr).put("holes", holes).toString())
+        part?.onTheDisk()
+        file.writeAtomic(JSONObject().put("total", total).put("ranges", arr).put("holes", holes).put("right", compared.joinToString("") { "%02x".format(it) }).toString())
     }
 
     companion object {
@@ -164,8 +173,11 @@ class Segments(
             // The ranges must cover the file exactly, in order.
             if (ranges.isEmpty() || ranges.first().start != 0L || ranges.last().end != total - 1) return null
             if (ranges.zipWithNext().any { (a, b) -> b.start != a.end + 1 }) return null
-            Segments(total, ranges, o.optBoolean("holes"))
+            Segments(total, ranges, o.optBoolean("holes")).also { s -> s.right.or(java.util.BitSet.valueOf(o.optString("right").chunked(2).map { it.toInt(16).toByte() }.toByteArray())) }
         }.getOrNull()
+
+        /** Whatever has been written to this file is on the disk once this returns. */
+        fun File.onTheDisk() { if (exists()) java.io.RandomAccessFile(this, "rw").use { it.fd.sync() } }
 
         /** The room a partial download takes already: all it needs where that was reserved (up to 1.22.0), else what's been downloaded. */
         fun takes(part: File, segmentsFile: File): Long = when {
