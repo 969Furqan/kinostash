@@ -1,6 +1,7 @@
 package app.kinostash.android.downloads
 
 import app.kinostash.android.Core
+import app.kinostash.android.downloads.Segments.Companion.onTheDisk
 import app.kinostash.android.server.ServerUrls
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -138,6 +139,10 @@ abstract class DownloadEngine {
     private var lastFlush = 0L
     private var lastLook = 0L
     private val mover = DownloadMover(scope) { id, move -> stopJob(id); alone(id, move) }
+    /** Finished downloads that turned out to be damaged. */
+    private val repairs = DownloadRepairs(scope, ::networkAllowed, { id, repair -> alone(id, repair) }, ::mendingOf, ::releaseTorrent)
+    internal fun repairNow(id: String) = repairs.tryNow(id)
+    internal fun compare(id: String) { repairs.compare(id); ensureRunning() }
     /** When each running download dropped below [SLOW_SPEED] (cleared once it speeds up). */
     private val slowSince = ConcurrentHashMap<String, Long>()
     /** Torrents already started ahead of their turn. */
@@ -204,7 +209,7 @@ abstract class DownloadEngine {
     suspend fun standDown() {
         val l = synchronized(this) { loop.also { loop = null } }
         l?.cancel(); l?.join() // no new transfer starts from here on
-        mover.standDown()
+        mover.standDown(); repairs.standDown()
         val running = jobs.values.toList()
         val torrents = jobs.keys.mapNotNull { store.get(it)?.infoHash }.toSet()
         jobs.keys.forEach { stopJob(it) }
@@ -230,7 +235,7 @@ abstract class DownloadEngine {
             val now = System.currentTimeMillis()
             if (now - lastFlush > 5_000) { store.flush(); lastFlush = now }
 
-            val moving = mover.goOn()
+            val moving = mover.goOn() or repairs.goOn()
             if (now - lastLook > 5_000) { lastLook = now; scope.launch(Dispatchers.IO) { OfflineDownloads.lookForPlaces() } }
 
             val active = store.items.value.filter { it.status.isActive }
@@ -239,7 +244,7 @@ abstract class DownloadEngine {
                 restoreServerSpeed()
                 // Leave only if nothing was added meanwhile; a kick from now on starts a new loop.
                 if (onIdle()) synchronized(this) {
-                    if (!asked && store.items.value.none { it.status.isActive || it.moveTo != null }) { loop = null; return }
+                    if (!asked && store.items.value.none { it.hasWork }) { loop = null; return }
                 }
             } else {
                 onActive(active)
@@ -250,6 +255,7 @@ abstract class DownloadEngine {
 
     private fun stopJob(id: String) {
         jobs.remove(id)?.cancel() // first, so the transfer knows it was stopped rather than cut off
+        repairs.stop(id)
         statsJobs.remove(id)?.cancel()
         calls.remove(id)?.let { runCatching { it.cancel() } }
         rangeCalls.remove(id)?.forEach { runCatching { it.cancel() } }
@@ -377,6 +383,9 @@ abstract class DownloadEngine {
         }
     }
 
+    /** How a transfer is doing. (It may have been paused this very moment: then it stays that.) */
+    private fun going(id: String, now: (DownloadItem) -> DownloadItem) = store.update(id, persist = false) { if (it.status.isActive) now(it) else it }
+
     /** Whether anything of it can come in at the moment. (From your own network it can without internet.) */
     private fun reachable(item: DownloadItem) = Core.platform.isOnline() || item.infoHash == null && app.kinostash.android.data.Connectivity.onOwnNetwork(item.sourceUrl)
 
@@ -484,9 +493,7 @@ abstract class DownloadEngine {
                                 val speed = smoothSpeed(store.get(id)?.speed ?: 0, bytesSinceTick * 1000 / (now - lastTick))
                                 lastTick = now; bytesSinceTick = 0
                                 failures.remove(id) // making progress
-                                store.update(id, persist = false) {
-                                    it.copy(bytesDone = done, speed = speed, status = DownloadStatus.DOWNLOADING, error = null)
-                                }
+                                going(id) { it.copy(bytesDone = done, speed = speed, status = DownloadStatus.DOWNLOADING, error = null) }
                                 if (store.get(id)?.status?.isActive != true) return // paused / deleted
                             }
                         }
@@ -607,6 +614,7 @@ abstract class DownloadEngine {
         val turned = java.util.Collections.newSetFromMap(ConcurrentHashMap<Call, Boolean>())
         fun turn() = mine.forEach { turned += it; runCatching { it.cancel() } }
         val coming = Unfinished.Incoming(part, seg, ::turn)
+        var check: Mending? = null
         // A part refused even after retrying (busy, rate-limited…): counted once per go, below.
         val refusedThisTime = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
@@ -665,6 +673,10 @@ abstract class DownloadEngine {
                 }
 
                 kotlinx.coroutines.coroutineScope {
+                    val compares = if (torrent) launch(Dispatchers.IO) { beside(id) {
+                        check = mending(id, part, total, seg.right) { !seg.complete }
+                        check?.alongside(all = { seg.complete }, may = { Unfinished.front(id)?.hurry != true }, there = { from, to -> seg.there(from) > to - from })
+                    } } else null
                     val workers = List(Segments.CONNECTIONS) { n ->
                         launch(Dispatchers.IO) {
                           try {
@@ -696,14 +708,14 @@ abstract class DownloadEngine {
                             delay(1_000)
                             val now = System.currentTimeMillis(); val d = seg.doneBytes
                             if (d > last) failures.remove(id) // only real progress clears the failure count
-                            store.update(id, persist = false) { it.copy(bytesDone = d, speed = smoothSpeed(it.speed, (d - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = null) }
+                            going(id) { it.copy(bytesDone = d, speed = smoothSpeed(it.speed, (d - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = check?.takeIf { seg.complete }?.note) }
                             last = d; lastAt = now
-                            if (now - saved > 5_000) { seg.save(segFile); saved = now }
+                            if (now - saved > SAVE_MS) { seg.save(segFile, part); saved = now }
                             Unfinished.front(id)?.let { look(id, it, seg, coming) }
                             if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
                         }
                     }
-                    try { workers.forEach { it.join() } } finally { ticker.cancel() }
+                    try { workers.forEach { it.join() }; compares?.join() } finally { ticker.cancel() }
                     // A worker that failed already cancelled this scope; join() doesn't rethrow, so check.
                     workers.firstOrNull { it.isCancelled }?.let { if (!seg.complete) throw IOException("A part of the download failed") }
                 }
@@ -724,11 +736,69 @@ abstract class DownloadEngine {
             }
             throw t
         } finally {
-            if (segFile.exists() || part.exists()) seg.save(segFile)
+            if (segFile.exists() || part.exists()) seg.save(segFile, part)
         }
         if (!seg.complete) throw IOException("Connection ended early (${seg.doneBytes}/$total)")
         partRefusals.remove(id)
-        finish(id, part, total, contentType)
+        finish(id, part, total, contentType, check)
+    }
+
+    // --- Is what came in right? -----------------------------------------------------------------
+
+    /**
+     * Compares a torrent's download with the checksums that came with it (see [Mending]); null when they aren't known. The streaming server
+     * has them as soon as it knows what's in the torrent ([wait] for that, given for how long already), and they stay with the download.
+     */
+    private suspend fun mending(id: String, file: File, size: Long, right: java.util.BitSet, wait: (ms: Long) -> Boolean): Mending? {
+        val item = store.get(id) ?: return null; val hash = item.infoHash ?: return null
+        val kept = File(OfflineDownloads.itemDir(id), CHECKSUMS)
+        val from = System.nanoTime(); var sums = Checksums.read(kept)
+        while (sums == null) {
+            Core.server.torrentFile(hash)?.let { at -> sums = Checksums.read(at)?.also { runCatching { at.copyTo(kept, overwrite = true) } } }
+            if (sums != null) break
+            if (!wait((System.nanoTime() - from) / 1_000_000)) return null
+            delay(300)
+        }
+        val index = sums!!.which(item.fileIdx, size) ?: return null
+        return Mending(sums!!, index, file, File(OfflineDownloads.itemDir(id), "download.again"), right) { i, a, b, each -> again(id, ServerUrls.torrentUrl(hash, i, item.trackers, download = true), a, b, each) }
+    }
+
+    /** What's at [url] from [from] up to and including [to], once more. A dropped connection goes on where it was, a few times. */
+    private suspend fun again(id: String, url: String, from: Long, to: Long, each: (ByteArray, Int) -> Unit) {
+        val calls = rangeCalls.getOrPut(id) { java.util.Collections.newSetFromMap(ConcurrentHashMap()) }
+        var at = from; var attempt = 0; val b = ByteArray(64 * 1024)
+        while (at <= to) {
+            val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=$at-$to").build())
+            calls += call
+            try {
+                call.execute().use { r ->
+                    if (r.code != 206) throw PartRefused(r.code)
+                    val input = r.body?.byteStream() ?: throw IOException("Empty response")
+                    while (at <= to) { val n = input.read(b, 0, minOf(b.size.toLong(), to - at + 1).toInt()); if (n < 0) throw IOException("Connection ended early"); SpeedLimit.take(n); each(b, n); at += n }
+                }
+            } catch (e: IOException) {
+                if (call.isCanceled() || ++attempt > PART_RETRIES) throw e
+                delay(1_000L * attempt)
+            } finally { calls -= call }
+        }
+    }
+
+    /** Whatever goes wrong with comparing, the download itself goes on. */
+    private suspend fun beside(id: String, compare: suspend () -> Unit) = try { compare() } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        System.err.println("DownloadEngine: couldn't compare $id: $e")
+    }
+
+    /** How often putting one right was given up at its end. */
+    private val mendTries = ConcurrentHashMap<String, Int>()
+
+    /** The same for one that has been finished. If its checksums aren't with it, somebody who shares it has to tell them first. */
+    private suspend fun mendingOf(item: DownloadItem, file: File): Mending? {
+        mendTries.remove(item.id)
+        Core.server.ensureRunning()
+        boostServerSpeed(ServerUrls.base)
+        startTorrent(item, item.infoHash ?: return null)
+        return mending(item.id, file, file.length(), java.util.BitSet()) { it < CHECKSUMS_MS }
     }
 
     /**
@@ -816,6 +886,7 @@ abstract class DownloadEngine {
         val got = java.util.concurrent.atomic.AtomicLong()
         val size = java.util.concurrent.atomic.AtomicInteger(BLOCK_LEAST * 4)
         val contentType = java.util.concurrent.atomic.AtomicReference<String?>()
+        var check: Mending? = null
 
         /** What's at [from] and after it, up to [to] (null: all of it), as it comes in. */
         fun fetch(from: Long, to: Long?, each: (ByteArray, Int) -> Unit) {
@@ -866,13 +937,17 @@ abstract class DownloadEngine {
                 fun note() { out.fd.sync(); sure.writeText(done.toString()); noted = done }
                 fun write(b: ByteArray, n: Int) { out.write(b, 0, n); done += n; if (done - noted >= SURE_EVERY) note() }
                 kotlinx.coroutines.coroutineScope {
+                    val compares = if (!several) launch(Dispatchers.IO) { beside(id) {
+                        check = mending(id, part, total, java.util.BitSet()) { done < total }
+                        check?.alongside(all = { done >= total }, may = { true }, there = { _, to -> to < done })
+                    } } else null
                     val ticker = launch {
                         var last = 0L; var lastAt = System.currentTimeMillis()
                         while (true) {
                             delay(1_000)
                             val now = System.currentTimeMillis(); val g = got.get()
                             if (g > last) failures.remove(id)
-                            store.update(id, persist = false) { it.copy(bytesDone = done, speed = smoothSpeed(it.speed, (g - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = null) }
+                            going(id) { it.copy(bytesDone = done, speed = smoothSpeed(it.speed, (g - last) * 1000 / maxOf(1, now - lastAt)), status = DownloadStatus.DOWNLOADING, error = check?.takeIf { done >= total }?.note) }
                             last = g; lastAt = now
                             if (store.get(id)?.status?.isActive != true) { mine.forEach { runCatching { it.cancel() } }; return@launch }
                         }
@@ -889,6 +964,7 @@ abstract class DownloadEngine {
                             }
                             for (b in blocks) b.await().let { write(it, it.size) }
                         }
+                        compares?.join()
                     } catch (t: Throwable) {
                         // Stop the connections too (their blocking reads ignore coroutine cancellation).
                         mine.forEach { runCatching { it.cancel() } }
@@ -903,7 +979,7 @@ abstract class DownloadEngine {
         }
         if (done < total) throw IOException("Connection ended early ($done/$total)")
         partRefusals.remove(id)
-        finish(id, part, total, contentType.get())
+        finish(id, part, total, contentType.get(), check)
     }
 
     /** [total] is more than [place] takes in one file: it goes where new ones went before, if there's room for it. */
@@ -919,13 +995,29 @@ abstract class DownloadEngine {
         Core.platform.toast("\"${item.title}\" is ${formatBytes(total)}. ${place.name} takes files up to 4 GB, so this one goes to: ${other.name}.", long = true)
     }
 
-    private fun finish(id: String, part: File, size: Long, contentType: String?) {
+    private suspend fun finish(id: String, part: File, size: Long, contentType: String?, check: Mending? = null) {
         val item = store.get(id) ?: return
         // Not a video after all (an error page, a login page…): don't keep it, start this copy over.
         DownloadCheck.problem(part)?.let { problem ->
             part.delete(); File(part.parentFile, "download.segments").delete(); File(part.parentFile, "download.sure").delete()
             throw IOException(problem)
         }
+        // What hasn't been compared yet is now, and put right (over a single connection, that's all of it).
+        val mending = check ?: mending(id, part, size, java.util.BitSet()) { it < 1_000 }
+        if (mending != null) try {
+            kotlinx.coroutines.coroutineScope {
+                val tell = launch { while (true) { going(id) { it.copy(bytesDone = size, speed = 0, error = mending.note) }; delay(1_000) } }
+                try { mending.everything() } finally { tell.cancel() }
+            }
+        } catch (e: Exception) {
+            // It's all here but for a damaged part that nobody sends any more: better to have it like that than not at all. (It can be repaired later.)
+            if (e is kotlinx.coroutines.CancellationException || e is IOException && (StorageGuard.isDiskFull(e) || mendTries.merge(id, 1, Int::plus)!! <= MEND_TRIES)) throw e
+            System.err.println("DownloadEngine: $id stays as it is: $e")
+        }
+        mendTries.remove(id)
+        val damaged = mending?.run { hopeless + left } ?: 0
+        if (mending != null && mending.mended + damaged > 0) System.err.println("DownloadEngine: $id had ${mending.mended} damaged pieces that are right now, and $damaged that couldn't be repaired")
+        runCatching { part.onTheDisk() }
         val ext = extensionFor(item, contentType)
         val base = (item.filename?.substringBeforeLast('.') ?: item.title)
             .replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(120).ifBlank { "video" }
@@ -940,7 +1032,7 @@ abstract class DownloadEngine {
         // (Whatever was noted about its progress. A card that was pulled out can leave more than one of those.)
         part.parentFile?.listFiles { f -> f.name.startsWith("download.") && f != target }?.forEach { it.delete() }
         store.update(id) {
-            it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null)
+            it.copy(status = DownloadStatus.COMPLETED, filePath = target.absolutePath, bytesDone = size, bytesTotal = size, speed = 0, error = null, damaged = damaged, repair = false)
         }
         failures.remove(id)
         // Now that the file is here: subtitles timed for this exact copy (by its hash) replace the ones saved at the start.
@@ -1003,6 +1095,19 @@ abstract class DownloadEngine {
         const val REPLACING_NOTE = "Looking for another copy…"
         const val MOVING_NOTE = "Waiting to be moved"
         const val AWAY_NOTE = "Its card or drive isn't there"
+        /** All of it is here, and compared with its checksums. */
+        const val CHECKING_NOTE = "Checking that all of it is right…"
+        private val Mending.note: String get() = left.let { if (it == 0) CHECKING_NOTE else repairing(it) }
+        fun repairing(parts: Int) = if (parts == 1) "Repairing a damaged part…" else "Repairing $parts damaged parts…"
+        fun isRepairing(note: String?) = note != null && note.startsWith("Repairing ") && note.endsWith("…")
+
+        /** What a torrent's checksums are called beside its download. */
+        const val CHECKSUMS = "checksums"
+        /** A torrent that's started again for them: somebody who has it has to be found first. */
+        private const val CHECKSUMS_MS = 60_000L
+        private const val MEND_TRIES = 2
+        /** How often it's noted how far a download is. */
+        private const val SAVE_MS = 10_000L
         /** What one waits for by itself, whatever its turn. */
         private val WAITS = setOf(STREAMING_NOTE, CHARGING_NOTE, WINDOW_NOTE, MOVING_NOTE, AWAY_NOTE)
 

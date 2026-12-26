@@ -38,19 +38,37 @@ internal object Mkv {
     fun cluster(ms: Long, vararg blocks: ByteArray) = el(0x1F43B675, num(0xE7, ms), *blocks)
 
     private val HEAD = el(0x1A45DFA3, num(0x4286, 1), num(0x42F7, 1), num(0x42F2, 4), num(0x42F3, 8), str(0x4282, "matroska"), num(0x4287, 4), num(0x4285, 2))
-    private val INFO = el(0x1549A966, num(0x2AD7B1, 1_000_000), el(0x4489, java.nio.ByteBuffer.allocate(8).putDouble(60_000.0).array()))
+    private fun info(seconds: Int) = el(0x1549A966, num(0x2AD7B1, 1_000_000), el(0x4489, java.nio.ByteBuffer.allocate(8).putDouble(seconds * 1_000.0).array()))
+    private val INFO = info(60)
     fun mkv(tracks: List<ByteArray>, vararg rest: ByteArray): ByteArray = HEAD + el(0x18538067, INFO, el(0x1654AE6B, *tracks.toTypedArray()), *rest)
 
     /** With an index, so that one can jump around in it: a cluster for each second. */
-    fun mkvWithIndex(tracks: List<ByteArray>, files: ByteArray, clusters: List<ByteArray>): ByteArray {
+    fun mkvWithIndex(tracks: List<ByteArray>, files: ByteArray, clusters: List<ByteArray>, seconds: Int = 60): ByteArray {
+        val info = info(seconds)
         fun index(at: List<Long>) = el(0x1C53BB6B, *at.mapIndexed { s, pos ->
             el(0xBB, num(0xB3, s * 1_000L), el(0xB7, num(0xF7, 1), el(0xF1, java.nio.ByteBuffer.allocate(8).putLong(pos).array())))
         }.toTypedArray())
         val described = el(0x1654AE6B, *tracks.toTypedArray())
-        var pos = INFO.size + described.size + files.size + index(clusters.map { 0L }).size.toLong()
+        var pos = info.size + described.size + files.size + index(clusters.map { 0L }).size.toLong()
         val at = clusters.map { c -> pos.also { pos += c.size } }
-        return HEAD + el(0x18538067, INFO, described, files, index(at), *clusters.toTypedArray())
+        return HEAD + el(0x18538067, info, described, files, index(at), *clusters.toTypedArray())
     }
+    /** A film with H.264 pictures and AAC sound, as those from streaming services are: [seconds] long, each second its own cluster of about [size] bytes. */
+    fun series(seconds: Int, size: Int, seed: Int = 1): Pair<ByteArray, List<ByteArray>> {
+        val r = java.util.Random(seed.toLong())
+        // (A picture is made of parts, each with its length before it.)
+        fun shot(key: Boolean, n: Int): ByteArray { val o = ByteArrayOutputStream(); var left = n; while (left > 0) { val k = minOf(left, 1 + r.nextInt(n)); val b = ByteArray(k).also(r::nextBytes); b[0] = if (key) 0x65 else 0x41; o.write(java.nio.ByteBuffer.allocate(4).putInt(k).array()); o.write(b); left -= k }; return o.toByteArray() }
+        val clusters = (0 until seconds).map { s ->
+            val parts = ArrayList<Pair<Int, ByteArray>>()
+            for (i in 0 until 24) parts += i * 1000 / 24 to el(0xA3, block(1, i * 1000 / 24, if (i == 0) 0x80 else 0, shot(i == 0, if (i == 0) size / 4 else size * 3 / 4 / 30)))
+            for (i in 0 until 46) parts += i * 1000 / 46 to el(0xA3, block(2, i * 1000 / 46, 0x80, ByteArray(size / 5 / 46).also(r::nextBytes)))
+            cluster(s * 1_000L, *parts.sortedBy { it.first }.map { it.second }.toTypedArray())
+        }
+        val avc = "0164000affe1001a6764000aac761111fe7c04400000030040000003008 3c48961180100076 8e8438392c8b0fdf8f800".replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val tracks = listOf(track(1, VIDEO, "V_MPEG4/ISO/AVC", avc, "und", el(0xE0, num(0xB0, 64), num(0xBA, 36))), track(2, 2, "A_AAC", byteArrayOf(0x12, 0x10), "eng", el(0xE1, el(0xB5, java.nio.ByteBuffer.allocate(8).putDouble(44_100.0).array()), num(0x9F, 2))))
+        return mkvWithIndex(tracks, ByteArray(0), clusters, seconds) to clusters
+    }
+
     fun attachments(vararg files: ByteArray) = el(0x1941A469, *files)
 
     val ASS_HEADER = """

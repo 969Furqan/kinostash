@@ -64,7 +64,7 @@ class DownloadService : Service(), PhoneDownloader.Host {
         if (leaving) return
         // Nothing can go on for now: no use sitting there. [DownloadWorker] starts when it can.
         val now = SystemClock.elapsedRealtime()
-        if (active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.streaming.value || OfflineDownloads.moving.value != null) waitingSince = 0L
+        if (active.any { it.status == DownloadStatus.DOWNLOADING } || OfflineDownloads.streaming.value || OfflineDownloads.moving.value != null || DownloadRepairs.now() != null) waitingSince = 0L
         else if (waitingSince == 0L) waitingSince = now
         else if (now - waitingSince > LET_GO_MS) { if (handOver()) return else waitingSince = 0L }
         PhoneDownloader.show(PhoneDownloader.progress(active).setOngoing(true).build())

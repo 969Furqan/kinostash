@@ -6,7 +6,12 @@ object DownloadStatusText {
 
     /** The tag shown next to a download, e.g. "Downloading" or "Ready". */
     fun tag(i: DownloadItem): Pair<String, Tone> = when (i.status) {
-        DownloadStatus.DOWNLOADING -> (if (i.bytesDone > 0) "Downloading" else "Starting") to Tone.ACTIVE
+        DownloadStatus.DOWNLOADING -> when {
+            i.error == DownloadEngine.CHECKING_NOTE -> "Checking"
+            DownloadEngine.isRepairing(i.error) -> "Repairing"
+            i.bytesDone > 0 -> "Downloading"
+            else -> "Starting"
+        } to Tone.ACTIVE
         DownloadStatus.QUEUED -> when {
             i.error == DownloadEngine.STREAMING_NOTE -> "On hold" to Tone.WAITING
             i.error == DownloadEngine.REFRESH_NOTE -> "Reconnecting" to Tone.WAITING
@@ -22,7 +27,11 @@ object DownloadStatusText {
         }
         DownloadStatus.WAITING_FOR_WIFI -> "Waiting for Wi‑Fi" to Tone.WAITING
         DownloadStatus.PAUSED -> "Paused" to Tone.PAUSED
-        DownloadStatus.COMPLETED -> if (OfflineDownloads.isAway(i)) app.kinostash.android.Core.platform.awayTag to Tone.WAITING else "Ready" to Tone.READY
+        DownloadStatus.COMPLETED -> when {
+            OfflineDownloads.isAway(i) -> app.kinostash.android.Core.platform.awayTag to Tone.WAITING
+            i.repair && i.error != null -> (if (i.error == DownloadEngine.CHECKING_NOTE) "Checking" else "Repairing") to Tone.ACTIVE
+            else -> "Ready" to Tone.READY
+        }
         DownloadStatus.FAILED -> "Failed" to Tone.FAILED
     }
 
@@ -162,6 +171,7 @@ object DownloadStatusText {
         val pct = "${(i.progress * 100).toInt()}%"
         return when (i.status) {
             DownloadStatus.DOWNLOADING -> when {
+                i.error == DownloadEngine.CHECKING_NOTE || DownloadEngine.isRepairing(i.error) -> i.error!!
                 i.bytesDone > 0 -> listOfNotNull(
                     timeLeft(i) ?: if (i.speed < 16 * 1024) "Slow right now" else null,
                     pct, size, "${formatBytes(i.speed)}/s",
@@ -191,11 +201,21 @@ object DownloadStatusText {
             }
             DownloadStatus.WAITING_FOR_WIFI -> "Wi‑Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
             DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
-            DownloadStatus.COMPLETED -> (if (OfflineDownloads.isAway(i)) OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() } else "Available offline") + " · ${formatBytes(i.bytesTotal)}" +
-                if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
+            DownloadStatus.COMPLETED -> (when {
+                OfflineDownloads.isAway(i) -> OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() }
+                else -> damage(i) ?: "Available offline"
+            }) + " · ${formatBytes(i.bytesTotal)}" + if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
             // (Where it says to pick another one, trying the same again won't help.)
             DownloadStatus.FAILED -> (friendlyError(i.error) ?: "Something went wrong").let { if ("Pick " in it) it else "$it · retry to try again" }
         }
+    }
+
+    /** What's wrong with one that's finished, and what's being done about it. */
+    fun damage(i: DownloadItem): String? = when {
+        i.status != DownloadStatus.COMPLETED -> null
+        i.repair -> i.error ?: "Damaged parts will be fetched again"
+        i.damaged > 0 -> if (i.isTorrent && i.damaged > 1) "${i.damaged} parts of it are damaged" else "Part of it is damaged"
+        else -> null
     }
 
     private val SIZE = Regex("""^[\d.,]+\s*[KMGT]?B$""")

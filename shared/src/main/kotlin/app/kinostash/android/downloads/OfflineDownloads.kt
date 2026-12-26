@@ -3,10 +3,12 @@ package app.kinostash.android.downloads
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kinostash.android.data.PlaybackProblem
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.Core
 import app.kinostash.android.platform.Prefs
 import app.kinostash.android.server.ServerUrls
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -199,7 +201,7 @@ object OfflineDownloads {
         val url = sourceUrlOf(stream) ?: return null
         of(stream, meta.videoId)?.let { had ->
             val gone = isGone(had)
-            if (gone) store.update(had.id) { it.copy(bytesDone = 0, filePath = null, folder = null) }
+            if (gone) store.update(had.id) { it.copy(bytesDone = 0, filePath = null, folder = null, damaged = 0, repair = false) }
             if (gone || had.status == DownloadStatus.PAUSED || had.status == DownloadStatus.FAILED) resume(had.id)
             return store.get(had.id)
         }
@@ -286,6 +288,60 @@ object OfflineDownloads {
         kick()
     }
 
+    /**
+     * A player came across a damaged place in the file of [id]. A torrent's can be compared with the checksums that came with it, and put
+     * right. (Unless that has been done: then it's how the release is.)
+     */
+    fun foundDamage(id: String) {
+        val d = store.get(id)?.takeIf { it.status == DownloadStatus.COMPLETED && !it.repair && it.damaged != DownloadRepairs.AS_SHARED } ?: return
+        if (d.damaged == 0) store.update(id) { it.copy(damaged = 1) }
+        if (d.isTorrent) repair(id)
+    }
+
+    /**
+     * The file of [id] is on. One from before downloads were compared with their checksums is compared now, in the background and once: what's
+     * wrong inside a picture only looks broken, and no player says so.
+     */
+    fun compareOnce(id: String) {
+        val d = store.get(id)?.takeIf { it.status == DownloadStatus.COMPLETED && it.isTorrent && it.damaged == 0 && !it.repair } ?: return
+        if (File(itemDir(d.id), DownloadEngine.CHECKSUMS).exists()) return
+        runCatching { Core.platform.startDownloads() }
+        DownloadEngine.current?.compare(id)
+    }
+
+    /**
+     * What's wrong in the file of [id] can be put right (or has been meanwhile): it's a torrent's, and it wasn't known to be as good as it gets
+     * when it was opened. [then]: its [DownloadItem.damaged] at that moment.
+     */
+    fun canBeRepaired(id: String?, then: Int): Boolean =
+        then != DownloadRepairs.AS_SHARED && id?.let(store::get)?.let { it.status == DownloadStatus.COMPLETED && it.isTorrent } == true
+
+    /** The file of [id] can't be played on as it is: it's repaired first, and this is what the player says meanwhile. Null: there's nothing to be done about it. */
+    fun repairFirst(id: String?, then: Int, code: String): PlaybackProblem? {
+        if (id == null || !canBeRepaired(id, then)) return null
+        foundDamage(id)
+        return PlaybackProblem("This download is damaged", "Only the damaged parts are fetched again" + (if (Core.platform.isOnline()) "" else ", as soon as you're online") + ". It goes on by itself when that's done.",
+            listOf(PlaybackProblem.Fix.OTHER_SOURCE), code)
+    }
+
+    /** Until that's done, or there's no more to be done. */
+    suspend fun untilRepaired(id: String) { while (store.get(id)?.repair == true) delay(500) }
+
+    /** What a player says when it leaves out a damaged place in [d] (null: in something that's streamed). */
+    fun damageNote(d: DownloadItem?): String = when {
+        d == null -> "A damaged part of this copy was left out."
+        d.damaged == DownloadRepairs.AS_SHARED -> "Part of this release is damaged, and left out. Another copy may be better."
+        d.isTorrent -> "Part of this download is damaged. It's left out for now, and fetched again in the background."
+        else -> "Part of this download is damaged, and left out. Downloading it again may help."
+    }
+
+    /** Compares all of a finished download, and fetches again what's damaged. */
+    fun repair(id: String) {
+        DownloadEngine.current?.repairNow(id)
+        store.update(id) { it.copy(repair = it.status == DownloadStatus.COMPLETED && it.isTorrent, error = null) }
+        kick()
+    }
+
     fun savePosition(id: String, positionMs: Long) = store.update(id, persist = false) { it.copy(positionMs = positionMs) }
 
     fun delete(id: String) {
@@ -301,6 +357,6 @@ object OfflineDownloads {
     }
 
     fun kick() {
-        if (store.items.value.any { it.status.isActive || it.moveTo != null }) runCatching { Core.platform.startDownloads() }
+        if (store.items.value.any { it.hasWork }) runCatching { Core.platform.startDownloads() }
     }
 }

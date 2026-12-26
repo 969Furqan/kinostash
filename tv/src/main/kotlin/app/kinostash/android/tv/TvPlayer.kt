@@ -253,12 +253,13 @@ fun TvPlayerUi(a: PlayerActivity) {
         app.kinostash.android.player.StyledLayer(a, androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
 
         // Loading: before the first picture, the title and what's happening.
+        val waits = app.kinostash.android.ui.waitsLonger(a.isBuffering.value)
         if (!a.firstFrame.value && err == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Accent)
             Spacer(Modifier.height(18.dp))
             Text(a.title.value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             a.status.value?.let { Text(it, color = Muted, fontSize = 15.sp) }
-        } else if (a.isBuffering.value && err == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        } else if (waits && err == null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = Accent)
             a.status.value?.let { Spacer(Modifier.height(12.dp)); Text(it, color = Color.White, fontSize = 15.sp, modifier = Modifier.background(Color(0x99000000), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) }
         }

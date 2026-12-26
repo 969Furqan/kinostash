@@ -354,6 +354,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
 
         // Centre: error / buffering / play-pause
         val err = s.error.value
+        val waits = app.kinostash.android.ui.waitsLonger(s.isBuffering.value || s.stuck.value)
         when {
             err != null && s.problem.value != null -> app.kinostash.android.ui.ProblemView(s.problem.value!!, onFix = { f ->
                 when (f) {
@@ -368,7 +369,7 @@ private fun PlayerScreen(s: PlayerSession, fullscreen: Boolean, onToggleFullscre
                 else TextButton(onClick = { sheet = Sheet.SOURCES }) { Text("Try another source", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             !hasFrame -> Unit // the loading screen shows the progress
-            (s.isBuffering.value || s.status.value != null) && scrub == null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+            waits && scrub == null -> Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(84.dp))
                 IconButton(onClick = { s.togglePlay(); touch() }, modifier = Modifier.size(64.dp)) {
                     Icon(if (s.wantsPlay) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play/pause", tint = Color.White, modifier = Modifier.size(36.dp))

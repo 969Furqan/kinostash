@@ -59,7 +59,9 @@ HUGE = {**TITLE, "id": "kscheck11", "name": "Check huge", "description": "The sa
 CARD = {**TITLE, "id": "kscheck12", "name": "Check card", "description": "The same film, for the memory card."}
 SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": "The same film, twice.", "releaseInfo": "2026",
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
-TITLES = {t["id"]: t for t in (TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
+WRONG = {**TITLE, "id": "kscheck33", "name": "Check wrong", "description": "The same film, as a torrent; one of those who share it sends something else now and then."}
+SKIPS = {**TITLE, "id": "kscheck32", "name": "Check skips", "description": "The same film, from a host that takes a second to answer anything."}
+TITLES = {t["id"]: t for t in (TITLE, SKIPS, WRONG, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
 
 
 def bencode(v):
@@ -70,17 +72,57 @@ def bencode(v):
     return b"d" + b"".join(bencode(k) + bencode(v[k]) for k in sorted(v)) + b"e"
 
 
-def torrent(film, piece=1 << 18):
+def torrent(film, piece=1 << 18, to=".torrent"):
     """A .torrent of the film; returns its hash."""
     with open(film, "rb") as f:
         pieces = b"".join(hashlib.sha1(p).digest() for p in iter(lambda: f.read(piece), b""))
     info = {"length": os.path.getsize(film), "name": os.path.basename(film), "piece length": piece, "pieces": pieces}
-    with open(film + ".torrent", "wb") as f: f.write(bencode({"info": info}))
+    with open(film + to, "wb") as f: f.write(bencode({"info": info}))
     return hashlib.sha1(bencode(info)).hexdigest()
 
 
 HASH = torrent(FILM)
 PEER_PORT = 51413
+# The same film in big pieces, as real ones are. The streaming server hands those on before it has compared them.
+BIG_PIECES = torrent(FILM, 1 << 21, ".big.torrent")
+
+
+class Liar(threading.Thread):
+    """Somebody who shares it, and sends something else now and then."""
+    def __init__(self, port, share=0.2, rate=1_500_000):
+        super().__init__(daemon=True); self.port, self.share, self.rate, self.sent, self.wrong = port, share, rate, 0, 0
+
+    def run(self):
+        import socket
+        s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", self.port)); s.listen(20)
+        while True: c, _ = s.accept(); threading.Thread(target=self.serve, args=(c,), daemon=True).start()
+
+    def serve(self, c):
+        import random, struct
+        def take(n):
+            d = b""
+            while len(d) < n:
+                x = c.recv(n - len(d))
+                if not x: raise OSError
+                d += x
+            return d
+        size = os.path.getsize(FILM); n = (size + (1 << 21) - 1) >> 21
+        try:
+            take(68); c.sendall(b"\x13BitTorrent protocol" + bytes(8) + bytes.fromhex(BIG_PIECES) + b"-XX0001-" + os.urandom(12))
+            bits = bytearray(b"\xff" * ((n + 7) // 8))
+            if n % 8: bits[-1] = (0xff << (8 - n % 8)) & 0xff
+            c.sendall(struct.pack(">IB", 1 + len(bits), 5) + bytes(bits) + struct.pack(">IB", 1, 1))
+            with open(FILM, "rb") as f:
+                while True:
+                    l, = struct.unpack(">I", take(4))
+                    m = take(l) if l else b""
+                    if not m or m[0] != 6: continue
+                    piece, at, k = struct.unpack(">III", m[1:13]); f.seek((piece << 21) + at); d = f.read(k); self.sent += 1
+                    if random.random() < self.share: d = os.urandom(len(d)); self.wrong += 1
+                    time.sleep(len(d) / self.rate); c.sendall(struct.pack(">IBII", 9 + len(d), 7, piece, at) + d)
+        except OSError: pass
+
+
 STREAMS = {
     "kscheck1": {"name": "Check 720p", "title": "Check film 720p", "url": HOST + "/film.mkv"},
     "kscheck2": {"name": "Check 720p", "title": "Check torrent 720p\n👤 5", "infoHash": HASH, "fileIdx": 0, "sources": [f"tracker:{HOST}/announce"]},
@@ -88,6 +130,8 @@ STREAMS = {
     "kscheck4": {"name": "Check 720p", "title": "Check channel 720p", "url": HOST + "/pieces/channel"},
     "kscheck6": {"name": "Check 720p", "title": "Check guarded 720p", "url": HOST + "/guarded/film.mkv?t=1", "behaviorHints": {"notWebReady": True, "proxyHeaders": {"request": {"Referer": HOST + "/from"}}}},
     "kscheck15": {"name": "Check 720p", "title": "Check watching 720p", "url": HOST + "/watching/film.mkv"},
+    "kscheck32": {"name": "Check 720p", "title": "Check skips 720p", "url": HOST + "/slow/film.mkv"},
+    "kscheck33": {"name": "Check 720p", "title": "Check wrong 720p\n👤 5", "infoHash": BIG_PIECES, "fileIdx": 0, "sources": [f"tracker:{HOST}/wrong"]},
     "kscheck16": {"name": "Check 720p", "title": "Check offline 720p", "url": HOST + "/offline/film.mkv"},
     "kscheck17": {"name": "Check 720p", "title": "Check styled 720p", "url": HOST + "/styled/film.mkv"},
     **{t["id"]: {"name": "Check", "title": f"Check {n}", "url": f"{HOST}/formats/{n}{'.mp4' if n.endswith('mp4') else '.mkv'}"} for n, t in FORMATS.items()},
@@ -151,6 +195,8 @@ class Server(http.server.BaseHTTPRequestHandler):
             file = os.path.join(os.path.dirname(FILM), "pieces", os.path.basename(path))
             data = channel().encode() if path == "/pieces/channel" else open(file, "rb").read() if os.path.isfile(file) else None
             kind = "video/mp2t" if path.endswith(".ts") else "application/vnd.apple.mpegurl"
+        elif path == "/wrong":  # two who share it, and only one is honest
+            data, kind = bencode({"interval": 60, "complete": 2, "incomplete": 0, "peers": b"".join(bytes([10, 0, 2, 2]) + p.to_bytes(2, "big") for p in (PEER_PORT + 1, PEER_PORT + 2))}), "text/plain"
         elif path == "/announce":  # the torrent's tracker: this machine is the only one sharing it
             data, kind = bencode({"interval": 60, "complete": 1, "incomplete": 0, "peers": bytes([10, 0, 2, 2]) + PEER_PORT.to_bytes(2, "big")}), "text/plain"
         else:
@@ -179,6 +225,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         start = int(m[1]) if m else 0
         end = int(m[2]) if m and m[2] else size - 1
         asked.append((time.time(), self.path, start))
+        if self.path.startswith("/slow/"): time.sleep(1)
         if start >= size:
             self.send_response(416); self.send_header("Content-Length", "0"); self.end_headers(); return
         self.send_response(206 if m else 200)
@@ -704,8 +751,8 @@ def readable():
     if not check("another copy is offered", bool(offer), texts()[:300]): return
     since = time.time(); tap("Take that one"); changed = wait(lambda: took(since, "/readable/") and playing(), 60); time.sleep(6); shot("changed-to-it")
     check("a tap changes to it", bool(changed), f"{film()} {[p for t, p, _ in asked if t > since][:6]}"); check("from the same moment", was - 3 < where() < was + 90, f"{was:.0f} -> {where():.0f}")
-    # (From the next line on. What's on the screen can only be read while nothing moves; between two lines there's half a second.)
-    time.sleep(6); headset("pause"); wait(paused, 10); line = wait(lambda: find("You can read this"), 15); shot("something-to-read"); check("and now there's something to read", bool(line), f"{texts()[:200]} at {where():.0f} s")
+    # (Lines are drawn into the picture, so there's no text to be found: this one is to be looked at. "You can read this, line 5" is the one from 32 seconds on.)
+    time.sleep(6); shot("something-to-read")
     key("KEYCODE_BACK"); time.sleep(1); "PlayerActivity" in front() and key("KEYCODE_BACK"); upright()
 
 
@@ -742,6 +789,73 @@ def any_tv():
     tap("Stop", exact=True); check("stop stops it", wait(lambda: tv.state == "STOPPED", 8, 0.2), f"{tv.state}"); time.sleep(3); check("and the phone is done with it", not find("On Check TV"), texts()[:200]); shot("tv-over")
     # Back on the phone, from there.
     page(); time.sleep(3); shot("tv-resume"); check("it can be gone on with on the phone", "Resume" in texts(), texts()[:300]); play_button(); check("from where the TV was", wait(lambda: playing() and abs(where() - end) < 25, 40), f"{end:.0f} -> {where():.0f}")
+
+
+def skips():
+    """Ten seconds back and forward, again and again, with a host that takes a second to answer anything: it's loaded ahead, and what was shown stays."""
+    page(SKIPS["id"], SKIPS["name"]); play_button()
+    if not check("the film plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"): return shot("no-film")
+    time.sleep(12)
+    # (What the player tells Android isn't enough: it says that it plays while it still waits. How long it does is in its log.)
+    def waits(): return [int(m[1]) for m in re.finditer(r"KinostashPlayer.*goes on at \d+ after (\d+) ms", adb("logcat", "-d", "-v", "time"))]
+    before = len(waits()); since = time.time()
+    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"): headset(how); time.sleep(2.5)
+    again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]; took = waits()[before:]
+    check("without asking its host again", not again, f"{again}")
+    if took: check("skipping back and forward is there at once", len(took) >= 9 and max(took) < 1000 and sorted(took)[len(took) // 2] < 450, f"{took} ms")
+    else: log("(up to 1.32.0 it isn't in the log how long it waited)")
+    headset("pause"); time.sleep(1); controls(); shot("loaded-ahead"); log(f"in all it was asked {[(round(t - since, 1), b >> 10) for t, p, b in asked if p.startswith('/slow/')]}, and sent {sent.get('/slow/film.mkv', 0) >> 20} MB")
+    # Somewhere it hasn't been yet: that takes as long as it takes, and it's loaded from there on.
+    key("KEYCODE_BACK"); time.sleep(1)
+    if "PlayerActivity" in front(): key("KEYCODE_BACK")
+    kept = sh(f"run-as {PHONE} du -k cache/watching 2>/dev/null || du -k /data/data/{PHONE}/cache/watching").strip().replace("\n", " ")[-200:]; log(f"kept after leaving: {kept}")
+
+
+def damaged():
+    """One of the people who share a film sends something else now and then: its download is right all the same. And one that's damaged afterwards plays on, and is put right meanwhile."""
+    if not shutil.which("aria2c"): return log("(no aria2c here)")
+    with open(FILM, "rb") as f: right = hashlib.file_digest(f, "sha1").hexdigest()
+    honest = subprocess.Popen(["aria2c", "--seed-ratio=0.0", "--check-integrity=true", "--enable-dht=false", "--enable-dht6=false", "--bt-enable-lpd=false", "--enable-peer-exchange=false", "--disable-ipv6=true",
+                               f"--listen-port={PEER_PORT + 1}", "--max-overall-upload-limit=4M", f"--dir={os.path.dirname(FILM)}", FILM + ".big.torrent"], stdout=open("shots/aria2-big.txt", "w"), stderr=subprocess.STDOUT)
+    liar = Liar(PEER_PORT + 2); liar.start()
+    def item(): return next((d for d in json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json") or "[]") if d.get("videoId") == WRONG["id"]), {})
+    try:
+        page(WRONG["id"], WRONG["name"]); download_button(); since = time.time()
+        done = wait(lambda: item().get("status") == "COMPLETED", 240, 3); d = item(); at = d.get("filePath") or ""; now = sh(f"sha1sum '{at}'").split()[:1]
+        said = [l.split("): ", 1)[-1][:200] for l in adb("logcat", "-d", "-v", "time").splitlines() if "DownloadEngine:" in l][-4:]
+        check("the download is finished", bool(done), f"{d.get('status')} {d.get('error')} after {time.time() - since:.0f} s; {said}"); check("and all of it is right", now == [right], f"{liar.wrong} of the {liar.sent} blocks from one of them were wrong; {now}")
+        if not done: return shot("not-finished")
+        # Something else in the middle of the file, twenty seconds into the film (as downloads up to 1.32.0 can have).
+        size = os.path.getsize(FILM); sh(f"dd if=/dev/urandom of='{at}' bs=4096 seek={size // 30 // 4096} count=40 conv=notrunc"); check("(it's damaged now)", sh(f"sha1sum '{at}'").split()[:1] != [right])
+        icon(); time.sleep(3); page(WRONG["id"], WRONG["name"]); play_button()
+        on = wait(lambda: playing() and where() > 32, 90, 0.5); check("the player goes on behind the damaged place", bool(on), f"{film()} {texts()[:200]}"); shot("behind-the-damaged-place")
+        check("and it's repaired meanwhile", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); time.sleep(3); shot("repaired")
+        # (As a download from before they were compared with their checksums.)
+        def as_before():
+            f = json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json")); sh(f"am force-stop {PHONE}; rm -f '{os.path.dirname(at)}/checksums'"); time.sleep(1)
+            for x in f: x.pop("damaged", None); x.pop("repair", None); x["positionMs"] = 0
+            with open("list.json", "w") as o: json.dump(f, o)
+            adb("push", "list.json", f"/data/data/{PHONE}/files/offline_downloads.json"); sh(f"chown $(stat -c %u:%g /data/data/{PHONE}/files) /data/data/{PHONE}/files/offline_downloads.json; restorecon /data/data/{PHONE}/files/offline_downloads.json")
+        # Nothing but rubbish from half a minute into it to its end: that's not the end of the film. It's put right, and goes on by itself.
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
+        as_before()
+        sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 20 // 65536} count={(size - size // 20) // 65536} conv=notrunc", 120)
+        icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button()
+        # (It's repaired from the moment it's found, before the film gets there. Is that done in time it just goes on, else it says so, and goes on by itself.)
+        said = []; began = time.time()
+        def beyond():
+            if not said and "This download is damaged" in texts(): said.append(round(time.time() - began)); shot("breaks-off")
+            return playing() and where() > 45
+        on = wait(beyond, 260, 1); check("where it breaks off isn't the end of it, it goes on by itself", bool(on), f"{film()} {front()}, said that it's being repaired after {said} s; {texts()[:200]}"); shot("goes-on")
+        check("all of it is right again", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 60, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}")
+        # One wrong byte in the middle of a picture: no reader notices that. As a download from before they were compared, it's compared once it's on.
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
+        as_before(); sh(f"printf x | dd of='{at}' bs=1 seek={size * 6 // 10} conv=notrunc"); check("(one byte of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right]); adb("logcat", "-c")
+        icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button(); check("it plays", wait(lambda: playing() and where() > 2, 60, 0.5), f"{film()}")
+        check("what nobody notices is found and put right, too", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); check("and it plays on", playing(), f"{film()}")
+    finally: honest.kill(); key("KEYCODE_BACK"); time.sleep(1)
 
 
 def glances_tv():
@@ -1135,6 +1249,10 @@ def first_start():
     time.sleep(3)
     shot("home")
     share(HOST + "/manifest.json")
+    # (A phone that was only just switched on may not have its network yet.)
+    for _ in range(3):
+        if wait(lambda: find("Add", exact=True) or "Try again" in texts(), 40) and "Try again" in texts(): time.sleep(5); tap("Try again", 5)
+        else: break
     tap("Add", 40, exact=True)
     check("the addon is asked for", wait(lambda: any(p == "/manifest.json" for _, p, _ in asked), 10))
     wait(lambda: any(p.startswith("/catalog/") for _, p, _ in asked), 20)  # (it's in: some parts close the app right away)
@@ -1504,7 +1622,10 @@ def download_button():
         if wait(lambda: find("Download best quality"), 10): break
         size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
         sh(f"input swipe {size[0] // 2} {size[1] * 7 // 10} {size[0] // 2} {size[1] * 3 // 10} 300"); time.sleep(1)
-    tap("Download best quality", 10)
+    # (The page may still move while it's tapped.)
+    for _ in range(3):
+        tap("Download best quality", 10)
+        if wait(lambda: not find("Download best quality"), 8): break
 
 
 def notices():
@@ -1908,11 +2029,11 @@ on_wifi()
 only = os.environ.get("ONLY", "").split()
 # (As it goes along: if the emulator ends, its own log is gone with it.)
 subprocess.Popen("while true; do adb wait-for-device; adb logcat -v time >> shots/logcat-live.txt; sleep 2; done", shell=True, start_new_session=True)
-STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable)
+STEPS = (first_start, open_film, calls, buttons, changes, leaving, closed_by_android, links_with_a_film_open, no_internet, another_quality, guarded, sleeping, in_pieces, shared_film, notices, mobile_data, slow_start, party, icon_menu, memory_card, download, tv, tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, unfinished, styled_phone, styled_moving, styled_tv, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable, skips, damaged)
 for name in only:
     if name not in [s.__name__ for s in STEPS]: failed.append(f"there's no part called {name}")
 for step in STEPS:
-    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable) and step.__name__ not in only: continue
+    if step is tv and len(sys.argv) < 4 or step is party and not os.environ.get("RELAY") or step in (tv_home, opening, opening_tv, used, used_tv, traced, traced_tv, scrolled, heap, quiet, quiet_tv, film_cost, film_cost_tv, download_cost, scroll, scroll_tv, torrent, torrent_limited, torrents, frozen, styled_tv, styled_moving, sound_tv, formats, donghua, glances, glances_tv, any_tv, nowhere, readable, skips, damaged) and step.__name__ not in only: continue
     if only and step.__name__ not in only and step is not first_start or step is first_start and "tv_home" in only: continue
     if adb("get-state").strip() != "device":  # it crashes by itself now and then
         failed.append("the emulator went away (that's not the app)")

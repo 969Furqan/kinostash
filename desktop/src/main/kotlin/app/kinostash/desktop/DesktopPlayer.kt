@@ -29,8 +29,10 @@ import app.kinostash.android.downloads.formatBytes
 import app.kinostash.android.player.AheadOnly
 import app.kinostash.android.player.Cue
 import app.kinostash.android.player.MobileData
+import app.kinostash.android.player.OverDamage
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
+import app.kinostash.android.player.Reserve
 import app.kinostash.android.player.SubtitleParser
 import app.kinostash.android.player.SubtitleFile
 import app.kinostash.android.player.SubtitleFiles
@@ -273,6 +275,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
+    /** The picture stands still, and VLC doesn't say that it's waiting. */
+    val stuck = mutableStateOf(false)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
     /** One that's being downloaded is here as far as this. */
@@ -331,6 +335,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     @Volatile private var over = false
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
+    /** The download that's played from its file, what was known about damage in it when it was opened, and whether it has been waited for once that it's put right. */
+    @Volatile private var fromDownload: String? = null
+    @Volatile private var openedAs = 0
+    @Volatile private var awaited = false
     /** When the film last had to wait for the network. */
     @Volatile private var waitedAt = 0L
     /** Small pictures of the film, for the seek bar. (From the network only while the film itself comes in well, and not when that's paid for by the gigabyte.) */
@@ -465,8 +473,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 // vlcj has VLC stopped now, on another thread, and that waits for this one to be done here. So nothing in
                 // here may ask VLC anything: the two would wait for each other for good, and the window with them.
                 val at = lastSeen; val length = durationMs.longValue
-                // VLC also says this when the connection breaks off for good: that's not the end of the film.
-                val early = online && (live.value || length - at > maxOf(60_000, length / 30))
+                // VLC also says this when the connection breaks off for good, or when it can't read any more of a damaged download: that's not the end of the film.
+                val early = if (online) live.value || OverDamage.breaksOff(at, length) else !awaited && OverDamage.breaksOff(at, length) && OfflineDownloads.canBeRepaired(fromDownload, openedAs)
                 // At the same place again: then the file itself stops there, and another copy is needed.
                 val again = early && endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
                 if (early) { endedEarlyAt = at; isPlaying.value = false; isBuffering.value = true } else over = true
@@ -508,6 +516,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
+        fromDownload = downloadId.takeIf { local != null }; openedAs = fromDownload?.let(OfflineDownloads.store::get)?.damaged ?: 0
+        fromDownload?.let(OfflineDownloads::compareOnce)
         DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online && coming == null }, req.stream?.trackers.orEmpty())
         if (resumeAt == null) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(OfflineSubtitles::saved).orEmpty()
@@ -545,8 +555,16 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // VLC reads up to 16 MB ahead, and before it goes anywhere else in the file it waits for what it's
         // reading to come in. In a torrent that's a whole piece nobody needs, twice for every start in the
         // middle. (The streaming server reads ahead by itself.)
-        val ahead = if (url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
-        engine?.media()?.play(url, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }, ":avcodec-hw=none".takeIf { DesktopPlayer.inSoftware }).toTypedArray(), *ahead)
+        // A link is loaded ahead here, and what was played stays while it's watched. (Of a torrent, the streaming server does that on a computer.)
+        val from = if (online && coming == null && !live.value && !url.startsWith(ServerUrls.base)) Reserve.address(this, url, req.stream?.filename, watched) else url.also { Reserve.leave(this) }
+        val ahead = if (from != url || url.startsWith(ServerUrls.base)) arrayOf(":prefetch-buffer-size=256", ":prefetch-read-size=16384") else emptyArray()
+        engine?.media()?.play(from, *listOfNotNull(":start-time=${at / 1000.0}", ":start-paused".takeIf { !wantsPlay }, ":avcodec-hw=none".takeIf { DesktopPlayer.inSoftware }).toTypedArray(), *ahead)
+    }
+
+    @Volatile private var pausedAt = 0L
+    private val watched = object : Reserve.Watched {
+        override val lengthMs get() = durationMs.longValue
+        override val loads get() = wantsPlay || System.currentTimeMillis() - pausedAt < 5 * 60_000L
     }
 
     /** VLC plays a live channel like a film a few seconds long: ask what it is. */
@@ -628,9 +646,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 // VLC can sit "playing" on a link that sends nothing, without saying it's buffering:
                 // a picture that hasn't moved for a few seconds while playing counts as buffering too.
                 val now = System.currentTimeMillis()
-                frozenSince = if (wantsPlay && opened && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
+                frozenSince = if (wantsPlay && opened && !over && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
                 lastPos = pos
-                val buffering = isBuffering.value || (frozenSince != 0L && now - frozenSince >= FROZEN_MS)
+                stuck.value = frozenSince != 0L && now - frozenSince >= FROZEN_MS
+                val buffering = isBuffering.value || stuck.value
                 if (buffering) waitedAt = now
                 // It goes on, and there's no picture: the graphics card can't cope with its format (or says it can). VLC can do it without.
                 unseen = if (!buffering && isPlaying.value && arrived && pictures == 0 && p.video().trackCount() > 0) unseen + 1 else 0
@@ -641,11 +660,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                     continue
                 }
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
-                if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
-                else if (hash != null && !buffering && arrived) status.value = null
+                // (While the server was asked, the film may have gone on: then there's nothing more to say.)
+                val waits = isBuffering.value || stuck.value
+                if (!waits && arrived) status.value = null
+                else if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
                 val action = recovery.tick(
                     app.kinostash.android.player.PlaybackRecovery.Sample(
-                        wantsPlay = wantsPlay, buffering = buffering, started = arrived,
+                        wantsPlay = wantsPlay, buffering = buffering && waits, started = arrived,
                         positionMs = pos, swarm = swarm,
                     ),
                 )
@@ -663,6 +684,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         when (action) {
             app.kinostash.android.player.PlaybackRecovery.Action.None -> Unit
             is app.kinostash.android.player.PlaybackRecovery.Action.Reconnect -> {
+                if (goesOn()) return
                 status.value = action.message
                 val hash = req.stream?.infoHash
                 val url = currentUrl
@@ -677,7 +699,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 isBuffering.value = true
                 status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
                 val here = starts
-                while (starts == here && !recovery.reachable()) delay(2_000)
+                while (starts == here && !recovery.reachable()) { delay(2_000); if (goesOn()) return recovery.backOnline() }
                 if (starts != here) return // you've gone on to something else meanwhile
                 recovery.backOnline()
                 act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
@@ -693,10 +715,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START, app.kinostash.android.player.SourceFallback.Reason.NOT_HERE,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
-                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { status.value = it }
+                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { if (!goesOn()) status.value = it }
             }
         }
     }
+
+    /** It plays: whatever it waited for has come in by itself while something was being done about it. */
+    private fun goesOn() = arrived && isPlaying.value && !isBuffering.value && !stuck.value && error.value == null
 
     // --- Subtitles ---------------------------------------------------------------------------
 
@@ -912,7 +937,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         handedOver = false
         engine?.controls()?.setPause(false)
     }
-    fun pause() { wantsPlay = false; keyPausedAt = 0; engine?.controls()?.setPause(true) }
+    fun pause() { if (wantsPlay) pausedAt = System.currentTimeMillis(); wantsPlay = false; keyPausedAt = 0; engine?.controls()?.setPause(true) }
     fun togglePlay() { if (wantsPlay && error.value == null) pause() else play() }
 
     /** The player's window is the one in front. */
@@ -973,13 +998,26 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
     private fun showProblem(code: String) {
         val torrent = req.stream?.infoHash != null && online
-        val p = app.kinostash.android.data.PlaybackProblem.explain(code, null, torrent = torrent, local = !online)
+        val p = beingRepaired(code) ?: app.kinostash.android.data.PlaybackProblem.explain(code, null, torrent = torrent, local = !online)
         problem.value = p
         error.value = p.title
         app.kinostash.android.data.ProblemLog.record(
             "Player (Windows)",
             "${p.title} [${p.code}] · ${req.metaType} ${req.videoId} · ${if (!online) "downloaded" else if (torrent) "torrent" else "link"} · ${status.value ?: ""}",
         )
+    }
+
+    /** A download that can't be played on as it is: it's put right first, and goes on by itself then. Null: there's nothing to be done about it. */
+    private fun beingRepaired(code: String): app.kinostash.android.data.PlaybackProblem? {
+        val id = fromDownload?.takeIf { !awaited } ?: return null
+        val said = OfflineDownloads.repairFirst(id, openedAs, code) ?: return null
+        awaited = true
+        val here = starts
+        scope.launch {
+            OfflineDownloads.untilRepaired(id)
+            if (starts == here && error.value != null) retry(byHand = false)
+        }
+        return said
     }
 
     /** Try the same source again from where it stopped. Yours ([byHand]) plays; by itself, a paused film stays paused. */
@@ -1112,6 +1150,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         recoveryWatch?.cancel()
         scope.cancel()
         DesktopPlayer.films?.playing(this, null)
+        Reserve.leave(this)
         // While it's still loading, the loader lets it go when it's done (releasing it under its feet crashes).
         if (engineReady) releaseEngine()
         app.kinostash.android.downloads.AutoClean.run()
@@ -1166,7 +1205,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 if (mp != null) {
                     val t = where()
                     positionMs.longValue = t
-                    durationMs.longValue.let { d -> hereMs.longValue = if (d > 0) Unfinished.upTo(this@PlayerSession, t.toFloat() / d)?.let { (it * d).toLong() } ?: 0 else 0 }
+                    durationMs.longValue.let { d -> hereMs.longValue = if (d > 0) (Unfinished.upTo(this@PlayerSession, t.toFloat() / d) ?: Reserve.upTo(this@PlayerSession, t.toFloat() / d))?.let { (it * d).toLong() } ?: 0 else 0 }
                     upNext.onProgress(t, durationMs.longValue, wantsPlay)
                     skip.value?.onProgress(t, durationMs.longValue)
                     if (app.kinostash.android.player.SleepTimer.consumeIfDue() && wantsPlay) {

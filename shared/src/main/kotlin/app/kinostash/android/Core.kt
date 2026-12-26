@@ -93,6 +93,7 @@ object Core {
         // From here on, [platform] is the profile's view of the device.
         platform = profiles.platformFor()
         app.kinostash.android.ui.Images.install(platform.cacheDir)
+        app.kinostash.android.player.Reserve.tidy()
         app.kinostash.android.data.AddonClient.installCache(platform.cacheDir)
         links = app.kinostash.android.data.OwnLinks(platform)
         waiting = app.kinostash.android.data.WaitingList(platform)

@@ -83,7 +83,7 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         /** While the app itself is downloading: when to look whether it still is. */
         const val CHECK_BACK_MS = 20 * 60_000L
 
-        private fun waiting() = OfflineDownloads.store.items.value.count { it.status.isActive || it.moveTo != null }
+        private fun waiting() = OfflineDownloads.store.items.value.count { it.hasWork }
 
         /** Carry on downloading in the background, [delayMs] from now at the earliest. */
         fun schedule(ctx: Context, delayMs: Long = 0, replace: Boolean = true) =

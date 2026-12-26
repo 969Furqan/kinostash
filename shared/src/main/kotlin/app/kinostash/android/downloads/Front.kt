@@ -31,6 +31,9 @@ class Front {
     /** What's needed next begins here, or after what's there from here on. */
     val at: Long get() = readers.filter { it.waits }.maxByOrNull { it.turn }?.at ?: readers.maxByOrNull { it.turn }?.at ?: last
 
+    /** Somebody has nothing to read right now. */
+    val waited: Boolean get() = readers.any { it.waits }
+
     /** So much of it may come in ahead of that (on mobile data only the next minutes). */
     @Volatile var most = Long.MAX_VALUE
     private var rests = false

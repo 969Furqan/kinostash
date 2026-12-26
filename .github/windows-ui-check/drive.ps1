@@ -1,6 +1,6 @@
 # Installs Kinostash on a real Windows and uses it like a person does (mouse, keys, media keys, links clicked elsewhere),
 # with pictures of each step in shots/. The lines "CHECK …" say how it went; anything that failed fails the run.
-# Usage: drive.ps1 <installer.msi> [-Only open,player,glances,tv,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished]
+# Usage: drive.ps1 <installer.msi> [-Only open,player,glances,tv,pieces,notices,taskbar,metered,links,opening,uninstall,update,cost,room,frozen,asking,unfinished,damaged]
 param([Parameter(Mandatory)] [string] $Msi, [string] $Only = "")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -215,6 +215,38 @@ $parts = [ordered]@{
     Stop-App
     # (The parts after this one stream the same film: it would be played from here.)
     if ($d.filePath) { Remove-Item (Split-Path $d.filePath) -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+
+  # A finished download that turns out to be damaged, as those up to 1.32.0 can be: it plays, and it's put right meanwhile, although VLC has the
+  # file open. Then one that's as good as gone from a certain place on: that's not the end of the film. (Big Buck Bunny again, free for everybody.)
+  damaged = {
+    $bunny = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"; $right = "18CD76F6A91B799E7170B0EF51FAC0CF6BB6882B"
+    function List { Get-ChildItem "$env:APPDATA\Kinostash" -Recurse -Filter offline_downloads.json -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    function Kept { $f = List; if ($f) { try { [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json | Select-Object -Last 1 } catch {} } }
+    function Sum { (Get-FileHash -Algorithm SHA1 -LiteralPath (Kept).filePath).Hash }
+    # Something else in the file from here to there (in shares of it), and nobody has ever compared it with anything.
+    function Damage($from, $to) {
+      Stop-App; $path = (Kept).filePath; $s = [IO.File]::Open($path, "Open", "Write"); $r = New-Object Random 7; $b = New-Object byte[] 1MB
+      $s.Position = [long]($s.Length * $from); $end = [long]($s.Length * $to)
+      while ($s.Position -lt $end) { $r.NextBytes($b); $s.Write($b, 0, [int][math]::Min($b.Length, $end - $s.Position)) }
+      $s.Close(); Remove-Item "$(Split-Path $path)\checksums" -ErrorAction SilentlyContinue
+      $f = (List).FullName; $all = [IO.File]::ReadAllText($f) | ConvertFrom-Json
+      $all | ForEach-Object { $_.PSObject.Properties.Remove("damaged"); $_.PSObject.Properties.Remove("repair") }
+      [IO.File]::WriteAllText($f, (ConvertTo-Json -InputObject @($all | ForEach-Object { $_ }) -Depth 20)); Result "(it's damaged now)" ((Sum) -ne $right)
+    }
+    function Open-Page { Start-Process $exe -ArgumentList "`"$bunny`""; Wait-App | Out-Null; Start-Sleep 25; $m = [W]::App(); [W]::MoveWindow($m, 0, 0, 1200, 800, $true) | Out-Null; [W]::SetForegroundWindow($m) | Out-Null; Start-Sleep 3; $m }
+    # (The file is only looked into once the app says that it's done: Windows wouldn't let the app write to it meanwhile.)
+    function Is-Right($what, $seconds) {
+      $done = Until $seconds { $d = Kept; $d.damaged -eq -1 -and -not $d.repair }; $d = Kept; Start-Sleep 2; $sum = Sum
+      Result $what ($done -and $sum -eq $right) "damaged: $($d.damaged), being repaired: $($d.repair), $($d.error) $sum"
+    }
+    $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + 905, $c.T + 155)
+    Result "it's downloaded" (Until 300 { (Kept).status -eq "COMPLETED" }); Is-Right "and all of it is right" 60
+    Damage 0.5 0.51; $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1]); Result "a damaged one plays" (Until 60 { Plays }); Shot "damaged-plays"
+    Is-Right "it's put right while it plays" 180; Result "and plays on" (Plays); Shot "damaged-repaired"
+    Damage 0.02 1.0; $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1]); Start-Sleep 12; Shot "as-good-as-gone"
+    Is-Right "one that's as good as gone is put right, too" 420; Result "and plays by itself then" (Until 30 { Plays }); Shot "as-good-as-gone-repaired"
+    $folder = Split-Path (Kept).filePath; Stop-App; Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
   }
 
   # What it takes to ask the streaming server something: the ones Kinostash asks, and what they start.
@@ -749,7 +781,7 @@ if (-not (Test-Path $exe)) { throw "Kinostash.exe isn't there after installing" 
 "$exe, $(Select-String 'kinostash.version=(.*)' "$env:LOCALAPPDATA\Kinostash\app\Kinostash.cfg" | ForEach-Object { $_.Matches[0].Groups[1] })" | Log
 $chosen = $Only.Split(",", [StringSplitOptions]"RemoveEmptyEntries, TrimEntries")
 foreach ($name in $parts.Keys) {
-  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen", "asking", "unfinished" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
+  if ($(if ($chosen) { $name -notin $chosen } else { $name -in "cost", "room", "frozen", "asking", "unfinished", "damaged" })) { continue }  # (these take their name: the first only measures, the second needs people who share a torrent)
   "=== $name" | Log
   try { & $parts[$name] } catch { $script:failed += "$name`: $_"; "CHECK $name`: FAILED | $_ at $($_.InvocationInfo.ScriptLineNumber)" | Log; Shot "error-in-$name" }
 }
