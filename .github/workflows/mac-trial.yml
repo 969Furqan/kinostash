@@ -1,0 +1,47 @@
+# Does Kinostash run on a Mac? The app as it is, built and opened there, with a film. (Only on this branch; nothing is released.)
+name: Mac trial
+on:
+  push:
+    branches: [claude/eager-goodall-q9kdl2]
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: VLC and a film
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew install --cask vlc; which ffmpeg || brew install ffmpeg
+          file /Applications/VLC.app/Contents/MacOS/VLC; ls /Applications/VLC.app/Contents/MacOS/lib | head
+          printf '1\n00:00:00,000 --> 00:01:30,000\nKinostash on a Mac\n' > s.srt
+          ffmpeg -v error -f lavfi -i testsrc2=size=1920x1080:rate=24 -f lavfi -i "sine=frequency=330:beep_factor=3" -i s.srt -t 100 -map 0:v -map 1:a -map 2:s \
+            -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=eng film.mkv; ls -la film.mkv
+      - name: Build it as a Mac app
+        run: |
+          ./gradlew :desktop:createReleaseDistributable --no-daemon -q || ./gradlew :desktop:createReleaseDistributable --no-daemon --stacktrace | tail -60
+          app=$(find desktop/build/compose/binaries -name "Kinostash.app" -maxdepth 4 | head -1); echo "APP=$PWD/$app" >> "$GITHUB_ENV"; du -sh "$app"; codesign -dv "$app" 2>&1 | head -8
+      - name: Open it, then with a film
+        run: |
+          mkdir -p shots; mkdir -p "$HOME/AppData/Roaming/Kinostash/prefs"; echo "done=true" > "$HOME/AppData/Roaming/Kinostash/prefs/welcome.properties"
+          exe="$APP/Contents/MacOS/Kinostash"; ls -la "$exe"
+          ("$exe" > shots/home.log 2>&1 &); for n in 1 2 3 4; do sleep 12; screencapture -x shots/home-$n.png; done
+          pgrep -fl Kinostash | head -3; pkill -f "$exe"; sleep 5
+          ("$exe" "$PWD/film.mkv" > shots/film.log 2>&1 &); for n in 1 2 3 4 5; do sleep 7; screencapture -x shots/film-$n.png; done
+          top -l 2 -stats pid,command,cpu,mem | grep -i kinostash | tail -2; pkill -f "$exe"; sleep 2
+          cp -R "$HOME/AppData/Roaming/Kinostash" shots/data 2>/dev/null; tail -40 shots/home.log; echo ---; tail -40 shots/film.log; ls shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
