@@ -325,7 +325,8 @@ fun PlayerUi(a: PlayerActivity) {
 
         // Centre: buffering spinner with status + play/pause, or the big play/pause when controls are shown.
         val err = a.error.value
-        val showBuffer = a.firstFrame.value && (a.isBuffering.value || a.status.value != null) && hud == null && seekSide == 0 && !a.glances.looking.value
+        val waits = app.kinostash.android.ui.waitsLonger(a.isBuffering.value)
+        val showBuffer = a.firstFrame.value && waits && hud == null && seekSide == 0 && !a.glances.looking.value
         val prob = a.problem.value
         if (err != null && prob != null) {
             app.kinostash.android.ui.ProblemView(prob, onFix = { f ->

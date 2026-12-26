@@ -273,6 +273,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     val problem = mutableStateOf<app.kinostash.android.data.PlaybackProblem?>(null)
     val isPlaying = mutableStateOf(false)
     val isBuffering = mutableStateOf(true)
+    /** The picture stands still, and VLC doesn't say that it's waiting. */
+    val stuck = mutableStateOf(false)
     val positionMs = mutableLongStateOf(0)
     val durationMs = mutableLongStateOf(0)
     /** One that's being downloaded is here as far as this. */
@@ -628,9 +630,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 // VLC can sit "playing" on a link that sends nothing, without saying it's buffering:
                 // a picture that hasn't moved for a few seconds while playing counts as buffering too.
                 val now = System.currentTimeMillis()
-                frozenSince = if (wantsPlay && opened && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
+                frozenSince = if (wantsPlay && opened && !over && pos == lastPos) (frozenSince.takeIf { it != 0L } ?: now) else 0L
                 lastPos = pos
-                val buffering = isBuffering.value || (frozenSince != 0L && now - frozenSince >= FROZEN_MS)
+                stuck.value = frozenSince != 0L && now - frozenSince >= FROZEN_MS
+                val buffering = isBuffering.value || stuck.value
                 if (buffering) waitedAt = now
                 // It goes on, and there's no picture: the graphics card can't cope with its format (or says it can). VLC can do it without.
                 unseen = if (!buffering && isPlaying.value && arrived && pictures == 0 && p.video().trackCount() > 0) unseen + 1 else 0
@@ -641,11 +644,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                     continue
                 }
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
-                if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
-                else if (hash != null && !buffering && arrived) status.value = null
+                // (While the server was asked, the film may have gone on: then there's nothing more to say.)
+                val waits = isBuffering.value || stuck.value
+                if (!waits && arrived) status.value = null
+                else if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
                 val action = recovery.tick(
                     app.kinostash.android.player.PlaybackRecovery.Sample(
-                        wantsPlay = wantsPlay, buffering = buffering, started = arrived,
+                        wantsPlay = wantsPlay, buffering = buffering && waits, started = arrived,
                         positionMs = pos, swarm = swarm,
                     ),
                 )
@@ -663,6 +668,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         when (action) {
             app.kinostash.android.player.PlaybackRecovery.Action.None -> Unit
             is app.kinostash.android.player.PlaybackRecovery.Action.Reconnect -> {
+                if (goesOn()) return
                 status.value = action.message
                 val hash = req.stream?.infoHash
                 val url = currentUrl
@@ -677,7 +683,7 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 isBuffering.value = true
                 status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
                 val here = starts
-                while (starts == here && !recovery.reachable()) delay(2_000)
+                while (starts == here && !recovery.reachable()) { delay(2_000); if (goesOn()) return recovery.backOnline() }
                 if (starts != here) return // you've gone on to something else meanwhile
                 recovery.backOnline()
                 act(app.kinostash.android.player.PlaybackRecovery.Action.Reconnect(action.restartSwarm, app.kinostash.android.player.PlaybackRecovery.BACK_NOTE), otherwise)
@@ -693,10 +699,13 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START, app.kinostash.android.player.SourceFallback.Reason.NOT_HERE,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
-                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { status.value = it }
+                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { if (!goesOn()) status.value = it }
             }
         }
     }
+
+    /** It plays: whatever it waited for has come in by itself while something was being done about it. */
+    private fun goesOn() = arrived && isPlaying.value && !isBuffering.value && !stuck.value && error.value == null
 
     // --- Subtitles ---------------------------------------------------------------------------
 

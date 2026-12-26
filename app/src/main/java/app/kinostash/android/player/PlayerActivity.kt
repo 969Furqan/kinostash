@@ -629,10 +629,12 @@ open class PlayerActivity : ComponentActivity() {
                 if (blind >= BLIND_S) { blind = 0; noPicture(picture) }
                 val buffering = isBuffering.value
                 val swarm = if (hash != null && buffering) app.kinostash.android.player.TorrentSwarm.stats(hash) else null
-                if (swarm != null) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
+                // (While the server was asked, the film may have gone on: then there's nothing more to say.)
+                val waits = isBuffering.value
+                if (swarm != null && waits) status.value = app.kinostash.android.player.StallWatch.status(swarm.peers, swarm.speed, stalled = swarm.speed < app.kinostash.android.player.StallWatch.SLOW && swarm.peers > 0)
                 val action = recovery.tick(
                     app.kinostash.android.player.PlaybackRecovery.Sample(
-                        wantsPlay = p.playWhenReady, buffering = buffering, started = sourceStarted,
+                        wantsPlay = p.playWhenReady, buffering = buffering && waits, started = sourceStarted,
                         positionMs = p.currentPosition, swarm = swarm,
                     ),
                 )
@@ -650,6 +652,7 @@ open class PlayerActivity : ComponentActivity() {
         when (action) {
             app.kinostash.android.player.PlaybackRecovery.Action.None -> Unit
             is app.kinostash.android.player.PlaybackRecovery.Action.Reconnect -> {
+                if (goesOn()) return
                 status.value = action.message
                 val hash = req.stream?.infoHash
                 val uri = currentUri
@@ -663,6 +666,7 @@ open class PlayerActivity : ComponentActivity() {
                 // (Nobody's waiting for it while you're in another app.)
                 while (!visible || !recovery.reachable()) {
                     if (starts != here) return // another copy plays now
+                    if (goesOn()) return recovery.backOnline()
                     status.value = app.kinostash.android.player.PlaybackRecovery.OFFLINE_NOTE
                     isBuffering.value = true
                     delay(2_000)
@@ -682,10 +686,13 @@ open class PlayerActivity : ComponentActivity() {
             is app.kinostash.android.player.PlaybackRecovery.Action.NoneLeft -> when (action.reason) {
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_TO_START, app.kinostash.android.player.SourceFallback.Reason.NOT_HERE,
                 app.kinostash.android.player.SourceFallback.Reason.FAILED_MIDWAY -> { status.value = null; otherwise() }
-                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { status.value = it }
+                else -> app.kinostash.android.player.PlaybackRecovery.noneLeftNote(action.reason)?.let { if (!goesOn()) status.value = it }
             }
         }
     }
+
+    /** It plays, or could: whatever it waited for has come in by itself while something was being done about it. */
+    private fun goesOn() = sourceStarted && error.value == null && player?.playbackState == Player.STATE_READY
 
     /** This device can't show what's in this copy ([format]): on to one in another format, and none like it for the next episode. */
     private fun noPicture(format: Format?, cause: Throwable? = null) {
