@@ -225,6 +225,7 @@ abstract class NodeStreamingServer(private val dir: File) : StreamingServer {
 
     /** It runs, and doesn't answer any more. Who reads from it notices when it's stopped, and comes back. */
     private suspend fun revive() {
+        if (process == null) return // (it has been stopped this very moment, and that was meant)
         // (Somebody else is at it: that's as good.)
         if (mutex.tryLock()) try { _state.value = ServerState.Stopped } finally { mutex.unlock() }
         // (The report in Settings has it: nobody notices otherwise.)

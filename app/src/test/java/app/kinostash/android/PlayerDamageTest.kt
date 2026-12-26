@@ -77,6 +77,16 @@ class PlayerDamageTest : PlayerRig() {
         assertNull(player.error.value); assertTrue("$reloads", reloads in 2..8); assertEquals(1, OfflineDownloads.store.get(d.id)!!.damaged); assertFalse("nothing to compare it with", OfflineDownloads.store.get(d.id)!!.repair)
     }
 
+    /** Nothing but rubbish from the middle on: that isn't the end of the film, and the next episode isn't due. */
+    @Test fun itBreaksOff() {
+        // (Its index comes first: without one nobody could go to the middle of it.)
+        val d = download(Mkv.series(180, 20_000).first); val f = File(d.filePath!!); val all = f.readBytes()
+        f.writeBytes(all.copyOf(all.size / 2) + ByteArray(all.size - all.size / 2).also(java.util.Random(1)::nextBytes))
+        play(d, from = 85_000); until("it says so") { player.error.value != null }
+        assertFalse("the player stays", player.isFinishing); assertTrue("${player.positionMs.longValue}", player.positionMs.longValue in 86_000..95_000)
+        assertEquals("This download is damaged", player.error.value); assertTrue(OfflineDownloads.store.get(d.id)!!.repair)
+    }
+
     /** Whatever is wrong with it, it's what everybody has: nothing to repair. */
     @Test fun aReleaseThatsLikeThat() {
         val d = download(made("mkv"), 0.2).also { OfflineDownloads.store.update(it.id) { x -> x.copy(damaged = DownloadRepairs.AS_SHARED) } }

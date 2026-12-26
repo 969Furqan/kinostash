@@ -201,8 +201,9 @@ class UnfinishedTest {
         val reads = thread { runCatching { film = read(at, 50 * mb, 40 * mb, rate = 5.0) }.onFailure { problems += it } }
         val looks = thread { runCatching { repeat(8) { n -> Thread.sleep(500); assertEquals(200_000, read(at, size - (n + 2) * 3 * mb, 200_000).got) } }.onFailure { problems += it } }
         reads.join(); looks.join(); waits.disconnect(); assertEquals(emptyList<Throwable>(), problems)
-        println("RESULT with others looking things up: first ${film!!.first} ms, longest wait ${film!!.longest} ms"); assertTrue("${film!!.longest} ms", film!!.longest < 1_500)
-        assertTrue("sent ${h.sent.get() / mb} MB for ${now(a).bytesDone / mb}", h.sent.get() < now(a).bytesDone + 16 * mb)
+        println("RESULT with others looking things up: first ${film!!.first} ms, longest wait ${film!!.longest} ms; sent ${h.sent.get() / mb} MB for ${Unfinished.incoming(a)!!.seg.doneBytes / mb}"); assertTrue("${film!!.longest} ms", film!!.longest < 1_500)
+        // (Not what the list says: that's up to a second old.)
+        val there = Unfinished.incoming(a)!!.seg.doneBytes; assertTrue("sent ${h.sent.get() / mb} MB for ${there / mb}", h.sent.get() < there + 16 * mb)
     }
 
     /** It's deleted, or paused in its notification, while you watch: the player is sent to where it's from. */

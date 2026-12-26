@@ -260,7 +260,7 @@ open class PlayerActivity : ComponentActivity() {
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                         if (state == Player.STATE_READY) { sourceStarted = true; status.value = null; error.value = null; problem.value = null }
-                        if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
+                        if (state == Player.STATE_ENDED && !brokenOff()) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing; tellButtons() }
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -772,6 +772,7 @@ open class PlayerActivity : ComponentActivity() {
 
     /** Something in this film can't be read, and is left out. A download is put right in the background, if there's something to go by. */
     private fun foundDamage() {
+        if (streams && req.stream?.infoHash != null) Reserve.forget(this)
         if (damageSaid == starts) return
         damageSaid = starts
         val d = fromDownload?.let(OfflineDownloads.store::get)
@@ -779,7 +780,16 @@ open class PlayerActivity : ComponentActivity() {
         Core.platform.toast(OfflineDownloads.damageNote(d), long = true)
     }
 
-    /** A download that can't even begin, as it's damaged at its beginning: it's put right first, and goes on by itself then. Null: it's something else, or there's nothing to be done about it. */
+    /** Nothing more could be read, long before the film is over: that's not its end. (It's another copy's turn, or this one is put right.) */
+    private fun brokenOff(): Boolean {
+        val p = player ?: return false
+        if (damageSaid != starts || p.length - p.currentPosition < maxOf(60_000, p.length / 30)) return false
+        saveProgress(force = true)
+        lifecycleScope.launch { act(recovery.onError(started = true, network = false)) { showProblem("ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE", null, null) } }
+        return true
+    }
+
+    /** A download that can't even begin, as it's damaged at its beginning, or breaks off: it's put right first, and goes on by itself then. Null: it's something else, or there's nothing to be done about it. */
     private fun beingRepaired(code: String): app.kinostash.android.data.PlaybackProblem? {
         val d = fromDownload?.takeIf { !awaited && ("PARSING" in code || "OUT_OF_RANGE" in code) }?.let(OfflineDownloads.store::get)?.takeIf { it.isTorrent && it.damaged != app.kinostash.android.downloads.DownloadRepairs.AS_SHARED } ?: return null
         awaited = true

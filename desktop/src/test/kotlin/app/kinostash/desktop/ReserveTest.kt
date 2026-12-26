@@ -94,8 +94,8 @@ class ReserveTest {
         fun here(share: Float = 0f) = (Reserve.upTo(this, share)!!.toDouble() * SIZE).toLong() / mb
     }
 
-    private fun begin(name: String) { KeptFilm.quicker = 1_000; Core.init(TestPlatform("reserve-$name")); OfflineDownloads.init() }
-    @After fun end() { KeptFilm.quicker = 4; players.forEach(Reserve::leave); hosts.forEach { it.close() } }
+    private fun begin(name: String) { KeptFilm.quicker = 1_000; KeptFilm.first = 10.0; Core.init(TestPlatform("reserve-$name")); OfflineDownloads.init() }
+    @After fun end() { KeptFilm.quicker = 4; KeptFilm.first = 3.0; players.forEach(Reserve::leave); hosts.forEach { it.close() } }
     private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) { val end = System.nanoTime() + seconds * 1_000_000_000L; while (!ok()) { assertTrue("Never: $what", System.nanoTime() < end); Thread.sleep(10) } }
 
     /** What it's for: ten seconds back, ten forward, again and again, with a host that takes half a second to answer. */
@@ -158,6 +158,13 @@ class ReserveTest {
         Reserve.leave(p); Thread.sleep(400); val sent = h.sent.get(); Thread.sleep(500); assertEquals(sent, h.sent.get()); assertTrue(kept().single { it.url == h.url }.rests)
     }
 
+    /** What came in was wrong: it's had again, and only that. */
+    @Test fun onceMore() {
+        begin("again"); val h = Host(perSecond = 60.0); val p = Player(h); p.read(0, 30 * mb); until("some more") { p.here() > 45 }; val was = h.asked.size
+        Reserve.forget(p); assertTrue("${p.here()}", p.here() in 20..24); p.read(20 * mb, 20 * mb)
+        assertTrue("${h.asked}", h.asked.size in was + 1..was + 2); assertTrue("what comes after is still here: ${h.asked}", h.asked.drop(was).all { it.removePrefix("bytes=").substringBefore('-').toInt() / mb in 20..24 || it.removePrefix("bytes=").substringBefore('-').toInt() / mb > 44 })
+    }
+
     /** What the host says when it doesn't want to, the player hears as if it had asked itself. */
     @Test fun whenItsRefused() {
         begin("refused"); fun ask(p: Player, from: Int = 0) = (URL(p.address).openConnection() as HttpURLConnection).run { setRequestProperty("Range", "bytes=$from-"); readTimeout = 10_000; instanceFollowRedirects = false; runCatching { responseCode }.getOrDefault(-1) }
@@ -175,6 +182,18 @@ class ReserveTest {
             val p = Player(h); assertEquals(302 to h.url, where(p)); assertEquals("the next time it's known", h.url, Player(h).address)
         }
         val p = Any(); assertEquals("http://x/live/index.m3u8?a=b", Reserve.address(p, "http://x/live/index.m3u8?a=b", null, Player(Host()).watched)); assertEquals("file:///a.mkv", Reserve.address(p, "file:///a.mkv", null, Player(Host()).watched))
+    }
+
+    /** Three minutes at first: many a film is left again soon. */
+    @Test fun atFirst() {
+        begin("first"); KeptFilm.first = 3.0; val h = Host(); val p = Player(h, seconds = 1_200) // (a tenth of a megabyte is a second of it)
+        p.read(0, mb); until("some of it") { p.here() >= 18 }; Thread.sleep(1_500); assertTrue("${p.here()} MB", p.here() in 18..23)
+    }
+
+    /** Its host doesn't want to any more while there's still a lot in hand: it isn't asked again and again. */
+    @Test fun askedNowAndThen() {
+        begin("now-and-then"); val h = Host(perSecond = 20.0); val p = Player(h); p.read(0, 2 * mb); until("some of it") { p.here() > 20 }; h.code = 403; h.goAway(); h.away = false; val was = h.asked.size
+        p.read(0, 15 * mb, perSecond = 5.0); assertTrue("asked ${h.asked.size - was} times in 3 s", h.asked.size - was in 1..3)
     }
 
     /** It isn't loaded faster than there's any use for: others want to use the connection. */

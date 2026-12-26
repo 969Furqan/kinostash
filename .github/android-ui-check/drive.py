@@ -797,10 +797,11 @@ def skips():
     if not check("the film plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"): return shot("no-film")
     time.sleep(12); since = time.time(); times = []
     for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"):
-        to = where() + (10 if how == "fast-forward" else -10); t = time.time(); headset(how)
-        times.append(round(time.time() - t, 1) if wait(lambda: playing() and abs(where() - to) < 4, 15, 0.05) else None); time.sleep(1.5)
+        # (The player says where it is at once, and a moment later whether it plays there or waits.)
+        to = where() + (10 if how == "fast-forward" else -10); t = time.time(); headset(how); time.sleep(0.4)
+        times.append(round(time.time() - t, 1) if wait(lambda: playing() and abs(where() - to) < 6, 15, 0.05) else None); time.sleep(1.5)
     again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]
-    check("skipping back and forward is there at once", None not in times and sorted(times)[len(times) // 2] < 1, f"{times} s"); check("without asking its host again", not again, f"{again}")
+    check("skipping back and forward is there at once", None not in times and max(times) < 1.2, f"{times} s, half a second of it to look"); check("without asking its host again", not again, f"{again}")
     headset("pause"); time.sleep(1); controls(); shot("loaded-ahead"); log(f"in all it was asked {[(round(t - since, 1), b >> 10) for t, p, b in asked if p.startswith('/slow/')]}, and sent {sent.get('/slow/film.mkv', 0) >> 20} MB")
     # Somewhere it hasn't been yet: that takes as long as it takes, and it's loaded from there on.
     key("KEYCODE_BACK"); time.sleep(1)
@@ -1590,7 +1591,10 @@ def download_button():
         if wait(lambda: find("Download best quality"), 10): break
         size = [int(x) for x in re.findall(r"cur=(\d+)x(\d+)", sh("dumpsys window displays"))[0]]
         sh(f"input swipe {size[0] // 2} {size[1] * 7 // 10} {size[0] // 2} {size[1] * 3 // 10} 300"); time.sleep(1)
-    tap("Download best quality", 10)
+    # (The page may still move while it's tapped.)
+    for _ in range(3):
+        tap("Download best quality", 10)
+        if wait(lambda: not find("Download best quality"), 8): break
 
 
 def notices():
@@ -1727,7 +1731,7 @@ def memory_card():
     key("KEYCODE_BACK"); time.sleep(1)
 
 
-def go_to(text, way="KEYCODE_DPAD_DOWN", presses=12):
+def go_to(text, way="KEYCODE_DPAD_DOWN", presses=30):
     """That way with the remote until it's on something called that. (This is a touch phone: the first key only brings the focus out, in the menu on the left.)"""
     for _ in range(presses):
         on = nodes(focused=True)

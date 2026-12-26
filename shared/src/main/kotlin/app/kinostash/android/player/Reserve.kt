@@ -25,6 +25,8 @@ import kotlin.concurrent.withLock
  * A film that streams is loaded ahead, some minutes of it, and what came in stays on the disk while it's watched. The player reads it from
  * an address on this device. So skipping back and forward takes a moment, instead of beginning again with whoever has the film; and when
  * the connection is away for a while, nobody notices.
+ *
+ * It's three minutes at first (many a film is left again soon), and up to ten once it has been on for a while; on mobile data less.
  */
 object Reserve {
     /** What the player says about the film. */
@@ -78,6 +80,9 @@ object Reserve {
 
     /** [count] bytes of the film at [url] from [from] on (or up to its end), if they're here. */
     fun look(url: String, from: Long, count: Int): ByteArray? = films[key(url)]?.look(from, count)
+
+    /** Something in what [player] has just read is wrong: it isn't kept. (The streaming server hands things on before it has compared them, and has them again if need be.) */
+    fun forget(player: Any) { synchronized(players) { players[player] }?.let { films[it] }?.forget() }
 
     /** How big that film is; 0: not known. */
     fun size(player: Any): Long = synchronized(players) { players[player] }?.let { films[it] }?.size ?: 0
@@ -213,6 +218,8 @@ internal class KeptFilm(@Volatile var url: String, val dir: File, private val ht
         return all
     }
 
+    fun forget() = lock.withLock { front.at.let { here.remove((it - Pieces.SIZE * 2).coerceAtLeast(0), it + NEAR) } }
+
     fun upTo(share: Float): Float? {
         if (total <= 0) return null
         val at = (total * share.toDouble()).toLong().coerceIn(0, total - 1)
@@ -248,11 +255,12 @@ internal class KeptFilm(@Volatile var url: String, val dir: File, private val ht
         val t = System.nanoTime(); val second = second()
         if (t - lookedAt > 1_000_000_000L || total == 0L) {
             lookedAt = t; space = room()
-            minutes = if (MobileData.saving) 1.5 else if (MobileData.on) 3.0 else 10.0
+            minutes = if (MobileData.saving) 1.5 else if (MobileData.on) 3.0 else (first + (t - began) / 60e9).coerceAtMost(10.0)
         }
         return minOf((second * 60 * minutes).toLong(), space * 3 / 4).coerceAtLeast(second * 20)
     }
-    private var lookedAt = 0L; private var space = 0L; private var minutes = 10.0
+    private var lookedAt = 0L; private var space = 0L; private var minutes = 3.0
+    private val began = System.nanoTime()
     /** What a second of it takes, about. */
     private fun second(): Long = (total * 1_000 / (watched?.lengthMs?.takeIf { it > 60_000 } ?: 5_400_000L)).coerceIn(50_000, 20_000_000)
 
@@ -281,10 +289,17 @@ internal class KeptFilm(@Volatile var url: String, val dir: File, private val ht
                 if (call?.isCanceled() != true) {
                     val n = (trouble?.takeIf { System.nanoTime() - it.at < 60_000_000_000L }?.times ?: 0) + 1
                     trouble = Trouble((e as? Refused)?.code, System.nanoTime(), n)
-                    lock.withLock { changed.signalAll(); changed.await(minOf(n * 500L, 4_000L), TimeUnit.MILLISECONDS) }
+                    lock.withLock { changed.signalAll() }
+                    pause(n)
                 }
             } finally { loading = -1; call = null }
         }
+    }
+
+    /** Before it's tried again after [n] times in a row: a moment when the player waits for it, else there's no hurry. */
+    private fun pause(n: Int) {
+        val from = System.nanoTime(); fun ms() = (System.nanoTime() - from) / 1_000_000
+        while (!closed && !rests && ms() < if (front.waited) minOf(n * 500L, 4_000L) else minOf(n * 2_000L, 30_000L)) lock.withLock { changed.await(100, TimeUnit.MILLISECONDS) }
     }
 
     private class Refused(val code: Int) : IOException("HTTP $code")
@@ -355,6 +370,8 @@ internal class KeptFilm(@Volatile var url: String, val dir: File, private val ht
         private const val PATIENCE = 2
         /** Loads so much faster than it's watched once there's enough for a while. (Tests are in a hurry.) */
         @Volatile var quicker = 4
+        /** So many minutes ahead at first. */
+        @Volatile var first = 3.0
     }
 }
 
