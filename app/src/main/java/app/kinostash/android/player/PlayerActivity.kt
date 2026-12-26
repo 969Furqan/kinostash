@@ -12,10 +12,12 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -750,7 +752,8 @@ open class PlayerActivity : ComponentActivity() {
     /** What's in this copy is known: it's a film, whatever is wrong with it further on. */
     private var known = false
     /** The download that's played from its file. */
-    private var fromDownload: String? = null
+    internal var fromDownload by mutableStateOf<String?>(null)
+        private set
     /** What was known about damage in it when it was opened. */
     private var openedAs = 0
     private val damage = OverDamage()

@@ -62,7 +62,7 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     override fun onActive(active: List<DownloadItem>) {
-        val now = active.sumOf { it.bytesDone } + (OfflineDownloads.moving.value?.done ?: 0)
+        val now = active.sumOf { it.bytesDone } + (OfflineDownloads.moving.value?.done ?: 0) + (DownloadRepairs.now()?.mending?.done ?: 0)
         if (now != bytes) { bytes = now; movedAt = SystemClock.elapsedRealtime(); moves++ }
         // (Goes away by itself if Android stops the app without a word.)
         PhoneDownloader.show(PhoneDownloader.progress(active).setTimeoutAfter(60_000).build())

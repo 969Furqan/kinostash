@@ -22,7 +22,7 @@ data class Notice(
     /** What it's about: the downloads (the next one of the show joins them), or the new episodes (told again when they're here). */
     val items: List<String> = emptyList(),
 ) {
-    enum class Kind { DOWNLOADED, NEW_EPISODES, /** What you've been waiting for ([WaitingList]). */ AVAILABLE }
+    enum class Kind { DOWNLOADED, NEW_EPISODES, /** What you've been waiting for ([WaitingList]). */ AVAILABLE, /** What came of checking a download for damage. */ CHECKED }
 
     /** [code]: which one of several ("S1E3"). */
     data class Watch(val videoId: String, val code: String?)
@@ -56,6 +56,12 @@ data class Notice(
                 first.metaType, first.metaId, first.videoId?.let { Watch(it, if (sorted.size > 1) code(first) else null) }, items = items.map { it.id },
             )
         }
+
+        /** A download was checked for damage, or repaired: [how] it turned out, and [more] about that. */
+        fun checked(d: DownloadItem, how: String, more: String) = Notice(
+            "checked:${d.id}", Kind.CHECKED, "$how: ${d.groupName}", listOfNotNull(if (d.season != null && d.episode != null) "S${d.season}E${d.episode}:" else null, more).joinToString(" "),
+            d.metaType, d.metaId, d.videoId?.let { Watch(it, null) }, items = listOf(d.id),
+        )
 
         /** Episodes of one show came out. [upTo]: the one you'd watch next; [comeByThemselves]: they'll be downloaded anyway. */
         fun newEpisodes(eps: List<EpisodeRelease>, upTo: EpisodeRelease = eps.first(), comeByThemselves: Boolean = false): Notice {

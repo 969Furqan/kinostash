@@ -57,7 +57,7 @@ object DesktopNotices {
             taskbar.show(n) {
                 Opening.comeForward()
                 val id = n.metaId
-                if (n.kind == Notice.Kind.DOWNLOADED || id == null) DesktopShortcuts.nav?.go(Page.Kind.DOWNLOADS) else DesktopShortcuts.nav?.openTitle(n.metaType ?: "series", id)
+                if (n.kind == Notice.Kind.DOWNLOADED || n.kind == Notice.Kind.CHECKED || id == null) DesktopShortcuts.nav?.go(Page.Kind.DOWNLOADS) else DesktopShortcuts.nav?.openTitle(n.metaType ?: "series", id)
                 seen()
             }
         }

@@ -130,10 +130,10 @@ object PhoneDownloader {
     fun createChannel() = notifications.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW))
 
     /** "2 downloading · 4.2 MB/s · about 18 min left", or what they're waiting for. */
-    fun describe(active: List<DownloadItem>): String = when {
+    fun describe(active: List<DownloadItem>, repairs: String? = DownloadStatusText.repairs(OfflineDownloads.store.items.value)): String = when {
         active.none { it.status == DownloadStatus.DOWNLOADING } && OfflineDownloads.moving.value != null -> DownloadStatusText.moving(OfflineDownloads.moving.value!!)
-        active.none { it.status == DownloadStatus.DOWNLOADING } && DownloadRepairs.now() != null -> "Repairing a download…"
-        active.isEmpty() -> OfflineDownloads.store.items.value.let { all -> if (all.any { it.moveTo != null }) "Moving downloads…" else if (all.any { it.repair }) "Repairing downloads…" else "Checking a download…" }
+        active.none { it.status == DownloadStatus.DOWNLOADING } && repairs != null -> repairs
+        active.isEmpty() -> OfflineDownloads.store.items.value.let { all -> if (all.any { it.moveTo != null }) "Moving downloads…" else all.firstOrNull { it.repair && it.error != null }?.error ?: "Checking a download…" }
         active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
         active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
         active.all { it.error == DownloadEngine.STREAMING_NOTE } -> "Paused while you're streaming (${active.size})"
@@ -157,7 +157,8 @@ object PhoneDownloader {
     fun progress(active: List<DownloadItem>): NotificationCompat.Builder {
         val total = active.sumOf { it.bytesTotal }
         val moving = OfflineDownloads.moving.value?.takeIf { active.none { it.status == DownloadStatus.DOWNLOADING } }
-        return progress(describe(active), moving?.percent ?: if (total > 0) (active.sumOf { it.bytesDone } * 100 / total).toInt() else null)
+        val repair = DownloadRepairs.now()?.takeIf { active.none { it.status == DownloadStatus.DOWNLOADING } }
+        return progress(describe(active), moving?.percent ?: if (repair != null) repair.mending?.percent else if (total > 0) (active.sumOf { it.bytesDone } * 100 / total).toInt() else null)
     }
 
     fun show(n: Notification) { runCatching { notifications.notify(NOTIFICATION_ID, n) } }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import app.kinostash.android.Core
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -278,6 +280,7 @@ private fun DownloadsHeader(items: List<DownloadItem>, wifiOnly: Boolean) {
         // One line: what's happening now, or what's ready.
         val line = app.kinostash.android.downloads.DownloadStatusText.overall(items)?.takeUnless { it.waiting && moving != null }?.line
             ?: moving?.let { app.kinostash.android.downloads.DownloadStatusText.moving(it) }
+            ?: app.kinostash.android.downloads.DownloadStatusText.repairs(items)
             ?: completed.size.takeIf { it > 0 }?.let { "$it ready to watch offline" }
         change.Ask()
         if (line != null) Text(line, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -334,6 +337,7 @@ private fun GroupCard(g: DownloadGroup, onClick: () -> Unit) {
         add(if (g.isSeries) "${g.items.size} episode${if (g.items.size == 1) "" else "s"}" else "Movie")
         if (ready > 0) add(if (g.isSeries) "$ready ready" else "ready to watch")
         app.kinostash.android.downloads.DownloadStatusText.together(unfinished)?.let { add(it) }
+        app.kinostash.android.downloads.DownloadStatusText.checking(g.items)?.let { add(it) }
         if (failed.isNotEmpty()) add("${failed.size} failed")
         if (out > 0) add(Core.platform.awayTag.replaceFirstChar { it.lowercase() })
     }.joinToString(" · ")
@@ -418,6 +422,7 @@ private fun episodeLabel(i: DownloadItem): String = when {
     else -> i.title.substringAfter(" · ", i.title)
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadRow(
     item: DownloadItem,
@@ -429,53 +434,66 @@ private fun DownloadRow(
 ) {
     val done = item.status == DownloadStatus.COMPLETED
     val moving by OfflineDownloads.moving.collectAsState()
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
-        Row(
-            Modifier.fillMaxWidth().clickable(enabled = item.status != DownloadStatus.FAILED, onClick = onPlay).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(8.dp))
-                    DownloadStatusTag(item)
-                }
-                if (item.subtitle.isNotBlank()) {
-                    Text(app.kinostash.android.downloads.DownloadStatusText.subtitle(item), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(6.dp))
-                if (!done) {
-                    ProgressBar(
-                        if (item.bytesTotal <= 0 && item.status == DownloadStatus.DOWNLOADING) null else item.progress,
-                        when (item.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                Text(
-                    app.kinostash.android.downloads.DownloadStatusText.run { moving(item, moving) ?: detail(item) },
-                    color = if (item.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted,
-                    fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                FasterCopyButton(item)
-                StartNowButton(item)
-                RepairButton(item)
-                if (OfflineDownloads.canMoveToFront(item, OfflineDownloads.store.items.value)) {
-                    TextButton(onClick = { OfflineDownloads.moveToFront(item.id) }, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Outlined.VerticalAlignTop, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                        Text("Download first", color = Accent, fontSize = 13.sp, maxLines = 1)
-                    }
-                }
+    var more by remember { mutableStateOf(false) }
+    // What it is, and how it's doing.
+    val about: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(8.dp))
+            DownloadStatusTag(item)
+        }
+        if (item.subtitle.isNotBlank()) {
+            Text(app.kinostash.android.downloads.DownloadStatusText.subtitle(item), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    val state: @Composable () -> Unit = {
+        // (While it's checked or repaired, that's what the bar is about.)
+        val checked = item.mending?.takeIf { done && item.repair || item.status == DownloadStatus.DOWNLOADING }
+        if (!done || checked != null) {
+            ProgressBar(
+                if (checked != null) checked.percent?.let { it / 100f } else if (item.bytesTotal <= 0 && item.status == DownloadStatus.DOWNLOADING) null else item.progress,
+                when (item.status) { DownloadStatus.FAILED -> Color(0xFFFF8A80); DownloadStatus.PAUSED -> Muted; else -> Accent },
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        Text(
+            app.kinostash.android.downloads.DownloadStatusText.run { moving(item, moving) ?: detail(item) },
+            color = if (item.status == DownloadStatus.FAILED) Color(0xFFFF8A80) else Muted,
+            fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        FasterCopyButton(item)
+        StartNowButton(item)
+        RepairButton(item)
+        if (OfflineDownloads.canMoveToFront(item, OfflineDownloads.store.items.value)) {
+            TextButton(onClick = { OfflineDownloads.moveToFront(item.id) }, contentPadding = PaddingValues(0.dp)) {
+                Icon(Icons.Outlined.VerticalAlignTop, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                Text("Download first", color = Accent, fontSize = 13.sp, maxLines = 1)
             }
+        }
+    }
+    val delete: @Composable () -> Unit = { IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted, modifier = Modifier.size(20.dp)) } }
+    val row = Modifier.fillMaxWidth().combinedClickable(enabled = item.status != DownloadStatus.FAILED, onLongClick = { more = true }.takeIf { done }, onClick = onPlay).padding(12.dp)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface1)) {
+        if (done) Column(row) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { about() }
+                IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White) }
+            }
+            Row {
+                Column(Modifier.weight(1f).padding(top = 3.dp)) { state() }
+                DownloadMore(item, more) { more = it }
+                delete()
+            }
+        } else Row(row, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { about(); Spacer(Modifier.height(6.dp)); state() }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (done) {
-                    IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White) }
-                } else if (item.status.isActive) {
+                if (item.status.isActive) {
                     IconButton(onClick = onPlay) { Icon(Icons.Outlined.PlayArrow, "Watch now", tint = Accent) }
                     IconButton(onClick = onPause) { Icon(Icons.Outlined.Pause, "Pause", tint = Color.White) }
                 } else {
                     IconButton(onClick = onResume) { Icon(Icons.Outlined.Download, "Resume download", tint = Color.White) }
                 }
-                IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete", tint = Muted, modifier = Modifier.size(20.dp)) }
+                delete()
             }
         }
     }
@@ -541,6 +559,23 @@ fun StartNowButton(item: DownloadItem) {
     ) {
         Icon(Icons.Outlined.PlayArrow, null, tint = Accent, modifier = Modifier.size(16.dp))
         Text(" Start now", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** What else can be done about a finished download, behind ⋮: checking it for damage. */
+@Composable
+fun DownloadMore(item: DownloadItem, open: Boolean, size: androidx.compose.ui.unit.Dp = 20.dp, onOpen: (Boolean) -> Unit) {
+    val choices = OfflineDownloads.choices(item).ifEmpty { return }
+    Box {
+        IconButton(onClick = { onOpen(true) }) { Icon(Icons.Outlined.MoreVert, "More", tint = Muted, modifier = Modifier.size(size)) }
+        androidx.compose.material3.DropdownMenu(open, { onOpen(false) }) {
+            choices.forEach { c ->
+                androidx.compose.material3.DropdownMenuItem(
+                    enabled = c.not == null, onClick = { onOpen(false); c.choose() },
+                    text = { Column(Modifier.widthIn(max = 260.dp)) { Text(c.label); c.not?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp) } } },
+                )
+            }
+        }
     }
 }
 

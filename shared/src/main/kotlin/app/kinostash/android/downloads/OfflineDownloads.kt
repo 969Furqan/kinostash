@@ -304,7 +304,7 @@ object OfflineDownloads {
      */
     fun compareOnce(id: String) {
         val d = store.get(id)?.takeIf { it.status == DownloadStatus.COMPLETED && it.isTorrent && it.damaged == 0 && !it.repair } ?: return
-        if (File(itemDir(d.id), DownloadEngine.CHECKSUMS).exists()) return
+        if (DownloadEngine.hasChecksums(d.id)) return
         DownloadRepairs.quietly += id
         runCatching { Core.platform.startDownloads() }
     }
@@ -321,11 +321,13 @@ object OfflineDownloads {
         if (id == null || !canBeRepaired(id, then)) return null
         foundDamage(id)
         return PlaybackProblem("This download is damaged", "Only the damaged parts are fetched again" + (if (Core.platform.isOnline()) "" else ", as soon as you're online") + ". It goes on by itself when that's done.",
-            listOf(PlaybackProblem.Fix.OTHER_SOURCE), code)
+            listOf(PlaybackProblem.Fix.OTHER_SOURCE), code, repairs = id)
     }
 
     /** Until that's done, or there's no more to be done. */
-    suspend fun untilRepaired(id: String) { while (store.get(id)?.repair == true) delay(500) }
+    suspend fun untilRepaired(id: String) { awaited += id; try { while (store.get(id)?.repair == true) delay(500) } finally { awaited -= id } }
+    /** The ones a player waits for: it shows how that's going by itself. */
+    internal val awaited: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** What a player says when it leaves out a damaged place in [d] (null: in something that's streamed). */
     fun damageNote(d: DownloadItem?): String = when {
@@ -338,8 +340,34 @@ object OfflineDownloads {
     /** Compares all of a finished download, and fetches again what's damaged. */
     fun repair(id: String) {
         DownloadEngine.current?.repairNow(id)
-        store.update(id) { it.copy(repair = it.status == DownloadStatus.COMPLETED && it.isTorrent, error = null) }
+        store.update(id) { it.copy(repair = it.status == DownloadStatus.COMPLETED && it.isTorrent, error = null, checkedAt = 0, mended = 0) }
         kick()
+    }
+
+    /** You've changed your mind: [id] stays as it is. (What was found out until then isn't forgotten.) */
+    fun stopRepair(id: String) {
+        store.update(id) { d ->
+            val found = d.mending?.let { m -> if (m.comparing) maxOf(m.parts, d.damaged).takeIf { it > 0 } else m.parts }
+            d.copy(repair = false, error = null, mending = null, damaged = found ?: d.damaged)
+        }
+        DownloadEngine.current?.stopRepair(id)
+    }
+
+    /** Something that can be done about a finished download. [not]: why it can't, with this one. */
+    class Choice(val label: String, val not: String? = null, val choose: () -> Unit = {})
+
+    /** What there is to choose from for [d], besides playing it and deleting it: checking it, or all there are of its title among [all]. */
+    fun choices(d: DownloadItem, all: List<DownloadItem> = store.items.value): List<Choice> {
+        if (d.status != DownloadStatus.COMPLETED || isAway(d)) return emptyList()
+        val these = all.filter { it.groupKey == d.groupKey && it.status == DownloadStatus.COMPLETED && it.isTorrent && !isAway(it) }
+        val (at, rest) = these.partition { it.repair }
+        val what = if (d.episode != null || d.metaType == "series") "episodes" else "downloads"
+        return listOfNotNull(
+            if (d.repair) Choice(if (d.damaged > 0 || d.mending?.comparing == false) "Stop repairing" else "Stop checking") { stopRepair(d.id) }
+            else Choice("Check for damage", "It came from a link, so there's nothing to compare it with.".takeIf { !d.isTorrent }) { repair(d.id) },
+            if (rest.isNotEmpty() && these.size > 1) Choice("Check all ${these.size} $what") { rest.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }, { it.addedAt })).forEach { repair(it.id) } } else null,
+            if (at.size > 1) Choice("Stop all ${at.size} checks") { at.forEach { stopRepair(it.id) } } else null,
+        )
     }
 
     fun savePosition(id: String, positionMs: Long) = store.update(id, persist = false) { it.copy(positionMs = positionMs) }

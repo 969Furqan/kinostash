@@ -26,7 +26,9 @@ import app.kinostash.android.data.WaitingList
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadService
 import app.kinostash.android.downloads.DownloadStatus
+import app.kinostash.android.downloads.Mend
 import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.downloads.PhoneDownloader
 import app.kinostash.android.player.PlayerActivity
 import app.kinostash.android.ui.HomeTabs
 import app.kinostash.android.ui.Incoming
@@ -111,6 +113,22 @@ class NoticesTest {
         scenario!!.recreate()
         page { Core.platform.askToNotify("something else") }
         assertNull(asked())
+    }
+
+    /** A download that's checked for damage: the notification says how far that is and how long it takes, and in the end what came of it. */
+    @Test fun aDownloadIsChecked() {
+        shadowOf(nm).setNotificationsEnabled(true); val e = episode("tt5311", 1); episode("tt5311", 2)
+        fun going(m: Mend?, id: String = e.id) = OfflineDownloads.store.update(id) { it.copy(infoHash = "ab".repeat(20), repair = true, mending = m) }
+        fun Notification.bar() = Triple(extras.getInt("android.progress"), extras.getInt("android.progressMax"), extras.getBoolean("android.progressIndeterminate"))
+        going(Mend.ASKING); PhoneDownloader.progress(emptyList()).build().let { assertEquals("Downloads: Checking Show S1E1", it.says()); assertTrue(it.bar().third) }
+        going(Mend(true, 34, 0, 130)); PhoneDownloader.progress(emptyList()).build().let { assertEquals("Downloads: Checking Show S1E1 · 2 min left", it.says()); assertEquals(Triple(34, 100, false), it.bar()) }
+        going(null, "tt53112"); going(Mend(false, 45, 12, 200, 1L shl 20)); PhoneDownloader.progress(emptyList()).build().let { assertEquals("Downloads: Repairing Show S1E1 · 3 min left · 1 more after it", it.says()); assertEquals(Triple(45, 100, false), it.bar()) }
+        // It waits for something: that's said.
+        OfflineDownloads.store.update(e.id) { it.copy(mending = null, error = "Will be repaired once you're on Wi‑Fi") }; assertEquals("Downloads: Will be repaired once you're on Wi‑Fi", PhoneDownloader.progress(emptyList()).build().says())
+        // How it turned out, when nobody has the app open: with "Watch", and a tap leads to the downloads.
+        Core.platform.tell(Notice.checked(OfflineDownloads.store.get(e.id)!!, "Repaired", "12 damaged parts fetched again")); val n = notes().single()
+        assertEquals("Repaired: Show: S1E1: 12 damaged parts fetched again", n.says()); assertEquals("series|tt5311|tt5311:1:1", n.button("Watch").savedIntent.getStringExtra(MainActivity.EXTRA_WATCH))
+        assertTrue(shadowOf(n.contentIntent).savedIntent.getBooleanExtra(DownloadService.EXTRA_OPEN_DOWNLOADS, false)); assertEquals("offline_downloads", n.channelId)
     }
 
     @Test fun allowInTheSettings() {

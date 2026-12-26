@@ -17,14 +17,15 @@ object DesktopDownloader : DownloadEngine() {
 
     override fun onActive(active: List<DownloadItem>) {
         val downloading = active.filter { it.status == app.kinostash.android.downloads.DownloadStatus.DOWNLOADING }
-        KeepAwake.setDownloading(downloading.isNotEmpty() || OfflineDownloads.moving.value != null) // no sleeping halfway through a download
+        val repair = app.kinostash.android.downloads.DownloadRepairs.now()
+        KeepAwake.setDownloading(downloading.isNotEmpty() || OfflineDownloads.moving.value != null || repair != null) // no sleeping halfway through a download
         val pct = downloading.takeIf { it.isNotEmpty() }?.let { l -> (l.sumOf { it.progress.toDouble() } / l.size * 100).toInt() }
         val moving = OfflineDownloads.moving.value
         summary.value = when {
             downloading.isNotEmpty() -> "${downloading.size} downloading · $pct%"
             moving != null -> app.kinostash.android.downloads.DownloadStatusText.moving(moving)
             active.isNotEmpty() -> "${active.size} queued"
-            else -> app.kinostash.android.downloads.DownloadRepairs.now()?.let { "Repairing a download" }
+            else -> repair?.mending?.let { m -> listOfNotNull(app.kinostash.android.downloads.DownloadStatusText.verb(m) + " a download", m.percent?.let { "$it%" }).joinToString(" · ") }
         }
     }
 

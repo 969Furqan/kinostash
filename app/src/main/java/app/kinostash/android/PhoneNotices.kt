@@ -50,11 +50,11 @@ object PhoneNotices {
     }
 
     fun show(ctx: Context, n: Notice) {
-        val done = n.kind == Notice.Kind.DOWNLOADED
+        val done = n.kind == Notice.Kind.DOWNLOADED || n.kind == Notice.Kind.CHECKED
         val nm = manager(ctx)
-        val channel = when (n.kind) { Notice.Kind.DOWNLOADED -> "offline_downloads"; Notice.Kind.NEW_EPISODES -> "new_episodes"; Notice.Kind.AVAILABLE -> "available" }
+        val channel = when (n.kind) { Notice.Kind.DOWNLOADED, Notice.Kind.CHECKED -> "offline_downloads"; Notice.Kind.NEW_EPISODES -> "new_episodes"; Notice.Kind.AVAILABLE -> "available" }
         nm.createNotificationChannel(when (n.kind) {
-            Notice.Kind.DOWNLOADED -> NotificationChannel(channel, "Downloads", NotificationManager.IMPORTANCE_LOW)
+            Notice.Kind.DOWNLOADED, Notice.Kind.CHECKED -> NotificationChannel(channel, "Downloads", NotificationManager.IMPORTANCE_LOW)
             Notice.Kind.NEW_EPISODES -> NotificationChannel(channel, "New episodes", NotificationManager.IMPORTANCE_DEFAULT)
             Notice.Kind.AVAILABLE -> NotificationChannel(channel, "What you're waiting for", NotificationManager.IMPORTANCE_DEFAULT)
         })

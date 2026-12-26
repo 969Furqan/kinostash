@@ -7,8 +7,7 @@ object DownloadStatusText {
     /** The tag shown next to a download, e.g. "Downloading" or "Ready". */
     fun tag(i: DownloadItem): Pair<String, Tone> = when (i.status) {
         DownloadStatus.DOWNLOADING -> when {
-            i.error == DownloadEngine.CHECKING_NOTE -> "Checking"
-            DownloadEngine.isRepairing(i.error) -> "Repairing"
+            i.mending != null -> verb(i.mending)
             i.bytesDone > 0 -> "Downloading"
             else -> "Starting"
         } to Tone.ACTIVE
@@ -29,7 +28,7 @@ object DownloadStatusText {
         DownloadStatus.PAUSED -> "Paused" to Tone.PAUSED
         DownloadStatus.COMPLETED -> when {
             OfflineDownloads.isAway(i) -> app.kinostash.android.Core.platform.awayTag to Tone.WAITING
-            i.repair && i.error != null -> (if (i.error == DownloadEngine.CHECKING_NOTE) "Checking" else "Repairing") to Tone.ACTIVE
+            i.repair && i.mending != null -> verb(i.mending) to Tone.ACTIVE
             else -> "Ready" to Tone.READY
         }
         DownloadStatus.FAILED -> "Failed" to Tone.FAILED
@@ -136,7 +135,7 @@ object DownloadStatusText {
         }
     }
 
-    private fun eta(secs: Long): String? {
+    internal fun eta(secs: Long): String? {
         return when {
             secs < 60 -> "under a minute left"
             secs < 3600 -> "${secs / 60} min left"
@@ -171,7 +170,7 @@ object DownloadStatusText {
         val pct = "${(i.progress * 100).toInt()}%"
         return when (i.status) {
             DownloadStatus.DOWNLOADING -> when {
-                i.error == DownloadEngine.CHECKING_NOTE || DownloadEngine.isRepairing(i.error) -> i.error!!
+                i.mending != null -> mending(i.mending).replaceFirstChar { it.uppercase() }
                 i.bytesDone > 0 -> listOfNotNull(
                     timeLeft(i) ?: if (i.speed < 16 * 1024) "Slow right now" else null,
                     pct, size, "${formatBytes(i.speed)}/s",
@@ -201,7 +200,7 @@ object DownloadStatusText {
             }
             DownloadStatus.WAITING_FOR_WIFI -> "Wi‑Fi only is on in Settings › Downloads" + if (i.bytesDone > 0) " · $pct" else ""
             DownloadStatus.PAUSED -> listOfNotNull(pct, size.takeIf { i.bytesDone > 0 }, friendlyError(i.error)).joinToString(" · ")
-            DownloadStatus.COMPLETED -> (when {
+            DownloadStatus.COMPLETED -> if (i.repair && !OfflineDownloads.isAway(i)) damage(i)!! else (when {
                 OfflineDownloads.isAway(i) -> OfflineDownloads.awayWords(i).replaceFirstChar { it.uppercase() }
                 else -> damage(i) ?: "Available offline"
             }) + " · ${formatBytes(i.bytesTotal)}" + if (i.positionMs > 0) " · resume at ${i.positionMs / 60_000} min" else ""
@@ -210,12 +209,49 @@ object DownloadStatusText {
         }
     }
 
-    /** What's wrong with one that's finished, and what's being done about it. */
-    fun damage(i: DownloadItem): String? = when {
+    /** What's wrong with one that's finished, what's being done about it, and for a while what came of checking it. */
+    fun damage(i: DownloadItem, now: Long = System.currentTimeMillis()): String? = when {
         i.status != DownloadStatus.COMPLETED -> null
-        i.repair -> i.error ?: "Damaged parts will be fetched again"
+        i.repair -> i.mending?.let(::mending)?.replaceFirstChar { it.uppercase() } ?: i.error ?: "Starting…"
         i.damaged > 0 -> if (i.isTorrent && i.damaged > 1) "${i.damaged} parts of it are damaged" else "Part of it is damaged"
-        else -> null
+        i.checkedAt <= 0 || now - i.checkedAt > CHECKED_MS -> null
+        i.mended == DownloadRepairs.NOBODY -> "Couldn't be checked: nobody who shares it can be reached"
+        i.mended > 0 -> "${damaged(i.mended)} repaired"
+        else -> "No damage found"
+    }
+
+    private fun damaged(parts: Int) = if (parts == 1) "1 damaged part" else "$parts damaged parts"
+    /** So long it says what came of a check. */
+    private const val CHECKED_MS = 7 * 24 * 3600_000L
+
+    /** What's being done: "Checking", "Repairing". */
+    fun verb(m: Mend): String = if (m.comparing) "Checking" else "Repairing"
+
+    /** How that's going, and how long it still takes: "3 min left · 45% · 12 damaged parts to go · 2.1 MB/s". */
+    fun mending(m: Mend): String = when {
+        m.percent == null -> "Looking for someone who shares it, to compare it with"
+        m.comparing -> listOfNotNull(if (m.waits) "Waiting for someone who shares it" else m.left?.let(::eta), "${m.percent}%", m.parts.takeIf { it > 0 }?.let { "${damaged(it)} so far" }).joinToString(" · ")
+        else -> listOfNotNull(
+            if (m.waits) "Nobody is sending right now" else m.left?.let(::eta), "${m.percent}%", "${damaged(m.parts)} to go",
+            m.speed.takeIf { it > 0 && !m.waits }?.let { "${formatBytes(it)}/s" },
+        ).joinToString(" · ")
+    }
+
+    /** The same for whoever is watching it: "Repairing this download · 3 min left". Null: nothing is being done about it. */
+    fun whileItPlays(i: DownloadItem): String? = if (!i.repair || i.status != DownloadStatus.COMPLETED) null else i.mending?.let { m ->
+        "${verb(m)} this download · " + (if (m.waits && !m.comparing) "nobody is sending right now" else m.left?.let(::eta) ?: "${m.percent ?: 0}%")
+    } ?: i.error
+
+    /** The same in short, next to what else there is of a title: "checking 34%". Null: none of [items] is being checked. */
+    fun checking(items: List<DownloadItem>): String? =
+        items.firstOrNull { it.repair && it.mending != null && it.status == DownloadStatus.COMPLETED }?.mending?.let { m -> listOfNotNull(low(verb(m)), m.percent?.let { "$it%" }).joinToString(" ") }
+
+    /** The same for a line about all downloads: "Repairing Some Show S1E1 · 3 min left · 2 more after it". Null: nothing is being checked. */
+    fun repairs(items: List<DownloadItem>): String? {
+        val i = items.firstOrNull { it.repair && it.mending != null && it.status == DownloadStatus.COMPLETED } ?: return null
+        val m = i.mending!!; val more = items.count { it.repair && it.id != i.id }
+        val name = i.groupName.let { if (it.length > 26) it.take(25).trimEnd() + "…" else it } + if (i.season != null && i.episode != null) " S${i.season}E${i.episode}" else ""
+        return listOfNotNull("${verb(m)} $name", (m.left?.let(::eta) ?: m.percent?.let { "$it%" }).takeIf { !m.waits }, more.takeIf { it > 0 }?.let { "$it more after it" }).joinToString(" · ")
     }
 
     private val SIZE = Regex("""^[\d.,]+\s*[KMGT]?B$""")
