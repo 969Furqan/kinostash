@@ -51,9 +51,12 @@ class TorrentRightTest {
     }
     private var engine = Engine()
 
+    /** (The app keeps its connections for a while, and each of them would keep the film in memory.) */
+    private val calls = CopyOnWriteArrayList<Socket>()
+
     /** The streaming server, as far as a download needs it. */
     private val server = ServerSocket(0).also { s ->
-        thread(isDaemon = true) { while (true) { val c = runCatching { s.accept() }.getOrNull() ?: break; thread(isDaemon = true) { runCatching { c.use(::answer) } } } }
+        thread(isDaemon = true) { while (true) { val c = runCatching { s.accept() }.getOrNull() ?: break; calls += c; thread(isDaemon = true) { runCatching { c.use(::answer) } } } }
     }
     private fun answer(c: Socket) {
         val input = c.getInputStream().bufferedReader(Charsets.ISO_8859_1)
@@ -87,7 +90,7 @@ class TorrentRightTest {
         val torrent = File(p.filesDir, "torrent").apply { writeBytes(MendingTest.torrent(piece, before, film)) }
         Core.server = object : StreamingServer by FakeServer() { override fun torrentFile(infoHash: String) = torrent.takeIf { checksums && infoHash == hash } }
     }
-    @After fun end() { DownloadEngine.checksumsMs = 60_000; DownloadRepairs.pauseMs = 60_000; DownloadRepairs.aloneMs = 20_000; runBlocking { engine.standDown() }; runCatching { server.close() }; ServerUrls.base = ServerUrls.BASE_URL }
+    @After fun end() { silent = false; DownloadEngine.checksumsMs = 60_000; DownloadRepairs.pauseMs = 60_000; DownloadRepairs.aloneMs = 20_000; runBlocking { engine.standDown() }; runCatching { server.close() }; calls.forEach { runCatching { it.close() } }; ServerUrls.base = ServerUrls.BASE_URL }
 
     private fun add(status: DownloadStatus = DownloadStatus.QUEUED) = DownloadItem("d", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/1", hash, 1, "Film.mkv", status = status).also { OfflineDownloads.store.add(it); engine.ensureRunning() }
     private fun now() = OfflineDownloads.store.get("d")!!
