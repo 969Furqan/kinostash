@@ -73,6 +73,7 @@ private fun RepairProgress(id: String) {
 /** Under the title in the player, while the download that's on ([id]) is being repaired: how long that still takes. */
 @Composable
 fun RepairLine(id: String?) {
+    if (id == null) return // (it streams)
     val words by OfflineDownloads.store.items.collectDerived(id) { all -> all.firstOrNull { it.id == id }?.let(DownloadStatusText::whileItPlays) }
     words?.let { Text(it, color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
