@@ -305,8 +305,8 @@ object OfflineDownloads {
     fun compareOnce(id: String) {
         val d = store.get(id)?.takeIf { it.status == DownloadStatus.COMPLETED && it.isTorrent && it.damaged == 0 && !it.repair } ?: return
         if (File(itemDir(d.id), DownloadEngine.CHECKSUMS).exists()) return
+        DownloadRepairs.quietly += id
         runCatching { Core.platform.startDownloads() }
-        DownloadEngine.current?.compare(id)
     }
 
     /**

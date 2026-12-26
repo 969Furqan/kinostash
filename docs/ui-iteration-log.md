@@ -1044,3 +1044,14 @@ OtherEpisodes: copies of another season with the same number are marked (StreamI
 NothingToRead: neither the film nor an addon has subtitles in your language: another copy is offered (a line on phone and Windows, a hint and an entry in the copies on TV). The film's own that don't say what they're in come on when there's nothing else, unless the copy was made for others.
 WaitingList, News, TellMe: looked for in the background, told once there are copies, said in the app when the system doesn't let it.
 Checks: readable, nowhere (Android). Tests: CopySubtitlesTest, NothingToReadTest, WaitingListTest. In a test the player has no picture: after eight seconds it looks for another decoder.
+
+Downloads that come out right, a ring that goes, skipping that's instant (1.33.0). From two screenshots: a finished download "is damaged", and the loading ring over a film that plays.
+
+The cause, reproduced with two versions of the streaming server: it cuts pieces of a torrent into parts of 512 KB and hands them on before the piece has been compared with its checksum, and never turns away who sends something else. One of those who share it is enough.
+Mending: each piece of a download is compared and fetched again if need be; several versions of it are put together when none is right as a whole. DownloadRepairs: finished ones, too, once a player comes across a damaged place, and an older one once while it's watched. Repairing follows the setting for Wi-Fi.
+LocalPeer: the checksums come from the streaming server itself, asked the way those who share a torrent ask each other. Newer versions of it no longer write them to a file on phones.
+OverDamage, FilmReader (phone, TV): what can't be read is left out. breaksOff: where nothing more can be read long before the end, the film isn't over; it's repaired first, or another copy's turn. Windows: a file that gives nothing for 15 seconds, too.
+Reserve: a film that streams is read from an address in the app, three minutes ahead at first and up to ten (less on mobile data), what was played is kept while it's watched. FilmBuffer: a film still starts with its first 1.5 seconds.
+WaitRing: the ring needs a film that really waits, and comes after a moment. A late answer of the server isn't shown any more.
+Not possible: links have no checksums, damage in them can only be left out. A stream of a torrent can still have a short glitch.
+Checks: skips, damaged (Android), damaged (Windows). Tests: MendingTest, TorrentRightTest, LocalPeerTest, ReserveTest, PlayerDamageTest, PlayerRingTest, FilmReaderTest.

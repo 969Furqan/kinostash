@@ -142,7 +142,6 @@ abstract class DownloadEngine {
     /** Finished downloads that turned out to be damaged. */
     private val repairs = DownloadRepairs(scope, ::networkAllowed, { id, repair -> alone(id, repair) }, ::mendingOf, ::releaseTorrent)
     internal fun repairNow(id: String) = repairs.tryNow(id)
-    internal fun compare(id: String) { repairs.compare(id); ensureRunning() }
     /** When each running download dropped below [SLOW_SPEED] (cleared once it speeds up). */
     private val slowSince = ConcurrentHashMap<String, Long>()
     /** Torrents already started ahead of their turn. */

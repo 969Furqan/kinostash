@@ -32,8 +32,6 @@ class DownloadRepairs internal constructor(
     @Volatile private var job: Job? = null
     @Volatile private var at: String? = null
     private val later = ConcurrentHashMap<String, Long>(); private val tries = ConcurrentHashMap<String, Int>()
-    /** To be compared without a word, unless something's wrong with them. */
-    private val quietly = ConcurrentHashMap.newKeySet<String>()
 
     /** Goes on with the next one (called about once a second). False: there's nothing to repair. */
     fun goOn(): Boolean {
@@ -62,9 +60,6 @@ class DownloadRepairs internal constructor(
     fun stop(id: String) { if (at == id) job?.cancel() }
 
     suspend fun standDown() { job?.let { it.cancel(); withTimeoutOrNull(5_000) { it.join() } } }
-
-    /** Compares [id] in the background, and only says something when that was worth it. */
-    fun compare(id: String) { quietly += id }
 
     /** It was asked for again: at once, then. */
     fun tryNow(id: String) { later.remove(id); tries.remove(id) }
@@ -104,6 +99,8 @@ class DownloadRepairs internal constructor(
         /** [DownloadItem.damaged]: it was compared, and is what the others have. */
         const val AS_SHARED = -1
         private const val TRIES = 4
+        /** To be compared without a word, unless something's wrong with them. (Here, as the downloader may only just be starting.) */
+        internal val quietly: MutableSet<String> = ConcurrentHashMap.newKeySet()
         /** The one that's being worked on. */
         fun now(): DownloadItem? = OfflineDownloads.store.items.value.firstOrNull { it.repair && it.error != null }
     }

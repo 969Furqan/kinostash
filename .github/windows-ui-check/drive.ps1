@@ -236,9 +236,9 @@ $parts = [ordered]@{
     }
     function Open-Page { Start-Process $exe -ArgumentList "`"$bunny`""; Wait-App | Out-Null; Start-Sleep 25; $m = [W]::App(); [W]::MoveWindow($m, 0, 0, 1200, 800, $true) | Out-Null; [W]::SetForegroundWindow($m) | Out-Null; Start-Sleep 3; $m }
     # (The file is only looked into once the app says that it's done: Windows wouldn't let the app write to it meanwhile.)
-    # (A download that came out right has its checksums beside it; one that was compared later says so itself.)
-    function Is-Right($what, $seconds) {
-      $done = Until $seconds { $d = Kept; -not $d.repair -and ($d.damaged -eq -1 -or (-not $d.damaged -and (Test-Path "$(Split-Path $d.filePath)\checksums"))) }; $d = Kept; Start-Sleep 2; $sum = Sum
+    # (A new download that came out right only has its checksums beside it; an old one is marked once it has been compared.)
+    function Is-Right($what, $seconds, $old = $true) {
+      $done = Until $seconds { $d = Kept; -not $d.repair -and ($d.damaged -eq -1 -or (-not $old -and (Test-Path "$(Split-Path $d.filePath)\checksums"))) }; $d = Kept; Start-Sleep 2; $sum = Sum
       Result $what ($done -and $sum -eq $right) "damaged: $($d.damaged), being repaired: $($d.repair), $($d.error) $sum"
       if (-not $done -or $sum -ne $right) {
         "beside it: $((Get-ChildItem (Split-Path $d.filePath) | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', '); the server told of: $((Get-ChildItem "$env:APPDATA\Kinostash\stremio-server\torrents" -ErrorAction SilentlyContinue).Name -join ', '); $([math]::Round((Get-PSDrive C).Free / 1GB)) GB free" | Log
@@ -246,8 +246,10 @@ $parts = [ordered]@{
         Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "server: $($_ -replace '[?&]tr=\S*', '?…')" } | Log
       }
     }
+    # (Another part may have downloaded the same film before.)
+    Stop-App; List | Remove-Item -Force -ErrorAction SilentlyContinue
     $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + 905, $c.T + 155)
-    Result "it's downloaded" (Until 300 { (Kept).status -eq "COMPLETED" }); Is-Right "and all of it is right" 60
+    Result "it's downloaded" (Until 300 { (Kept).status -eq "COMPLETED" }); Is-Right "and all of it is right" 60 $false
     Damage 0.5 0.51; $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1]); Result "a damaged one plays" (Until 60 { Plays }); Shot "damaged-plays"
     Is-Right "it's put right while it plays" 180; Result "and plays on" (Plays); Shot "damaged-repaired"
     Damage 0.02 1.0; $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1]); Start-Sleep 12; Shot "as-good-as-gone"
