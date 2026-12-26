@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.33.0
+- **Downloads come out right, or repair themselves.** Some of the people sharing a torrent send wrong data. That ended up in downloads unnoticed: the player stopped in the middle and said the file was damaged. Now every part of a download is compared with the torrent's own checksums, and only what's wrong is fetched again. (phone, Windows)
+- **Downloads that are damaged already:** the player leaves out the damaged spot and goes on, and the download is repaired in the background, only the damaged parts. One from an earlier version is also checked once when you watch it, for damage that only shows as broken pictures. It's in the Downloads list, too: "Repair". (phone, Windows)
+- **A film that breaks off isn't over.** When the rest of a download couldn't be read, the phone's player went on without a picture, and Windows started the next episode. Now it's repaired first, and goes on by itself; a stream like that is replaced by another copy. The same when a file never gives a picture: Windows stayed at "Opening…" for good. (phone, TV, Windows)
+- **Skipping back and forward is instant while you stream.** The next minutes are loaded ahead (three at first, up to ten when you keep watching), and what you've watched stays until you're done, on the device and only while you watch. No loading ring, and short dropouts of the internet aren't noticed any more. On mobile data it's less. (phone, TV; on Windows for links, torrents already did that)
+- **The loading ring no longer stays over a running film.** "47 connected · 1.0 MB/s" could stay there although the film had long gone on. (phone, Windows)
+- If the phone goes off in the middle of a download, the download goes on from what's really there, instead of having holes in it.
+- A pause pressed at just the wrong moment stays a pause. (downloads)
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.32.0
 - **Subtitles you can read.** When you watch something in a language you don't speak, a donghua or an anime for example, Play and Download now go by what a copy's name says about its subtitles, and take one with yours. "Throne of Seal" and "Battle Through the Heavens" used to start as Russian releases, although there are English ones. The list of streams says "English subtitles", "Russian subtitles" or "No subtitles" next to a copy, and those you can't read come last. (It goes by the subtitle language in Settings)
 - **Nothing to read after all?** If a copy turns out to have no subtitles in your language, and no addon has any, the player offers another copy that does. The film plays on until that one is ready. And subtitles in a file that don't say their language now come on when there's nothing better
