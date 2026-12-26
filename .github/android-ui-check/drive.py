@@ -61,7 +61,7 @@ SHOW = {"id": "ksshow1", "type": "series", "name": "Check show", "description": 
         "videos": [{"id": f"ksshow1:1:{n}", "title": f"Part {n}", "season": 1, "episode": n, "released": f"2026-01-0{n}T00:00:00.000Z"} for n in (1, 2)]}
 WRONG = {**TITLE, "id": "kscheck33", "name": "Check wrong", "description": "The same film, as a torrent; one of those who share it sends something else now and then."}
 SKIPS = {**TITLE, "id": "kscheck32", "name": "Check skips", "description": "The same film, from a host that takes a second to answer anything."}
-TITLES = {t["id"]: t for t in (SKIPS, WRONG, TITLE, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
+TITLES = {t["id"]: t for t in (TITLE, SKIPS, WRONG, SHARED, PIECES, CHANNEL, QUALITIES, GUARDED, READY, DATA, LEAVING, NOBODY, HUGE, CARD, BIG, TORRENT, WATCHING, OFFLINE, STYLED, MOVING, DONGHUA, UNNAMED, *FORMATS.values(), *({**TORRENT, "id": f"kscheck14{n}", "name": f"Check torrent {n}"} for n in range(6)), {**TITLE, "id": "kscheck40", "name": "Check elsewhere", "description": "Only to be had somewhere else."})}
 
 
 def bencode(v):
@@ -791,17 +791,31 @@ def any_tv():
     page(); time.sleep(3); shot("tv-resume"); check("it can be gone on with on the phone", "Resume" in texts(), texts()[:300]); play_button(); check("from where the TV was", wait(lambda: playing() and abs(where() - end) < 25, 40), f"{end:.0f} -> {where():.0f}")
 
 
+def stood_still(recording):
+    """When the picture stood still in that recording of the screen (800x360) and for how long, by the clock that's in every picture of the film."""
+    w, h, fps = 70, 26, 30
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", recording, "-vf", f"fps={fps},crop={w}:{h}:80:0,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+    pictures = [raw[i:i + w * h] for i in range(0, len(raw) - w * h + 1, w * h)]; found = []; since = 0
+    for i in range(1, len(pictures) + 1):
+        if i == len(pictures) or sum(abs(a - b) > 20 for a, b in zip(pictures[i], pictures[i - 1])) >= 4:
+            if i - since > fps * 0.15: found.append((round(since / fps, 1), round((i - since) / fps, 2)))
+            since = i
+    return found
+
+
 def skips():
     """Ten seconds back and forward, again and again, with a host that takes a second to answer anything: it's loaded ahead, and what was shown stays."""
     page(SKIPS["id"], SKIPS["name"]); play_button()
     if not check("the film plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"): return shot("no-film")
-    time.sleep(12); since = time.time(); times = []
-    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"):
-        # (The player says where it is at once, and a moment later whether it plays there or waits.)
-        to = where() + (10 if how == "fast-forward" else -10); t = time.time(); headset(how); time.sleep(0.4)
-        times.append(round(time.time() - t, 1) if wait(lambda: playing() and abs(where() - to) < 6, 15, 0.05) else None); time.sleep(1.5)
+    time.sleep(12)
+    # (What the player tells Android isn't enough: it says that it plays while it still waits. So the screen is recorded, and what counts is how long the picture stands still.)
+    rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "90", "--size", "800x360", "--bit-rate", "2000000", "/sdcard/skips.mp4"]); time.sleep(4)
+    since = time.time()
+    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"): headset(how); time.sleep(3)
     again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]
-    check("skipping back and forward is there at once", None not in times and max(times) < 1.2, f"{times} s, half a second of it to look"); check("without asking its host again", not again, f"{again}")
+    sh("pkill -INT screenrecord"); rec.wait(15); time.sleep(1); adb("pull", "/sdcard/skips.mp4", "shots/skips.mp4")
+    still = stood_still("shots/skips.mp4"); log(f"when (since the recording began) and for how long: {still}"); still = [round(t, 1) for _, t in still if t >= 0.2]
+    check("skipping back and forward is there at once", len(still) >= 6 and max(still) < 1, f"the picture stood still for {still} s"); check("without asking its host again", not again, f"{again}")
     headset("pause"); time.sleep(1); controls(); shot("loaded-ahead"); log(f"in all it was asked {[(round(t - since, 1), b >> 10) for t, p, b in asked if p.startswith('/slow/')]}, and sent {sent.get('/slow/film.mkv', 0) >> 20} MB")
     # Somewhere it hasn't been yet: that takes as long as it takes, and it's loaded from there on.
     key("KEYCODE_BACK"); time.sleep(1)
@@ -828,6 +842,17 @@ def damaged():
         icon(); time.sleep(3); page(WRONG["id"], WRONG["name"]); play_button()
         on = wait(lambda: playing() and where() > 32, 90, 0.5); check("the player goes on behind the damaged place", bool(on), f"{film()} {texts()[:200]}"); shot("behind-the-damaged-place")
         check("and it's repaired meanwhile", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); time.sleep(3); shot("repaired")
+        # Nothing but rubbish from half a minute into it to its end: that's not the end of the film. It's put right, and goes on by itself.
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
+        f = json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json")); sh(f"am force-stop {PHONE}"); time.sleep(1)
+        for x in f: x.pop("damaged", None); x["positionMs"] = 0
+        with open("list.json", "w") as o: json.dump(f, o)
+        adb("push", "list.json", f"/data/data/{PHONE}/files/offline_downloads.json"); sh(f"chown $(stat -c %u:%g /data/data/{PHONE}/files) /data/data/{PHONE}/files/offline_downloads.json; restorecon /data/data/{PHONE}/files/offline_downloads.json")
+        sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 20 // 65536} count={(size - size // 20) // 65536} conv=notrunc", 120)
+        icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button()
+        said = wait(lambda: "This download is damaged" in texts(), 120, 2); check("where it breaks off it says that it's being repaired", bool(said), f"{film()} {front()} {texts()[:200]}"); shot("breaks-off"); was = where()
+        check("and goes on by itself once it is", bool(wait(lambda: playing() and where() > was + 8, 150, 1)), f"from {was:.0f}: {film()} {texts()[:200]}"); check("all of it is right again", sh(f"sha1sum '{at}'").split()[:1] == [right], f"{item().get('damaged')} {item().get('error')}"); shot("goes-on")
     finally: honest.kill(); key("KEYCODE_BACK"); time.sleep(1)
 
 
@@ -1731,7 +1756,7 @@ def memory_card():
     key("KEYCODE_BACK"); time.sleep(1)
 
 
-def go_to(text, way="KEYCODE_DPAD_DOWN", presses=30):
+def go_to(text, way="KEYCODE_DPAD_DOWN", presses=12):
     """That way with the remote until it's on something called that. (This is a touch phone: the first key only brings the focus out, in the menu on the left.)"""
     for _ in range(presses):
         on = nodes(focused=True)
