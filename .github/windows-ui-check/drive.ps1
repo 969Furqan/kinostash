@@ -246,6 +246,8 @@ $parts = [ordered]@{
         Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "server: $($_ -replace '[?&]tr=\S*', '?…')" } | Log
       }
     }
+    # (Another part may have downloaded the same film before.)
+    Stop-App; List | Remove-Item -Force -ErrorAction SilentlyContinue
     $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + 905, $c.T + 155)
     Result "it's downloaded" (Until 300 { (Kept).status -eq "COMPLETED" }); Is-Right "and all of it is right" 60
     Damage 0.5 0.51; $main = Open-Page; $c = [W]::Client($main); [W]::Click($c.L + $play[0], $c.T + $play[1]); Result "a damaged one plays" (Until 60 { Plays }); Shot "damaged-plays"
