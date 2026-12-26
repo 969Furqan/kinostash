@@ -117,7 +117,7 @@ open class PlayerActivity : ComponentActivity() {
     /** This copy has started playing (reset for each source). */
     private var sourceStarted = false
     /** It has had a picture on screen. */
-    private var pictured = false
+    internal var pictured = false
     /** It's known that this device can't show it: another one is on its way. */
     private var notHere = false
     /** Where this copy was asked to start, for a switch before it started. */
@@ -259,8 +259,9 @@ open class PlayerActivity : ComponentActivity() {
                     }
                     override fun onPlaybackStateChanged(state: Int) {
                         isBuffering.value = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
+                        noteWaits(state)
                         if (state == Player.STATE_READY) { sourceStarted = true; status.value = null; error.value = null; problem.value = null }
-                        if (state == Player.STATE_ENDED && !brokenOff()) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
+                        if (state == Player.STATE_ENDED) { saveProgress(force = true); if (!upNext.onEnded()) finish() }
                     }
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying.value = playing; tellButtons() }
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -282,6 +283,7 @@ open class PlayerActivity : ComponentActivity() {
                 })
             }
         styled.damaged = { runOnUiThread { if (!isDestroyed) foundDamage() } }
+        styled.breaksOff = { us -> runOnUiThread { readsTo = us?.div(1_000) } }
         buttons = MediaButtons(this)
         req.party?.let { attachParty(it) }
         setContent { content() }
@@ -402,7 +404,7 @@ open class PlayerActivity : ComponentActivity() {
             app.kinostash.android.downloads.OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id
         }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
-        fromDownload = downloadId.takeIf { local != null }
+        fromDownload = downloadId.takeIf { local != null }; openedAs = fromDownload?.let(OfflineDownloads.store::get)?.damaged ?: 0
         if (opened) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
@@ -586,6 +588,7 @@ open class PlayerActivity : ComponentActivity() {
     private fun load(uri: Uri, positionMs: Long) {
         val p = player ?: return
         // What streams is loaded ahead, and what was played stays while it's watched: it's read from an address on this device.
+        readsTo = null
         val at = if (streams && kind == null && !live.value) Uri.parse(Reserve.address(this, uri.toString(), req.stream?.filename, watched)) else uri.also { Reserve.leave(this) }
         val item = MediaItem.Builder().setUri(at).setMimeType(kind).build()
         try {
@@ -635,6 +638,7 @@ open class PlayerActivity : ComponentActivity() {
                 delay(1_000)
                 val p = player ?: continue
                 if (error.value != null || recovery.waiting) continue
+                if (brokenOff()) continue
                 // It plays, you're looking, and nothing's to be seen.
                 val picture = p.videoFormat
                 blind = if (!pictured && picture != null && isPlaying.value && visible) blind + 1 else 0
@@ -745,6 +749,8 @@ open class PlayerActivity : ComponentActivity() {
     private var known = false
     /** The download that's played from its file. */
     private var fromDownload: String? = null
+    /** What was known about damage in it when it was opened. */
+    private var openedAs = 0
     private val damage = OverDamage()
     private var damageSaid = -1
     /** That it's repaired has been waited for already: once is enough. */
@@ -780,10 +786,27 @@ open class PlayerActivity : ComponentActivity() {
         Core.platform.toast(OfflineDownloads.damageNote(d), long = true)
     }
 
-    /** Nothing more could be read, long before the film is over: that's not its end. (It's another copy's turn, or this one is put right.) */
+    /** When it last had to wait for the film (for the log: what somebody means by "it keeps loading"). */
+    private var waitsSince = 0L
+    private fun noteWaits(state: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (state == Player.STATE_BUFFERING) { if (waitsSince == 0L) waitsSince = now }
+        else if (waitsSince > 0) { if (state == Player.STATE_READY) android.util.Log.i("KinostashPlayer", "goes on at ${player?.currentPosition} after ${now - waitsSince} ms"); waitsSince = 0 }
+    }
+
+    /** Nothing behind this moment of the film can be read; null: that isn't so, or not known. */
+    private var readsTo: Long? = null
+
+    /**
+     * The film is there, and long before its end: its clock would run on without a picture and without sound. So it's another copy's turn, or
+     * this one is put right first.
+     */
     private fun brokenOff(): Boolean {
         val p = player ?: return false
-        if (damageSaid != starts || p.length - p.currentPosition < maxOf(60_000, p.length / 30)) return false
+        val to = readsTo ?: return false
+        if (!p.isPlaying || p.currentPosition < to || !OverDamage.breaksOff(to, p.length)) return false
+        readsTo = null
+        p.stop(); p.seekTo(to)
         saveProgress(force = true)
         lifecycleScope.launch { act(recovery.onError(started = true, network = false)) { showProblem("ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE", null, null) } }
         return true
@@ -791,16 +814,15 @@ open class PlayerActivity : ComponentActivity() {
 
     /** A download that can't even begin, as it's damaged at its beginning, or breaks off: it's put right first, and goes on by itself then. Null: it's something else, or there's nothing to be done about it. */
     private fun beingRepaired(code: String): app.kinostash.android.data.PlaybackProblem? {
-        val d = fromDownload?.takeIf { !awaited && ("PARSING" in code || "OUT_OF_RANGE" in code) }?.let(OfflineDownloads.store::get)?.takeIf { it.isTorrent && it.damaged != app.kinostash.android.downloads.DownloadRepairs.AS_SHARED } ?: return null
+        val id = fromDownload?.takeIf { !awaited && ("PARSING" in code || "OUT_OF_RANGE" in code) } ?: return null
+        val said = OfflineDownloads.repairFirst(id, openedAs, code) ?: return null
         awaited = true
-        OfflineDownloads.foundDamage(d.id)
         val here = starts
         lifecycleScope.launch {
-            while (OfflineDownloads.store.get(d.id)?.repair == true) delay(500)
+            OfflineDownloads.untilRepaired(id)
             if (starts == here && error.value != null) retry(byHand = false)
         }
-        return app.kinostash.android.data.PlaybackProblem("This download is damaged", "Only the damaged parts are fetched again" + (if (Core.platform.isOnline()) "" else ", as soon as you're online") + ". It goes on by itself when that's done.",
-            listOf(app.kinostash.android.data.PlaybackProblem.Fix.OTHER_SOURCE), code)
+        return said
     }
 
     /** The file's own subtitles stop the player: play on without them, with an addon's instead if there are any. */

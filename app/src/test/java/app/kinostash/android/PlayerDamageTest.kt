@@ -5,6 +5,7 @@ import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaFormat
 import android.view.Surface
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadRepairs
@@ -56,13 +57,17 @@ class PlayerDamageTest : PlayerRig() {
     private fun play(d: DownloadItem, from: Long = 0) {
         if (from > 0) OfflineDownloads.savePosition(d.id, from)
         hand(PlayRequest(null, d.title, "movie", title, title, "Film", null, null, filePath = d.filePath, downloadId = d.id)); open(null)
+        seen()
+    }
+    private fun seen() {
         player.player!!.setVideoSurface(Surface(SurfaceTexture(0)))
+        // (Nothing is ever drawn in here, and after eight seconds without a picture the player looks for another copy. On a phone there's one once it plays.)
+        player.player!!.addListener(object : Player.Listener { override fun onIsPlayingChanged(on: Boolean) { if (on) player.pictured = true } })
     }
 
     /** As it was: opened in the middle, right where something's wrong. */
     @Test fun goingOnWhereItsDamaged() {
         val d = download(made("mkv"), 0.5, 0.52, 0.55)
-        // (Not for long: nothing here draws its pictures, and after eight seconds without one the player looks for another copy.)
         play(d, from = 30_000)
         until("on and on") { player.isPlaying.value && player.positionMs.longValue > 35_500 }
         assertNull(player.error.value); assertEquals("without beginning again", 0, reloads)
@@ -85,6 +90,31 @@ class PlayerDamageTest : PlayerRig() {
         play(d, from = 85_000); until("it says so") { player.error.value != null }
         assertFalse("the player stays", player.isFinishing); assertTrue("${player.positionMs.longValue}", player.positionMs.longValue in 86_000..95_000)
         assertEquals("This download is damaged", player.error.value); assertTrue(OfflineDownloads.store.get(d.id)!!.repair)
+    }
+
+    /** It was put right before the film got there: it just goes on. */
+    @Test fun itsRightByTheTimeItGetsThere() {
+        val whole = Mkv.series(180, 20_000).first; val d = download(whole); val f = File(d.filePath!!)
+        f.writeBytes(whole.copyOf(whole.size / 2) + ByteArray(whole.size - whole.size / 2))
+        play(d, from = 80_000); until("the damage is found") { OfflineDownloads.store.get(d.id)!!.repair }
+        f.writeBytes(whole); OfflineDownloads.store.update(d.id) { it.copy(repair = false, damaged = DownloadRepairs.AS_SHARED) }
+        until("it goes on") { player.positionMs.longValue > 95_000 && player.player!!.isLoading.not() && player.error.value == null }
+        assertTrue("$reloads", reloads == 1); assertFalse(player.isFinishing)
+    }
+
+    /** The same from a link: nobody can put that right, and it's another copy's turn. (Here there's none, so it says what's wrong.) */
+    @Test fun aLinkThatBreaksOff() {
+        val whole = Mkv.series(120, 20_000).first; served = whole.copyOf(whole.size / 10) + ByteArray(whole.size - whole.size / 10).also(java.util.Random(1)::nextBytes)
+        play("breaks.mkv"); seen(); until("it says so") { player.error.value != null }
+        assertFalse(player.isFinishing); assertTrue("${player.positionMs.longValue}", player.positionMs.longValue in 9_000..14_000); assertEquals("This copy is incomplete", player.error.value)
+    }
+    private var served = ByteArray(0)
+    override fun film(file: String, range: String?) = if (served.isNotEmpty()) part(served, range) else super.film(file, range)
+
+    /** Where nothing more can be read isn't always the end of the film. */
+    @Test fun whereItBreaksOff() {
+        fun off(at: Int, length: Int) = OverDamage.breaksOff(at * 1_000L, length * 1_000L)
+        assertTrue(off(0, 3_000)); assertTrue(off(2_600, 2_700)); assertFalse("the credits are over", off(2_650, 2_700)); assertFalse(off(2_700, 2_700)); assertFalse("it says it's longer than it is", off(7_100, 7_300)); assertFalse("nobody knows how long it is", off(500, 0))
     }
 
     /** Whatever is wrong with it, it's what everybody has: nothing to repair. */

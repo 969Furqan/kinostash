@@ -26,14 +26,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.Inflater
 
-/** Reads films like Media3 does by itself, but .mkv files with [MkvReader]. [fonts]: a new place for the fonts of one; [damaged]: a place in one that can't be read. */
+/** Reads films like Media3 does by itself, but .mkv files with [MkvReader]. [fonts]: a new place for the fonts of one; [damaged]: a place in one that can't be read; [breaksOff]: behind this moment of it (µs) nothing can (null: that isn't so, or not known). */
 @UnstableApi
-internal class FilmReader(private val fonts: () -> FilmFonts, private val damaged: () -> Unit = {}) : ExtractorsFactory {
+internal class FilmReader(private val fonts: () -> FilmFonts, private val damaged: () -> Unit = {}, private val breaksOff: (Long?) -> Unit = {}) : ExtractorsFactory {
     private val usual = DefaultExtractorsFactory()
 
     override fun createExtractors(): Array<Extractor> = own(usual.createExtractors())
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> = own(usual.createExtractors(uri, responseHeaders))
-    private fun own(all: Array<Extractor>): Array<Extractor> = Array(all.size) { i -> all[i].let { if (it is MatroskaExtractor) MkvReader(fonts(), damaged) else it } }
+    private fun own(all: Array<Extractor>): Array<Extractor> = Array(all.size) { i -> all[i].let { if (it is MatroskaExtractor) MkvReader(fonts(), damaged, breaksOff) else it } }
 
     // (Which subtitles are read while the film is, and how, is up to us.)
     override fun setSubtitleParserFactory(subtitleParserFactory: SubtitleParser.Factory): ExtractorsFactory = this
@@ -49,10 +49,12 @@ internal class FilmReader(private val fonts: () -> FilmFonts, private val damage
  *    stops with an error there, or takes whatever it finds for the size of something, and reads on for gigabytes.
  */
 @UnstableApi
-internal class MkvReader(private val fonts: FilmFonts, private val damaged: () -> Unit = {}) : Extractor {
+internal class MkvReader(private val fonts: FilmFonts, private val damaged: () -> Unit = {}, private val breaksOff: (Long?) -> Unit = {}) : Extractor {
     private val reader = Reader()
     /** In the middle of a damaged place: looking for where it goes on. */
     private var lost = false
+    /** The last moment of the film that there was sound or a picture for. */
+    private var last = 0L
 
     override fun sniff(input: ExtractorInput) = reader.sniff(input)
     override fun getSniffFailureDetails() = reader.sniffFailureDetails
@@ -64,7 +66,7 @@ internal class MkvReader(private val fonts: FilmFonts, private val damaged: () -
         }
         return find(input)
     }
-    override fun seek(position: Long, timeUs: Long) { lost = false; reader.seek(position, timeUs) }
+    override fun seek(position: Long, timeUs: Long) { lost = false; last = timeUs; breaksOff(null); reader.seek(position, timeUs) }
 
     /** Goes on at the next cluster, if there's one in what comes next; else that isn't of any use. */
     private fun find(input: ExtractorInput): Int {
@@ -74,7 +76,13 @@ internal class MkvReader(private val fonts: FilmFonts, private val damaged: () -
         var at = 0
         while (at <= n - HEAD && !isCluster(at)) at++
         input.resetPeekPosition()
-        if (at > n - HEAD) { input.skipFully(if (n < next.size) n else n - HEAD); return if (n < next.size) Extractor.RESULT_END_OF_INPUT else Extractor.RESULT_CONTINUE }
+        if (at > n - HEAD) {
+            input.skipFully(if (n < next.size) n else n - HEAD)
+            if (n == next.size) return Extractor.RESULT_CONTINUE
+            // (Nothing is wrong for Media3 when a film just ends: the player's clock would run on without a picture, up to where it should have ended.)
+            breaksOff(last)
+            return Extractor.RESULT_END_OF_INPUT
+        }
         input.skipFully(at)
         lost = false
         reader.seek(input.position, C.TIME_UNSET)
@@ -121,15 +129,23 @@ internal class MkvReader(private val fonts: FilmFonts, private val damaged: () -
     override fun release() = reader.release()
     override fun getUnderlyingImplementation(): Extractor = reader
 
-    override fun init(output: ExtractorOutput) = reader.init(object : ExtractorOutput by output {
-        private val tracks = HashMap<Int, TrackOutput>()
-        override fun track(id: Int, type: Int): TrackOutput = tracks.getOrPut(id) {
-            val to = output.track(id, type)
-            if (type == C.TRACK_TYPE_TEXT) object : ForwardingTrackOutput(to) {
-                override fun format(format: Format) = super.format(if (format.sampleMimeType == MimeTypes.TEXT_SSA) format.buildUpon().setCustomData(fonts).build() else format)
-            } else to
-        }
-    })
+    override fun init(output: ExtractorOutput) {
+        breaksOff(null)
+        reader.init(object : ExtractorOutput by output {
+            private val tracks = HashMap<Int, TrackOutput>()
+            override fun track(id: Int, type: Int): TrackOutput = tracks.getOrPut(id) {
+                val to = output.track(id, type)
+                if (type == C.TRACK_TYPE_TEXT) object : ForwardingTrackOutput(to) {
+                    override fun format(format: Format) = super.format(if (format.sampleMimeType == MimeTypes.TEXT_SSA) format.buildUpon().setCustomData(fonts).build() else format)
+                } else if (type == C.TRACK_TYPE_VIDEO || type == C.TRACK_TYPE_AUDIO) object : ForwardingTrackOutput(to) {
+                    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+                        if (timeUs > last) last = timeUs
+                        super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
+                    }
+                } else to
+            }
+        })
+    }
 
     private inner class Reader : MatroskaExtractor(OWN_SUBTITLES) {
         private var name = ""

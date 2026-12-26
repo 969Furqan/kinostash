@@ -29,6 +29,7 @@ import app.kinostash.android.downloads.formatBytes
 import app.kinostash.android.player.AheadOnly
 import app.kinostash.android.player.Cue
 import app.kinostash.android.player.MobileData
+import app.kinostash.android.player.OverDamage
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlayerLauncher
 import app.kinostash.android.player.Reserve
@@ -334,6 +335,10 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     @Volatile private var over = false
     /** Where a copy ended long before its end, and was reconnected. */
     @Volatile private var endedEarlyAt = -1L
+    /** The download that's played from its file, what was known about damage in it when it was opened, and whether it has been waited for once that it's put right. */
+    @Volatile private var fromDownload: String? = null
+    @Volatile private var openedAs = 0
+    @Volatile private var awaited = false
     /** When the film last had to wait for the network. */
     @Volatile private var waitedAt = 0L
     /** Small pictures of the film, for the seek bar. (From the network only while the film itself comes in well, and not when that's paid for by the gigabyte.) */
@@ -468,8 +473,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
                 // vlcj has VLC stopped now, on another thread, and that waits for this one to be done here. So nothing in
                 // here may ask VLC anything: the two would wait for each other for good, and the window with them.
                 val at = lastSeen; val length = durationMs.longValue
-                // VLC also says this when the connection breaks off for good: that's not the end of the film.
-                val early = online && (live.value || length - at > maxOf(60_000, length / 30))
+                // VLC also says this when the connection breaks off for good, or when it can't read any more of a damaged download: that's not the end of the film.
+                val early = if (online) live.value || OverDamage.breaksOff(at, length) else !awaited && OverDamage.breaksOff(at, length) && OfflineDownloads.canBeRepaired(fromDownload, openedAs)
                 // At the same place again: then the file itself stops there, and another copy is needed.
                 val again = early && endedEarlyAt >= 0 && kotlin.math.abs(at - endedEarlyAt) < 5_000
                 if (early) { endedEarlyAt = at; isPlaying.value = false; isBuffering.value = true } else over = true
@@ -511,7 +516,8 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
         // Subtitles saved with a download work offline and are attached from the start.
         val downloadId = req.downloadId ?: local?.let { f -> OfflineDownloads.store.items.value.firstOrNull { it.filePath == f.absolutePath }?.id }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
-        if (local != null) downloadId?.let(OfflineDownloads::compareOnce)
+        fromDownload = downloadId.takeIf { local != null }; openedAs = fromDownload?.let(OfflineDownloads.store::get)?.damaged ?: 0
+        fromDownload?.let(OfflineDownloads::compareOnce)
         DesktopPlayer.films?.playing(this, req.stream?.infoHash?.takeIf { online && coming == null }, req.stream?.trackers.orEmpty())
         if (resumeAt == null) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(OfflineSubtitles::saved).orEmpty()
@@ -992,13 +998,26 @@ class PlayerSession(initial: PlayRequest, before: PlayerSession? = null) {
     /** Say what went wrong in plain words, and note it in the problem log (Settings → About). */
     private fun showProblem(code: String) {
         val torrent = req.stream?.infoHash != null && online
-        val p = app.kinostash.android.data.PlaybackProblem.explain(code, null, torrent = torrent, local = !online)
+        val p = beingRepaired(code) ?: app.kinostash.android.data.PlaybackProblem.explain(code, null, torrent = torrent, local = !online)
         problem.value = p
         error.value = p.title
         app.kinostash.android.data.ProblemLog.record(
             "Player (Windows)",
             "${p.title} [${p.code}] · ${req.metaType} ${req.videoId} · ${if (!online) "downloaded" else if (torrent) "torrent" else "link"} · ${status.value ?: ""}",
         )
+    }
+
+    /** A download that can't be played on as it is: it's put right first, and goes on by itself then. Null: there's nothing to be done about it. */
+    private fun beingRepaired(code: String): app.kinostash.android.data.PlaybackProblem? {
+        val id = fromDownload?.takeIf { !awaited } ?: return null
+        val said = OfflineDownloads.repairFirst(id, openedAs, code) ?: return null
+        awaited = true
+        val here = starts
+        scope.launch {
+            OfflineDownloads.untilRepaired(id)
+            if (starts == here && error.value != null) retry(byHand = false)
+        }
+        return said
     }
 
     /** Try the same source again from where it stopped. Yours ([byHand]) plays; by itself, a paused film stays paused. */

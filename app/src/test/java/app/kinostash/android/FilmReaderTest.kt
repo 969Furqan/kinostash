@@ -74,8 +74,8 @@ class FilmReaderTest {
     }
 
     /** Reads [bytes] as the player does; the connection breaks at each of [breaks] and is picked up there again. */
-    private fun read(bytes: ByteArray, vararg breaks: Int, damaged: () -> Unit = {}): Out {
-        val out = Out(); val reader = MkvReader(fonts, damaged); reader.init(out)
+    private fun read(bytes: ByteArray, vararg breaks: Int, damaged: () -> Unit = {}, breaksOff: (Long?) -> Unit = {}): Out {
+        val out = Out(); val reader = MkvReader(fonts, damaged, breaksOff); reader.init(out)
         val left = breaks.sorted().toMutableList()
         var at = 0L
         assertTrue(reader.sniff(DefaultExtractorInput(source(bytes, 0, mutableListOf()), 0, bytes.size.toLong())))
@@ -190,6 +190,15 @@ class FilmReaderTest {
         while (reader.read(input, PositionHolder()) != Extractor.RESULT_END_OF_INPUT) Unit
         assertEquals(listOf("A", "C"), few.listen(null).map { it.name })
         few.delete(); assertTrue(!File(folder, "few").exists())
+    }
+
+    /** From a certain place on there's nothing but rubbish: it says from when on. (A film that's all there doesn't break off, nor one that goes on behind a damaged place.) */
+    @Test fun whereItBreaksOff() {
+        val (film, clusters) = Mkv.series(40, 20_000); val at = film.size - clusters.drop(25).sumOf { it.size } + 3_000 // (a little into its 26th second)
+        fun from(b: ByteArray): Long? { val said = ArrayList<Long?>(); read(b, breaksOff = { said += it }); return said.last() }
+        val rubbish = ByteArray(film.size - at).also(java.util.Random(1)::nextBytes)
+        assertNull(from(film)); assertNull("it goes on", from(film.copyOf().also { rubbish.copyInto(it, at, 0, 50_000) }))
+        for ((what, rest) in listOf("something else" to rubbish, "nothing" to ByteArray(rubbish.size))) from(film.copyOf(at) + rest).let { assertTrue("$what: $it", it != null && it in 24_900_000L..26_100_000L) }
     }
 
     /** A download can have places in it where something else is, nothing, or nothing at all. The film goes on after them, and only what's in the way of one is lost. */

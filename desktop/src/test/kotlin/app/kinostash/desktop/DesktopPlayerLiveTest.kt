@@ -24,6 +24,8 @@ import app.kinostash.android.data.QualityPref
 import app.kinostash.android.data.StreamItem
 import app.kinostash.android.data.VideoQuality
 import app.kinostash.android.data.WatchEntry
+import app.kinostash.android.downloads.DownloadItem
+import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
 import app.kinostash.android.player.PlayRequest
 import app.kinostash.android.player.PlaybackRecovery
@@ -556,6 +558,21 @@ class DesktopPlayerLiveTest {
         assertSame("not closed as if it was over", s, DesktopPlayer.session.value)
         assertTrue("${s.at}", s.at in 100.0..125.0)
         assertTrue(Core.history.positionFor("tt1") >= 100_000)
+    }
+
+    /** From a certain place on a download is nothing but rubbish: that isn't the end of the film, and no next episode is due. It's put right, and goes on by itself. */
+    @Test fun aDownloadThatBreaksOff() {
+        val whole = File(videos, "long.mkv").readBytes(); val at = whole.size / 5 // (a minute into it)
+        val f = File(Core.platform.filesDir, "breaks.mkv").apply { writeBytes(whole.copyOf(at) + ByteArray(whole.size - at).also(java.util.Random(1)::nextBytes)) }; val hash = "ab".repeat(20)
+        OfflineDownloads.store.add(DownloadItem("breaks", "Film", "", null, "movie", "tt1", "tt1", "http://127.0.0.1:11470/$hash/0", hash, 0, "breaks.mkv", status = DownloadStatus.COMPLETED, filePath = f.path, bytesDone = f.length(), bytesTotal = f.length()))
+        try {
+            leftOffAt(50); val s = PlayerSession(PlayRequest(null, "Film", "movie", "tt1", "tt1", "Film", null, null, filePath = f.path, downloadId = "breaks")); session = s; DesktopPlayer.session.value = s
+            until("it says so", 40) { s.error.value != null }
+            assertEquals("This download is damaged", s.error.value); assertSame("it isn't over", s, DesktopPlayer.session.value); assertTrue("${s.at}", s.at in 50.0..66.0)
+            assertTrue("it's to be repaired", OfflineDownloads.store.get("breaks")!!.repair)
+            f.writeBytes(whole); OfflineDownloads.store.update("breaks") { it.copy(repair = false, damaged = app.kinostash.android.downloads.DownloadRepairs.AS_SHARED) }
+            until("it goes on by itself", 20) { s.error.value == null && s.isPlaying.value && s.at > 68 }
+        } finally { session?.close(); OfflineDownloads.store.remove("breaks") }
     }
 
     /**

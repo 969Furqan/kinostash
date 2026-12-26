@@ -93,8 +93,9 @@ abstract class PlayerRig {
 
     protected fun reply(text: String) = MockResponse().setBody(text)
 
-    protected fun video(name: String, range: String?): MockResponse {
-        val b = PlayerRig::class.java.getResourceAsStream("/player/$name")!!.use { it.readBytes() }
+    protected fun video(name: String, range: String?) = part(PlayerRig::class.java.getResourceAsStream("/player/$name")!!.use { it.readBytes() }, range)
+
+    protected fun part(b: ByteArray, range: String?): MockResponse {
         val from = range?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull()
             ?: return MockResponse().setBody(okio.Buffer().write(b)).addHeader("Accept-Ranges", "bytes")
         val to = range.substringAfterLast('-').toIntOrNull()?.coerceAtMost(b.size - 1) ?: (b.size - 1)

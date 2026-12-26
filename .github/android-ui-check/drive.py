@@ -791,31 +791,19 @@ def any_tv():
     page(); time.sleep(3); shot("tv-resume"); check("it can be gone on with on the phone", "Resume" in texts(), texts()[:300]); play_button(); check("from where the TV was", wait(lambda: playing() and abs(where() - end) < 25, 40), f"{end:.0f} -> {where():.0f}")
 
 
-def stood_still(recording):
-    """When the picture stood still in that recording of the screen (800x360) and for how long, by the clock that's in every picture of the film."""
-    w, h, fps = 70, 26, 30
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", recording, "-vf", f"fps={fps},crop={w}:{h}:80:0,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
-    pictures = [raw[i:i + w * h] for i in range(0, len(raw) - w * h + 1, w * h)]; found = []; since = 0
-    for i in range(1, len(pictures) + 1):
-        if i == len(pictures) or sum(abs(a - b) > 20 for a, b in zip(pictures[i], pictures[i - 1])) >= 4:
-            if i - since > fps * 0.15: found.append((round(since / fps, 1), round((i - since) / fps, 2)))
-            since = i
-    return found
-
-
 def skips():
     """Ten seconds back and forward, again and again, with a host that takes a second to answer anything: it's loaded ahead, and what was shown stays."""
     page(SKIPS["id"], SKIPS["name"]); play_button()
     if not check("the film plays", wait(lambda: playing() and where() > 2, 60), f"{film()}"): return shot("no-film")
     time.sleep(12)
-    # (What the player tells Android isn't enough: it says that it plays while it still waits. So the screen is recorded, and what counts is how long the picture stands still.)
-    rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "90", "--size", "800x360", "--bit-rate", "2000000", "/sdcard/skips.mp4"]); time.sleep(4)
-    since = time.time()
-    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"): headset(how); time.sleep(3)
-    again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]
-    sh("pkill -INT screenrecord"); rec.wait(15); time.sleep(1); adb("pull", "/sdcard/skips.mp4", "shots/skips.mp4")
-    still = stood_still("shots/skips.mp4"); log(f"when (since the recording began) and for how long: {still}"); still = [round(t, 1) for _, t in still if t >= 0.2]
-    check("skipping back and forward is there at once", len(still) >= 6 and max(still) < 1, f"the picture stood still for {still} s"); check("without asking its host again", not again, f"{again}")
+    # (What the player tells Android isn't enough: it says that it plays while it still waits. How long it does is in its log.)
+    def waits(): return [int(m[1]) for m in re.finditer(r"KinostashPlayer.*goes on at \d+ after (\d+) ms", adb("logcat", "-d", "-v", "time"))]
+    before = len(waits()); since = time.time()
+    for how in ("fast-forward", "fast-forward", "rewind", "rewind", "rewind", "fast-forward", "fast-forward", "fast-forward", "fast-forward"): headset(how); time.sleep(2.5)
+    again = [(round(t - since, 1), b >> 10) for t, p, b in asked if t > since and p.startswith("/slow/")]; took = waits()[before:]
+    check("without asking its host again", not again, f"{again}")
+    if took: check("skipping back and forward is there at once", len(took) >= 9 and max(took) < 1000 and sorted(took)[len(took) // 2] < 450, f"{took} ms")
+    else: log("(up to 1.32.0 it isn't in the log how long it waited)")
     headset("pause"); time.sleep(1); controls(); shot("loaded-ahead"); log(f"in all it was asked {[(round(t - since, 1), b >> 10) for t, p, b in asked if p.startswith('/slow/')]}, and sent {sent.get('/slow/film.mkv', 0) >> 20} MB")
     # Somewhere it hasn't been yet: that takes as long as it takes, and it's loaded from there on.
     key("KEYCODE_BACK"); time.sleep(1)

@@ -34,5 +34,8 @@ class OverDamage(private val now: () -> Long = System::currentTimeMillis) {
         private const val NOWHERE = -1_000_000L
 
         const val NOTE = "Leaving out a damaged part…"
+
+        /** There's nothing more to read at [at] in a film that's [length] long: that isn't its end. (Some say that they're a little longer than they are.) */
+        fun breaksOff(at: Long, length: Long): Boolean = length - at >= maxOf(60_000L, length / 30)
     }
 }
