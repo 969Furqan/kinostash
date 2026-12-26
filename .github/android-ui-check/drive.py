@@ -830,17 +830,31 @@ def damaged():
         icon(); time.sleep(3); page(WRONG["id"], WRONG["name"]); play_button()
         on = wait(lambda: playing() and where() > 32, 90, 0.5); check("the player goes on behind the damaged place", bool(on), f"{film()} {texts()[:200]}"); shot("behind-the-damaged-place")
         check("and it's repaired meanwhile", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); time.sleep(3); shot("repaired")
+        # (As a download from before they were compared with their checksums.)
+        def as_before():
+            f = json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json")); sh(f"am force-stop {PHONE}; rm -f '{os.path.dirname(at)}/checksums'"); time.sleep(1)
+            for x in f: x.pop("damaged", None); x.pop("repair", None); x["positionMs"] = 0
+            with open("list.json", "w") as o: json.dump(f, o)
+            adb("push", "list.json", f"/data/data/{PHONE}/files/offline_downloads.json"); sh(f"chown $(stat -c %u:%g /data/data/{PHONE}/files) /data/data/{PHONE}/files/offline_downloads.json; restorecon /data/data/{PHONE}/files/offline_downloads.json")
         # Nothing but rubbish from half a minute into it to its end: that's not the end of the film. It's put right, and goes on by itself.
         key("KEYCODE_BACK"); time.sleep(2)
         if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
-        f = json.loads(sh(f"cat /data/data/{PHONE}/files/offline_downloads.json")); sh(f"am force-stop {PHONE}"); time.sleep(1)
-        for x in f: x.pop("damaged", None); x["positionMs"] = 0
-        with open("list.json", "w") as o: json.dump(f, o)
-        adb("push", "list.json", f"/data/data/{PHONE}/files/offline_downloads.json"); sh(f"chown $(stat -c %u:%g /data/data/{PHONE}/files) /data/data/{PHONE}/files/offline_downloads.json; restorecon /data/data/{PHONE}/files/offline_downloads.json")
+        as_before()
         sh(f"dd if=/dev/urandom of='{at}' bs=65536 seek={size // 20 // 65536} count={(size - size // 20) // 65536} conv=notrunc", 120)
         icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button()
-        said = wait(lambda: "This download is damaged" in texts(), 120, 2); check("where it breaks off it says that it's being repaired", bool(said), f"{film()} {front()} {texts()[:200]}"); shot("breaks-off"); was = where()
-        check("and goes on by itself once it is", bool(wait(lambda: playing() and where() > was + 8, 150, 1)), f"from {was:.0f}: {film()} {texts()[:200]}"); check("all of it is right again", sh(f"sha1sum '{at}'").split()[:1] == [right], f"{item().get('damaged')} {item().get('error')}"); shot("goes-on")
+        # (It's repaired from the moment it's found, before the film gets there. Is that done in time it just goes on, else it says so, and goes on by itself.)
+        said = []; began = time.time()
+        def beyond():
+            if not said and "This download is damaged" in texts(): said.append(round(time.time() - began)); shot("breaks-off")
+            return playing() and where() > 45
+        on = wait(beyond, 260, 1); check("where it breaks off isn't the end of it, it goes on by itself", bool(on), f"{film()} {front()}, said that it's being repaired after {said} s; {texts()[:200]}"); shot("goes-on")
+        check("all of it is right again", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 60, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}")
+        # One wrong byte in the middle of a picture: no reader notices that. As a download from before they were compared, it's compared once it's on.
+        key("KEYCODE_BACK"); time.sleep(2)
+        if "PlayerActivity" in front(): key("KEYCODE_BACK"); time.sleep(2)
+        as_before(); sh(f"printf x | dd of='{at}' bs=1 seek={size * 6 // 10} conv=notrunc"); check("(one byte of it is wrong now)", sh(f"sha1sum '{at}'").split()[:1] != [right]); adb("logcat", "-c")
+        icon(); time.sleep(4); page(WRONG["id"], WRONG["name"]); play_button(); check("it plays", wait(lambda: playing() and where() > 2, 60, 0.5), f"{film()}")
+        check("what nobody notices is found and put right, too", bool(wait(lambda: sh(f"sha1sum '{at}'").split()[:1] == [right], 90, 3)), f"{item().get('damaged')} {item().get('repair')} {item().get('error')}"); check("and it plays on", playing(), f"{film()}")
     finally: honest.kill(); key("KEYCODE_BACK"); time.sleep(1)
 
 
@@ -1235,6 +1249,10 @@ def first_start():
     time.sleep(3)
     shot("home")
     share(HOST + "/manifest.json")
+    # (A phone that was only just switched on may not have its network yet.)
+    for _ in range(3):
+        if wait(lambda: find("Add", exact=True) or "Try again" in texts(), 40) and "Try again" in texts(): time.sleep(5); tap("Try again", 5)
+        else: break
     tap("Add", 40, exact=True)
     check("the addon is asked for", wait(lambda: any(p == "/manifest.json" for _, p, _ in asked), 10))
     wait(lambda: any(p.startswith("/catalog/") for _, p, _ in asked), 20)  # (it's in: some parts close the app right away)

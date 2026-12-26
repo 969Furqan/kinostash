@@ -299,8 +299,8 @@ object OfflineDownloads {
     }
 
     /**
-     * The file of [id] is on in a player that doesn't say when something in it can't be read (VLC goes on, with a broken picture). One from
-     * before downloads were compared with their checksums is compared now, in the background and once.
+     * The file of [id] is on. One from before downloads were compared with their checksums is compared now, in the background and once: what's
+     * wrong inside a picture only looks broken, and no player says so.
      */
     fun compareOnce(id: String) {
         val d = store.get(id)?.takeIf { it.status == DownloadStatus.COMPLETED && it.isTorrent && it.damaged == 0 && !it.repair } ?: return

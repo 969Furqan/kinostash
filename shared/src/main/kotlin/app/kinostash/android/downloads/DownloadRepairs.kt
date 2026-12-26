@@ -38,6 +38,7 @@ class DownloadRepairs internal constructor(
     fun goOn(): Boolean {
         val may = mayLoad() && !OfflineDownloads.streaming.value
         if (job?.isActive == true) { if (!may) job?.cancel(); return true }
+        if (!may) quietly.clear() // (nobody waits for that: the next time it's played, then)
         val all = store.items.value.filter { (it.repair || it.id in quietly) && it.status == DownloadStatus.COMPLETED }.ifEmpty { return false }
         val next = all.takeIf { may }?.firstOrNull { it.moveTo == null && !OfflineDownloads.isAway(it) && (later[it.id] ?: 0) <= System.currentTimeMillis() } ?: return true
         at = next.id

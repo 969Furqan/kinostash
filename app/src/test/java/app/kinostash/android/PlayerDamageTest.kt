@@ -11,6 +11,7 @@ import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadRepairs
 import app.kinostash.android.downloads.DownloadStatus
 import app.kinostash.android.downloads.OfflineDownloads
+import app.kinostash.android.downloads.PhoneDownloader
 import app.kinostash.android.player.OverDamage
 import app.kinostash.android.player.PlayRequest
 import org.junit.After
@@ -90,6 +91,18 @@ class PlayerDamageTest : PlayerRig() {
         play(d, from = 85_000); until("it says so") { player.error.value != null }
         assertFalse("the player stays", player.isFinishing); assertTrue("${player.positionMs.longValue}", player.positionMs.longValue in 86_000..95_000)
         assertEquals("This download is damaged", player.error.value); assertTrue(OfflineDownloads.store.get(d.id)!!.repair)
+    }
+
+    /** What's wrong inside a picture only looks broken, and nobody says so. A download from before they were compared with their checksums is compared once it's on; one that's known to be right isn't. */
+    @Test fun anOlderOneIsCompared() = compared(0, 1)
+    @Test fun oneThatsRightIsNotComparedAgain() = compared(DownloadRepairs.AS_SHARED, 0)
+    private fun compared(damaged: Int, times: Int) {
+        var started = 0; val asAndroidDoes = PhoneDownloader.startForeground; PhoneDownloader.startForeground = { started++ }
+        try {
+            val d = download(made("mkv")); OfflineDownloads.store.update(d.id) { it.copy(damaged = damaged) }
+            play(d); until("it's on") { player.positionMs.longValue > 1_500 }; assertEquals("the film comes first", 0, started)
+            pass(7_000); assertEquals(times, started); assertNull(player.error.value); assertFalse(OfflineDownloads.store.get(d.id)!!.repair)
+        } finally { PhoneDownloader.startForeground = asAndroidDoes }
     }
 
     /** It was put right before the film got there: it just goes on. */

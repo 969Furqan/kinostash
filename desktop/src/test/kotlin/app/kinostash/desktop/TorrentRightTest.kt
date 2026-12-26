@@ -41,7 +41,8 @@ class TorrentRightTest {
     private val toasts = CopyOnWriteArrayList<String>()
 
     private class Engine : DownloadEngine() {
-        override fun networkAllowed() = true
+        @Volatile var allowed = true
+        override fun networkAllowed() = allowed
         override fun onIdle() = false
         override fun onActive(active: List<DownloadItem>) {}
         override fun onFinished(item: DownloadItem) {}
@@ -138,6 +139,8 @@ class TorrentRightTest {
     @Test fun comparedInTheBackground() {
         begin("quiet", 34 * mb); val file = File(OfflineDownloads.itemDir("d"), "Film.mkv").apply { parentFile.mkdirs(); writeBytes(film) }
         add(DownloadStatus.COMPLETED); OfflineDownloads.store.update("d") { it.copy(filePath = file.path) }
+        // (Without Wi-Fi, say: there's no hurry, the next time it's played will do.)
+        engine.allowed = false; OfflineDownloads.compareOnce("d"); Thread.sleep(2_500); engine.allowed = true; engine.ensureRunning(); Thread.sleep(2_500); assertEquals(0, now().damaged)
         OfflineDownloads.compareOnce("d"); until("it's compared") { now().damaged == DownloadRepairs.AS_SHARED }; assertTrue(toasts.isEmpty()); assertTrue(File(file.parentFile, "checksums").exists())
         OfflineDownloads.store.update("d") { it.copy(damaged = 0) }; File(file.parentFile, "checksums").delete(); java.io.RandomAccessFile(file, "rw").use { it.seek(20L * mb); it.write(ByteArray(30_000)) }
         OfflineDownloads.compareOnce("d"); until("it's put right") { now().damaged == DownloadRepairs.AS_SHARED }; isRight(); assertEquals(1, toasts.size)

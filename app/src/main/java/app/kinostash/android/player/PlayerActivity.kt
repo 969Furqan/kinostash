@@ -405,6 +405,8 @@ open class PlayerActivity : ComponentActivity() {
         }
         OfflineDownloads.setWatching(this, downloadId.takeIf { local != null } ?: coming?.id)
         fromDownload = downloadId.takeIf { local != null }; openedAs = fromDownload?.let(OfflineDownloads.store::get)?.damaged ?: 0
+        // (Once the film is on: that comes first.)
+        fromDownload?.let { id -> val here = starts; lifecycleScope.launch { delay(COMPARE_MS); if (starts == here && error.value == null) OfflineDownloads.compareOnce(id) } }
         if (opened) {
             val saved = (downloadId.takeIf { local != null } ?: coming?.id)?.let(app.kinostash.android.downloads.OfflineSubtitles::saved).orEmpty()
             subtitles.copyIs(req, saved)
@@ -1218,6 +1220,7 @@ open class PlayerActivity : ComponentActivity() {
         private const val PAUSED_AWAKE_MS = 5 * 60_000L
         private const val PARTY_AWAKE_MS = 30 * 60_000L
         private const val LOADING_AWAKE_MS = 15 * 60_000L
+        private const val COMPARE_MS = 5_000L
 
         /** The brightness last set in the player, and when a player was last open: the next episode keeps it. */
         private var lastBrightness: Float? = null

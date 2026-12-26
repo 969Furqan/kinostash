@@ -133,7 +133,7 @@ object PhoneDownloader {
     fun describe(active: List<DownloadItem>): String = when {
         active.none { it.status == DownloadStatus.DOWNLOADING } && OfflineDownloads.moving.value != null -> DownloadStatusText.moving(OfflineDownloads.moving.value!!)
         active.none { it.status == DownloadStatus.DOWNLOADING } && DownloadRepairs.now() != null -> "Repairing a download…"
-        active.isEmpty() -> if (OfflineDownloads.store.items.value.any { it.moveTo != null }) "Moving downloads…" else "Repairing downloads…"
+        active.isEmpty() -> OfflineDownloads.store.items.value.let { all -> if (all.any { it.moveTo != null }) "Moving downloads…" else if (all.any { it.repair }) "Repairing downloads…" else "Checking a download…" }
         active.all { it.status == DownloadStatus.WAITING_FOR_WIFI } -> "Waiting for Wi-Fi (${active.size})"
         active.all { it.error == DownloadEngine.CHARGING_NOTE } -> "Waiting to be plugged in (${active.size})"
         active.all { it.error == DownloadEngine.STREAMING_NOTE } -> "Paused while you're streaming (${active.size})"
