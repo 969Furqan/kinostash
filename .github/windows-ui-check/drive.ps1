@@ -40,6 +40,8 @@ public class W {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
   // A media key: 0xB3 play/pause, 0xB2 stop, 0xB0 next, 0xB1 previous.
   public static void Media(byte vk) { keybd_event(vk, 0, 1, IntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(vk, 0, 3, IntPtr.Zero); }
+  // Alt and Tab as a person presses them. (All at once, Windows' switcher now and then missed that Alt was let go: it stayed open and took the keys after that.)
+  public static void AltTab() { Action<byte, int, int> key = (k, how, ms) => { keybd_event(k, 0, how, IntPtr.Zero); System.Threading.Thread.Sleep(ms); }; key(0x12, 0, 80); key(9, 0, 60); key(9, 2, 250); key(0x12, 2, 0); }
   public static IntPtr Bar() { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(400); mouse_event(8,0,0,0,0); System.Threading.Thread.Sleep(80); mouse_event(16,0,0,0,0); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); mouse_event(2,0,0,0,0); mouse_event(4,0,0,0,0); }
@@ -208,13 +210,22 @@ $parts = [ordered]@{
     Result "it plays" $plays ("after {0:N1} s; the download has {1} of {2} MB, {3}" -f $after, [math]::Round($d.bytesDone / 1MB), [math]::Round($d.bytesTotal / 1MB), $d.status)
     Start-Sleep 8; Result "its picture moves" (Until 20 { Moves }); [W]::SetCursorPos(500, 600) | Out-Null; [W]::mouse_event(1, 5, 5, 0, 0); Start-Sleep 1; Shot "watching-it"
     $done = Until 300 { (Kept).status -eq "COMPLETED" }; $d = Kept; Result "it's downloaded while it plays" $done "$($d.status) $($d.error) $($d.filePath)"
+    # (What's missing, and whether it comes once nobody watches any more: enough to find out why.)
+    function Missing { $f = Get-ChildItem "$env:USERPROFILE\Videos\Kinostash" -Recurse -Filter download.segments -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { $s = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json; ($s.ranges | Where-Object { $_[0] + $_[2] -le $_[1] } | ForEach-Object { "$([math]::Round(($_[0] + $_[2]) / 1KB))..$([math]::Round($_[1] / 1KB))" }) -join ", " } }
+    if (-not $done) {
+      Shot "stands-still"; "It has $($d.bytesDone) of $($d.bytesTotal) bytes, these KB are missing: $(Missing)" | Log
+      Get-Content "$env:APPDATA\Kinostash\problems.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "the app's own log: $_" } | Log
+      Get-Content "$env:APPDATA\Kinostash\stremio-server\server.log" -Tail 12 -ErrorAction SilentlyContinue | ForEach-Object { "server: $($_ -replace '[?&]tr=\S*', '?…')" } | Log
+      [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1; Key "{ESC}"; "With the player closed it comes to its end: $(Until 60 { (Kept).status -eq "COMPLETED" })" | Log
+    }
     Start-Sleep 4; Result "and plays on" ((Until 20 { Moves }) -and (Plays)); Shot "still-watching"
     if ($d.filePath) { $sum = (Get-FileHash -Algorithm SHA1 -LiteralPath $d.filePath).Hash; Result "it's the right file" ($sum -eq "18CD76F6A91B799E7170B0EF51FAC0CF6BB6882B") $sum }
     [W]::PostMessage($main, 0x10, $none, $none) | Out-Null; Until 20 { -not (Get-Process Kinostash -ErrorAction SilentlyContinue) } | Out-Null; Start-Sleep 2
-    "In its folder: $((Get-ChildItem (Split-Path $d.filePath) -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')" | Log
+    if ($d.filePath) { "In its folder: $((Get-ChildItem (Split-Path $d.filePath) -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')" | Log }
     Stop-App
-    # (The parts after this one stream the same film: it would be played from here.)
+    # (The parts after this one stream the same film: it would be played from here, or go on being downloaded beside them.)
     if ($d.filePath) { Remove-Item (Split-Path $d.filePath) -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $done) { Get-ChildItem "$env:APPDATA\Kinostash" -Recurse -Filter offline_downloads.json -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; Remove-Item "$env:USERPROFILE\Videos\Kinostash\*" -Recurse -Force -ErrorAction SilentlyContinue }
   }
 
   # A finished download that turns out to be damaged, as those up to 1.32.0 can be: it plays, and it's put right meanwhile, although VLC has the
@@ -384,8 +395,9 @@ $parts = [ordered]@{
     # F, Alt-Tab away and back, then Esc.
     [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
     Key "f"; Shot "after-F"
-    Key "%{TAB}"; Shot "after-alt-tab-away"
-    Key "%{TAB}"; Shot "after-alt-tab-back"
+    [W]::AltTab(); Start-Sleep 3; Shot "after-alt-tab-away"
+    [W]::AltTab(); Start-Sleep 3; Shot "after-alt-tab-back"
+    if ([W]::Title([W]::GetForegroundWindow()) -eq "Task Switching") { "Windows' switcher stayed open: closing it" | Log; [W]::keybd_event(0x12, 0, 2, $none); Key "{ENTER}"; [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1 }
     Key "{ESC}"; Shot "after-esc"
     # Mute: speaker icon left of the volume slider (16px padding + 120px slider + 24px half button), 32px up.
     [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1
