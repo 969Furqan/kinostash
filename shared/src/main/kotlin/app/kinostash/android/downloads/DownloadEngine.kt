@@ -689,8 +689,9 @@ abstract class DownloadEngine {
                             while (store.get(id)?.status?.isActive == true && !seg.complete) {
                                 val front = Unfinished.front(id)
                                 // From start to end, one block after the other: so what's there can be watched without the rest. When they're
-                                // all taken, a connection helps with the slowest one, until none is worth splitting.
-                                val r = if (front != null) front.next(seg, n, torrent) else seg.nextFrom(0, block) ?: seg.next() ?: break
+                                // all taken, a connection helps with the slowest one, until none is worth splitting. (Then it waits, and doesn't
+                                // leave: somebody may open the film in these last moments, and for them it's mostly the first one that works.)
+                                val r = if (front != null) front.next(seg, n, torrent) else seg.nextFrom(0, block) ?: seg.next()
                                 if (r == null) { delay(if (n == 0) 50 else 150); continue }
                                 val had = r.done; val t = System.nanoTime()
                                 try { fetch(r, n == 0) } finally { seg.leave(r) }

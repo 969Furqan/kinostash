@@ -46,6 +46,8 @@ class UnfinishedTest {
         private val sockets = CopyOnWriteArrayList<Socket>()
         private val lock = Any(); private var free = System.nanoTime()
         val url get() = "http://127.0.0.1:${s.localPort}/film.mkv"
+        /** Another speed than [each] for what's asked for from there on. */
+        @Volatile var slower: (from: Long) -> Double? = { null }
         init { thread(isDaemon = true) { while (true) { val c = runCatching { s.accept() }.getOrNull() ?: break; if (down) { c.close(); continue }; sockets += c; c.sendBufferSize = 32 * 1024; thread(isDaemon = true) { c.use { runCatching { while (serve(c)) Unit } }; sockets -= c } } } }
         private fun line(c: Socket): String? { val b = StringBuilder(); while (true) { val x = c.getInputStream().read(); if (x < 0) return null; if (x == 10) return b.toString().trim(); b.append(x.toChar()) } }
         private fun serve(c: Socket): Boolean {
@@ -58,7 +60,7 @@ class UnfinishedTest {
                 val from = if (parts) range?.substringBefore('-')?.toLongOrNull() ?: 0 else 0; val to = if (parts) range?.substringAfter('-')?.toLongOrNull() ?: (size - 1) else size - 1
                 out.write(((if (parts && range != null) "HTTP/1.1 206 Part\r\nContent-Range: bytes $from-$to/$size\r\n" else "HTTP/1.1 200 OK\r\n") + "Content-Type: video/x-matroska\r\nContent-Length: ${to - from + 1}\r\n\r\n").toByteArray())
                 if (first.startsWith("HEAD")) return true
-                val b = ByteArray(32 * 1024); var at = from; val t0 = System.nanoTime()
+                val b = ByteArray(32 * 1024); var at = from; val t0 = System.nanoTime(); val each = slower(from) ?: each
                 while (at <= to) {
                     val n = minOf(b.size.toLong(), to - at + 1).toInt(); Film.fill(b, n, at)
                     val turn = synchronized(lock) { val now = System.nanoTime(); free = maxOf(free, now - 20_000_000) + (n / all * 1000).toLong(); free }
@@ -146,6 +148,21 @@ class UnfinishedTest {
         assertTrue("$times", times.all { it < 900 })
         assertTrue("sent ${h.sent.get() / mb} MB for ${now(a).bytesDone / mb}", h.sent.get() < now(a).bytesDone + 14 * mb)
         close(); until("the rest comes in", 40) { now(a).status == DownloadStatus.COMPLETED }; assertTrue(File(now(a).filePath!!).isFilm(size))
+    }
+
+    /** Opened in the last moments, when most of its connections have nothing left to do: the rest still comes in, and what you want to see first. A torrent as well as a link. */
+    @Test fun openedInTheLastMoments() {
+        for (torrent in listOf(true, false)) {
+            begin("last-$torrent"); Core.server = app.kinostash.android.FakeServer(); val size = 40 * mb; val h = host(size, each = 6.0)
+            // (One part of four comes in slowly. What's left of it when the others are done isn't worth sharing.)
+            h.slower = { from -> if (from in size / 4 until size / 2) 2.0 else null }
+            OfflineDownloads.store.add(DownloadItem(a, "Film", "", null, "movie", "tt$a", "tt$a", h.url, "ab".repeat(20).takeIf { torrent }, 0.takeIf { torrent }, "Film.mkv", status = DownloadStatus.QUEUED)); engine.ensureRunning()
+            var left: List<app.kinostash.android.downloads.Segments.Range> = emptyList()
+            until("nearly all of it") { left = if (now(a).bytesTotal > 0) Unfinished.incoming(a)?.seg?.ranges.orEmpty().filter { !it.complete } else emptyList(); left.size == 1 && left[0].taken }
+            Thread.sleep(300); val at = left[0].next; assertTrue("${(left[0].end - at) / 1024} KB left", left[0].end - at > 2 * mb)
+            val r = read(play(a), at + mb, 200_000); assertTrue("torrent $torrent: what you want to see waits ${r.first} ms", r.first < 2_500)
+            until("all of it (torrent $torrent)", 12) { now(a).status == DownloadStatus.COMPLETED }; assertTrue(File(now(a).filePath!!).isFilm(size)); close()
+        }
     }
 
     /** A line hardly faster than the film: all of it goes to where you are, so it doesn't stop. */
