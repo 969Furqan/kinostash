@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.34.0
+- **How long a repair takes.** While a download is checked or repaired, it says how far that is and how long it still takes: in the Downloads list, in the notification, and in the player: under the title while the film plays on, or in the middle while it waits. When nobody is sending at the moment, it says that. (phone, Windows)
+- **Check a download yourself.** ⋮ beside a finished download has "Check for damage", for one episode or all of them (or press and hold it; on Windows, right-click). The file is compared with what's being shared, damaged parts are fetched again, and the list says what came of it. You can stop it any time. (phone, Windows)
+- Damage that Kinostash finds by itself while you watch an older download now shows as a repair, and waits for Wi-Fi if need be. It used to be forgotten in that case.
+- Without internet, a download that came with its checksums (from 1.33.0 on) can be checked all the same. What's damaged is fetched once you're online again.
+- A longer repair isn't cut off any more while the app is closed, and Windows doesn't go to sleep in the middle of one.
+- When everybody who shares a torrent leaves just as your download is complete, it no longer waits at 100% for minutes.
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.33.0
 - **Downloads come out right, or repair themselves.** Some of the people sharing a torrent send wrong data. That ended up in downloads unnoticed: the player stopped in the middle and said the file was damaged. Now every part of a download is compared with the torrent's own checksums, and only what's wrong is fetched again. (phone, Windows)
 - **Downloads that are damaged already:** the player leaves out the damaged spot and goes on, and the download is repaired in the background, only the damaged parts. One from an earlier version is also checked once when you watch it, for damage that only shows as broken pictures. It's in the Downloads list, too: "Repair". (phone, Windows)
