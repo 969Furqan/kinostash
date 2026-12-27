@@ -1055,3 +1055,14 @@ Reserve: a film that streams is read from an address in the app, three minutes a
 WaitRing: the ring needs a film that really waits, and comes after a moment. A late answer of the server isn't shown any more.
 Not possible: links have no checksums, damage in them can only be left out. A stream of a torrent can still have a short glitch.
 Checks: skips, damaged (Android), damaged (Windows). Tests: MendingTest, TorrentRightTest, LocalPeerTest, ReserveTest, PlayerDamageTest, PlayerRingTest, FilmReaderTest.
+
+How long a repair takes, and checking a download by hand (1.34.0). Asked for right after 1.33.0: "need eta for repair. allow me to select a downloaded ep to be manually check it".
+
+Mending: compare() and putRight() by themselves; now() says how far it is, how many parts are left and how many seconds, by the pace of the last 12 seconds (Pace) and by how much has to come twice, cautious at first. With a real torrent on a slow line and somebody in it who sends wrong data, what it said was 0.58 to 1.37 times what it was, median 0.90 (before it was made cautious).
+DownloadItem.mending: how it's going (not kept); checkedAt, mended: what came of it, shown for a week.
+Pieces shared with the file next to it are "unsure", not damaged. isAlone: nobody there and nothing else wrong: that will do, also at the end of a new download.
+DownloadRepairs: comparing needs nobody when the checksums are here; what's known to be right is kept while it waits; why() says what for. cancel() hangs up on the connections, which didn't notice by themselves for up to two minutes.
+RepairLine: under the title in the player, the time left while the film plays on; tellWatcher says it once. What compareOnce finds becomes a repair like any other.
+OfflineDownloads.choices: the menu beside a finished download, the same for ⋮, a long press and a right click. Links can't be compared, and say so.
+Platform.report: what came of it, in the app or as a notification.
+Checks: damaged (Android), by hand as well. Watched while it's repaired as well. Tests: CheckByHandTest, TorrentRightTest, MendingTest, NoticesTest.
