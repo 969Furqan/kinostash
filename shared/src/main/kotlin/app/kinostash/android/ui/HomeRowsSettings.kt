@@ -95,32 +95,42 @@ fun HomeRowsSettings() {
 
 const val KITSU_URL = "https://anime-kitsu.strem.fun/manifest.json"
 
+/** Whether the prompt to install Kitsu is there. (Once it's done, it stays until it's out of sight: gone at once, it would pull the page up under your finger.) */
+object AnimePrompt {
+    internal val keep = appState { mutableStateOf(false) }
+    fun shows(tab: String, addons: List<app.kinostash.android.data.Addon>) = tab == HomeTabs.ANIME && addons.isNotEmpty() && (keep.value || !HomeTabs.hasAnimeCatalogs(addons))
+}
+
 /** On the Anime tab while no anime catalog is installed: one tap adds Kitsu's. */
 @Composable
 fun AnimeCatalogPrompt(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    val addons by Core.addons.addons.collectAsState()
+    val done = HomeTabs.hasAnimeCatalogs(addons)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AnimePrompt.keep.value = false } }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface2).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("More anime", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("Install Anime Kitsu for trending, airing and top-rated anime, and anime genres.", color = Muted, fontSize = 13.sp)
+            Text(if (done) "Anime Kitsu is installed" else "More anime", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(if (done) "Trending and top-rated anime are in the rows below." else "Install Anime Kitsu for trending and top-rated anime.", color = Muted, fontSize = 13.sp)
         }
         Spacer(Modifier.width(12.dp))
         Button(modifier = Modifier.capWidth(), 
-            enabled = !busy,
+            enabled = !busy && !done,
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
             onClick = {
-                busy = true
+                busy = true; AnimePrompt.keep.value = true
                 scope.launch {
                     val res = runCatching { Core.addons.install(KITSU_URL) }
+                    if (res.isFailure) AnimePrompt.keep.value = false
                     Core.platform.toast(res.fold({ "Installed ${it.name}" }, { "Couldn't install Anime Kitsu: ${it.message}" }))
                     busy = false
                 }
             },
-        ) { Text(if (busy) "Installing…" else "Install", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(if (done) "Installed" else if (busy) "Installing…" else "Install", maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -163,10 +173,11 @@ fun RecommendedCatalogs() {
                     enabled = busy == null,
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1205)),
                     onClick = {
-                        busy = r.id
+                        busy = r.id; PageScroll.installingBelow = true
                         scope.launch {
                             val res = runCatching { Core.addons.install(r.url) }
                             Core.platform.toast(res.fold({ "Installed ${it.name}" }, { "Couldn't install ${r.name}: ${it.message}" }))
+                            if (res.isFailure) PageScroll.installingBelow = false
                             busy = null
                         }
                     },

@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,8 +85,8 @@ import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Checklist
 import app.kinostash.android.Core
 import app.kinostash.desktop.DesktopPlatform
-import app.kinostash.android.ui.HomeTabs
-import app.kinostash.android.data.AddonClient
+import app.kinostash.android.ui.Browse
+import app.kinostash.android.ui.HomeRows
 import app.kinostash.android.data.MetaPreview
 import app.kinostash.android.downloads.DownloadItem
 import app.kinostash.android.downloads.DownloadStatus
@@ -103,50 +104,27 @@ import java.io.File
 
 // --- Discover ------------------------------------------------------------------------------
 
-/** Browse any addon catalog as a grid, with type / catalog / genre filters and endless scrolling. */
+/** Browse any list of the addons as a grid: movies, series or anime, which list, and its genres, years or seasons. [page]: what it was opened with. */
 @Composable
-fun DiscoverPage(nav: DesktopNav) {
+fun DiscoverPage(nav: DesktopNav, page: Page = Page(Page.Kind.DISCOVER)) {
     val addons by Core.addons.addons.collectAsState()
-    val all = remember(addons) { Core.addons.homeCatalogs() + addons.flatMap { a -> a.catalogs.filter { it.requiresExtra && it.genres.isNotEmpty() }.map { a to it } } }
-        .let { l -> l.distinctBy { (a, c) -> "${a.transportUrl}|${c.type}|${c.id}" } }
-    val types = all.map { it.second.type }.distinct()
-    val preset = nav.current.id.substringBefore('#').takeIf { it.contains('|') }
-    // "anime", or "movie"/"series" without anime: applies to the catalog Home opened this with.
-    val presetFilter = nav.current.id.substringAfter('#', "")
-    var type by remember { mutableStateOf(nav.current.type.ifBlank { types.firstOrNull() ?: "movie" }) }
-    val ofType = all.filter { it.second.type == type }
-    var catalogKey by remember(type) { mutableStateOf(preset?.takeIf { p -> ofType.any { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == p } } ?: ofType.firstOrNull()?.let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }) }
-    val selected = ofType.firstOrNull { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" == catalogKey }
-    // A genre chip on Home opens this with its genre already picked.
-    var genre by remember(catalogKey) { mutableStateOf(nav.current.query.takeIf { g -> g.isNotBlank() && catalogKey == preset && selected?.second?.genres?.contains(g) == true }) }
-    val filter = if (catalogKey == preset) presetFilter else ""
-    var items by remember(catalogKey, genre) { mutableStateOf<List<MetaPreview>>(emptyList()) }
-    var fetched by remember(catalogKey, genre) { mutableStateOf(0) }
-    var loading by remember(catalogKey, genre) { mutableStateOf(false) }
-    var end by remember(catalogKey, genre) { mutableStateOf(false) }
-    val grid = androidx.compose.runtime.key(catalogKey, genre) { app.kinostash.android.ui.rememberGridState() }
-
-    suspend fun more() {
-        val (a, c) = selected ?: return
-        if (loading || end) return
-        loading = true
-        if (filter == HomeTabs.ANIME) runCatching { app.kinostash.android.data.AnimeIds.ensure() }
-        // A filtered page can come back empty while later pages still have matches: try a few.
-        for (attempt in 0 until 4) {
-            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = genre) }.getOrDefault(emptyList())
-            // Anime addons list each season separately; with IMDb ids several seasons become one title.
-            val fresh = page.distinctBy { it.id }.filter { p -> items.none { it.id == p.id } }
-            if (fresh.isEmpty()) { end = true; break }
-            fetched += page.size
-            val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
-            items = items + kept
-            if (kept.isNotEmpty()) break
-        }
-        loading = false
-    }
-    LaunchedEffect(catalogKey, genre) { more() }
-    val nearEnd by remember { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 12 } == true } }
-    LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
+    val start = remember(addons, page) { Browse.start(addons, page.id) }
+    val kinds = remember(addons) { Browse.kinds(addons) }
+    // (Kept while a title from here is open.)
+    var kind by rememberSaveable { mutableStateOf(start.kind) }
+    var key by rememberSaveable { mutableStateOf(start.key) }
+    var wanted by rememberSaveable { mutableStateOf(page.query.ifBlank { null }) }
+    val sources = remember(addons, kind, start) { Browse.sources(addons, kind, start.strict) }
+    val source = sources.firstOrNull { it.key == key } ?: sources.firstOrNull { it.key.substringBefore('#') == key?.substringBefore('#') } ?: sources.firstOrNull()
+    val option = source?.valid(wanted)
+    val pager = remember(source, option) { source?.let { Browse.Pager(it, option) } }
+    val items = pager?.items.orEmpty(); val loading = pager?.loading == true
+    val grid = androidx.compose.runtime.key(source?.key, option) { app.kinostash.android.ui.rememberGridState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { if (pager?.items?.isEmpty() == true) pager.more() }
+    // (Each list has a grid of its own, and it's the current one that counts.)
+    val nearEnd by remember(grid) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 12 } == true } }
+    LaunchedEffect(pager, nearEnd, pager?.fetched) { if (nearEnd && pager?.failed == false) pager.more() }
 
     val watchedIds by Core.history.watchedIds.collectAsState()
     var hideWatched by remember { mutableStateOf(app.kinostash.android.ui.CatalogPrefs.hideWatched) }
@@ -154,19 +132,16 @@ fun DiscoverPage(nav: DesktopNav) {
     val shown = remember(items, watchedIds, hideWatched) { if (hideWatched) items.filterNot { it.type == "movie" && it.id in watchedIds } else items }
 
     Column(Modifier.fillMaxSize()) {
-        PageTitle(if (filter == HomeTabs.ANIME) "Discover anime" else "Discover")
+        PageTitle("Discover")
         FlowRow(Modifier.padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            types.forEach { t -> Pill(t.replaceFirstChar { it.uppercase() }, t == type) { type = t } }
-            Dropdown(selected?.let { "${it.second.name} · ${it.first.name}" } ?: "Catalog", ofType.map { "${it.second.name} · ${it.first.name}" }) { i ->
-                catalogKey = ofType[i].let { "${it.first.transportUrl}|${it.second.type}|${it.second.id}" }
-            }
-            val genres = selected?.second?.let { HomeTabs.visibleGenres(it) }.orEmpty()
-            if (genres.isNotEmpty()) Dropdown(genre ?: "All genres", listOf("All genres") + genres) { i -> genre = if (i == 0) null else genres[i - 1] }
+            kinds.forEach { k -> Pill(HomeRows.typeLabel(k), k == kind) { kind = k } }
+            if (sources.isNotEmpty()) Dropdown(source?.name ?: "Catalog", sources.map { it.name }) { i -> key = sources[i].key }
+            source?.options?.takeIf { it.isNotEmpty() }?.let { o -> Dropdown(source.label(option), o.map { source.label(it) }) { i -> wanted = o[i] } }
             if (watchedHere > 0 || hideWatched) Pill(if (hideWatched) "Watched hidden" else "Hide watched ($watchedHere)", hideWatched) {
                 hideWatched = !hideWatched; app.kinostash.android.ui.CatalogPrefs.hideWatched = hideWatched
             }
             // A random pick from what's listed (unwatched, well rated when there's choice).
-            var lastPick by remember(catalogKey, genre) { mutableStateOf<String?>(null) }
+            var lastPick by remember(pager) { mutableStateOf<String?>(null) }
             if (shown.size >= 2) OutlinedButton(onClick = {
                 app.kinostash.android.data.CatalogPick.pick(shown, watchedIds, lastPick)?.let { lastPick = it.id; nav.openTitle(it.type, it.id) }
             }) { Icon(Icons.Outlined.Casino, null, tint = Accent); Text("  Surprise me", color = Color.White, maxLines = 1) }
@@ -179,7 +154,13 @@ fun DiscoverPage(nav: DesktopNav) {
         ) {
             items(shown, key = { it.type + it.id }) { m -> Box(motionItem()) { DesktopPoster(posterOf(m), width = 160.dp) { nav.openTitle(m.type, m.id) } } }
             if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) } }
-            if (!loading && shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.", color = Muted) }
+            if (pager?.failed == true) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (items.isEmpty()) "Couldn't load this list." else "Couldn't load more.", color = Muted)
+                    TextButton(onClick = { scope.launch { pager.more() } }) { Text("Try again", color = Accent, maxLines = 1) }
+                }
+            }
+            else if (!loading && shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(if (items.isEmpty()) "Nothing here." else "You've watched everything loaded here.", color = Muted) }
         }
         BackToTop(grid)
         }
@@ -622,9 +603,12 @@ private fun DownloadLine(d: DownloadItem) {
 
 @Composable
 fun AddonsPage() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 0.dp, end = 32.dp, bottom = 32.dp)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 0.dp, end = 32.dp, bottom = 32.dp)) {
         PageTitle("Addons")
-        Box(Modifier.padding(start = 32.dp).widthIn(max = 900.dp)) { SettingsPageContent(SettingsSection.ADDONS) }
+        androidx.compose.runtime.CompositionLocalProvider(app.kinostash.android.ui.LocalPageScroll provides scroll) {
+            Box(Modifier.padding(start = 32.dp).widthIn(max = 900.dp)) { SettingsPageContent(SettingsSection.ADDONS) }
+        }
     }
 }
 

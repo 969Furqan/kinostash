@@ -57,9 +57,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun rememberHeroItems(tab: String): List<MetaPreview> {
     val addons by Core.addons.addons.collectAsState()
-    val source = remember(addons, tab) {
-        HomeTabs.catalogs(Core.addons.homeCatalogs().distinctBy { (a, c) -> HomeTabs.rowKey(a, c) }, tab).firstOrNull()
-    }
+    val source = remember(addons, tab) { HomeTabs.featured(addons, tab) }
     fun pick(list: List<MetaPreview>, anime: Boolean) =
         (if (anime || tab.isEmpty()) list else list.filter { HomeTabs.accepts(tab, it.type, it.id) }).filter { it.poster != null }.take(8)
     var items by remember(source) {

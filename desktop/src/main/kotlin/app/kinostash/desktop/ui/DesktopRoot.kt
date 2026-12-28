@@ -220,7 +220,7 @@ fun DesktopRoot() {
                         Box(Modifier.fillMaxSize().background(Bg)) {
                             when (p.kind) {
                                 Page.Kind.HOME -> BoardPage(nav)
-                                Page.Kind.DISCOVER -> DiscoverPage(nav)
+                                Page.Kind.DISCOVER -> DiscoverPage(nav, p)
                                 Page.Kind.LIBRARY -> LibraryPage(nav)
                                 Page.Kind.CALENDAR -> CalendarPage(nav)
                                 Page.Kind.DOWNLOADS -> DownloadsPage()

@@ -74,7 +74,8 @@ class TorrentRightTest {
             var at = a; val r = Random(System.nanoTime())
             while (at <= z) {
                 val n = minOf(16384 - at % 16384, z + 1 - at)
-                val some = if (file == 1 && at / 16384 in always) ByteArray(n) { 7 } else if (z > 0 && r.nextDouble() < wrong) r.nextBytes(n) else b.copyOfRange(at, at + n)
+                val some = if (file == 1 && at / 16384 in always) ByteArray(n) { 7 } else if (z > 0 && !(onlyThisOne && at < mb) && r.nextDouble() < wrong) // (nobody could tell in the piece it shares with a file that nobody sends)
+                        r.nextBytes(n) else b.copyOfRange(at, at + n)
                 out.write(some); at += n; sent.addAndGet(n.toLong())
                 if (pause > 0) Thread.sleep(pause)
             }

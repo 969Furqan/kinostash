@@ -12,7 +12,7 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <msi-file path="kinostash-${version}-windows-x64.msi" author="Furqan Azhar">
+    <msi-file path="kinostash-${version}-windows-x64.msi" author="Kinostash">
       <authenticode-sign />
     </msi-file>
   </zip-file>

@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +111,8 @@ private val QUALITIES = app.kinostash.android.data.VideoQuality.KEYS
 
 /**
  * A title: backdrop with the details on the left, and on the right a panel with the seasons and
- * episodes (series) or the streams (movies). Picking an episode shows its streams in the panel.
+ * episodes (series) or the streams (movies). The seasons come first; picking one shows its episodes, and picking an
+ * episode its streams. Back leads the same way: to the season you came from.
  */
 @Composable
 fun DetailPage(nav: DesktopNav, type: String, id: String, startAt: String? = null) {
@@ -136,6 +138,11 @@ fun DetailPage(nav: DesktopNav, type: String, id: String, startAt: String? = nul
     val accent by androidx.compose.animation.animateColorAsState(tint ?: Accent, androidx.compose.animation.core.tween(600), label = "tint")
     val isSeries = m.videos.any { it.season != null } || type == "series"
     var streamsFor by remember(id) { mutableStateOf(m.videos.find { it.id == startAt }) } // (a link can be for one episode)
+    // The season that's open; null: the list of them. (Kept here: the panel itself goes away while an episode's streams or a film are shown.)
+    val seasons = remember(m) { seasonsOf(m) }
+    var open by rememberSaveable(id) { mutableStateOf(m.videos.find { it.id == startAt }?.season) }
+    val season = open?.takeIf { it in seasons } ?: seasons.singleOrNull()
+    fun streams(v: Video) { v.season?.let { open = it }; streamsFor = v }
 
     PageAccent(if (tint != null) accent else null) {
     Box(Modifier.fillMaxSize()) {
@@ -144,12 +151,13 @@ fun DetailPage(nav: DesktopNav, type: String, id: String, startAt: String? = nul
         if (tint != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to accent.copy(alpha = 0.18f))))
         Box(Modifier.fillMaxSize().background(app.kinostash.android.ui.Bg.copy(alpha = 0.4f)))
         Row(Modifier.fillMaxSize()) {
-            Info(m, Modifier.weight(1f).fillMaxHeight(), onPlay = { v -> playOrPick(m, v) { streamsFor = it } }, onShowStreams = { streamsFor = it }, accent = accent)
+            Info(m, Modifier.weight(1f).fillMaxHeight(), onPlay = { v -> playOrPick(m, v, ::streams) }, onShowStreams = ::streams, accent = accent)
             Column(Modifier.width(460.dp).fillMaxHeight().background(Color(0xE617191F))) {
                 val sf = streamsFor
                 if (!isSeries) StreamsPanel(m, null, onBack = null)
                 else if (sf != null) StreamsPanel(m, sf, onBack = { streamsFor = null })
-                else EpisodesPanel(m, onPick = { v -> playOrPick(m, v) { streamsFor = it } }, onStreams = { streamsFor = it })
+                else if (season == null && seasons.isNotEmpty()) SeasonsPanel(m, seasons) { open = it }
+                else EpisodesPanel(m, seasons, season ?: 1, onSeason = { open = it }, onPick = { v -> playOrPick(m, v, ::streams) }, onStreams = ::streams)
             }
         }
     }
@@ -299,19 +307,55 @@ private fun Info(m: MetaDetail, modifier: Modifier, onPlay: (Video?) -> Unit, on
     if (categories) CategoryDialog(LibraryItem(m.id, m.type, m.name, m.poster, System.currentTimeMillis())) { categories = false }
 }
 
+private fun seasonsOf(m: MetaDetail) = m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
+private fun seasonName(s: Int) = if (s == 0) "Specials" else "Season $s"
+
+/** All seasons of a series, with how far you are in each. */
 @Composable
-private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Video) -> Unit) {
+private fun SeasonsPanel(m: MetaDetail, seasons: List<Int>, onOpen: (Int) -> Unit) {
+    val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
+    val watchedIds = remember(history) { history.filter { it.watched }.map { it.videoId }.toSet() }
+    // (Only once you've begun: before that, it's simply the first one.)
+    val next = remember(m, history) { if (history.isEmpty()) null else upNext(m, history)?.season }
+    val now = System.currentTimeMillis()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 12.dp)) {
+        item { app.kinostash.android.ui.TogetherCard(m, Modifier.padding(8.dp)) }
+        item { Text("Seasons", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp, 8.dp)) }
+        items(seasons, key = { it }) { s ->
+            val all = m.videos.filter { it.season == s }; val out = all.filter { (it.releasedAt ?: 0) <= now }
+            val done = out.count { it.id in watchedIds }; val complete = out.isNotEmpty() && done == out.size
+            val picture = all.sortedBy { it.episode ?: 0 }.firstNotNullOfOrNull { it.thumbnail } ?: m.background
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(s) }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(Surface2))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(seasonName(s), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (s == next) Accent else Color.White)
+                    val year = all.mapNotNull { it.released?.take(4) }.minOrNull()
+                    Text(
+                        listOfNotNull(
+                            year, if (out.isEmpty()) "Not out yet" else "${out.size} episode${if (out.size == 1) "" else "s"}",
+                            if (s == next && !complete) "Continue here" else null,
+                        ).joinToString(" · "), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (done > 0 && !complete) LinearProgressIndicator({ done.toFloat() / out.size }, Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp), color = Accent, trackColor = Surface2, drawStopIndicator = {})
+                }
+                if (complete) Icon(Icons.Outlined.Check, "Watched", tint = Accent) else Text(if (out.isEmpty()) "" else "$done/${out.size}", color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodesPanel(m: MetaDetail, seasons: List<Int>, season: Int, onSeason: (Int?) -> Unit, onPick: (Video) -> Unit, onStreams: (Video) -> Unit) {
     // Only this title's history and downloads.
     val history by Core.history.entries.collectDerived(m.id) { all -> all.filter { it.metaId == m.id } }
     val downloads by OfflineDownloads.store.items.collectDerived(m.id) { all -> all.filter { it.metaId == m.id || it.videoId?.startsWith(m.id) == true } }
     val preparing by TitleActions.preparing.collectAsState()
     val hintSeen = remember { Core.settings.episodeHintSeen }
-    val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it } }
     val watchedIds = remember(history, m.id) { history.filter { it.metaId == m.id && it.watched }.map { it.videoId }.toSet() }
     val now = System.currentTimeMillis()
-    var season by remember(m.id) {
-        mutableStateOf(upNext(m, history)?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull() ?: 1)
-    }
     var filter by remember { mutableStateOf(runCatching { EpisodeFilter.valueOf(Core.settings.episodeFilter) }.getOrDefault(EpisodeFilter.ALL)) }
     var sort by remember { mutableStateOf(runCatching { EpisodeSort.valueOf(Core.settings.episodeSort) }.getOrDefault(EpisodeSort.NUMBER_ASC)) }
     var selected by remember(m.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -354,7 +398,8 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
     Column(Modifier.fillMaxSize()) {
         app.kinostash.android.ui.TogetherCard(m, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
         // Season picker + tools
-        Row(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(if (seasons.size > 1) 8.dp else 16.dp, 16.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (seasons.size > 1) IconButton(onClick = { onSeason(null) }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "All seasons") }
             Box {
                 val (done, total) = aired(m.videos.filter { it.season == season }).let { a -> a.count { watched(it) } to a.size }
                 Row(
@@ -371,7 +416,7 @@ private fun EpisodesPanel(m: MetaDetail, onPick: (Video) -> Unit, onStreams: (Vi
                         DropdownMenuItem(
                             text = { Text((if (s == 0) "Specials" else "Season $s") + if (a.isNotEmpty()) "   $d/${a.size}" else "", fontWeight = if (s == season) FontWeight.Bold else null) },
                             leadingIcon = { if (a.isNotEmpty() && d == a.size) Icon(Icons.Outlined.Check, null, tint = Accent) else if (d > 0) Text("●", color = Accent) else Spacer(Modifier.width(24.dp)) },
-                            onClick = { season = s; seasonMenu = false },
+                            onClick = { onSeason(s); seasonMenu = false },
                         )
                     }
                 }

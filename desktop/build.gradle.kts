@@ -59,8 +59,8 @@ compose.desktop {
             packageName = "Kinostash"
             // (What Windows calls the program: who a notification is from, in the Task Manager, in "Open with".)
             description = "Kinostash"
-            vendor = "Furqan Azhar"
-            copyright = "© 2026 Furqan Azhar. MIT licence."
+            vendor = "Kinostash"
+            copyright = "© 2026 Kinostash. MIT licence."
             licenseFile.set(rootProject.file("LICENSE"))
             // Installers need a version >= 1.0.0: 0.x.y is packaged as 1.x.y (always increasing).
             // (major+1).minor.patch: 0.x already installed as 1.x, so 1.0.0 must be 2.0.0 to upgrade (shared VersionCodes.windows).

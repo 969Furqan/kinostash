@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import app.kinostash.android.Core
 import app.kinostash.android.data.Addon
 import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.AnimeCatalogs
 import app.kinostash.android.data.AnimeIds
 import app.kinostash.android.data.MetaPreview
 import app.kinostash.android.data.CatalogDef
@@ -53,6 +54,15 @@ object HomeTabs {
     /** A catalog's genres minus adult ones (Kitsu lists them), for chips and settings. */
     fun visibleGenres(c: CatalogDef) = c.genres.filter { it !in HIDDEN_GENRES }
     private val HIDDEN_GENRES = setOf("Hentai")
+
+    /** What the banner on [tab] shows. For anime it's what's new this season, which no addon has. */
+    fun featured(addons: List<Addon>, tab: String): Pair<Addon, CatalogDef>? =
+        if (tab == ANIME && AnimeCatalogs.usable(addons)) AnimeCatalogs.run { addon to seasons }
+        else catalogs(Core.addons.homeCatalogs().distinctBy { (a, c) -> rowKey(a, c) }, tab).firstOrNull()
+
+    /** The genre chips' catalog: [genreCatalog], or for anime without an addon for it the app's own. */
+    fun chipCatalog(addons: List<Addon>, tab: String): Pair<Addon, CatalogDef>? =
+        genreCatalog(addons, tab) ?: if (tab == ANIME && AnimeCatalogs.usable(addons)) AnimeCatalogs.run { addon to popular } else null
 
     /** Whether any installed addon has anime catalogs (Kitsu etc.). */
     fun hasAnimeCatalogs(addons: List<Addon>) = addons.any { a -> a.catalogs.any { it.type == ANIME && !it.requiresExtra } }

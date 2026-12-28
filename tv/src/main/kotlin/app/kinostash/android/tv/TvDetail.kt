@@ -241,7 +241,7 @@ private fun Episodes(
     onSources: (Video) -> Unit,
 ) {
     val seasons = remember(m) { m.videos.mapNotNull { it.season }.distinct().sortedWith(compareBy { if (it == 0) Int.MAX_VALUE else it }) }
-    var season by remember(m.id) { mutableStateOf(target?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull()) }
+    var season by androidx.compose.runtime.saveable.rememberSaveable(m.id) { mutableStateOf(target?.season ?: seasons.firstOrNull { it > 0 } ?: seasons.firstOrNull()) }
     val episodes = remember(m, season) { m.videos.filter { it.season == season }.sortedBy { it.episode ?: 0 } }
     val lead = with(LocalDensity.current) { 56.dp.toPx() }
     Column {
