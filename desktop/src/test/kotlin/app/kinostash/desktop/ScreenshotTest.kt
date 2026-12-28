@@ -172,6 +172,13 @@ class ScreenshotTest {
         shot("desktop-library-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.LibraryPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-library-wide", 8, widthDp = 1400, heightDp = 760) { app.kinostash.desktop.ui.LibraryPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-discover-narrow", 10, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.DiscoverPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
+        shot("desktop-detail-seasons", 10, widthDp = 1280, heightDp = 760) { app.kinostash.desktop.ui.DetailPage(remember { app.kinostash.desktop.ui.DesktopNav() }, "series", "tt2560140") }
+        fun seeAll(kind: String, link: String, option: String): @Composable () -> Unit = { app.kinostash.desktop.ui.DiscoverPage(remember { app.kinostash.desktop.ui.DesktopNav() }, app.kinostash.desktop.ui.Page(app.kinostash.desktop.ui.Page.Kind.DISCOVER, kind, link, option)) }
+        shot("desktop-discover-anime", 10, widthDp = 1280, heightDp = 760, content = seeAll("anime", "kinostash:anime|anime|seasons", ""))
+        shot("desktop-discover-new", 10, widthDp = 1280, heightDp = 760, content = seeAll("movie", "https://v3-cinemeta.strem.io/manifest.json|movie|year#movie", "2026"))
+        shot("catalog-anime", 10) { app.kinostash.android.ui.CatalogScreen("kinostash:anime|anime|seasons", null, onBack = {}, onOpen = { _, _ -> }) }
+        shot("home-anime", 12) { app.kinostash.android.ui.HomeTabs.current = "anime"; app.kinostash.android.ui.HomeScreen(onOpen = { _, _ -> }) }
+        shot("desktop-board-anime", 14, widthDp = 1200, heightDp = 1100) { app.kinostash.android.ui.HomeTabs.current = "anime"; app.kinostash.desktop.ui.BoardPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-calendar-narrow", 8, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.CalendarPage(remember { app.kinostash.desktop.ui.DesktopNav() }) }
         shot("desktop-settings-narrow", 6, widthDp = 900, heightDp = 900, textSize = L) { app.kinostash.desktop.ui.SettingsPage() }
         shot("desktop-addons-narrow", 6, widthDp = 900, heightDp = 700, textSize = L) { app.kinostash.desktop.ui.AddonsPage() }

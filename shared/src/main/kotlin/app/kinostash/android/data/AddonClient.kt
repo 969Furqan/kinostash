@@ -241,16 +241,18 @@ object AddonClient {
     }
 
     suspend fun catalog(addon: Addon, c: CatalogDef, search: String? = null, skip: Int = 0, genre: String? = null, fresh: Boolean = false): List<MetaPreview> =
-        parseCatalog(c, getJson(catalogUrl(addon, c, search, skip, genre), fresh))
+        if (AnimeCatalogs.isOurs(addon)) AnimeCatalogs.page(c, skip, genre) { getJson(it, fresh) }.orEmpty()
+        else parseCatalog(c, getJson(catalogUrl(addon, c, search, skip, genre), fresh))
 
     /**
      * What this catalog page held the last time it loaded, from disk and however old (up to a
      * week), without the network: shown while it loads again, so Home isn't blank on opening.
      */
     suspend fun cachedCatalog(addon: Addon, c: CatalogDef, genre: String? = null): List<MetaPreview>? =
-        cached(catalogUrl(addon, c, genre = genre))?.let { runCatching { parseCatalog(c, it) }.getOrNull() }
+        if (AnimeCatalogs.isOurs(addon)) runCatching { AnimeCatalogs.page(c, 0, genre) { cached(it) } }.getOrNull()
+        else cached(catalogUrl(addon, c, genre = genre))?.let { runCatching { parseCatalog(c, it) }.getOrNull() }
 
-    private fun parseCatalog(c: CatalogDef, json: JSONObject): List<MetaPreview> {
+    internal fun parseCatalog(c: CatalogDef, json: JSONObject): List<MetaPreview> {
         val arr = json.optJSONArray("metas") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val m = arr.optJSONObject(i) ?: return@mapNotNull null

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import app.kinostash.android.Core
 import app.kinostash.android.data.Addon
 import app.kinostash.android.data.AddonClient
+import app.kinostash.android.data.AnimeCatalogs
 import app.kinostash.android.data.AnimeIds
 import app.kinostash.android.data.CatalogDef
 import app.kinostash.android.data.MetaDetail
@@ -98,7 +99,7 @@ object HomeRows {
         "anime" to listOf("Action", "Fantasy", "Romance", "Comedy", "Slice of Life", "Sports"),
     )
     /** Addon catalogs that are off until switched on (they repeat other rows or need a filter to be useful). */
-    private val DEFAULT_OFF = setOf("tmdb.top", "tmdb.year", "tmdb.language")
+    private val DEFAULT_OFF = setOf("tmdb.top", "tmdb.year", "tmdb.language", "kitsu-anime-airing") // (that one: whatever still runs, One Piece first)
     /** Catalogs that go near the top by default, with the "new" rows. */
     private val FRESH = Regex("trending|latest|new|airing|recent", RegexOption.IGNORE_CASE)
 
@@ -203,7 +204,10 @@ object HomeRows {
         // Anime catalogs (Kitsu) sit with the anime rows rather than among the movie and series ones.
         val (animeFresh, fresh2) = fresh.partition { it.type == HomeTabs.ANIME }
         val (animeOther, other2) = other.partition { it.type == HomeTabs.ANIME }
-        val defaults = personal + latest + fresh2 + other2 + animeFresh + anime + animeOther + genreRows + mine
+        val animeNew = if (addons.isEmpty()) emptyList() else AnimeCatalogs.seasons.let { c ->
+            listOf(Row("anime:season", Kind.LATEST, HomeTabs.ANIME, "New this season", "Kitsu", AnimeCatalogs.addon, c, AnimeCatalogs.newest))
+        }
+        val defaults = personal + latest + fresh2 + other2 + animeNew + animeFresh + anime + animeOther + genreRows + mine
         return applyOrder(defaults, Core.settings.homeRowOrder)
     }
 

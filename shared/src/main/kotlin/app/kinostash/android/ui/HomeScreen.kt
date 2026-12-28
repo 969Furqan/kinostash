@@ -101,7 +101,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
     val rows = remember(addons, tab, HomeRows.version) { HomeRows.forTab(addons, tab) }
     val shownRows = rememberShownRows(rows, tab)
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
-    val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
+    val genreSource = remember(addons, tab) { HomeTabs.chipCatalog(addons, tab) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchBox = remember { FocusRequester() }
     LaunchedEffect(PendingSearch.query) {
@@ -295,7 +295,7 @@ fun HomeScreen(onOpen: (type: String, id: String) -> Unit, onLinked: (TitleFinde
                     }
                 }
             }
-            if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
+            if (AnimePrompt.shows(tab, addons)) item(key = "anime-prompt") {
                 AnimeCatalogPrompt(Modifier.padding(16.dp, 8.dp))
             }
             if (tab != HomeTabs.UPCOMING && addons.none { it.catalogs.isNotEmpty() }) item(key = "no-addons") { NoAddonsNotice() }
@@ -488,55 +488,28 @@ private fun HomeRowView(row: HomeRows.Row, tab: String, poster: @Composable (Met
     }
 }
 
-/** A catalog as an endless grid, optionally filtered to a genre ("See all" and genre chips on Home). */
+/** A catalog as an endless grid ("See all" and genre chips on Home), with the other lists of its kind and its genres, years or seasons to pick from. */
 @Composable
 fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpen: (type: String, id: String) -> Unit) {
     val addons by Core.addons.addons.collectAsState()
-    val catalogKey = catalogLink.substringBefore('#')
-    val filter = catalogLink.substringAfter('#', "") // "anime", or "movie"/"series" without anime
-    val source = remember(addons, catalogKey) { addons.flatMap { a -> a.catalogs.map { a to it } }.firstOrNull { (a, c) -> HomeTabs.rowKey(a, c) == catalogKey } }
-    var current by rememberSaveable { mutableStateOf(genre) }
-    // Pages already loaded for this catalog and genre come back instantly (going back and forth, or between genres).
-    val cacheKey = "$catalogLink|${current.orEmpty()}"
-    val cached = remember(cacheKey) { CatalogPages.get(cacheKey) }
-    var items by remember(current) { mutableStateOf(cached?.items ?: emptyList()) }
-    var fetched by remember(current) { mutableStateOf(cached?.fetched ?: 0) }
-    var loading by remember(current) { mutableStateOf(false) }
-    var end by remember(current) { mutableStateOf(cached?.end ?: false) }
-    var failed by remember(current) { mutableStateOf(false) }
+    val start = remember(addons, catalogLink) { Browse.start(addons, catalogLink) }
+    val sources = remember(addons, start) { Browse.sources(addons, start.kind, start.strict) }
+    var key by rememberSaveable { mutableStateOf(start.key) }
+    val source = sources.firstOrNull { it.key == key } ?: sources.firstOrNull { it.key.substringBefore('#') == key?.substringBefore('#') } ?: sources.firstOrNull()
+    var wanted by rememberSaveable { mutableStateOf(genre) }
+    val current = source?.valid(wanted)
+    val pager = remember(source, current) { source?.let { Browse.Pager(it, current) } }
+    val items = pager?.items.orEmpty(); val loading = pager?.loading == true; val failed = pager?.failed == true
     val scope = rememberCoroutineScope()
-    val grid = androidx.compose.runtime.key(current) { rememberLazyGridState() }
+    val grid = androidx.compose.runtime.key(source?.key, current) { rememberLazyGridState() }
     var menuFor by remember { mutableStateOf<MetaPreview?>(null) }
     val downloadedIds by rememberDownloadedMetaIds()
     val watchedIds by Core.history.watchedIds.collectAsState()
-
-    suspend fun more() {
-        val (a, c) = source ?: return
-        if (loading || end) return
-        loading = true
-        failed = false
-        if (filter == HomeTabs.ANIME) runCatching { app.kinostash.android.data.AnimeIds.ensure() }
-        // A filtered page can come back empty while later pages still have matches: try a few.
-        for (attempt in 0 until 4) {
-            val page = runCatching { AddonClient.catalog(a, c, skip = fetched, genre = current) }
-                .getOrElse { failed = true; loading = false; return } // offline or the addon is down: offer Retry
-            // Anime addons list each season separately; with IMDb ids several seasons become one title.
-            val have = items.mapTo(HashSet(items.size * 2)) { it.id }
-            val fresh = page.distinctBy { it.id }.filter { it.id !in have }
-            if (fresh.isEmpty()) { end = true; break }
-            fetched += page.size
-            val kept = fresh.filter { filter.isEmpty() || HomeTabs.accepts(filter, it.type, it.id) || (filter == HomeTabs.ANIME && it.anime) }
-            items = items + kept
-            if (kept.isNotEmpty()) break
-        }
-        CatalogPages.put(cacheKey, CatalogPages.Page(items, fetched, end))
-        loading = false
-    }
-    LaunchedEffect(source, current) { if (items.isEmpty()) more() }
-    // Keyed on the grid: each genre has its own grid state, and the check must watch the current one.
+    LaunchedEffect(pager) { if (pager?.items?.isEmpty() == true) pager.more() }
+    // Keyed on the grid: each list has its own grid state, and the check must watch the current one.
     // Starts the next page about three rows early, so scrolling rarely reaches the end.
     val nearEnd by remember(grid) { derivedStateOf { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= grid.layoutInfo.totalItemsCount - 18 } == true } }
-    LaunchedEffect(nearEnd, items.size) { if (nearEnd) more() }
+    LaunchedEffect(pager, nearEnd, pager?.fetched) { if (nearEnd && pager?.failed == false) pager.more() }
 
     // Watched movies can be left out (remembered for every catalog); more pages load to fill in.
     var hideWatched by remember { mutableStateOf(CatalogPrefs.hideWatched) }
@@ -546,17 +519,16 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            val c = source?.second
-            val type = if (filter == HomeTabs.ANIME) "Anime" else c?.let { HomeRows.typeLabel(HomeRows.effectiveType(it)) }.orEmpty()
+            val type = HomeRows.typeLabel(start.kind)
             Column(Modifier.weight(1f)) {
                 Text(
-                    current?.let { "$it · $type" } ?: c?.name.orEmpty(),
+                    if (source?.fixed == null && current != null) "$current · $type" else "${source?.catalog?.name.orEmpty()} · $type",
                     fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                source?.let { (a, c2) -> Text(if (current != null) "${c2.name} · ${a.name}" else "$type · ${a.name}", fontSize = 12.sp, color = Muted, maxLines = 1) }
+                source?.let { Text("${it.catalog.name} · ${it.addon.name}", fontSize = 12.sp, color = Muted, maxLines = 1) }
             }
             // A random pick from this list (unwatched, well rated when there's choice).
-            var lastPick by remember(current) { mutableStateOf<String?>(null) }
+            var lastPick by remember(pager) { mutableStateOf<String?>(null) }
             if (shownItems.size >= 2) IconButton(onClick = {
                 app.kinostash.android.data.CatalogPick.pick(shownItems, watchedIds, lastPick)?.let { lastPick = it.id; onOpen(it.type, it.id) }
             }) { Icon(Icons.Outlined.Casino, "Surprise me", tint = Accent) }
@@ -568,21 +540,9 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
                 modifier = Modifier.padding(end = 8.dp),
             )
         }
-        source?.let { (_, c) ->
-            if (c.genres.isNotEmpty()) {
-                // "All" only when the catalog works without a genre.
-                val options: List<String?> = (if (c.requiresExtra) emptyList<String?>() else listOf(null)) + HomeTabs.visibleGenres(c)
-                val chips = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOf(current).coerceAtLeast(0))
-                LazyRow(state = chips, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(options, key = { it ?: "" }) { g ->
-                        FilterChip(
-                            selected = g == current, onClick = { current = g }, label = { Text(g ?: "All") },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim),
-                        )
-                    }
-                }
-            }
-        }
+        // Which list (Popular, New, …), then what it can be narrowed down to.
+        if (sources.size > 1) Chips(sources, source, { it.key }, { it.name }) { key = it.key }
+        source?.options?.takeIf { it.isNotEmpty() }?.let { o -> Chips(o, current, { it ?: "" }, { it ?: "All" }) { wanted = it } }
         Box(Modifier.weight(1f)) {
         LazyVerticalGrid(
             GridCells.Adaptive(108.dp), state = grid, modifier = Modifier.fillMaxSize(),
@@ -604,7 +564,7 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
             if (failed) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (items.isEmpty()) "Couldn't load this catalog." else "Couldn't load more.", color = Muted)
-                    TextButton(onClick = { scope.launch { more() } }) { Text("Retry", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    TextButton(onClick = { scope.launch { pager?.more() } }) { Text("Retry", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             else if (!loading && shownItems.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -625,6 +585,18 @@ fun CatalogScreen(catalogLink: String, genre: String?, onBack: () -> Unit, onOpe
         }
     }
     menuFor?.let { m -> TitleMenu(m.type, m.id, m.name, m.poster) { menuFor = null } }
+}
+
+/** A row of choices, which begins at the chosen one. */
+@Composable
+private fun <T> Chips(all: List<T>, chosen: T?, key: (T) -> String, label: (T) -> String, onPick: (T) -> Unit) {
+    val at = all.indexOf(chosen).coerceAtLeast(0)
+    val list = androidx.compose.runtime.key(all.map(key)) { rememberLazyListState(initialFirstVisibleItemIndex = at) }
+    LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(all, key = { key(it) }) { o ->
+            FilterChip(selected = o == chosen, onClick = { onPick(o) }, label = { Text(label(o)) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentDim))
+        }
+    }
 }
 
 /** Catalog grid options, kept between visits. */

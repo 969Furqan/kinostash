@@ -109,7 +109,7 @@ fun BoardPage(nav: DesktopNav) {
     val catalogs = remember(allCatalogs, tab) { HomeTabs.catalogs(allCatalogs, tab) }
     val continueWatching by Core.history.entries.collectDerived(tab) { HomeTabs.continueWatching(Core.history.continueWatching(), tab) }
     val together = app.kinostash.android.ui.rememberTogetherRow()
-    val genreSource = remember(addons, tab) { HomeTabs.genreCatalog(addons, tab) }
+    val genreSource = remember(addons, tab) { HomeTabs.chipCatalog(addons, tab) }
     // Each tab keeps its own scroll position.
     val listStates = HomeTabs.TABS.associate { (t, _) -> t to app.kinostash.android.ui.rememberPageState() }
     val upcoming = if (tab == HomeTabs.UPCOMING) rememberUpcoming() else null
@@ -118,15 +118,13 @@ fun BoardPage(nav: DesktopNav) {
     var featured by remember(tab) {
         mutableStateOf(
             if (tab == HomeTabs.UPCOMING) UpcomingMovies.cached()?.movies?.take(8).orEmpty()
-            else catalogs.firstOrNull()?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.let { featuredOf(it, tab, anime = c.type == HomeTabs.ANIME) } }.orEmpty(),
+            else HomeTabs.featured(addons, tab)?.let { (a, c) -> HomeTabs.cachedRow(a, c)?.let { featuredOf(it, tab, anime = c.type == HomeTabs.ANIME) } }.orEmpty(),
         )
     }
     LaunchedEffect(tab, catalogs, rows, HomeRows.refreshTick) {
         featured = when {
             tab == HomeTabs.UPCOMING -> UpcomingMovies.load().movies.take(8)
-            catalogs.isNotEmpty() -> catalogs.first().let { (a, c) -> featuredOf(HomeTabs.loadRow(a, c), tab, anime = c.type == HomeTabs.ANIME) }
-            // Anime tab without an anime catalog: the anime picked out of Cinemeta.
-            else -> rows.firstOrNull { it.kind == HomeRows.Kind.ANIME }?.let { r -> HomeRows.load(r).items.map { it.preview() } }.orEmpty().take(8)
+            else -> HomeTabs.featured(addons, tab)?.let { (a, c) -> featuredOf(HomeTabs.loadRow(a, c), tab, anime = c.type == HomeTabs.ANIME) }.orEmpty()
         }
     }
     LaunchedEffect(Unit) { runCatching { Core.upcoming.refresh() } } // for "New episodes"
@@ -174,7 +172,7 @@ fun BoardPage(nav: DesktopNav) {
                 }
             }
         }
-        if (tab == HomeTabs.ANIME && addons.isNotEmpty() && !HomeTabs.hasAnimeCatalogs(addons)) item(key = "anime-prompt") {
+        if (app.kinostash.android.ui.AnimePrompt.shows(tab, addons)) item(key = "anime-prompt") {
             AnimeCatalogPrompt(Modifier.padding(32.dp, 8.dp).widthIn(max = 760.dp))
         }
         if (nothing) item(key = "no-addons") { app.kinostash.android.ui.NoAddonsNotice(Modifier.padding(top = 60.dp)) }

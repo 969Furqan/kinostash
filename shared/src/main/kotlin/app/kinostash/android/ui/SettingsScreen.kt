@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -129,8 +130,9 @@ fun SettingsScreen() {
         transitionSpec = { (if (targetState != null) Motion.forward() else Motion.back()).using(null) },
         label = "settings",
     ) { p ->
+    val scroll = if (p == null) menuScroll else rememberScrollState()
     Column(
-        Modifier.fillMaxSize().background(Bg).verticalScroll(if (p == null) menuScroll else rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(Bg).verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (p == null) {
@@ -189,7 +191,7 @@ fun SettingsScreen() {
                 IconButton(onClick = { page = null }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                 Text(p.title, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
-            SettingsPageContent(p)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides scroll) { SettingsPageContent(p) }
         }
     }
     }
@@ -380,7 +382,12 @@ private fun AddonsCard() {
             Button(enabled = url.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Accent), onClick = add) { Text("Add", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         var removing by remember { mutableStateOf<app.kinostash.android.data.Addon?>(null) }
-        addons.forEachIndexed { i, a ->
+        val scroll = LocalPageScroll.current; val height = remember { intArrayOf(-1) }
+        Column(Modifier.onSizeChanged { (_, h) ->
+            // One was installed with a button further down, and is listed up here now: the page goes along, so that button stays where it is.
+            if (height[0] >= 0 && h != height[0] && PageScroll.installingBelow) { PageScroll.installingBelow = false; scroll?.dispatchRawDelta((h - height[0]).toFloat()) }
+            height[0] = h
+        }, verticalArrangement = Arrangement.spacedBy(8.dp)) { addons.forEachIndexed { i, a ->
             // Name first; the move/remove buttons go underneath when they'd squeeze it.
             MainWithAction(minMain = 170.dp, gap = 0.dp, wholeWords = false, main = { Row(verticalAlignment = Alignment.CenterVertically) {
                 // Addons without a (working) logo get their initials instead of a blank gap.
@@ -403,7 +410,7 @@ private fun AddonsCard() {
                 IconButton(enabled = i < addons.lastIndex, onClick = { repo.move(a, up = false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Move down") }
                 IconButton(onClick = { removing = a }) { Icon(Icons.Outlined.Delete, "Remove", tint = Muted) }
             } }
-        }
+        } }
         removing?.let { a ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { removing = null },
@@ -467,8 +474,9 @@ fun StreamSources() {
             when {
                 installed -> Text("Added", color = Muted, fontSize = 13.sp)
                 e.manifest != null -> OutlinedButton(onClick = {
+                    PageScroll.installingBelow = true
                     scope.launch {
-                        val r = runCatching { Core.addons.install(e.manifest) }
+                        val r = runCatching { Core.addons.install(e.manifest) }.onFailure { PageScroll.installingBelow = false }
                         Core.platform.toast(r.fold({ "Added ${it.name}" }, { "Couldn't add ${e.name}: ${it.message}" }))
                     }
                 }) { Text("Add", color = Accent, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -678,10 +686,9 @@ fun UpdateStatus(state: app.kinostash.android.update.UpdateState) {
 @Composable
 private fun AboutCard() {
     Section("Kinostash ${Core.platform.appVersion}") {
-        Text("Developed by Furqan Azhar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         androidx.compose.material3.TextButton(onClick = {
-            Core.platform.openUrl("mailto:$DEV_EMAIL?subject=Kinostash")
-        }) { Text("Email: $DEV_EMAIL", color = Accent) }
+            Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}/issues")
+        }) { Text("Ask or report something", color = Accent) }
         androidx.compose.material3.TextButton(onClick = {
             Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}")
         }) { Text("Source code on GitHub", color = Accent) }
@@ -708,11 +715,13 @@ private fun AboutCard() {
     }
 }
 
-private const val DEV_EMAIL = "969.furqan@gmail.com"
-
 private const val CREATE_HINT = "A free Stremio account syncs your library and addons with Stremio on your other devices. " +
     "Torrentio, OpenSubtitles and Cinemeta are added to it automatically."
 private const val SIGNIN_HINT = "Imports your addons and library and keeps the library in sync. Kinostash only stores the login token."
+
+/** The page that settings are shown on, so what's on it can keep its place. */
+val LocalPageScroll = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
+internal object PageScroll { /** An addon is being installed with a button below the list of them. */ var installingBelow = false }
 
 /** The contents of one settings page (used as a page on Android, as the right pane on desktop). */
 @Composable
@@ -765,11 +774,11 @@ private fun ProblemReportsSection() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val body = java.net.URLEncoder.encode(text.take(6_000), "UTF-8").replace("+", "%20")
+                    val body = java.net.URLEncoder.encode(text.take(4_000), "UTF-8").replace("+", "%20")
                     val subject = java.net.URLEncoder.encode("Kinostash problem report (${Core.platform.appVersion})", "UTF-8").replace("+", "%20")
-                    Core.platform.openUrl("mailto:$DEV_EMAIL?subject=$subject&body=$body")
+                    Core.platform.openUrl("https://github.com/${app.kinostash.android.update.UPDATE_REPO}/issues/new?title=$subject&body=$body")
                     preview = null
-                }) { Text("Email to developer", color = Accent, maxLines = 1) }
+                }) { Text("Report on GitHub", color = Accent, maxLines = 1) }
             },
             dismissButton = {
                 Row {
