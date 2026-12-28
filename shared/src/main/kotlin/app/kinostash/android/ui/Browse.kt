@@ -37,7 +37,7 @@ object Browse {
     /** "movie", "series" and "anime", then whatever else the addons have. */
     fun kinds(addons: List<Addon>): List<String> {
         val there = lists(addons).map { HomeRows.effectiveType(it.second) }.distinct()
-        return listOf("movie", "series").filter { it in there } + (if (addons.isEmpty()) emptyList() else listOf(HomeTabs.ANIME)) + there.filter { it !in setOf("movie", "series", HomeTabs.ANIME) }
+        return listOf("movie", "series").filter { it in there } + (if (HomeTabs.ANIME in there || AnimeCatalogs.usable(addons)) listOf(HomeTabs.ANIME) else emptyList()) + there.filter { it !in setOf("movie", "series", HomeTabs.ANIME) }
     }
 
     private fun lists(addons: List<Addon>) = addons.flatMap { a -> a.catalogs.filter { !it.requiresExtra || it.genres.isNotEmpty() }.map { a to it } }.distinctBy { (a, c) -> HomeTabs.rowKey(a, c) }
@@ -52,7 +52,7 @@ object Browse {
             val several = own.map { it.first.transportUrl }.distinct().size > 1
             return own.map { (a, c) -> Source(a, c, if (several || names[c.name]!! > 1) "${c.name} · ${a.name}" else c.name, if (strict) kind else "") }
         }
-        val ours = listOfNotNull(AnimeCatalogs.seasons, AnimeCatalogs.popular.takeIf { own.isEmpty() }).map { Source(AnimeCatalogs.addon, it, it.name) }
+        val ours = listOfNotNull(AnimeCatalogs.seasons, AnimeCatalogs.popular.takeIf { own.isEmpty() }).filter { AnimeCatalogs.usable(addons) }.map { Source(AnimeCatalogs.addon, it, it.name) }
         val drawn = listOf("series" to "Anime series", "movie" to "Anime movies").mapNotNull { (t, name) ->
             HomeTabs.genreCatalog(addons, t)?.takeIf { "Animation" in it.second.genres }?.let { (a, c) -> Source(a, c, "$name · ${a.name}", HomeTabs.ANIME, "Animation") }
         }

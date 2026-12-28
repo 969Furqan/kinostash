@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.35.0
+- **Seasons first.** A series opens with the list of its seasons; pick one to see its episodes. After watching, or looking at an episode's copies, you're back in that same season and not in the first. (Windows)
+- **"See all" and Discover work as they should.** Movies, series and anime each have their own lists, with only the choices that work there. After picking another genre it goes on loading as you scroll, and when you come back from a title, everything is as you left it. (phone, Windows)
+- **New anime.** "New this season" on Home (TV, too), and every season of the last four years to pick from in "See all". On the phone, "See all" now also has "New" for movies and series, by year.
+- The Anime tab has its banner and genres right away, without another addon. (phone, Windows)
+- Kitsu's "Top Airing" row is off unless you switch it on (Settings → Home rows): it's everything that still runs, so it always began with One Piece and Detective Conan.
+- Installing an addon doesn't move the page under your finger any more. (phone, Windows)
+- A download that you open in its very last seconds comes in to its end. With a torrent, the last few MB could stay away for as long as the player was open: it stood still at 97%, for example. (phone, Windows)
+- "About" is shorter, and problem reports go to GitHub.
+
+**Windows, if you're on 1.10.2 or older: please install this version by hand once** (download the .msi below and open it). The updater in those versions can fail while it replaces its own files; from 1.11.0 on it works by itself.
+
 ## 1.34.0
 - **How long a repair takes.** While a download is checked or repaired, it says how far that is and how long it still takes: in the Downloads list, in the notification, and in the player: under the title while the film plays on, or in the middle while it waits. When nobody is sending at the moment, it says that. (phone, Windows)
 - **Check a download yourself.** ⋮ beside a finished download has "Check for damage", for one episode or all of them (or press and hold it; on Windows, right-click). The file is compared with what's being shared, damaged parts are fetched again, and the list says what came of it. You can stop it any time. (phone, Windows)

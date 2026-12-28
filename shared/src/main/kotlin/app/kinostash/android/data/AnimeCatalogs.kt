@@ -36,6 +36,9 @@ object AnimeCatalogs {
     val popular = CatalogDef("anime", "popular", "Popular", supportsSearch = false, requiresExtra = false, genres = GENRES.keys.toList())
     val addon: Addon get() = Addon(URL, "kinostash.anime", "Kitsu", "", "", null, listOf("anime"), listOf(seasons, popular), emptyMap())
 
+    /** Whether anything among [addons] can open what's in here. */
+    fun usable(addons: List<Addon>) = addons.any { it.supports("meta", "series", "tt0000001") }
+
     fun isOurs(a: Addon) = a.transportUrl == URL
 
     internal fun question(c: CatalogDef, skip: Int, option: String?): String {

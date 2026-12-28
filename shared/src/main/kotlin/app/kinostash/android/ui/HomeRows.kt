@@ -204,7 +204,7 @@ object HomeRows {
         // Anime catalogs (Kitsu) sit with the anime rows rather than among the movie and series ones.
         val (animeFresh, fresh2) = fresh.partition { it.type == HomeTabs.ANIME }
         val (animeOther, other2) = other.partition { it.type == HomeTabs.ANIME }
-        val animeNew = if (addons.isEmpty()) emptyList() else AnimeCatalogs.seasons.let { c ->
+        val animeNew = if (!AnimeCatalogs.usable(addons)) emptyList() else AnimeCatalogs.seasons.let { c ->
             listOf(Row("anime:season", Kind.LATEST, HomeTabs.ANIME, "New this season", "Kitsu", AnimeCatalogs.addon, c, AnimeCatalogs.newest))
         }
         val defaults = personal + latest + fresh2 + other2 + animeNew + animeFresh + anime + animeOther + genreRows + mine

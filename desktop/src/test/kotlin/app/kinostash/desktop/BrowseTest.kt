@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import app.kinostash.android.Core
 import app.kinostash.android.data.AnimeCatalogs
@@ -156,5 +157,14 @@ class BrowseTest {
         fun top() = button.fetchSemanticsNode().positionInRoot.y
         val before = top(); app.kinostash.android.ui.PageScroll.installingBelow = true; runBlocking { Core.addons.install("$base/another/manifest.json") }; rule.waitForIdle()
         assertTrue("the list has grown", scroll.value > 900); assertEquals(before, top(), 1.5f)
+    }
+
+    /** The phone, too: a season that was picked is there again after looking at an episode's copies. */
+    @Test fun thePhoneKeepsTheSeason() {
+        MetaCache.put(show("tt7000003", 3)); var away by mutableStateOf(false)
+        rule.setContent { KinostashTheme { val h = rememberSaveableStateHolder(); if (!away) h.SaveableStateProvider("d") { Column(Modifier.requiredHeight(1600.dp)) { app.kinostash.android.ui.DetailScreen("series", "tt7000003", {}, {}) } } } }
+        rule.onNodeWithText("Season 2").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.until("its episodes") { rule.onNodeWithText("Part 2-1", substring = true).exists() }
+        away = true; rule.waitForIdle(); away = false; rule.waitForIdle()
+        rule.onNodeWithText("Part 2-1", substring = true).assertExists()
     }
 }

@@ -1066,3 +1066,10 @@ RepairLine: under the title in the player, the time left while the film plays on
 OfflineDownloads.choices: the menu beside a finished download, the same for ⋮, a long press and a right click. Links can't be compared, and say so.
 Platform.report: what came of it, in the app or as a notification.
 Checks: damaged (Android), by hand as well. Watched while it's repaired as well. Tests: CheckByHandTest, TorrentRightTest, MendingTest, NoticesTest.
+
+## 1.35.0
+Browse: kinds, lists, options and Pager for DiscoverPage (Windows) and CatalogScreen (phone). A Pager belongs to its list and option, so nothing watches an old grid; `fetched` starts the next page when one had nothing that fits.
+AnimeCatalogs: Kitsu's API says which titles (season, or category), its addon their IMDb numbers. Only where an addon can open them.
+DetailPage: the open season is kept by the page, not by the panel. PageScroll/AnimePrompt: installing keeps the page in place.
+DownloadEngine: connections wait until all of it is there (opened in the last moments, the first one was gone).
+Tests: BrowseTest, UnfinishedTest.openedInTheLastMoments.
